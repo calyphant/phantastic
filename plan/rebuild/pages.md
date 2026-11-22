@@ -6,6 +6,19 @@ Paths are relative to `src/routes`. `[ws]` is `[workspaceId]`, `[c]` is `[connec
 
 ## Page index
 
+### Site
+
+The public site, for people who have not signed in (`src/routes/(site)`). Its copy comes from `plan/marketing/usp-candidates.md`. A link to a page that does not exist yet is not shown (`pageExists`), so sign-in, sign-up and each domain's "More on" link appear in the change that adds their page.
+
+| Page                        | Guard | Load                                 | Client | Plan                                                                                                         |
+| --------------------------- | ----- | ------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------ |
+| `/`                         | none  | none                                 | none   | [usp-candidates.md](../marketing/usp-candidates.md)                                                          |
+| `/product`                  | none  | none                                 | none   | Every domain, in the home page's chapters                                                                    |
+| `/product/[domain]` (eight) | none  | universal: 404 for an unknown domain | none   | One scroll page per domain, its picked points (usp-candidates.md, "Picked")                                  |
+| `/pricing`                  | none  | none                                 | none   | Static price list (`#lib/features/site/pricing.ts`) until the backend is live; prices from the previous site |
+| `/privacy`                  | none  | none                                 | none   | Ported from the old site; cookies section corrected (Nov 2026)                                               |
+| `/terms`                    | none  | none                                 | none   | Ported from the old site                                                                                     |
+
 ### Public
 
 | Page                                    | Guard      | Load                                | Client                | Plan                           |

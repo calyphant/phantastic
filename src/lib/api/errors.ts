@@ -1,4 +1,5 @@
-import type { HttpValidationError } from "./generated/types.gen";
+import type { HttpValidationError, InsufficientRoleDetail } from "./generated/types.gen";
+import { zInsufficientRoleDetail } from "./generated/zod.gen";
 
 /**
  * Every failed API call surfaces as this. Branch on `status` and `code`, never on `message`: the
@@ -108,6 +109,17 @@ export function nextActionsOf(error: ApiError): NextAction[] {
     const action = text(item.action) ?? text(item.code) ?? text(item.kind);
     return action ? [{ ...item, action }] : [];
   });
+}
+
+/**
+ * The roles a `403 INSUFFICIENT_ROLE` names (teams.md, "Coded 403s"), or `null` for any other
+ * answer or a detail that does not hold them. `allowed_roles` is the set to trust: most gates are
+ * a minimum role, but some allow a set with gaps.
+ */
+export function roleRefusalOf(error: ApiError): InsufficientRoleDetail | null {
+  if (error.status !== 403 || error.code !== "INSUFFICIENT_ROLE") return null;
+  const parsed = zInsufficientRoleDetail.safeParse(error.detail);
+  return parsed.success ? parsed.data : null;
 }
 
 /** The backend's envelope as JSON, for our own endpoints that pass an error on to the browser. */

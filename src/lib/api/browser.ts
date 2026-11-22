@@ -16,7 +16,36 @@ export function onSessionEnded(listener: Listener): () => void {
 
 const notifyEnded = () => sessionEndedListeners.forEach((listener) => listener());
 
-const proxyFetch = createProxyFetch({ onEnd: notifyEnded, isFresh, refresh: refreshSession });
+const impersonationEndedListeners = new Set<Listener>();
+
+/**
+ * Called when a staff member's view as another user has ended. The page on screen still shows that
+ * user, so the listener reloads its data, which the server now answers as the staff member.
+ */
+export function onImpersonationEnded(listener: Listener): () => void {
+  impersonationEndedListeners.add(listener);
+  return () => impersonationEndedListeners.delete(listener);
+}
+
+const roleRefusedListeners = new Set<(workspaceId: string) => void>();
+
+/**
+ * Called when a workspace call is refused with `INSUFFICIENT_ROLE`. The role the page was rendered
+ * with may be stale (changed by an admin in another tab or by another person), so the listener
+ * reloads it rather than leave controls on screen that the backend now refuses.
+ */
+export function onRoleRefused(listener: (workspaceId: string) => void): () => void {
+  roleRefusedListeners.add(listener);
+  return () => roleRefusedListeners.delete(listener);
+}
+
+const proxyFetch = createProxyFetch({
+  onEnd: notifyEnded,
+  onRoleRefused: (workspaceId) => roleRefusedListeners.forEach((listener) => listener(workspaceId)),
+  onImpersonationEnd: () => impersonationEndedListeners.forEach((listener) => listener()),
+  isFresh,
+  refresh: refreshSession,
+});
 
 const clients = new Map<string, Client>();
 /** The scopes this tab has called with, which are the ones worth keeping fresh. */
@@ -126,6 +155,39 @@ export async function openShareLink(
   } | null;
   if (!response.ok || !body) throw toApiError(body, response);
   return { workspaceId: body.workspace_id, access: body.access, expiresAt: body.expires_at };
+}
+
+/**
+ * Drop this browser's access to one workspace, after the server said it is gone (a kill event on
+ * the workspace socket). Leaves the account session and other workspaces alone. `notice` is the
+ * code the next page shows once. A failure is not reported: the access is gone on the server
+ * either way, and the next call says so.
+ */
+export async function leaveWorkspace(workspaceId: string, notice?: string): Promise<void> {
+  const key = scopeKey({ kind: "workspace", workspaceId });
+  used.delete(key);
+  clients.delete(key);
+  const query = notice ? `?notice=${encodeURIComponent(notice)}` : "";
+  await fetch(`/api/session/workspace/${encodeURIComponent(workspaceId)}${query}`, {
+    method: "DELETE",
+  }).catch(() => undefined);
+}
+
+/**
+ * Stop viewing the console as another user. Only the view's cookie goes; the staff session stays.
+ * The caller reloads its data afterwards.
+ */
+export async function stopImpersonation(): Promise<void> {
+  const response = await fetch("/api/session/impersonate", { method: "DELETE" }).catch(() => null);
+  if (!response?.ok)
+    throw toApiError(await response?.json().catch(() => null), response ?? undefined);
+}
+
+/** End the support session this browser holds. Safe when it already ended. */
+export async function closeSupportSession(): Promise<void> {
+  const response = await fetch("/api/session/support", { method: "DELETE" }).catch(() => null);
+  if (!response?.ok)
+    throw toApiError(await response?.json().catch(() => null), response ?? undefined);
 }
 
 export async function signOut(): Promise<void> {

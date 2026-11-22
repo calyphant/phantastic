@@ -1150,6 +1150,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-22 | Contract | No | `403`s carry codes: `SHARE_GUEST_FORBIDDEN`, `ACCOUNT_TOKEN_REQUIRED` (account deletion), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (API key creation). See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Added | No | `GET /me/onboarding` and `POST /me/onboarding/complete`. Onboarding is derived from a chosen name and a connection in a workspace the user belongs to; the Done button stamps `onboarded`, `onboarded_at` and `onboarding_completed_at`. |
 | 2026-09-14 | Contract | No | `DELETE /me` now returns `409` and blocks deletion when the caller is the sole active owner of one or more active workspaces, mirroring the existing sole-owner block on `DELETE /workspaces/{workspace_id}/leave` in the Teams domain. |
 | 2026-06-02 | Documentation | No | Documented `GET /me` request behavior, response shape, status codes, error response shapes, frontend contract, and domain behavior. |

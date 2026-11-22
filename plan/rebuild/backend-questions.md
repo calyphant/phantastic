@@ -1,6 +1,6 @@
 # Questions for the backend
 
-The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19, and questions 15 to 20 on 2026-11-20; every answer is applied in the plan files.
+The state of every question raised while planning. The first 30 were answered by the backend engineer on 2026-11-19, questions 15 to 20 on 2026-11-20, and question 32 on 2026-11-22; every answer is applied in the plan files.
 
 ## Shipped
 
@@ -35,3 +35,15 @@ The three doc fixes are done.
 20. **A lost grant id**: list and read of the caller's own access requests. ([support.md](./support.md))
 
 Nothing is open.
+
+## Shipped (0caa8b0)
+
+- **Socket frames in the schema**: `WorkspaceServerMessage`, `WorkspaceEvent` and `WorkspaceClientFrame` are published under `components.schemas`, with the channel in the root `x-websocket` extension. The console generates them (the generator keeps orphan schemas for this) and parses frames with the generated zod schema. ([foundations.md](./foundations.md) F5)
+
+## Answered on 2026-11-22 (e9284a2)
+
+32. **Telling a stale role from a plain refusal**: every role refusal in every domain is now `403 INSUFFICIENT_ROLE`, with `required_role`, `current_role` and `allowed_roles` in `detail` (`InsufficientRoleErrorResponse`), and the workspace socket sends `member_role_changed` with `entity_id` and the new `role`. A role change revokes every workspace token issued before it (`401 "Workspace token has been revoked."`, recovered by the existing refresh), and every other `403` now carries a code from the closed `ForbiddenCode` enum. Applied in phase 0 task 27, `query-and-ai.md` (codes renamed) and `migrations.md` (force-apply refusal moved from 409 to 403). ([foundations.md](./foundations.md), F2)
+
+## Open
+
+31. **SSE event schemas**: the stream events of `POST /query/{id}/stream`, the table stream and export, and the AI streams (`meta`, `chunk`, `done`, `error` and their fields) are described only in prose. Publishing them as schemas, like the socket frames, would let the console generate and parse them instead of narrowing `unknown` by hand in each area. Until then, the SSE reader yields `data: unknown`. ([foundations.md](./foundations.md) F6)

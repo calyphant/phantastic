@@ -155,6 +155,7 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 
 | Code | HTTP Status | Meaning |
 | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below editor. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `READ_ONLY_CONNECTION` | 403 | Connection role lacks write privileges. |
 | `MIGRATION_REGISTRATION_REQUIRED` | 409 | Direct mutation blocked; must route through migration registry. |
 | `STALE_SCHEMA` | 409 | Client schema epoch is stale relative to the server epoch. |
@@ -165,17 +166,17 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 
 ## GET /column-types
 
-Returns the column type catalogue with smart defaults, extension requirements, and vector dimension presets.
+Returns the column type catalog with smart defaults, extension requirements, and vector dimension presets.
 
-**Frontend note:** the frontend does not call this endpoint. The catalogue is hardcoded as a static constant in [`src/lib/api/engine/column-types.ts`](../../lib/api/engine/column-types.ts) (`COLUMN_TYPES`), copied from a snapshot of this response. `SchemaApi.columnTypes()` returns it synchronously with no network request. This endpoint documentation exists so the constant can be manually diffed against the backend if the catalogue changes — there is no automatic sync.
+**Frontend note:** the frontend does not call this endpoint. The catalog is hardcoded as a static constant in [`src/lib/api/engine/column-types.ts`](../../lib/api/engine/column-types.ts) (`COLUMN_TYPES`), copied from a snapshot of this response. `SchemaApi.columnTypes()` returns it synchronously with no network request. This endpoint documentation exists so the constant can be manually diffed against the backend if the catalog changes — there is no automatic sync.
 
 ### Frontend intent
 
-Backend reference only. If the backend catalogue changes (new type added, extension requirement changed, smart defaults updated), manually update `COLUMN_TYPES` in `column-types.ts` to match.
+Backend reference only. If the backend catalog changes (new type added, extension requirement changed, smart defaults updated), manually update `COLUMN_TYPES` in `column-types.ts` to match.
 
 ### Authentication
 
-No authentication required. Static catalogue with no database access (for direct backend calls; not applicable to the frontend, which no longer calls this endpoint).
+No authentication required. Static catalog with no database access (for direct backend calls; not applicable to the frontend, which no longer calls this endpoint).
 
 ### Request
 
@@ -231,7 +232,7 @@ Status: `200`
 | `column_types[].vector_dimensions_min` / `vector_dimensions_max` | number | `vector` type only. Valid range for a custom `vector_dimensions` value. |
 | `column_types[].note` | string | Optional usage note, currently only present on `vector`. |
 
-### Column type catalogue
+### Column type catalog
 
 The full list of 60 types currently returned, by `name`:
 
@@ -241,7 +242,7 @@ Types requiring an extension: `citext` (citext), `vector` (vector), `geometry`/`
 
 ### Backend behavior
 
-- Returns a static, O(1) catalogue. No database query.
+- Returns a static, O(1) catalog. No database query.
 
 ### Frontend behavior
 
@@ -253,13 +254,13 @@ Types requiring an extension: `citext` (citext), `vector` (vector), `geometry`/`
 
 | Code | When |
 | --- | --- |
-| `200` | Catalogue returned. |
+| `200` | Catalog returned. |
 
 ---
 
 ## GET /index-methods
 
-Returns the index method catalogue with extension requirements and WITH options.
+Returns the index method catalog with extension requirements and WITH options.
 
 ### Frontend intent
 
@@ -267,7 +268,7 @@ Call on bootstrap to populate the index method picker. Cache for session lifetim
 
 ### Authentication
 
-No authentication required. Static catalogue with no database access.
+No authentication required. Static catalog with no database access.
 
 ### Request
 
@@ -354,7 +355,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Returns a static, O(1) catalogue. No database query.
+- Returns a static, O(1) catalog. No database query.
 
 ### Frontend behavior
 
@@ -364,7 +365,7 @@ Status: `200`
 
 | Code | When |
 | --- | --- |
-| `200` | Catalogue returned. |
+| `200` | Catalog returned. |
 
 ---
 
@@ -1022,7 +1023,7 @@ Query parameters:
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | Defaults to `"public"` | PostgreSQL schema. |
 | `table_name` | string or null | No | — | Scope to a specific table. |
-| `object_type` | string or null | No | — | Object type filter (e.g. `"table"`, `"index"`, `"column"`). |
+| `object_type` | enum or null | No | One of `schema`, `table`, `column`, `index`, `foreign_key`, `check_constraint`, `unique_constraint`, `primary_key`, `rls_state`, `policy`, `enum_type`, `extension`, `migration` | Object type filter. An unknown value is a `422`. Defaults to `table` when `table_name` is set, otherwise `schema`. |
 | `object_name` | string or null | No | — | Object name filter. |
 
 ### Response
@@ -1060,7 +1061,7 @@ Status: `200`
 | --- | --- | --- |
 | `schema_name` | string | Schema scope. |
 | `table_name` | string or null | Table scope, if applicable. |
-| `object_type` | string | Resolved object type used for lookup. |
+| `object_type` | enum | Resolved object type used for lookup (same values as the filter). |
 | `object_name` | string | Resolved object name used for lookup. |
 | `pending` | array | List of pending migration summaries. |
 | `total` | integer | Count of pending changes. |
@@ -4209,7 +4210,8 @@ Returns `SqlPreviewResponse`. Risk:
 | Code | When |
 | --- | --- |
 | `200` | Privilege granted or SQL previewed. |
-| `400` | Invalid privilege, invalid identifier, or grantee role does not exist. |
+| `400` | Invalid identifier, or grantee role does not exist. |
+| `422` | `privilege` is not one of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL` (uppercase). |
 | `403` | Read-only connection. |
 
 ---
@@ -4266,7 +4268,8 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | Code | When |
 | --- | --- |
 | `200` | Privilege revoked or SQL previewed. |
-| `400` | Invalid privilege, invalid identifier, or grantee role does not exist. |
+| `400` | Invalid identifier, or grantee role does not exist. |
+| `422` | `privilege` is not one of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL` (uppercase). |
 | `403` | Read-only connection. |
 
 ---
@@ -4429,6 +4432,12 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-22
+
+**Changed**
+- The table-limit `403` carries `ENTITLEMENT_EXCEEDED`. See [Coded 403s](./teams.md#coded-403s).
+- Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals).
+
 ### 2026-11-19
 
 **Documentation**
@@ -4461,7 +4470,7 @@ Status: `200`
 - `save_as_migration` is honored only on `POST /tables`, the four RLS toggles, and the three policy routes — accepted but silently ignored everywhere else (including `POST /grants`, where `confirmed`/`confirm_token` are also ignored).
 
 **Frontend Migration**
-- Drop auth headers on the three static catalogue calls (harmless if kept, but no longer required).
+- Drop auth headers on the three static catalog calls (harmless if kept, but no longer required).
 - Read policy visual-editability from `editable_visual`, not `visual_metadata.round_trippable`; stop reading `table_epoch`, `row_estimate`, `start_value`, `last_value`, lowercase diff statuses, and `result.tables_added` — none exist on the wire.
 - Send contractual `vector_*` keys (flat on `index`) for vector index options; send identical names in FK alter/rename path and body.
 - Poll diff `status` against uppercase values and handle `TIMEOUT`; render `result` as a list.
@@ -4470,7 +4479,7 @@ Status: `200`
 ### 2026-10-06 — NON-BREAKING
 
 **Added**
-- `GET /column-types`: 11 column-usable built-in types from the production type inventory — `timetz`, `bit`, `varbit`, `jsonpath`, `xml`, `int4multirange`, `int8multirange`, `nummultirange`, `tsmultirange`, `tstzmultirange`, `datemultirange`. Catalogue grows 49 → 60. All return `requires_extension: null`; `timetz` returns the `current_time` smart default (same as `time`), the rest return `smart_defaults: []`.
+- `GET /column-types`: 11 column-usable built-in types from the production type inventory — `timetz`, `bit`, `varbit`, `jsonpath`, `xml`, `int4multirange`, `int8multirange`, `nummultirange`, `tsmultirange`, `tstzmultirange`, `datemultirange`. Catalog grows 49 → 60. All return `requires_extension: null`; `timetz` returns the `current_time` smart default (same as `time`), the rest return `smart_defaults: []`.
 
 **Frontend Migration**
 - Append the 11 `name` values above to `COLUMN_TYPES` in `column-types.ts` to match the backend snapshot; no extension badges for the new types.

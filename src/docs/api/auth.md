@@ -523,10 +523,14 @@ Pending accounts use an object `detail` only after password ownership is proven:
 
 ```json
 {
+  "error": "Account is pending verification. Please check your email.",
+  "code": "ACCOUNT_PENDING_VERIFICATION",
   "detail": {
+    "code": "ACCOUNT_PENDING_VERIFICATION",
     "message": "Account is pending verification. Please check your email.",
     "requires_verification": true
-  }
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -534,10 +538,14 @@ Legacy unverified permanent accounts use a different message after password owne
 
 ```json
 {
+  "error": "Account is not verified. Please check your email.",
+  "code": "ACCOUNT_NOT_VERIFIED",
   "detail": {
+    "code": "ACCOUNT_NOT_VERIFIED",
     "message": "Account is not verified. Please check your email.",
     "requires_verification": true
-  }
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -939,7 +947,13 @@ Share guest failures use a string `detail`:
 
 ```json
 {
-  "detail": "Share guests cannot log out."
+  "error": "Share guests cannot log out.",
+  "code": "SHARE_GUEST_FORBIDDEN",
+  "detail": {
+    "code": "SHARE_GUEST_FORBIDDEN",
+    "message": "Share guests cannot log out."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1004,7 +1018,13 @@ Share guest failures use a string `detail`:
 
 ```json
 {
-  "detail": "Share guests cannot log out."
+  "error": "Share guests cannot log out.",
+  "code": "SHARE_GUEST_FORBIDDEN",
+  "detail": {
+    "code": "SHARE_GUEST_FORBIDDEN",
+    "message": "Share guests cannot log out."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1153,7 +1173,16 @@ Unauthorized workspace requests use a string `detail`:
 
 ```json
 {
-  "detail": "Not a member of the requested workspace."
+  "error": "Not a member of the requested workspace.",
+  "code": "INSUFFICIENT_ROLE",
+  "detail": {
+    "code": "INSUFFICIENT_ROLE",
+    "message": "Not a member of the requested workspace.",
+    "required_role": "viewer",
+    "current_role": null,
+    "allowed_roles": ["owner", "admin", "editor", "viewer"]
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1376,6 +1405,7 @@ This route does not return a stable application-level `code` field yet. The fron
 
 | Date   | Type | Breaking | Summary |
 | ------ | ---- | -------- | ------- |
+| 2026-11-22 | Contract | No | Every `403` now carries a `code`: `ACCOUNT_INACTIVE`, `ACCOUNT_PENDING_VERIFICATION` and `ACCOUNT_NOT_VERIFIED` on login (an unverified account's API key also gets `ACCOUNT_NOT_VERIFIED` on any route), `SHARE_GUEST_FORBIDDEN` on change-password, change-email and logout, and `INSUFFICIENT_ROLE` when `POST /refresh` names a workspace the caller is not a member of. Messages are unchanged in `error` and `detail.message`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-06-29 | Added | No | Added `POST /logout` for single-session logout (revokes one refresh token) and `POST /logout/all` for global logout (bumps auth version to invalidate all tokens across all devices). Both routes are authenticated, reject share guest sessions, and return `204 No Content`. |
 | 2026-06-29 | Fixed | No | Added exact `detail` strings to all status code tables across all routes. Added missing `"Account already exists and is verified."` 400 case to `POST /verify-email`. Added missing legacy unverified `"Account is not verified. Please check your email."` 403 detail to `POST /login`. Fixed `POST /refresh` to distinguish `"Refresh token has been revoked."` (auth-version mismatch) from `"Refresh token has already been used or revoked."` (Redis JTI replay). Added missing `"User not found or inactive."` 401 detail to `POST /refresh`. Added share-guest 403 detail strings to `POST /change-password` and `POST /change-email/request`. Added error response shapes to `POST /verify-email` and `POST /change-email/confirm`. |
 | 2026-06-03 | Updated | No | Defined interactive access tokens as distinct from API keys and share-link sessions for destructive account-route authorization. |

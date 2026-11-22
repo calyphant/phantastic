@@ -109,7 +109,7 @@ FastAPI rejects malformed UUID path parameters, invalid query values, and invali
 
 | Code | HTTP | When |
 | --- | --- | --- |
-| `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. |
+| `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. `detail` is `InsufficientRoleDetail` (`code`, `message`, `required_role`, `current_role`), the same body as every other domain; see [Role refusals](./teams.md#role-refusals). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database connection role lacks DDL privileges. |
 | `APPLY_LOCK_CONTENTION` | 409 | Another migration operation is in progress for this connection. |
 | `CONNECTION_NOT_FOUND` | 404 | Connection not found in this workspace. |
@@ -681,7 +681,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. |
+| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. The caller's role must be in the policy's `force_apply_allowed_roles` (default `owner`, `admin`), checked before any work: otherwise `403` `INSUFFICIENT_ROLE` with `allowed_roles` set to that list; see [Role refusals](./teams.md#role-refusals). |
 | `force_reason` | string or null | Conditional | 1–2000 chars, required when `force_apply=true` | Stored in audit history. |
 | `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
@@ -1098,12 +1098,31 @@ Status: `200`
   "requires_snapshot": true,
   "projection_complete": true,
   "data_loss_estimate": {
-    "dropped_tables_count": 1,
-    "dropped_columns_count": 1,
-    "estimated_rows_lost": 1500
+    "risk": "lossy",
+    "snapshot_required_hops": 1,
+    "estimated_rows_at_risk": null,
+    "reason": "Row-level loss cannot be estimated from schema-only simulation."
   },
-  "reason_codes": ["TABLE_DROP", "COLUMN_DROP"],
-  "projected_schema": "public",
+  "reason_codes": [],
+  "projected_schema": {
+    "calyph_schema_version": 2,
+    "tables": {
+      "orders": {
+        "schema": "public",
+        "kind": "table",
+        "primary_key": [],
+        "columns": [{"name": "id", "data_type": "uuid", "nullable": false, "default": null, "is_primary_key": true, "is_array": false, "element_type": null, "comment": null}],
+        "indexes": [],
+        "foreign_keys": [],
+        "unique_constraints": [],
+        "check_constraints": [],
+        "rls": null,
+        "policies": [],
+        "grants": null,
+        "row_count_estimate": null
+      }
+    }
+  },
   "dropped_objects": ["audit_events", "orders.notes"],
   "restored_objects": []
 }
@@ -1159,12 +1178,31 @@ Status: `200`
   "requires_snapshot": true,
   "projection_complete": true,
   "data_loss_estimate": {
-    "dropped_tables_count": 1,
-    "dropped_columns_count": 1,
-    "estimated_rows_lost": 1500
+    "risk": "lossy",
+    "snapshot_required_hops": 1,
+    "estimated_rows_at_risk": null,
+    "reason": "Row-level loss cannot be estimated from schema-only simulation."
   },
-  "reason_codes": ["TABLE_DROP", "COLUMN_DROP"],
-  "projected_schema": "public",
+  "reason_codes": [],
+  "projected_schema": {
+    "calyph_schema_version": 2,
+    "tables": {
+      "orders": {
+        "schema": "public",
+        "kind": "table",
+        "primary_key": [],
+        "columns": [{"name": "id", "data_type": "uuid", "nullable": false, "default": null, "is_primary_key": true, "is_array": false, "element_type": null, "comment": null}],
+        "indexes": [],
+        "foreign_keys": [],
+        "unique_constraints": [],
+        "check_constraints": [],
+        "rls": null,
+        "policies": [],
+        "grants": null,
+        "row_count_estimate": null
+      }
+    }
+  },
   "dropped_objects": ["audit_events", "orders.notes"],
   "restored_objects": []
 }
@@ -1342,7 +1380,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. |
+| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. Same role check as single apply: `403` `INSUFFICIENT_ROLE` when the caller's role is not in `force_apply_allowed_roles`. |
 | `force_reason` | string or null | Conditional | 1–2000 chars | Required when `force_apply=true`. |
 | `confirmed` | boolean | No | Default: `false` | Required when any pending migration is destructive. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed`. |
@@ -2514,8 +2552,8 @@ Status: `200`
       "forced_by": "UUID",
       "reason": "Emergency hotfix for production outage",
       "risk_level": "destructive",
-      "conflict_snapshot": {},
-      "approval_snapshot": {},
+      "conflict_snapshot": null,
+      "approval_snapshot": null,
       "backup_id": "UUID",
       "created_at": "2026-06-28T03:00:00+00:00"
     }
@@ -2532,8 +2570,8 @@ Status: `200`
 | `forced_by` | UUID or null | The user who performed the force-apply. |
 | `reason` | string | The operator-provided reason for force-applying. |
 | `risk_level` | string or null | The migration's risk level at the time of force-apply. |
-| `conflict_snapshot` | object | Snapshot of active conflicts at the time of force-apply. |
-| `approval_snapshot` | object | Snapshot of approval state at the time of force-apply. |
+| `conflict_snapshot` | conflict report or null | The migration's conflict report at the time of force-apply, in the versioned shape (`schema_version`). Null when it had none. |
+| `approval_snapshot` | object or null | `migration_id`, `approval_required`, `status`, `approval_request_id`, `required_approvals`, `received_approvals`, `reviewers[]` (`reviewer_id`, `decision`, `comment`, `created_at`), `rejection_reason`, `expires_at`. Null when none was stored. |
 | `backup_id` | UUID or null | Reference to a backup taken before force-apply. |
 
 ### Backend behavior
@@ -2668,7 +2706,7 @@ Query parameters:
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
 | `migration_id` | UUID | No | Valid UUID | Filter events to a specific migration. |
-| `event_type` | string | No | 1-80 characters | Filter by event type (e.g. `approval_request_created`, `migration_applied`). |
+| `event_type` | enum | No | One of the event types below | Filter by event type. A value outside the list is a 422. Rows an older release wrote under another type are only seen unfiltered. |
 | `actor_id` | UUID | No | Valid UUID | Filter by the actor who triggered the event. |
 | `created_before` | ISO 8601 datetime | No | Valid datetime | Filter to events before this time. |
 | `created_after` | ISO 8601 datetime | No | Valid datetime | Filter to events after this time. |
@@ -2689,9 +2727,9 @@ Status: `200`
       "workspace_id": "UUID",
       "connection_id": "UUID",
       "migration_id": "UUID | null",
-      "event_type": "approval_request_created",
+      "event_type": "migration_approval_expired",
       "actor_id": "UUID",
-      "payload": {},
+      "payload": { "approval_request_id": "UUID" },
       "payload_hash": "sha256-hex-string (64 chars)",
       "previous_event_hash": "sha256-hex-string (64 chars) | null",
       "redacted_fields": [],
@@ -2708,12 +2746,64 @@ Status: `200`
 | --- | --- | --- |
 | `id` | UUID | Stable event identifier. |
 | `migration_id` | UUID or null | The migration this event relates to, if applicable. |
-| `event_type` | string | Machine-readable event type. |
+| `event_type` | enum | Discriminator. Narrowing on it narrows `payload`. |
 | `actor_id` | UUID or null | The user who triggered the event. |
-| `payload` | object | Event-specific data. |
+| `payload` | object | Closed, per event type. See the table below. Free text such as reasons and error messages is included. |
 | `payload_hash` | string | SHA-256 hash of the payload for tamper detection. |
 | `previous_event_hash` | string or null | Hash of the previous event in the chain. Null for the first event. |
-| `redacted_fields` | list of string | Fields that were redacted from the payload by the redaction policy. |
+| `redacted_fields` | list of string | Paths in `payload` whose value was replaced with `[REDACTED]` before storage, at any depth (for example `groups[0].up_sql`). Computed from the stored document. It used to be always empty. |
+
+### Event types
+
+`items` is a discriminated union on `event_type`. Every `payload` is a closed object. Fields marked `?` are absent from the stored document when the producer did not set them.
+
+| Event type | Payload |
+| --- | --- |
+| `external_drift_captured` | `captured_before_migration_id`, `capture_version`, `schema_fingerprint_before`, `schema_fingerprint_after` |
+| `external_drift_detected` | `schema_fingerprint_before`, `schema_fingerprint_after`, `access_changed`, `schema_epoch`, `detected_by` |
+| `migration_apply_blocked` | `code`, `message` |
+| `migration_apply_failed` | `code`, `message`, `migration_id`, `migration_version` |
+| `migration_apply_window_created` | `apply_window_id`, `scope` |
+| `migration_apply_window_updated`, `migration_apply_window_deleted` | `apply_window_id` |
+| `migration_approval_approved`, `migration_approval_rejected` | `approval_request_id`, `decision` |
+| `migration_approval_cancelled` | `approval_request_id`, `reason` |
+| `migration_approval_commented` | `approval_request_id`, `comment_id` |
+| `migration_approval_expired` | `approval_request_id` |
+| `migration_approval_requested` | `approval_request_id`, `required_approvals`, `reasons`, `backup_id` |
+| `migration_conflict_ai_explained` | `advisory`, `safety` |
+| `migration_conflict_converted_to_rename` | `source_migration_id`, `rename_migration_id`, `suggestion_index`, `comment` |
+| `migration_conflict_detected`, `migration_conflict_resolved` | `snapshot_id`, `payload_hash`, `conflict_count`, `resolution`, `conflict_snapshot` |
+| `migration_force_applied` | `force_audit_id`, `reason`, `backup_id`, `force_role` |
+| `migration_force_audit_retention_updated` | `force_audit_id`, `retention_hold`, `retained_until`, `reason` |
+| `migration_governance_policy_updated` | `policy_id`, `version`, `idempotency_key` |
+| `migration_promotion_applied` | `promotion_run_id`, `bundle_checksum`, `item_count` |
+| `migration_promotion_apply_started` | `promotion_run_id`, `bundle_checksum`, `item_count`, `resumed_from_status` |
+| `migration_promotion_cancel_requested` | `promotion_run_id`, `bundle_checksum`, `previous_status?`, `remaining_item_ids?`, `remaining_item_count?` |
+| `migration_promotion_cancelled` | `promotion_run_id`, `bundle_checksum`, `before_item_id`, `status` |
+| `migration_promotion_drift_checked` | `promotion_run_id`, `bundle_export_id`, `status` |
+| `migration_promotion_environment_created` | `environment_id`, `name`, `kind`, `promotion_order`, `requires_approval`, `requires_backup` |
+| `migration_promotion_environment_deleted` | `environment_id` |
+| `migration_promotion_environment_updated` | `environment_id`, `updates` |
+| `migration_promotion_imported` | `promotion_run_id`, `bundle_checksum`, `target_migration_ids`, `source_to_target_migration_ids`, `status` |
+| `migration_promotion_item_already_applied`, `migration_promotion_item_applying`, `migration_promotion_item_applied` | `promotion_run_id`, `bundle_checksum`, `item_id`, `target_migration_id` |
+| `migration_promotion_item_failed` | `promotion_run_id`, `bundle_checksum`, `item_id`, `code?`, `target_migration_id?`, `error?`, `applied_item_count?`, `remaining_item_count?`, `partial_application?`, `resume_supported?`, `resume_point?`, `terminal_status?` |
+| `migration_promotion_status_changed` | `status`, `promotion_run_id?`, `previous_status?`, `reason?`, `migration_id?`, `environment_id?`, `promotion_id?`, `message?` |
+| `migration_series_archived`, `migration_series_restored` | `series_id`, `previous_status`, `new_status` |
+| `migration_series_created` | `series_id`, `name`, `base_migration_id`, `copy_pending_changes`, `copied_migration_count`, `activated`, `idempotency_key` |
+| `migration_series_deleted` | `series_id`, `series_name` |
+| `migration_series_merged` | `source_series_id`, `target_series_id`, `mode`, `moved_migration_ids`, `squashed_migration_id`, `comparison_merge_status`, `active_series_switched_to_target`, `resolutions` |
+| `migration_series_rebased` | `source_series_id`, `target_series_id`, `target_migration_id`, `previous_base_migration_id`, `new_base_migration_id`, `moved_migration_ids` |
+| `migration_series_switched` | `previous_series_id`, `new_series_id`, `pending_count`, `warnings`, `idempotency_key`, `request_hash` |
+| `migration_series_updated` | `series_id`, `changes` |
+| `migration_split` | `request_hash`, `original_migration_id`, `new_migration_ids`, `groups`, `cancelled_approval_requests`, `comment` |
+
+An audit row is never rewritten or dropped. A row whose type is not listed, or whose payload no longer fits, comes back as `event_type: "legacy_unclassified"` with `recorded_event_type` and the stored `payload` untouched. Show it as recorded and do not interpret it.
+
+Notes:
+
+- `migration_promotion_status_changed` is written by two producers. The sweep of abandoned runs sets `promotion_run_id`, `previous_status` and `reason`. The status notification sets `migration_id`, `environment_id`, `promotion_id` and `message`. Fields the producer did not set are absent.
+- `migration_conflict_detected` and `migration_conflict_resolved` carry the conflict snapshot kept in the migration's metadata, with its report in the versioned conflict report shape and its resolution as a union on `strategy`.
+- A promotion item failure for a missing target migration records only `item_id` and `code`. An apply failure records the counts, `error` and `resume_point`.
 
 ### Backend behavior
 
@@ -2973,7 +3063,7 @@ Status: `200`
 | `event_retention_days` | integer or null | How long governance events are retained. |
 | `bundle_retention_days` | integer or null | How long promotion bundles are retained. |
 | `ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
-| `sql_preview_redaction_policy` | object | Redaction rules for SQL previews in governance responses. |
+| `sql_preview_redaction_policy` | object | Always the same closed shape, each setting `null` for the server default: `redact_all_sql`, `replacement`, `redact_literals`, `literal_replacement`, `max_length` (16 to 2000), `additional_patterns` (up to 50 `{pattern, replacement}` rules, patterns are regular expressions, and all of a policy's patterns share a 0.1 second budget per snippet) and `sensitive_keywords` (up to 50). A snippet whose patterns exceed that budget is not shown: it is replaced by `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
 | `rewind_allowed` | boolean | Whether time-travel rewind is permitted for this connection. Defaults to `false`. |
 | `rewind_max_hops` | integer or null | Maximum number of migrations a single rewind can traverse. |
 | `rewind_requires_reversible_only` | boolean | Whether rewind is restricted to migrations that have rollback SQL. Defaults to `true`. |
@@ -3054,7 +3144,7 @@ Body: `application/json`
 | `event_retention_days` | integer | No | 1-3650 | Governance event retention period. |
 | `bundle_retention_days` | integer | No | 1-3650 | Promotion bundle retention period. |
 | `ai_advisory_retention_days` | integer | No | 1-3650 | AI advisory retention period. |
-| `sql_preview_redaction_policy` | object | No | Max 50 rules | Redaction rules for SQL previews. |
+| `sql_preview_redaction_policy` | object | No | Closed: only the settings listed under the policy response; a pattern that is not a valid regular expression, or any other key, is a `422` | Redaction rules for SQL previews. A snippet whose patterns exceed their time budget is withheld and shown as `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
 | `rewind_allowed` | boolean | No | — | Whether time-travel rewind is permitted for this connection. |
 | `rewind_max_hops` | integer | No | 1-10000 | Maximum number of migrations a single rewind can traverse. |
 | `rewind_requires_reversible_only` | boolean | No | — | Whether rewind is restricted to migrations that have rollback SQL. |
@@ -3215,10 +3305,10 @@ Status: `200`
       "connection_id": "UUID",
       "migration_id": "UUID",
       "event_id": "UUID",
-      "notification_type": "approval_request_created",
+      "notification_type": "approval_comment",
       "recipient_user_id": "UUID",
-      "channel": "email",
-      "payload": {},
+      "channel": "in_app",
+      "payload": {"approval_request_id": "UUID", "comment_id": "UUID"},
       "status": "pending",
       "attempt_count": 0,
       "next_attempt_at": "2026-06-28T12:05:00+00:00",
@@ -3239,10 +3329,10 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | UUID | Stable notification identifier. |
-| `notification_type` | string | The governance event type that triggered this notification. |
+| `notification_type` | string | The discriminator. One of the types in the table below, or `legacy_unclassified` for a stored row this contract does not classify. |
 | `recipient_user_id` | UUID or null | The target user. |
 | `channel` | string | Delivery channel. |
-| `payload` | object | Notification payload (template data). |
+| `payload` | object | The payload recorded for that `notification_type`, listed below. A legacy row carries the stored document as given, plus `recorded_notification_type`. |
 | `status` | string | One of: `pending`, `sent`, `failed`, `dead_lettered`, `cancelled`. |
 | `attempt_count` | integer | Number of delivery attempts. |
 | `next_attempt_at` | datetime | When the next delivery attempt is scheduled. |
@@ -3251,6 +3341,22 @@ Status: `200`
 | `dispatch_locked_until` | datetime or null | Lock expiry for the current dispatch attempt. |
 | `claimed_at` | datetime or null | When the notification was claimed for dispatch. |
 | `sent_at` | datetime or null | When the notification was successfully delivered. |
+
+Each notification type is its own response member, so narrowing on `notification_type` narrows `payload`. Every payload is a closed object. `title`, `message` and `action_url` in a payload are shown to the recipient by the in-app channel. Sensitive keys (`sql`, `email`, anything with `password`, `secret` or `token`) are redacted before storage.
+
+| `notification_type` | `payload` | Fields |
+| --- | --- | --- |
+| `approval_comment` | `ApprovalCommentNotice` | `approval_request_id` (UUID), `comment_id` (UUID) |
+| `approval_completed` | `ApprovalStatusNotice` | `approval_request_id` (UUID), `status` (`pending` or `approved` or `rejected` or `cancelled` or `expired`), `reason` (string or null) |
+| `approval_rejected` | `ApprovalStatusNotice` | `approval_request_id` (UUID), `status` (`pending` or `approved` or `rejected` or `cancelled` or `expired`), `reason` (string or null) |
+| `approval_reminder` | `ApprovalReminderNotice` | `approval_request_id` (UUID), `status` (`pending` or `approved` or `rejected` or `cancelled` or `expired`), `expires_at` (datetime or null), `title` (string), `message` (string) |
+| `approval_requested` | `ApprovalRequestedNotice` | `migration_id` (UUID), `approval_request_id` (UUID), `backup_id` (UUID or null) |
+| `blocked_apply` | `BlockedApplyNotice` | `code` (string), `migration_id` (UUID) |
+| `external_drift_detected` | `ExternalDriftNotice` | `connection_id` (UUID) |
+| `failed_apply` | `FailedApplyNotice` | `code` (string), `message` (string), `migration_id` (UUID), `migration_version` (string or null) |
+| `force_apply` | `ForceApplyNotice` | `migration_id` (UUID), `force_audit_id` (UUID), `forced_by` (UUID or null), `backup_id` (UUID or null), `title` (string), `message` (string) |
+| `migration_series_created` | `SeriesCreatedNotice` | `series_id` (UUID), `name` (string), `activated` (boolean), `copied_migration_count` (integer) |
+| `promotion_status_changed` | `PromotionStatusChangedPayload` | `status` (string), `promotion_run_id` (UUID or null), `previous_status` (`draft` or `drift_checking` or `blocked` or `ready` or `applying` or `applied` or `failed` or `failed_partial` or `cancelled` or `cancelled_after_partial_failure` or `abandoned` or null), `reason` (`abandoned_after_timeout` or null), `migration_id` (UUID or null), `environment_id` (UUID or null), `promotion_id` (UUID or null), `message` (string or null) |
 
 ### Backend behavior
 
@@ -3420,7 +3526,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `dispatch_token` | UUID | Use this token when calling sent/failed/retry endpoints. |
-| `items` | list | List of claimed `NotificationOutboxResponse` objects. |
+| `items` | list | List of claimed notifications (the `notification_type` union above). |
 | `claimed_count` | integer | Number of notifications claimed. |
 | `locked_until` | datetime | When the lock expires. Complete dispatch before this time. |
 
@@ -3487,7 +3593,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns the updated `NotificationOutboxResponse` with `status: "sent"`.
+Returns the updated notification (the `notification_type` union) with `status: "sent"`.
 
 ### Backend behavior
 
@@ -3553,7 +3659,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns the updated `NotificationOutboxResponse` with `status: "failed"` and incremented `attempt_count`.
+Returns the updated notification (the `notification_type` union) with `status: "failed"` and incremented `attempt_count`.
 
 ### Backend behavior
 
@@ -3619,7 +3725,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns the updated `NotificationOutboxResponse` with `status: "pending"` and new `next_attempt_at`.
+Returns the updated notification (the `notification_type` union) with `status: "pending"` and new `next_attempt_at`.
 
 ### Backend behavior
 
@@ -3683,7 +3789,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns the updated `NotificationOutboxResponse` with `status: "dead_lettered"`.
+Returns the updated notification (the `notification_type` union) with `status: "dead_lettered"`.
 
 ### Backend behavior
 
@@ -3746,7 +3852,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns the updated `NotificationOutboxResponse` with `status: "cancelled"`.
+Returns the updated notification (the `notification_type` union) with `status: "cancelled"`.
 
 ### Backend behavior
 
@@ -3859,10 +3965,15 @@ Errors use the governance error envelope:
 
 ```json
 {
+  "error": "Requires viewer role.",
+  "code": "INSUFFICIENT_ROLE",
   "detail": {
     "code": "INSUFFICIENT_ROLE",
-    "message": "Requires viewer role."
-  }
+    "message": "Requires viewer role.",
+    "required_role": "viewer",
+    "current_role": null
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -4187,7 +4298,7 @@ Status: `201`
 | `source_series_id` | UUID | Series on the source connection. |
 | `status` | string | Promotion lifecycle status. |
 | `bundle_checksum` | string | SHA-256 checksum of the migration bundle. |
-| `drift_report` | object | Drift analysis results (empty until drift-check runs). |
+| `drift_report` | object or null | `null` until a drift check has run. Then `{status (clean, warning, requires_review, hard_block), findings, introspection_timestamp, target_schema_epoch, target_schema_checksum, expected_schema_checksum, expected_base_source}`. Each finding has `code` (a closed set: `MISSING_EXTENSION`, `MISSING_PREREQUISITE_OBJECT`, `TARGET_ONLY_CHANGE`, `COLUMN_DEFAULT_DRIFT`, `AFFECTED_OBJECT_DRIFT`, `INDEX_DRIFT`, `PRIMARY_KEY_DRIFT`, `FOREIGN_KEY_DRIFT`, `UNIQUE_CONSTRAINT_DRIFT`, `CHECK_CONSTRAINT_DRIFT`, `RLS_DRIFT`, `POLICY_DRIFT`, `ENUM_DRIFT`, `APPLIED_SOURCE_CHECKSUM_MISMATCH`, `SOURCE_ALREADY_APPLIED_DIFFERENT_ID`, `MISSING_MIGRATION_EXTENSION_PREREQUISITE`), `severity` (`hard_block`, `requires_review`, `warning`), `message`, and the keys that kind of finding has (`extension`, `object_key`, `scope`, `object_kind`, `schema_name`, `table_name`, `object_name`, `drift_category`, `review_reason`, `hard_block_reason`, `source_migration_id`, `target_migration_id`); the rest are `null`. |
 | `created_by` | UUID or null | Actor who initiated the promotion. |
 | `created_at` | string or null | ISO timestamp. |
 | `updated_at` | string or null | ISO timestamp. |
@@ -4252,8 +4363,8 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `expected_base_schema` | object | No | -- | Override the expected base schema. If omitted, the backend resolves it from the bundle or by introspecting the source. |
-| `target_live_schema` | object | No | -- | Override the target live schema. If omitted, the backend introspects the target connection. |
+| `expected_base_schema` | object | No | A full schema snapshot, the shape `GET /schema/{connection_id}` returns | Override the expected base schema. If omitted, the backend resolves it from the bundle or by introspecting the source. |
+| `target_live_schema` | object | No | A full schema snapshot, as above | Override the target live schema. If omitted, the backend introspects the target connection. |
 | `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the target connection. |
 
 ```json
@@ -4271,7 +4382,7 @@ Returns the updated `PromotionRunResponse` with `drift_report` populated and `st
 | Field | Type | Notes |
 | --- | --- | --- |
 | `status` | string | `ready` if drift is acceptable, `blocked` if hard drift detected. |
-| `drift_report` | object | Full drift analysis result including status, findings, and recommendations. |
+| `drift_report` | object | The drift report described under `PromotionRunResponse`. |
 
 ### Backend behavior
 
@@ -4479,7 +4590,7 @@ Body: `application/json`
 | `current_target_schema_epoch` | integer | No | -- | Optimistic concurrency: the schema epoch the frontend last saw on the target. |
 | `current_target_schema_checksum` | string | No | 1-128 characters | Optimistic concurrency: the schema checksum the frontend last saw. |
 | `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name. |
-| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. |
+| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. The caller's role must be in the target connection's `force_apply_allowed_roles`, or the request gets `403` `INSUFFICIENT_ROLE`. |
 | `force_reason` | string | No | 1-2000 characters. Required when `force_apply=true`. | Stored in audit history. |
 | `confirmed` | boolean | No | Defaults to `false` | Required for destructive or security-sensitive promotions. |
 | `confirm_token` | string | No | 8-512 characters | Required for destructive or security-sensitive promotions. |
@@ -4647,8 +4758,8 @@ Status: `200`
 | `signature` | string or null | Cryptographic signature if signing is enabled. |
 | `expires_at` | string or null | ISO timestamp when the bundle expires. |
 | `encryption_key_id` | string or null | Key identifier if bundle encryption is enabled. |
-| `redaction_summary` | object | Summary of any credential redactions applied to the bundle. |
-| `bundle` | object | Full migration bundle payload including migrations and metadata. |
+| `redaction_summary` | object or null | `{redacted, policy}`. |
+| `bundle` | object | The signed bundle, closed shape: `format_version`, `canonicalization_version`, `workspace_id`, `source_connection_id`, `source_series_id`, `base_migration_id`, `created_at`, `bundle_checksum`, `signature`, `expected_base` (`{source, captured_at, schema_checksum, schema}` with a full schema snapshot, absent when none was captured) and `migrations`, each `{source_migration_id, version, label, label_redacted, checksum, executable_sql_checksum, up_sql, down_sql, executable_sql, preview_sql_redacted, parent_source_migration_id, order_index, generated_by, meta}`. |
 
 ### Backend behavior
 
@@ -5428,9 +5539,9 @@ Status: `200`
   "migrations_only_in_target": [],
   "affected_object_overlap": [],
   "sql_checksum_overlap": [],
-  "conflict_severity_summary": {},
-  "projected_validation": {},
-  "projection_uncertainty": {},
+  "conflict_severity_summary": {"severity": "none", "affected_object_overlap_count": 0, "sql_checksum_overlap_count": 0, "destructive_overlap": false, "warning_count": 0},
+  "projected_validation": {"valid": true, "checks": [], "codes": [], "error_codes": [], "projection_complete": true},
+  "projection_uncertainty": {"uncertain": false, "codes": [], "fallback": null, "unsupported_sql_fragments": null},
   "merge_status": "clean",
   "warnings": []
 }
@@ -5444,11 +5555,11 @@ Status: `200`
 | `common_ancestor_status` | string | Status of the common ancestor search. |
 | `migrations_only_in_source` | array | Migrations in the source but not the target. |
 | `migrations_only_in_target` | array | Migrations in the target but not the source. |
-| `affected_object_overlap` | array | Database objects touched by both series. Indicates potential conflicts. |
-| `sql_checksum_overlap` | array | Migrations with identical SQL checksums across both series (duplicates). |
-| `conflict_severity_summary` | object | Aggregated conflict severity across the comparison. |
-| `projected_validation` | object | Schema projection validation results. |
-| `projection_uncertainty` | object | SQL statements that could not be projected. |
+| `affected_object_overlap` | array | Objects both series change: `conflict_id`, `type`, `schema_name`, `table_name`, `name`, `severity` (`hard_blocked` or `review`), `is_destructive`, `source_migrations` and `target_migrations` (each `{migration_id, version, operation, source}`, where `source` is `metadata` or `sql_parser`) and `suggested_strategies` (`rebase`, `squash`, `rename`, `accept`). |
+| `sql_checksum_overlap` | array | `{checksum, source_migrations, target_migrations}`: migrations with identical SQL on both sides. |
+| `conflict_severity_summary` | object | `severity` (`none`, `warning`, `review`, `hard_blocked`), the two overlap counts, `destructive_overlap` and `warning_count`. |
+| `projected_validation` | object | `valid`, `checks` (each `{code, passed, severity, message}` plus the fields that check has: `migration_id`, `statement_index`, `object_ref`, `risk_level`, `required_approvals`, `policy`, `next_window`), `codes`, `error_codes`, and when a full projection ran `projection_complete`, `projection_confidence` (`complete`, `partial`, `unsupported`), `projection_errors`, `governance_policy_checks`, `full_projection_ran`, `base_schema_epoch`, `projected_schema_epoch_marker`. Keys a pass did not produce are `null`. |
+| `projection_uncertainty` | object | `uncertain`, `codes`, `fallback` and, when a full projection ran, `unsupported_sql_fragments` (`migration_id`, `statement_index`, `reason`, `redacted_sql_snippet`). |
 | `merge_status` | string | Overall merge readiness: `clean`, `conflicts`, or `blocked`. |
 | `warnings` | array of strings | Human-readable warnings about the comparison. |
 
@@ -5899,8 +6010,16 @@ Status: `200`
   "generated_at": "2026-06-28T12:00:00+00:00",
   "status": "pass",
   "total_findings": 0,
-  "checks": {},
-  "backfill_safety": {}
+  "checks": {
+    "orphaned_series_ids": {"count": 0, "items": []},
+    "...": "the other eleven checks, same shape"
+  },
+  "backfill_safety": {
+    "migration_series_backfill_required": false,
+    "approval_backfill_required": false,
+    "event_backfill_required": false,
+    "deployment_lifecycle_boundary": "Lifecycle events that cannot be reconstructed start at this diagnostic/deployment boundary."
+  }
 }
 ```
 
@@ -5913,7 +6032,7 @@ Status: `200`
 | `status` | string | `pass` or `warning`. Overall diagnostic status. |
 | `total_findings` | integer | Total number of findings across all checks. |
 | `checks` | object | Per-check diagnostic results. |
-| `backfill_safety` | object | Backfill safety analysis results. |
+| `backfill_safety` | object | `migration_series_backfill_required`, `approval_backfill_required`, `event_backfill_required` (booleans) and `deployment_lifecycle_boundary` (text). `checks` is a closed object of twelve checks, each `{count, items}` with its own item shape (every item carries `id`, `workspace_id`, `connection_id` where it is about a row). |
 
 ### Backend behavior
 
@@ -6093,13 +6212,26 @@ Status: `200`
   "migration_id": "uuid",
   "connection_id": "uuid",
   "advisory": {
-    "summary": "string",
-    "explanation": "string",
-    "recommended_resolution": "string"
+    "contract": "migration_conflict_ai_explanation.v1",
+    "model": "string | null",
+    "model_version": "string | null",
+    "generated_at": "2026-06-28T12:00:00Z",
+    "generated_by": "actor id",
+    "retained_until": "datetime | null",
+    "advisory_only": true,
+    "explanation": "text, at most 8000 characters",
+    "context_hash": "sha256-hex-string",
+    "latency_ms": 1200,
+    "safety": { "...": "see safety below" }
   },
   "safety": {
-    "risk_level": "string",
-    "concerns": []
+    "input_sanitized": true,
+    "sql_bounded_and_redacted": true,
+    "can_change_conflict_state": false,
+    "can_approve": false,
+    "can_force_apply": false,
+    "can_modify_sql": false,
+    "can_bypass_deterministic_recommendations": false
   }
 }
 ```
@@ -6109,8 +6241,10 @@ Status: `200`
 | `contract` | string | Always `"migration_conflict_ai_explanation.v1"`. |
 | `migration_id` | UUID | The migration analyzed. |
 | `connection_id` | UUID | The connection. |
-| `advisory` | object | AI-generated advisory with summary, explanation, and resolution recommendation. |
-| `safety` | object | AI safety assessment with risk level and concerns. |
+| `advisory` | object | The explanation as text (`explanation`) plus provenance: model, `generated_at`, `retained_until`, `context_hash`, `latency_ms`. `advisory_only` is always `true`. |
+| `safety` | object | What the advisory is guaranteed not to have done. The `can_*` flags are always `false`: an advisory cannot change conflict state, approve, force-apply or modify SQL. |
+
+The same `safety` object appears inside `advisory`. The durable event `migration_conflict_ai_explained` records the advisory without `explanation`.
 
 ### Backend behavior
 
@@ -6128,9 +6262,7 @@ Status: `200`
 ### Frontend behavior
 
 - Show a loading spinner while the AI processes.
-- On success, display `advisory.summary` prominently and `advisory.explanation` in an expandable section.
-- Show `safety.risk_level` as a colored badge.
-- Show `safety.concerns` as a warning list.
+- On success, display `advisory.explanation` and label it as advisory only. There is no summary or resolution recommendation: use `recommended_actions` from the conflict diff for those.
 - On 429, show "AI quota exceeded" and suggest trying later.
 - On 503, show "AI temporarily unavailable."
 
@@ -6316,7 +6448,7 @@ Status: `200`
 | `contract` | string | Always `"migration_rename_resolution_suggestion.v1"`. |
 | `migration_id` | UUID | The migration analyzed. |
 | `connection_id` | UUID | The connection. |
-| `suggestions` | array | List of rename resolution suggestions with old/new names, object type, and SQL. |
+| `suggestions` | array | Each suggestion is `{confidence (high, medium, low), old_object, new_object, generated_sql_suggestion, risks, required_approval, required_confirmation, resolution_path, auto_apply (always false), statement_indexes}`. Objects are `{type (column or table), schema_name, table_name, name, data_type, signature}`; `data_type` is set for a column and `signature` (a list of `{column, data_type}`, no longer `[name, type]` pairs) for a table, the other is `null`. |
 | `risks` | array of strings | Human-readable risks associated with the suggestions. |
 | `required_approval` | boolean | Whether applying this suggestion requires governance approval. |
 | `required_confirmation` | boolean | Whether applying this suggestion requires explicit confirmation. |
@@ -6358,6 +6490,12 @@ Status: `200`
 ## Changelog
 
 
+
+### 2026-11-22 BREAKING
+
+**Changed**
+- Every non-role `403` carries a code: `WORKSPACE_CONTEXT_REQUIRED`, `RESOURCE_SCOPE_VIOLATION`. See [Coded 403s](./teams.md#coded-403s).
+- A force-apply by a role outside `force_apply_allowed_roles` is now refused with `403` `INSUFFICIENT_ROLE` before any work, on `POST /{connection_id}/{migration_id}/apply`, `POST /{connection_id}/apply-all` and `POST /promotion-runs/{id}/apply`. It was `409` with no role fields. `detail.allowed_roles` carries the policy's list.
 
 ### 2026-11-19 NON-BREAKING
 

@@ -1,0 +1,115 @@
+import { existsSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { AccessContext } from "#lib/domain/access/can.ts";
+import { NAV, navFor, type NavLevel } from "./nav.ts";
+import { pageExists, pathOf, routeIdOf, type RouteId } from "./routes.ts";
+import { pageTitle } from "./title.ts";
+
+const WS = "0f3c1c7e-5a21-4c0e-9d49-2b1a6f9d8e10";
+const CONN = "3a9e1f20-6b7c-4d8e-9f01-a2b3c4d5e6f7";
+const params = { workspaceId: WS, connectionId: CONN };
+
+const ALL: ReadonlySet<RouteId> = new Set(
+  Object.values(NAV).flatMap((groups) => groups.flatMap((g) => g.entries.map((e) => e.route)))
+);
+
+const owner: AccessContext = { role: "owner" };
+const viewer: AccessContext = { role: "viewer" };
+const guest: AccessContext = { role: null, guest: true };
+
+const ids = (level: NavLevel, access: AccessContext | null, pages = ALL) =>
+  navFor(level, { params, access, current: null }, pages).flatMap((s) => s.items.map((i) => i.id));
+
+describe("routes", () => {
+  it("turns page files into route ids", () => {
+    expect(routeIdOf("/src/routes/+page.svelte")).toBe("/");
+    expect(routeIdOf("/src/routes/(account)/workspaces/+page.svelte")).toBe(
+      "/(account)/workspaces"
+    );
+    expect(routeIdOf("/src/routes/w/[workspaceId]/+page.svelte")).toBe("/w/[workspaceId]");
+  });
+
+  it("builds a path with groups removed and parameters filled, and refuses a hole", () => {
+    expect(pathOf("/(account)/workspaces", {})).toBe("/workspaces");
+    expect(pathOf("/w/[workspaceId]/c/[connectionId]/tables", params)).toBe(
+      `/w/${WS}/c/${CONN}/tables`
+    );
+    expect(() => pathOf("/w/[workspaceId]", {})).toThrow(/workspaceId/);
+  });
+
+  it("knows exactly the pages on disk, for every route the navigation names", () => {
+    for (const route of ALL) {
+      expect(pageExists(route), route).toBe(existsSync(`src/routes${route}/+page.svelte`));
+    }
+    expect(pageExists("/(site)")).toBe(true);
+  });
+});
+
+describe("NAV", () => {
+  it("names each route once per level and fills only the parameters it is given", () => {
+    for (const [level, groups] of Object.entries(NAV)) {
+      const routes = groups.flatMap((g) => g.entries.map((e) => e.route));
+      expect(new Set(routes).size, level).toBe(routes.length);
+      for (const route of routes) expect(() => pathOf(route, params)).not.toThrow();
+    }
+  });
+
+  it("shows nothing whose page does not exist", () => {
+    for (const level of Object.keys(NAV) as NavLevel[]) {
+      expect(ids(level, owner, new Set())).toEqual([]);
+    }
+  });
+
+  it("asks can() in a workspace: a viewer loses admin reads, a guest loses member pages", () => {
+    expect(ids("workspace", owner)).toEqual([
+      "home",
+      "connections",
+      "members",
+      "share-links",
+      "audit",
+      "settings",
+    ]);
+    expect(ids("workspace", viewer)).toEqual(["home", "connections", "members", "settings"]);
+    expect(ids("workspace", guest)).toEqual(["home", "connections"]);
+    expect(ids("connection", guest)).toEqual(["overview", "tables", "schema"]);
+  });
+
+  it("never shows an entry with an action when there is no one to ask about", () => {
+    expect(ids("workspace", null)).toEqual([]);
+  });
+
+  it("keeps the admin groups in F1 order and drops an empty group", () => {
+    const sections = navFor(
+      "admin",
+      { params, access: null, current: null },
+      new Set(["/admin/audit"])
+    );
+    expect(sections.map((s) => s.id)).toEqual(["audit"]);
+    expect(navFor("admin", { params, access: null, current: null }, ALL).map((s) => s.id)).toEqual([
+      "main",
+      "people",
+      "tenants",
+      "support",
+      "billing",
+      "platform",
+      "audit",
+    ]);
+  });
+
+  it("marks the entry for the page on screen", () => {
+    const [section] = navFor(
+      "connection",
+      { params, access: owner, current: "/w/[workspaceId]/c/[connectionId]/tables" },
+      ALL
+    );
+    expect(section.items.find((i) => i.current)?.id).toBe("tables");
+  });
+});
+
+describe("pageTitle", () => {
+  it("puts the most specific part first and skips empty parts", () => {
+    expect(pageTitle("Columns", "users")).toBe("Columns · users · Calyphant");
+    expect(pageTitle(null, "", "Members")).toBe("Members · Calyphant");
+    expect(pageTitle()).toBe("Calyphant");
+  });
+});

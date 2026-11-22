@@ -1,0 +1,45 @@
+import { ACCOUNT, isWorkspaceId, listWorkspaces, workspace } from "#lib/api/index.ts";
+import { WORKSPACE_ROLE } from "#lib/features/access/freshness.ts";
+import { away, toLogin, unavailable } from "#lib/server/guards.ts";
+import { error } from "@sveltejs/kit";
+import type { LayoutServerLoad } from "./$types";
+
+/**
+ * A workspace needs a token minted for it (F13, C5): the person's own, through the refresh, or a
+ * share-link guest session. A refusal is about the workspace, not the session, so the person goes
+ * back to their workspaces and is told why. While a staff member views as another user no
+ * workspace opens at all (admin.md: the token is account-level).
+ */
+export const load: LayoutServerLoad = async ({ locals, params, url, cookies, depends }) => {
+  // Reloaded alone when the role may have changed (F2, `features/access/freshness.ts`).
+  depends(WORKSPACE_ROLE);
+  if (!isWorkspaceId(params.workspaceId)) error(404);
+  if (locals.session.viewingAs()) {
+    away(cookies, "/workspaces", "workspace_closed_while_viewing");
+  }
+  const outcome = await locals.session.ensure(workspace(params.workspaceId));
+  if (outcome === "ended") toLogin(url);
+  if (outcome === "forbidden") away(cookies, "/workspaces", "workspace_unavailable");
+  if (outcome === "unavailable") unavailable();
+  const access = locals.session.workspaceAccess(params.workspaceId);
+  if (access === null) unavailable();
+  if (access === "guest") {
+    // A guest holds no account, so there is no user, workspace list or role to read.
+    return { workspaceId: params.workspaceId, access, user: null, name: null, role: null };
+  }
+  // The role decides what the shell offers (F2); the backend still checks every call (C7). The
+  // list is the only read that carries it, and a failure leaves the role unknown, which fails
+  // closed rather than blocking the page.
+  const [user, mine] = await Promise.all([
+    locals.session.user(),
+    listWorkspaces(locals.session.client(ACCOUNT)).catch(() => null),
+  ]);
+  const summary = mine?.find((ws) => ws.id === params.workspaceId) ?? null;
+  return {
+    workspaceId: params.workspaceId,
+    access,
+    user,
+    name: summary?.name ?? null,
+    role: summary?.role ?? null,
+  };
+};

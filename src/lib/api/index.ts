@@ -5,10 +5,13 @@ export {
   fieldErrorsOf,
   isApiError,
   nextActionsOf,
+  roleRefusalOf,
   toApiError,
   type FieldError,
   type NextAction,
 } from "./errors";
+// Request-body schemas for forms (decision D4), added as each form is built.
+export { zAccessRequestBody } from "./generated/zod.gen";
 export { apiBase } from "./config";
 export { publicClient } from "./public";
 export { createApiClient, type Client } from "./client";
@@ -21,17 +24,64 @@ export {
   workspace,
   type Scope,
 } from "./scope";
-export { GUEST_SESSION_ENDED, REFRESH_REQUIRED, SESSION_ENDED } from "./proxy-fetch";
+export {
+  GUEST_SESSION_ENDED,
+  IMPERSONATION_ENDED,
+  IMPERSONATION_NO_WORKSPACE,
+  REFRESH_REQUIRED,
+  SESSION_ENDED,
+  SUPPORT_SESSION_ENDED,
+} from "./proxy-fetch";
 export { newIdempotencyKey } from "./idempotency";
 export { redeemShareLink, type ShareRedemption } from "./share";
 export {
   browserClient,
+  closeSupportSession,
   enterWorkspace,
   keepSessionFresh,
+  leaveWorkspace,
+  onImpersonationEnded,
+  onRoleRefused,
   onSessionEnded,
   openShareLink,
   signIn,
   signOut,
+  stopImpersonation,
   type ShareAccess,
 } from "./browser";
 export * from "./auth";
+export * from "./staff";
+export { getConnection, listConnections, type ConnectionPage } from "./connections";
+export { listWorkspaces, type WorkspaceSummary } from "./teams";
+export type {
+  InsufficientRoleDetail,
+  ApplyMode,
+  BackupStatus,
+  ConfirmationChallengeWarning,
+  ConfirmationDetail,
+  ConnectionLifecycleState,
+  ConnectionResponse,
+  ConnectionStatus,
+  DiffJobStatus,
+  GovernancePolicyResponse,
+  MessageWarning,
+  MigrationResponse,
+  PlanLimits,
+  RestoreJobResponse,
+  RestoreSessionState,
+  RiskLevel,
+  SchemaChangeApplyResponse,
+  SqlPreviewResponse,
+  WorkspaceRole,
+} from "./generated/types.gen";
+export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";
+export {
+  parseServerMessage,
+  PONG,
+  type ParsedServerMessage,
+  type UiToastMeta,
+  type WorkspaceClientFrame,
+  type WorkspaceEvent,
+  type WorkspaceEventName,
+} from "./realtime";
+export { refreshSession } from "./session-refresh";

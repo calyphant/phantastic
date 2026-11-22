@@ -34,7 +34,7 @@ No hidden rules, no "just look in the backend", no half-known API behavior.
 | Backups | [backups.md](./backups.md) | Backup, restore, schedules, recovery behavior, workspace-configured (BYO-S3) storage, and per-backup health / restore drills. |
 | Billing | [billing.md](./billing.md) | Payments, plans, billing state, and Flutterwave flow. |
 | Connections | [connections.md](./connections.md) | Database connections and connection health. |
-| Extensions | [extensions.md](./extensions.md) | Extension catalogue and extension-related actions. |
+| Extensions | [extensions.md](./extensions.md) | Extension catalog and extension-related actions. |
 | Migrations | [migrations.md](./migrations.md) | Migration planning, applying, governance, and state changes. |
 | Monitoring | [monitoring.md](./monitoring.md) | Health, metrics, operational visibility, and status checks. |
 | Notifications | [notifications.md](./notifications.md) | Email/notification lifecycle, delivery, and user notification settings. |
@@ -46,6 +46,12 @@ No hidden rules, no "just look in the backend", no half-known API behavior.
 | Tables | [tables.md](./tables.md) | Table browsing, editing, imports, and row-level work. |
 | Teams | [teams.md](./teams.md) | Team/workspace membership and team-level behavior. |
 | Users | [users.md](./users.md) | User profile, user state, and account-level behavior. |
+
+## Closed values come from `openapi.json`
+
+A field that carries one of a fixed set of values (a status, kind, role, action, scope, channel and so on) lists that set in `openapi.json` as an enum. Generate the client from that file and switch on the generated type. The domain files describe what each value means and when it appears, not the full list, so a list written here would go stale.
+
+Fields that stay open on purpose (PostgreSQL type names, values recorded on legacy rows, catalog keys, address text, display labels) are listed with their reasons in `tests/test_openapi_closed_strings.py`. See `docs/review/rest-payload-typing-audit.md` for the history and the decisions.
 
 ## The rough rule
 

@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import { expectNoAxeViolations } from "#lib/testing/axe.ts";
+import Fixture from "./tooltip.fixture.svelte";
+
+describe("Tooltip", () => {
+  it("opens on keyboard focus, closes with Escape and keeps focus on the trigger", async () => {
+    const screen = await render(Fixture);
+    const trigger = screen.getByRole("button", { name: "Copy" });
+    // Focus as the keyboard would land on it; a Tab from the runner's frame is not reliable.
+    (trigger.element() as HTMLElement).focus();
+    await expect.element(trigger).toHaveFocus();
+
+    // The trigger is described by the content, which is how a screen reader hears the tooltip.
+    const tip = page.getByText("Copy the connection string");
+    await expect.element(tip).toBeVisible();
+    await expect.element(trigger).toHaveAccessibleDescription("Copy the connection string");
+    await expectNoAxeViolations(document.body);
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+  });
+});

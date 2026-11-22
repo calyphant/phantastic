@@ -4,10 +4,14 @@ import { jwtDecode } from "jwt-decode";
 import {
   ACCOUNT,
   GUEST_SESSION_ENDED,
+  IMPERSONATION_ENDED,
+  IMPERSONATION_NO_WORKSPACE,
   REFRESH_REQUIRED,
+  SUPPORT_SESSION_ENDED,
   SESSION_ENDED,
   apiBase,
   createApiClient,
+  endSupportSession,
   expiryCookie,
   getMe,
   isApiError,
@@ -28,7 +32,25 @@ export const COOKIES = {
   /** Account-scoped access token. */
   account: "caly_account_access",
   refresh: "caly_refresh",
+  /**
+   * A support session token (`type: "support"`). The backend accepts it on `support/session*`
+   * only, and this module never attaches it anywhere else (support.md, Authentication).
+   */
+  support: "caly_support",
+  /**
+   * An impersonation token: account-level (`workspace_id: null`), read-only, at most 15 minutes,
+   * never refreshed (admin.md, `POST /users/{target_user_id}/impersonate`). It sits beside the staff
+   * session, which it never replaces.
+   */
+  impersonate: "caly_impersonate",
 } as const;
+
+/**
+ * The impersonation cookie outlives its token by this much, so a request after the token's end is
+ * told the view ended. Without it the cookie would vanish at expiry and the next call would run as
+ * the staff member under a page that still says "Viewing as".
+ */
+const IMPERSONATION_GRACE_SECONDS = 60 * 60;
 
 const WORKSPACE_PREFIX = "caly_ws_";
 /** Every cookie this module owns starts with this, which is how sign-out finds them all. */
@@ -102,6 +124,22 @@ const unauthorized = (code: string, error: string): Response =>
 const sessionEnded = () => unauthorized(SESSION_ENDED, "Session ended");
 const refreshRequired = () => unauthorized(REFRESH_REQUIRED, "Token refresh required");
 const guestEnded = () => unauthorized(GUEST_SESSION_ENDED, "Share link access ended");
+const impersonationEnded = () => unauthorized(IMPERSONATION_ENDED, "Impersonation ended");
+const supportEnded = () => unauthorized(SUPPORT_SESSION_ENDED, "Support session ended");
+/** Viewing as someone reaches account routes only: the token cannot open a workspace (admin.md). */
+const noWorkspace = (): Response =>
+  Response.json(
+    {
+      code: IMPERSONATION_NO_WORKSPACE,
+      error: "Workspaces are closed while viewing as another user",
+      detail: null,
+      request_id: null,
+    },
+    { status: 403 }
+  );
+
+/** Seconds from now until an ISO time, or `NaN` when it does not parse. */
+const secondsUntil = (iso: string): number => (Date.parse(iso) - Date.now()) / 1000;
 
 async function shareCookie(shareToken: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(shareToken));
@@ -131,6 +169,16 @@ type Refreshed = { token: string } | { failure: Exclude<TokenOutcome, "ok"> };
 export type TokenMode = "refresh" | "defer";
 
 /**
+ * Whose token a call carries. `viewer` is whoever the console is showing: the person, or the user a
+ * staff member is viewing as. `staff` is always the signed-in person's own account token, for
+ * `admin/*` and `support/*`, which refuse impersonation tokens.
+ */
+type Caller = "viewer" | "staff";
+
+/** The impersonation cookie's state: a usable token, one past its end, or none at all. */
+type Impersonation = { live: string } | "ended" | null;
+
+/**
  * One per request. Holds the person's tokens (read from httpOnly cookies, never exposed to the
  * browser) and applies the refresh rules from `.agents/skills/auth-session`:
  *
@@ -152,6 +200,7 @@ export class Session {
   #inflight = new Map<string, Promise<Refreshed>>();
   #clients = new Map<string, Client>();
   #user: Promise<UserResponse | null> | null = null;
+  #staffUser: Promise<UserResponse | null> | null = null;
   #ended = false;
 
   constructor(cookies: Cookies, fetchFn: typeof fetch) {
@@ -165,6 +214,9 @@ export class Session {
       if (name.startsWith(WORKSPACE_PREFIX))
         this.#drop(workspace(name.slice(WORKSPACE_PREFIX.length)));
     }
+    // A new sign-in is a new person: views and sessions opened by the last one do not carry over.
+    this.#cookies.delete(COOKIES.impersonate, { path: "/" });
+    this.#cookies.delete(COOKIES.support, { path: "/" });
     this.#store(ACCOUNT, tokens);
     this.#ended = false;
     this.#user = null;
@@ -205,6 +257,22 @@ export class Session {
     this.#cookies.delete(expiryCookie(scope), { path: "/" });
   }
 
+  /**
+   * Forget everything this browser holds for one workspace: its token, a guest session, and the
+   * share-link mapping that would resume one. Used after a kill event (`workspace_deleted`,
+   * `member_left`, `share_link_revoked`), when the access that authorised it no longer exists.
+   * The account session and other workspaces are left alone.
+   */
+  leaveWorkspace(workspaceId: string): void {
+    this.#drop(workspace(workspaceId));
+    this.#cookies.delete(guestCookie(workspaceId), { path: "/" });
+    for (const { name, value } of this.#cookies.getAll()) {
+      if (name.startsWith(SHARE_PREFIX) && value === workspaceId) {
+        this.#cookies.delete(name, { path: "/" });
+      }
+    }
+  }
+
   #clear(): void {
     for (const { name } of this.#cookies.getAll()) {
       if (name.startsWith(OWN_PREFIX)) this.#cookies.delete(name, { path: "/" });
@@ -228,7 +296,56 @@ export class Session {
       : null;
   }
 
-  /** What can be sent for the scope right now. Never refreshes. */
+  #impersonationState(): Impersonation {
+    const token = this.#cookies.get(COOKIES.impersonate);
+    if (!token) return null;
+    return secondsLeft(token) > MIN_USABLE_SECONDS ? { live: token } : "ended";
+  }
+
+  /**
+   * Start viewing as another user with the token `POST /admin/users/{id}/impersonate` returned. The
+   * staff session's cookies stay as they are, so stopping returns to it with nothing to restore.
+   */
+  startImpersonation(token: string, expiresAt: string): void {
+    const fromClaims = secondsLeft(token);
+    const fromBody = secondsUntil(expiresAt);
+    const life = Math.min(
+      fromClaims > 0 ? fromClaims : Number.POSITIVE_INFINITY,
+      Number.isFinite(fromBody) ? fromBody : FALLBACK_ACCESS_SECONDS
+    );
+    this.#cookies.set(
+      COOKIES.impersonate,
+      token,
+      cookieOptions(life + IMPERSONATION_GRACE_SECONDS)
+    );
+    this.#user = null;
+  }
+
+  /** Stop viewing as another user. Only the impersonation cookie goes. */
+  stopImpersonation(): void {
+    this.#cookies.delete(COOKIES.impersonate, { path: "/" });
+    this.#user = null;
+  }
+
+  /**
+   * The view in force, for the "Viewing as" banner: when the token ends, with the server's clock so
+   * the browser's countdown corrects its own. `null` when the console shows the person's own
+   * session, including once the token has run out.
+   */
+  impersonation(): { expiresAt: string; serverNow: string } | null {
+    const state = this.#impersonationState();
+    if (state === null || state === "ended") return null;
+    const { exp } = claims(state.live);
+    if (exp === undefined) return null;
+    return { expiresAt: new Date(exp * 1000).toISOString(), serverNow: new Date().toISOString() };
+  }
+
+  /** Whether any impersonation cookie is present, live or spent: workspaces stay closed either way. */
+  viewingAs(): boolean {
+    return Boolean(this.#cookies.get(COOKIES.impersonate));
+  }
+
+  /** What can be sent for the scope right now, as the staff member. Never refreshes. */
   #peek(scope: Scope): Credential | null {
     const own = this.#own(scope);
     if (own) return { token: own, guest: false };
@@ -241,6 +358,11 @@ export class Session {
    * any browser-facing route.
    */
   currentToken(scope: Scope): string | null {
+    if (this.viewingAs()) {
+      if (scope.kind === "workspace") return null;
+      const state = this.#impersonationState();
+      return state !== null && state !== "ended" ? state.live : null;
+    }
     return this.#peek(scope)?.token ?? null;
   }
 
@@ -252,17 +374,14 @@ export class Session {
     return "token" in refreshed ? { token: refreshed.token, guest: false } : null;
   }
 
-  /** A usable access token for the scope, refreshing first when it is missing or about to expire. */
-  async accessToken(scope: Scope): Promise<string | null> {
-    return (await this.#credential(scope))?.token ?? null;
-  }
-
   /**
    * Make sure the scope has a token with plenty of life left, and say how that went. This is the
    * browser's refresh call: when another tab renewed the token a moment ago, nothing is spent.
    * For a workspace it tries the person's own membership first and falls back to a guest session.
    */
   async ensure(scope: Scope): Promise<TokenOutcome> {
+    // The staff refresh token would mint a staff workspace token under a "Viewing as" banner.
+    if (scope.kind === "workspace" && this.viewingAs()) return "forbidden";
     if (this.#own(scope, RENEW_AHEAD_SECONDS)) return "ok";
     if (!this.#cookies.get(COOKIES.refresh)) return this.#guest(scope) ? "ok" : "ended";
     const refreshed = await this.#refresh(scope);
@@ -339,6 +458,7 @@ export class Session {
   }
 
   async #doRefresh(scope: Scope): Promise<Refreshed> {
+    if (scope.kind === "workspace" && this.viewingAs()) return { failure: "forbidden" };
     // Read after any earlier refresh in the queue finished: it may have rotated this token.
     const refreshToken = this.#cookies.get(COOKIES.refresh);
     if (!refreshToken) return { failure: "ended" };
@@ -363,10 +483,43 @@ export class Session {
     }
   }
 
-  /** `fetch` for a scope: adds the bearer token, and on a 401 acts on what the backend said. */
+  /**
+   * `fetch` for a scope as the viewer: adds the bearer token, and on a 401 acts on what the backend
+   * said. While a staff member views as another user, an account call carries the impersonation
+   * token and a workspace call is refused before it leaves (admin.md: the token is account-level).
+   */
   fetchFor(scope: Scope, mode: TokenMode = "refresh"): typeof fetch {
+    return this.#fetcher(scope, mode, "viewer");
+  }
+
+  /** `fetch` with the staff member's own account token, whatever they are viewing as. */
+  staffFetch(mode: TokenMode = "refresh"): typeof fetch {
+    return this.#fetcher(ACCOUNT, mode, "staff");
+  }
+
+  #fetcher(scope: Scope, mode: TokenMode, caller: Caller): typeof fetch {
     return async (input, init) => {
-      const request = new Request(input, init);
+      let request = new Request(input, init);
+      if (caller === "viewer" && this.viewingAs()) {
+        if (scope.kind === "workspace") return noWorkspace();
+        const state = this.#impersonationState();
+        if (state !== null && state !== "ended") {
+          // Kept so a server load can still answer as the staff member if the view has ended.
+          const fallback = mode === "refresh" ? request.clone() : null;
+          request.headers.set("Authorization", `Bearer ${state.live}`);
+          const response = await this.#fetch(request as unknown as Parameters<typeof fetch>[0]);
+          if (response.status !== 401) return response;
+          // Never refreshed: a refused impersonation token is over (expired early, or revoked).
+          this.stopImpersonation();
+          if (!fallback) return impersonationEnded();
+          request = fallback as unknown as typeof request;
+        } else {
+          this.stopImpersonation();
+          // The browser's page still says "Viewing as"; it reloads rather than show staff data.
+          if (mode === "defer") return impersonationEnded();
+        }
+        // A server load renders afresh: with the cookie gone, the page is the staff session's own.
+      }
       // Only a request that may refresh is ever sent twice.
       const retry = mode === "refresh" ? (request.clone() as unknown as typeof request) : null;
       const send = (req: Request, token: string | null) => {
@@ -418,15 +571,69 @@ export class Session {
     };
   }
 
-  /** The API client for signed-in calls from server code. */
-  client(scope: Scope = ACCOUNT): Client {
-    const key = scopeKey(scope);
+  #cachedClient(key: string, fetchFn: () => typeof fetch): Client {
     let client = this.#clients.get(key);
     if (!client) {
-      client = createApiClient({ baseUrl: apiBase(), fetch: this.fetchFor(scope) });
+      client = createApiClient({ baseUrl: apiBase(), fetch: fetchFn() });
       this.#clients.set(key, client);
     }
     return client;
+  }
+
+  /** The API client for signed-in calls from server code, as the viewer (see `fetchFor`). */
+  client(scope: Scope = ACCOUNT): Client {
+    return this.#cachedClient(scopeKey(scope), () => this.fetchFor(scope));
+  }
+
+  /** The staff member's own account client, for `admin/*` and `support/*` from server code. */
+  staffClient(): Client {
+    return this.#cachedClient("staff", () => this.staffFetch());
+  }
+
+  /** Keep the support session token `POST /support/access-requests/{id}/verify` returned. */
+  storeSupport(token: string, expiresAt: string | null): void {
+    const fromBody = expiresAt === null ? Number.NaN : secondsUntil(expiresAt);
+    const life = Number.isFinite(fromBody) ? fromBody : secondsLeft(token);
+    this.#cookies.set(COOKIES.support, token, cookieOptions(life));
+  }
+
+  /** Whether a support session token is held and not yet past its end. */
+  hasSupportSession(): boolean {
+    const token = this.#cookies.get(COOKIES.support);
+    return Boolean(token) && secondsLeft(token!) > MIN_USABLE_SECONDS;
+  }
+
+  /**
+   * `fetch` with the support session token, and nothing else, for `support/session*`. It never
+   * falls back to another token, and a refused token is dropped (support.md: on
+   * `401 SUPPORT_SESSION_ENDED`, drop the token).
+   */
+  supportFetch(): typeof fetch {
+    return async (input, init) => {
+      const token = this.#cookies.get(COOKIES.support);
+      if (!token) return supportEnded();
+      const request = new Request(input, init);
+      request.headers.set("Authorization", `Bearer ${token}`);
+      const response = await this.#fetch(request as unknown as Parameters<typeof fetch>[0]);
+      if (response.status === 401) this.#cookies.delete(COOKIES.support, { path: "/" });
+      return response;
+    };
+  }
+
+  /** The client for `support/session*` from server code. */
+  supportClient(): Client {
+    return this.#cachedClient("support", () => this.supportFetch());
+  }
+
+  /** End the support session on the backend, then forget its token. Safe to call twice. */
+  async endSupport(): Promise<void> {
+    try {
+      if (this.#cookies.get(COOKIES.support)) await endSupportSession(this.supportClient());
+    } catch {
+      // Ended already, or the backend is down: the grant still runs out on its own within the hour.
+    } finally {
+      this.#cookies.delete(COOKIES.support, { path: "/" });
+    }
   }
 
   workspaceClient(workspaceId: string): Client {
@@ -450,12 +657,36 @@ export class Session {
     }
   }
 
+  /**
+   * The signed-in person themselves, even while they view as someone else: `user()` is then the
+   * viewed user, who is never a superadmin, so staff guards read this. Memoised for the request.
+   */
+  staffUser(): Promise<UserResponse | null> {
+    if (!this.viewingAs()) return this.user();
+    this.#staffUser ??=
+      this.#cookies.get(COOKIES.refresh) || this.#cookies.get(COOKIES.account)
+        ? getMe(this.staffClient()).catch(() => null)
+        : Promise.resolve(null);
+    return this.#staffUser;
+  }
+
+  /**
+   * How this browser reaches a workspace right now: the person's own membership, a share-link guest
+   * session, or not at all. Call it after `ensure`, which is what mints or renews the token.
+   */
+  workspaceAccess(workspaceId: string): "member" | "guest" | null {
+    if (this.viewingAs()) return null;
+    const credential = this.#peek(workspace(workspaceId));
+    return credential === null ? null : credential.guest ? "guest" : "member";
+  }
+
   /** Sign out: the API call may fail, the cookies go regardless. */
   async signOut(): Promise<void> {
     try {
       // `POST /auth/logout` needs the account token. Without it the backend answers 401 and the
       // refresh token stays usable by anyone who copied it (C5).
-      const access = await this.accessToken(ACCOUNT);
+      // The staff member's own token: an impersonation token would be refused as read-only.
+      const access = (await this.#credential(ACCOUNT))?.token ?? null;
       // Read after the token lookup: a refresh there rotates the refresh token.
       const refreshToken = this.#cookies.get(COOKIES.refresh);
       if (access && refreshToken) {

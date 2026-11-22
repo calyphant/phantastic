@@ -20,7 +20,7 @@ Trade-offs are settled by the decision order: user data and database integrity, 
 - `pnpm build` / `pnpm preview`: production build and local Pages preview
 - `pnpm check:i18n` / `pnpm lint:i18n`: Paraglide message checks
 
-Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
+Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task. Both fail on any warning, and a warning from any other tool (bundler, Wrangler, test runner, browser console) is fixed too, not skipped (C50).
 
 ## Conventions
 
@@ -31,7 +31,7 @@ Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
 - Prettier formatting (double quotes, semicolons). Tailwind classes are auto-sorted.
 - One UI primitive stack: bits-ui through shadcn-svelte, icons from `@lucide/svelte`, variants with `tailwind-variants`. Colour comes from tokens in `src/routes/layout.css`. See `design-system`.
 - Comments explain why, not what (`code-comments-and-docstrings`).
-- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, which only `src/lib/api` imports (lint enforces it). Behaviour the schema cannot say (why a route exists, who may call it, error codes, side effects) lives in `src/docs/api/*.md`: read `src/docs/api/README.md`, then the domain doc, before designing against a route. When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
+- The wire contract is `openapi.json`; `pnpm api:generate` turns it into `src/lib/api/generated`, which only `src/lib/api` and the test harness in `src/lib/testing` import (lint enforces it). Behaviour the schema cannot say (why a route exists, who may call it, error codes, side effects) lives in `src/docs/api/*.md`: read `src/docs/api/README.md`, then the domain doc, before designing against a route. When a doc and the schema disagree on a shape, trust the schema and report the doc as stale.
 - Commits follow the `commits` skill. They carry no `Co-Authored-By` and no `Claude-Session` footer, and no AI attribution in PR text. Author and committer are set in `.agents/settings.json`; `scripts/check-attribution.mjs` enforces the rule as a lefthook `commit-msg` hook (message, author, committer) and a `pre-push` hook (every unpushed commit).
 
 ## Data and auth

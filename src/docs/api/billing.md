@@ -131,10 +131,10 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
   "tx_ref": "chg_8e90a1b2c3d4",
   "purchase_intent_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "checkout_intent_id": "8e90a1b2-c3d4-5e6f-7a8b-9c0d1e2f3a4b",
-  "amount_minor": 2900,
-  "amount": "29.00",
-  "amount_decimal": "29.00",
-  "amount_display": "$29.00",
+  "amount_minor": 3900,
+  "amount": "39.00",
+  "amount_decimal": "39.00",
+  "amount_display": "$39.00",
   "currency": "USD",
   "product_type": "subscription",
   "product_code": "team",
@@ -153,7 +153,7 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 | `amount_minor` | integer | Amount in minor currency units. |
 | `amount` | string | Decimal string, e.g. `29.00`. |
 | `amount_decimal` | string | Decimal string alias for clients that need a decimal-formatted amount. |
-| `amount_display` | string | Currency-formatted display amount, e.g. `$29.00`. |
+| `amount_display` | string | Currency-formatted display amount, e.g. `$39.00`. |
 | `currency` | string | `USD` or `NGN`. |
 | `product_type` | string | Resolved product type. |
 | `product_code` | Resolved plan/product code | Normalized plan code for subscriptions. |
@@ -475,14 +475,14 @@ The response is a list of validated catalog entries. Each entry describes one bi
     "description": "Team workspace subscription",
     "prices": {
       "USD": {
-        "amount_minor": 2900,
-        "amount": "29.00",
-        "amount_display": "$29.00"
+        "amount_minor": 3900,
+        "amount": "39.00",
+        "amount_display": "$39.00"
       },
       "NGN": {
-        "amount_minor": 4500000,
-        "amount": "45000.00",
-        "amount_display": "₦45,000"
+        "amount_minor": 4680000,
+        "amount": "46800.00",
+        "amount_display": "₦46,800"
       }
     },
     "limits": {
@@ -587,14 +587,14 @@ The response is one validated catalog entry. It describes the product, its curre
   "description": "Team workspace subscription",
   "prices": {
     "USD": {
-      "amount_minor": 2900,
-      "amount": "29.00",
-      "amount_display": "$29.00"
+      "amount_minor": 3900,
+      "amount": "39.00",
+      "amount_display": "$39.00"
     },
     "NGN": {
-      "amount_minor": 4500000,
-      "amount": "45000.00",
-      "amount_display": "₦45,000"
+      "amount_minor": 4680000,
+      "amount": "46800.00",
+      "amount_display": "₦46,800"
     }
   },
   "limits": {
@@ -721,8 +721,8 @@ The response is a list of plans with their normalized codes, prices, entitlement
     "tier": "team",
     "plan_code": "team",
     "prices": {
-      "USD": 2900,
-      "NGN": 4500000
+      "USD": 3900,
+      "NGN": 4680000
     },
     "limits": {
       "connections": 30,
@@ -739,7 +739,7 @@ The response is a list of plans with their normalized codes, prices, entitlement
 | `tier` | string | Normalized plan tier identifier (same as `plan_code`). |
 | `plan_code` | string | Canonical plan code used when scheduling upgrades/downgrades. |
 | `prices` | object | Price map keyed by currency. Values are minor-unit integers (e.g. cents, kobo). |
-| `limits` | object | Entitlement limits associated with the plan. |
+| `limits` | object | Every plan limit (see **Plan limits** below). |
 | `features` | array | Feature flags enabled for the plan. |
 | `checkout_supported` | boolean | Whether the plan supports direct checkout flows (e.g. `team` and `business`). |
 
@@ -801,10 +801,12 @@ Status: `200`
     "cancelled_at": null
   },
   "entitlements": {
+    "plan_code": "team",
     "tier": "team",
-    "limits": { "connections": 30, "workspace_members": 15 },
+    "status": "active",
+    "limits": { "connections": 30, "workspace_members": 15, "...": "every key of PlanLimits" },
     "features": ["basic_editor", "ai_assist", "team_collab"],
-    "source": "entitlement_snapshot"
+    "source": "subscription"
   }
 }
 ```
@@ -816,13 +818,15 @@ Status: `200`
 | `status` | string | Active subscription status, or `"explorer"` when there is no active subscription row (free tier). |
 | `billing_currency` | string or null | Currency of the active subscription, if any. |
 | `subscription` | object | Same shape as `GET /workspace/{workspace_id}/subscription`'s response — see that section for the full field table. |
-| `entitlements` | object or null | The resolved entitlement snapshot: `tier`, `limits`, `features`, and a `source` marker. |
+| `entitlements` | object | Always present: `plan_code`, `tier`, `status` (`active`), `features`, `limits` (see **Plan limits** below) and `source`, one of `subscription`, `trial`, `enterprise_override`, `manual_adjustment`, `migration`, or `default_explorer` when the workspace has no snapshot. |
 
 ### Backend behavior
 
 - Requires workspace membership via `_require_workspace_member()` — any active member, not just owner/admin.
 - Calls `get_active_subscription()` (same query as `GET /workspace/{workspace_id}/subscription`) and `resolve_workspace_entitlements()`.
 - Logs `billing_me_read` billing event for observability.
+
+**Plan limits.** `limits` is one closed object with the same 29 keys for every plan, each an integer, a boolean, `null` where the plan has no cap, or a small enum: `connections`, `backups`, `backup_retention_days`, `max_backup_storage_bytes`, `max_concurrent_backup_jobs`, `max_monthly_egress_bytes`, `can_schedule_backups`, `min_backup_interval_seconds`, `workspace_members`, `saved_queries`, `ai_requests_per_day`, `streaming_rows`, `query_timeout_seconds`, `export_max_rows`, `max_concurrent_imports`, `max_import_rows_per_job`, `can_rewind`, `rewind_max_hops` (integer or `null`), `rewind_reversibility_min` (`reversible`, `snapshot_required`, `unsafe`), `restore_reconcile_max_severity` (`safe`, `lossy`, `destructive`), `pre_restore_local_only_forced`, `pre_restore_retention_days_max` (integer or `null`), `max_concurrent_restore_jobs`, `handpick_max_tables`, `can_run_shadow_restore`, `can_run_simulation_dry_run` (`none`, `reversible_only`, `any`), `can_emergency_force_rewind`, `can_require_approvals`, and `contact_sales` (`false` unless the plan is sold through sales). A snapshot written before a limit existed reads that limit from the current catalog.
 
 ### Status Codes
 
@@ -870,7 +874,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `tier` | string | Resolved plan tier from `resolve_workspace_entitlements()`. |
-| `limits` | object | Entitlement limits map for the workspace's current tier. |
+| `limits` | object | Every plan limit for the workspace's current tier (see **Plan limits** below). |
 | `features` | array | Feature flags enabled for the workspace's current tier. |
 
 ### Backend behavior
@@ -933,7 +937,7 @@ The response returns only the fields needed to reconcile the intent and retry sa
   "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "product_type": "subscription",
   "product_code": "team",
-  "expected_amount_minor": 2900,
+  "expected_amount_minor": 3900,
   "currency": "USD",
   "status": "pending",
   "idempotency_key": "purchase:team:2026-06-19T20:27:33Z",
@@ -1064,7 +1068,7 @@ The response is a minimized reconciliation record. It intentionally excludes raw
   "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "product_type": "subscription",
   "product_code": "team",
-  "expected_amount_minor": 2900,
+  "expected_amount_minor": 3900,
   "currency": "USD",
   "status": "checkout_created",
   "paid_at": null,
@@ -1180,7 +1184,7 @@ The response is a list of `PurchaseIntentResponse` entries ordered newest first 
     "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
     "product_type": "subscription",
     "product_code": "team",
-    "expected_amount_minor": 2900,
+    "expected_amount_minor": 3900,
     "currency": "USD",
     "status": "checkout_created",
     "paid_at": null,
@@ -1342,7 +1346,7 @@ The response returns the durable internal instrument id and reconciliation-safe 
 | `exp_year` | integer or null | Expiry year, if known. |
 | `risk_status` | string | `unreviewed` or `requires_review`. |
 | `created_at` | string | Creation timestamp. |
-| `meta` | object | Approved provider references only. |
+| `meta` | object | Always `provider_payment_method_id`, `provider_session_id`, `provider_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -1463,7 +1467,7 @@ Returns a paginated list of the user's payment instruments, ordered by creation 
 | `exp_year` | integer or null | Expiry year, if known. |
 | `risk_status` | string | `unreviewed`, `approved`, `blocked`, or `requires_review`. |
 | `created_at` | string | Creation timestamp. |
-| `meta` | object | Approved provider references only. |
+| `meta` | object | Always `provider_payment_method_id`, `provider_session_id`, `provider_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -1706,7 +1710,7 @@ Returns a paginated list of payments for the workspace, ordered by creation date
     "invoice_id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
     "provider": "flutterwave",
     "provider_transaction_id": "FLW-TXN-123456",
-    "amount_minor": 2900,
+    "amount_minor": 3900,
     "currency": "USD",
     "status": "successful",
     "paid_at": "2026-06-21T20:45:00+00:00",
@@ -1729,7 +1733,7 @@ Returns a paginated list of payments for the workspace, ordered by creation date
 | `status` | string | `pending`, `successful`, `failed`, `refunded`, `partially_refunded`, or `disputed`. |
 | `paid_at` | string or null | Timestamp when payment succeeded. |
 | `created_at` | string | Record creation timestamp. |
-| `meta` | object | Filtered provider metadata. Only allowlisted keys (`provider`, `provider_transaction_id`, `webhook_event_id`) are returned. |
+| `meta` | object | Always `provider`, `provider_transaction_id`, `webhook_event_id`, each a string or `null`. No other key is ever returned. |
 
 ### Backend behavior
 
@@ -1808,7 +1812,7 @@ Returns the payment if it exists and belongs to the specified workspace.
   "invoice_id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
   "provider": "flutterwave",
   "provider_transaction_id": "FLW-TXN-123456",
-  "amount_minor": 2900,
+  "amount_minor": 3900,
   "currency": "USD",
   "status": "successful",
   "paid_at": "2026-06-21T20:45:00+00:00",
@@ -3732,7 +3736,7 @@ Status: `200`
 | `expires_at` | `string \| null` | ISO-8601 expiry. `null` for `monthly_allocation` grants (no expiry). `null` for rollover grants that inherit the parent's deadline. |
 | `rollover_deadline_at` | `string \| null` | ISO-8601 deadline for rolling over unused credits. Only applicable to `paid_refill` grants. |
 | `created_at` | `string` | ISO-8601 creation timestamp. |
-| `meta` | `object` | Filtered grant metadata. Only allowlisted keys (`rollover_deadline_at`) are returned. |
+| `meta` | `object` | Always `rollover_deadline_at` (string or `null`). No other key is ever returned. |
 
 **Not returned** (intentionally omitted): `purchase_intent_id`, `invoice_id`, `source`.
 
@@ -3822,7 +3826,7 @@ Status: `200`
 | `source_domain` | `string` | Domain that initiated the operation, e.g. `"ai"`. |
 | `source_id` | `string \| null` | Identifier of the specific operation, e.g. `chat_msg_<id>`. Format depends on `source_domain`. Not stable — do not parse. |
 | `status` | `string` | Always `"settled"` for ledger entries. Other statuses may be added. |
-| `meta` | `object` | Filtered metadata. Only allowlisted keys (`operation`) are returned. |
+| `meta` | `object` | Always `operation` (string or `null`). No other key is ever returned. |
 
 **Not returned** (intentionally omitted): `credit_grant_id` — no endpoint exists to look up a grant by ID.
 
@@ -4268,6 +4272,7 @@ Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-22 | Contract | No | Every authenticated route declares its `403` as the shared typed union; billing's own `403` codes (`payment_instrument_access_denied`, `operator_required`, `billing_account_inactive`) are unchanged and included in it. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Contract | No | `POST /webhooks/flutterwave` declares its `{status}` acknowledgement (`ok`, or `accepted` with `202`). Wire shape unchanged. |
 | 2026-11-19 | Added | No | `GET /workspaces/{id}/ai-credits` gains `manual_adjustment_remaining`, and `total_remaining` includes it. Credits granted by support were never counted or spent before; they now are, after the monthly allocation and before paid refills. |
 | 2026-07-08 | Added / Fixed | No | **Added:** `POST /checkout/{checkout_intent_id}/authorize` — submits a pending PIN, OTP, or AVS (address verification) authorization step for an in-progress card charge. **Added:** `pending_authorization` field (`string \| null`, one of `pin`/`otp`/`avs`) on `POST /checkout`'s response — non-null when the card issuer requires this extra step before the charge can complete; `payment_link` stays null until it's submitted. **Fixed:** the 3DS/redirect flow on `POST /checkout` was silently broken in production — the backend checked `next_action.type` against the strings `"redirect"`/`"3ds_redirect"`, but Flutterwave's v4 API actually sends `"redirect_url"` (with the URL nested at `redirect_url.url`); every 3DS-requiring charge was hitting an unhandled-type error instead of returning a working `payment_link`. Also fixed: cards requiring PIN, OTP, or AVS previously hit the same unhandled-type error unconditionally — those auth models are now handled via the new `pending_authorization` field and `/authorize` route instead of failing every time. **Added:** `checkout_intent_not_found` (404) and `checkout_authorization_mismatch` (409) error codes. **Frontend migration:** check `pending_authorization` before `payment_link` on every `POST /checkout` response; when set, collect the matching field from the user and call the new `/authorize` route (see its section for the full request/response shape) — repeat until both `payment_link` and `pending_authorization` are null and `status` is terminal, since a PIN submission commonly chains directly into a new `pending_authorization: "otp"` rather than resolving immediately. No action needed for existing `payment_link`-only redirect handling — that path now actually works correctly for the first time. |

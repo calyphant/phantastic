@@ -122,7 +122,7 @@ One flow serves a single row, "Apply all" and the last step of promotion.
 | `STALE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH`      | New key, ask the user to confirm again                                                                                                   |
 | any other code                                                                     | Show `message`; no automatic retry                                                                                                       |
 
-4. **Force apply** is a second, separate step. It appears only after a 409 and only when `force_apply_allowed` is true. Its dialog needs a typed reason (1 to 2000 characters) before the button enables, and `force_apply` is never preset. Every use lands in the Force-apply log.
+4. **Force apply** is a second, separate step. It appears only after a 409 and only when `force_apply_allowed` is true. Its dialog needs a typed reason (1 to 2000 characters) before the button enables, and `force_apply` is never preset. Every use lands in the Force-apply log. A caller whose role is not in the policy's `force_apply_allowed_roles` (default owner and admin; the set may have gaps) gets `403 INSUFFICIENT_ROLE` before any work, on single apply, apply all and promotion apply (it was a `409` before 2026-11-22). The refusal is shown with the roles it names, through `roleRefusalMessage`.
 
 ## Going back
 

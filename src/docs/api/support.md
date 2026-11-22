@@ -1773,6 +1773,7 @@ Status: `200`
 
 ## Changelog
 
+- `403`s carry codes: `SUPERADMIN_REQUIRED` (staff routes), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (owner routes, with `required_role` and `current_role`). See [Coded 403s](./teams.md#coded-403s).
 - Added owner-approved support access: access requests, a one-time emailed code, a 60-minute session, and owner revocation.
 - Added reads for staff: your own access requests (list and read), recovery cases (list, with an awaiting-my-approval filter), and email changes (list and read). Cases now carry their latest `email_change`, and the console pages the emails link to are documented.
 - Added account recovery: identity verification, session revocation, password reset links, and a two-superadmin email change with a hold and cancel or apply-now links.

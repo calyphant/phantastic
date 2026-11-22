@@ -37,8 +37,9 @@ export default defineConfig(
   },
   {
     // The generated client is wrapped once in src/lib/api so auth, errors and token scope are
-    // applied in one place. Everything else imports from #lib/api/index.ts.
-    ignores: ["src/lib/api/**"],
+    // applied in one place. Everything else imports from #lib/api/index.ts. The test harness in
+    // src/lib/testing is the one other reader: mocks are typed by the wire contract (C2).
+    ignores: ["src/lib/api/**", "src/lib/testing/**"],
     rules: {
       "no-restricted-imports": [
         "error",

@@ -1,0 +1,144 @@
+import type { QueryClient } from "@tanstack/svelte-query";
+import { workspace, type Scope, type WorkspaceEventName } from "#lib/api/index.ts";
+import { areaKey, type Area } from "#lib/features/query/keys.ts";
+
+// Which cached data each socket event makes stale (F5, "Invalidation map"). Pages never
+// invalidate on a socket event by hand: they subscribe for their own state, and the cache is
+// refreshed from here, debounced per key (the doc's Hydration Debounce Mandate).
+
+/** An area, or one resource of it. */
+type Target = Area | readonly [Area, string];
+
+const BOARD: Target = ["workspace", "board"];
+const MIGRATION_APPLY: readonly Target[] = ["migrations", "schema", "tables", BOARD];
+const GOVERNANCE: readonly Target[] = ["migrations"];
+
+/**
+ * Typed over every generated event name, so an event added to the schema fails `pnpm check`
+ * until someone decides what it refreshes. An empty list means the event refreshes nothing
+ * (kill events and toasts are handled by the socket itself).
+ */
+const MAP = {
+  workspace_deleted: [],
+  member_left: [["workspace", "members"]],
+  member_joined: [["workspace", "members"]],
+  // The viewer's own role is reloaded by the workspace layout, which hears this event too
+  // (`features/access/freshness.ts`); the list carries each workspace's role.
+  member_role_changed: [
+    ["workspace", "members"],
+    ["workspace", "list"],
+  ],
+  share_link_revoked: [["workspace", "share-links"]],
+  workspace_updated: [
+    ["workspace", "detail"],
+    ["workspace", "list"],
+  ],
+  ui_toast: [],
+  schema_changed: ["schema", "tables"],
+  migration_applied: MIGRATION_APPLY,
+  migration_failed: MIGRATION_APPLY,
+  migration_rolled_back: MIGRATION_APPLY,
+  migration_apply_started: ["migrations", BOARD],
+  table_schema_epoch_changed: ["schema", "tables"],
+  policy_metadata_refresh_required: ["schema"],
+  connection_capabilities_changed: ["connections", "extensions"],
+  connection_lifecycle_changed: ["connections", BOARD],
+  backup_progress: ["backups", BOARD],
+  restore_session_progress: ["backups"],
+  drill_progress: ["backups"],
+  row_lock_claimed: [["tables", "locks"]],
+  row_lock_released: [["tables", "locks"]],
+  migration_approval_requested: GOVERNANCE,
+  migration_approval_approved: GOVERNANCE,
+  migration_approval_rejected: GOVERNANCE,
+  migration_approval_cancelled: GOVERNANCE,
+  migration_approval_expired: GOVERNANCE,
+  migration_approval_commented: GOVERNANCE,
+  migration_force_applied: MIGRATION_APPLY,
+  migration_force_audit_retention_updated: GOVERNANCE,
+  migration_apply_blocked: GOVERNANCE,
+  migration_apply_failed: MIGRATION_APPLY,
+  migration_apply_window_created: GOVERNANCE,
+  migration_apply_window_updated: GOVERNANCE,
+  migration_apply_window_deleted: GOVERNANCE,
+  migration_governance_policy_updated: GOVERNANCE,
+  migration_conflict_detected: GOVERNANCE,
+  migration_conflict_resolved: GOVERNANCE,
+  migration_conflict_ai_explained: GOVERNANCE,
+  migration_conflict_converted_to_rename: GOVERNANCE,
+  migration_split: GOVERNANCE,
+  migration_promotion_status_changed: GOVERNANCE,
+  migration_promotion_imported: GOVERNANCE,
+  migration_promotion_apply_started: GOVERNANCE,
+  migration_promotion_applied: MIGRATION_APPLY,
+  migration_promotion_cancel_requested: GOVERNANCE,
+  migration_promotion_cancelled: GOVERNANCE,
+  migration_promotion_drift_checked: GOVERNANCE,
+  migration_promotion_item_applying: GOVERNANCE,
+  migration_promotion_item_applied: MIGRATION_APPLY,
+  migration_promotion_item_already_applied: GOVERNANCE,
+  migration_promotion_item_failed: GOVERNANCE,
+  migration_promotion_environment_created: GOVERNANCE,
+  migration_promotion_environment_updated: GOVERNANCE,
+  migration_promotion_environment_deleted: GOVERNANCE,
+  migration_series_created: GOVERNANCE,
+  migration_series_updated: GOVERNANCE,
+  migration_series_switched: [...GOVERNANCE, "schema", "tables"],
+  migration_series_archived: GOVERNANCE,
+  migration_series_restored: GOVERNANCE,
+  migration_series_merged: GOVERNANCE,
+  migration_series_rebased: GOVERNANCE,
+  migration_series_deleted: GOVERNANCE,
+  external_drift_detected: GOVERNANCE,
+  external_drift_captured: [...GOVERNANCE, "schema", "tables"],
+} as const satisfies Record<WorkspaceEventName, readonly Target[]>;
+
+/** The doc's minimum; the server batches at the same interval. */
+const DEBOUNCE_MS = 250;
+
+/** The trailing-debounced invalidation for one workspace's cache. */
+export interface Invalidator {
+  /** Mark what `event` makes stale. Repeats inside the window collapse to one refetch per key. */
+  event(name: WorkspaceEventName): void;
+  /** An event this build does not know: refetch every live key of the workspace. */
+  everything(): void;
+  /** Cancel what is pending, on teardown. */
+  dispose(): void;
+}
+
+export function createInvalidator(queryClient: QueryClient, workspaceId: string): Invalidator {
+  const scope = workspace(workspaceId);
+  const pending = new Map<string, ReturnType<typeof setTimeout>>();
+
+  type Parts = Parameters<typeof areaKey> extends [Scope, ...infer Rest] ? Rest : never;
+
+  function schedule(parts: Parts) {
+    const id = JSON.stringify(parts);
+    const previous = pending.get(id);
+    if (previous) clearTimeout(previous);
+    pending.set(
+      id,
+      setTimeout(() => {
+        pending.delete(id);
+        // Active queries refetch; inactive ones are marked stale and refetch when next used.
+        void queryClient.invalidateQueries({ queryKey: areaKey(scope, ...parts) });
+      }, DEBOUNCE_MS)
+    );
+  }
+
+  return {
+    event(name) {
+      for (const target of MAP[name] as readonly Target[]) {
+        schedule(typeof target === "string" ? [target] : [...target]);
+      }
+    },
+    everything() {
+      // Every key of the workspace starts with its id (F3), so this one prefix covers them all.
+      schedule([]);
+    },
+    dispose() {
+      for (const timer of pending.values()) clearTimeout(timer);
+      pending.clear();
+    },
+  };
+}

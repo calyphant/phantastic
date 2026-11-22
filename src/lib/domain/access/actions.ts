@@ -1,0 +1,117 @@
+import type { PlanLimits, WorkspaceRole } from "#lib/api/index.ts";
+
+// Every action a control can ask about, named once (foundations.md, F2). Each row is copied from
+// the Roles table, or the role rule, of the area plan cited beside it. The backend stays the gate
+// (C7): this table only decides what the console offers.
+
+/** Higher outranks lower. A new role in the schema fails `pnpm check` here until it is ranked. */
+export const ROLE_RANK = {
+  viewer: 1,
+  editor: 2,
+  admin: 3,
+  owner: 4,
+} as const satisfies Record<WorkspaceRole, number>;
+
+/** A numeric plan limit an action consumes, named by its field in the generated `PlanLimits`. */
+export type PlanLimitKey = {
+  [K in keyof PlanLimits]: PlanLimits[K] extends number ? K : never;
+}[keyof PlanLimits];
+
+export interface ActionRule {
+  /** The lowest workspace role that may do it. */
+  min: WorkspaceRole;
+  /** Changes something. Writes are refused to guests, impersonation and unknown state. */
+  write: boolean;
+  /** A share-link guest may do it (reads only; the backend refuses guests every write). */
+  guest?: true;
+  /** Needs a connection whose database role can write (`privileges.is_read_only === false`). */
+  writableConnection?: true;
+  /** Refused while the connection is `baseline_required`: migration operations are blocked. */
+  baseline?: true;
+  /** Consumes this plan limit; refused once the caller reports it reached. */
+  limit?: PlanLimitKey;
+}
+
+const read = (min: WorkspaceRole, extra: Partial<ActionRule> = {}): ActionRule => ({
+  min,
+  write: false,
+  ...extra,
+});
+const write = (min: WorkspaceRole, extra: Partial<ActionRule> = {}): ActionRule => ({
+  min,
+  write: true,
+  ...extra,
+});
+
+export const ACTIONS = {
+  // plan/rebuild/workspace.md, "Roles"
+  "workspace.read": read("viewer", { guest: true }),
+  "workspace.rename": write("admin"),
+  "members.invite": write("admin", { limit: "workspace_members" }),
+  "members.manage": write("admin"),
+  "invites.manage": write("admin"),
+  "share_links.manage": write("admin"),
+  "audit.read": read("admin"),
+  "workspace.subdomain": write("owner"),
+  "workspace.default_schema": write("owner"),
+  "workspace.security_policy": write("owner"),
+  "workspace.ca_bundle": write("owner"),
+  "workspace.transfer": write("owner"),
+  "workspace.delete": write("owner"),
+
+  // plan/rebuild/connections.md, "Settings" and the lifecycle table; the minimum roles are from
+  // the authorization matrix in src/docs/api/connections.md, which the plan does not tabulate
+  "connections.read": read("viewer", { guest: true }),
+  "connections.create": write("viewer", { limit: "connections" }),
+  "connections.edit": write("editor"),
+  "connections.baseline": write("admin"),
+  "connections.delete": write("admin"),
+  "connections.ca_bundle": write("owner"),
+
+  // plan/rebuild/schema.md, "Roles"
+  "schema.read": read("viewer", { guest: true }),
+  "schema.change": write("editor", { writableConnection: true, baseline: true }),
+  "schema.security": write("admin", { writableConnection: true }),
+
+  // plan/rebuild/spreadsheet.md, "Cannot write" (role viewer, guest or READ_ONLY_CONNECTION)
+  "rows.read": read("viewer", { guest: true }),
+  "rows.write": write("editor", { writableConnection: true }),
+
+  // plan/rebuild/migrations.md, "Roles"
+  "migration.read": read("viewer"),
+  "migration.create": write("editor", { baseline: true }),
+  "migration.apply": write("editor", { writableConnection: true, baseline: true }),
+  "migration.comment": write("editor"),
+  "migration.admin": write("admin", { writableConnection: true, baseline: true }),
+  "migration.governance": write("owner"),
+
+  // plan/rebuild/query-and-ai.md, "Roles" and the query rules (writes: owner, admin, editor)
+  "query.run": read("viewer"),
+  "query.write": write("editor", { writableConnection: true }),
+  "queries.save": write("viewer", { limit: "saved_queries" }),
+  "ai.create": write("editor", { writableConnection: true, limit: "ai_requests_per_day" }),
+
+  // plan/rebuild/import.md, "Rules" (editor and above on a writable connection)
+  "import.run": write("editor", { writableConnection: true, limit: "max_concurrent_imports" }),
+
+  // plan/rebuild/extensions.md (editor and above; a read-only connection disables both)
+  "extensions.manage": write("editor", { writableConnection: true }),
+
+  // plan/rebuild/backups.md, "Restore wizard", with the minimum roles from the authorization
+  // matrix in src/docs/api/backups.md
+  "backups.read": read("viewer"),
+  "backups.create": write("editor", { limit: "backups" }),
+  "backups.admin": write("admin"),
+  "restore.read": read("editor"),
+  "restore.run": write("editor", { writableConnection: true }),
+  "restore.rewind": write("admin", { writableConnection: true }),
+
+  // plan/rebuild/monitoring.md (execute needs editor on a writable connection)
+  "monitoring.read": read("viewer"),
+  "monitoring.execute": write("editor", { writableConnection: true }),
+
+  // plan/rebuild/billing.md (workspace billing is owner and admin; the API answers 404 to others)
+  "billing.manage": write("admin"),
+} as const satisfies Record<string, ActionRule>;
+
+export type Action = keyof typeof ACTIONS;

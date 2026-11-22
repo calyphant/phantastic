@@ -985,9 +985,9 @@ import type {
   RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostData,
   RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostErrors,
   RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostResponses,
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostData,
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors,
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses,
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostData,
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors,
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses,
   RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostData,
   RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostErrors,
   RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostResponses,
@@ -1606,25 +1606,22 @@ export const diagnosticsSingleApiV1AdminDiagnosticsCheckIdGet = <
   });
 
 /**
- * Recalculate Extension Catalogue
+ * Recalculate Extension Catalog
  *
- * Recalculate extension catalogue
+ * Recalculate extension catalog
  */
-export const recalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePost = <
+export const recalculateExtensionCatalogApiV1AdminExtensionsRecalculatePost = <
   ThrowOnError extends boolean = false,
 >(
-  options: Options<
-    RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostData,
-    ThrowOnError
-  >
+  options: Options<RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostData, ThrowOnError>
 ): RequestResult<
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses,
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors,
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses,
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors,
   ThrowOnError
 > =>
   (options.client ?? client).post<
-    RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses,
-    RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors,
+    RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses,
+    RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors,
     ThrowOnError
   >({
     security: [{ scheme: "bearer", type: "http" }],

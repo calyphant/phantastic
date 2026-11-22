@@ -2,7 +2,7 @@
 
 ## Overview
 
-The extensions domain manages PostgreSQL extension discovery, installation, and removal for user database connections. The frontend uses this domain to browse available extensions, check which are installed, and enable/disable extensions through the schema-change governance system. All operations target a specific user database connection and require workspace context. Extension metadata is enriched from a platform catalogue backed by seed data and external sources (PGXN, Trunk).
+The extensions domain manages PostgreSQL extension discovery, installation, and removal for user database connections. The frontend uses this domain to browse available extensions, check which are installed, and enable/disable extensions through the schema-change governance system. All operations target a specific user database connection and require workspace context. Extension metadata is enriched from a platform catalog backed by seed data and external sources (PGXN, Trunk).
 
 ### Base URL
 
@@ -60,7 +60,7 @@ Validation errors (422) include structured detail:
 | `HTTP_ERROR` | 403 | Caller has no active workspace context. Message: `"Workspace context is required."` |
 | `HTTP_ERROR` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
 | `HTTP_ERROR` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
-| `HTTP_ERROR` | 503 | Extension catalogue read failed on the target database. Message: `"Extension catalogue unavailable: {reason}"` or `"Database pool unavailable for extensions."` — `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` failures to 503 instead of 500. |
+| `HTTP_ERROR` | 503 | Extension catalog read failed on the target database. Message: `"Extension catalog unavailable: {reason}"` or `"Database pool unavailable for extensions."` — `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` failures to 503 instead of 500. |
 | `UNAUTHENTICATED` | 401 | Missing, expired, or invalid bearer token. |
 | `VALIDATION_ERROR` | 422 | Pydantic validation failure on request body or path parameter. `detail` contains per-field errors. DELETE with no body no longer 422 — body is optional. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error. |
@@ -69,7 +69,7 @@ Validation errors (422) include structured detail:
 
 ## GET /{connection_id}
 
-List all PostgreSQL extensions available on the target database with installed status and catalogue metadata.
+List all PostgreSQL extensions available on the target database with installed status and catalog metadata.
 
 ### Frontend intent
 
@@ -138,15 +138,15 @@ Status: `200`
 | `extensions[].category` | string | One of: `ai`, `data_types`, `geospatial`, `language`, `monitoring`, `performance`, `search`, `security`, `time_series`, `utility`, `other`. |
 | `extensions[].requires_superuser` | boolean | Whether the extension requires superuser privileges to install. |
 | `extensions[].docs_url` | string or null | Link to external documentation; `null` if unknown. |
-| `extensions[].is_curated` | boolean | `true` if metadata comes from the platform catalogue or seed data. `false` for unknown extensions. |
+| `extensions[].is_curated` | boolean | `true` if metadata comes from the platform catalog or seed data. `false` for unknown extensions. |
 | `installed_count` | integer | Number of extensions currently installed. |
 | `total_available` | integer | Total number of extensions available on the server. |
 
 ### Backend behavior
 
 - Queries `pg_available_extensions` on the target database via the workspace connection pool.
-- Merges each row with the platform catalogue (DB lookup) and falls back to an in-memory static catalogue derived from seed data.
-- Dispatches background enrichment tasks for installed extensions not yet in the catalogue (deduplicated with a 5-minute cooldown per slug).
+- Merges each row with the platform catalog (DB lookup) and falls back to an in-memory static catalog derived from seed data.
+- Dispatches background enrichment tasks for installed extensions not yet in the catalog (deduplicated with a 5-minute cooldown per slug).
 
 ### Frontend behavior
 
@@ -162,7 +162,7 @@ Status: `200`
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
-| `503` | Database pool unreachable **or** extension catalogue unavailable (`pg_available_extensions` failure). |
+| `503` | Database pool unreachable **or** extension catalog unavailable (`pg_available_extensions` failure). |
 
 ---
 
@@ -220,7 +220,7 @@ Status: `200`
 ### Backend behavior
 
 - Queries `pg_available_extensions` with a `WHERE installed_version IS NOT NULL` filter — filtering happens at the database, not in application code.
-- Same catalogue enrichment and metadata merge as the full list endpoint.
+- Same catalog enrichment and metadata merge as the full list endpoint.
 
 ### Frontend behavior
 
@@ -234,17 +234,17 @@ Status: `200`
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
-| `503` | Database pool unreachable **or** extension catalogue unavailable. |
+| `503` | Database pool unreachable **or** extension catalog unavailable. |
 
 ---
 
 ## GET /{connection_id}/{extension_name}
 
-Get detailed metadata for a single PostgreSQL extension including installed status and catalogue information.
+Get detailed metadata for a single PostgreSQL extension including installed status and catalog information.
 
 ### Frontend intent
 
-Call this route when the user drills into a specific extension detail view. Returns richer data than the list endpoint when the catalogue has an entry.
+Call this route when the user drills into a specific extension detail view. Returns richer data than the list endpoint when the catalog has an entry.
 
 ### Authentication
 
@@ -287,7 +287,7 @@ Status: `200`
 ### Backend behavior
 
 - Queries `pg_available_extensions` by name using a parameterized query.
-- Looks up the catalogue entry for richer metadata.
+- Looks up the catalog entry for richer metadata.
 - Dispatches a background enrichment task if the extension is not curated (deduplicated with cooldown).
 
 ### Frontend behavior
@@ -303,7 +303,7 @@ Status: `200`
 | `403` | No workspace context. |
 | `404` | Extension name not found in `pg_available_extensions` on this server, or connection not found. |
 | `422` | `extension_name` path parameter fails pattern validation. |
-| `503` | Database pool unreachable **or** extension catalogue unavailable. |
+| `503` | Database pool unreachable **or** extension catalog unavailable. |
 
 ### Error Response Shape
 
@@ -423,7 +423,7 @@ When `dry_run: false`, the response is the schema-change result from the governa
 - In apply mode: creates a `SchemaChangePlan` with `source_domain: "extension"`, `source_action: "install_extension"`, risk level `security_sensitive`, and registers it through the governance system.
 - The governance system handles confirmation flow, stale-epoch detection, and DDL execution.
 - Rollback SQL (`DROP EXTENSION IF EXISTS ... RESTRICT`) is recorded for reversibility.
-- After successful registration, increments the platform catalogue install count via bounded `create_task` + 5s `wait_for` with logged failure (previously `ensure_future` with no timeout).
+- After successful registration, increments the platform catalog install count via bounded `create_task` + 5s `wait_for` with logged failure (previously `ensure_future` with no timeout).
 
 ### Frontend behavior
 
@@ -572,12 +572,13 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
-| 2026-09-24 | Hardened | No | Platform catalogue: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |
+| 2026-11-22 | Contract | No | `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s). |
+| 2026-09-24 | Hardened | No | Platform catalog: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |
 | 2026-09-22 | Fixed | No | C1: `install_count` telemetry now bounded (`create_task` + `wait_for 5s` + done-callback) instead of `ensure_future` with no timeout. |
 | 2026-09-22 | Fixed | No | C2: SQL quoting now uses `_quote_ident` (doubled `""`) for `CREATE/DROP EXTENSION` on both `enable` and `disable` — defense-in-depth beyond regex. |
 | 2026-09-22 | Changed | No | C3: `DELETE /{connection_id}/{extension_name}` now accepts empty body; `cascade` may be supplied as `?cascade=true` query param. Body (when present) remains authoritative. Fixes 422 on DELETE with no body. |
-| 2026-09-22 | Fixed | No | C4: `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` / pool failures to `503 Extension catalogue unavailable` instead of 500. |
-| 2026-09-22 | Fixed | No | C5: `STATIC_EXTENSION_CATALOGUE` dedup is now first-wins (was last-wins via dict-comp, diverged from `get_unique_seed_extensions`); enrichment dedup now always evicts expired keys and hard-caps at 500. |
+| 2026-09-22 | Fixed | No | C4: `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` / pool failures to `503 Extension catalog unavailable` instead of 500. |
+| 2026-09-22 | Fixed | No | C5: `STATIC_EXTENSION_CATALOG` dedup is now first-wins (was last-wins via dict-comp, diverged from `get_unique_seed_extensions`); enrichment dedup now always evicts expired keys and hard-caps at 500. |
 | 2026-06-29 | Fixed | Yes | Error envelope corrected from `{field, meta}` shape to actual `{error, code, detail, request_id}` shape. Error codes changed to uppercase (`VALIDATION_ERROR`, `HTTP_ERROR`, `UNAUTHENTICATED`, `INTERNAL_ERROR`). |
 | 2026-06-29 | Fixed | No | `400` status code removed from POST enable and DELETE routes — governance blocks are returned as `201`/`200` with `status: "blocked"` in the body, not as HTTP 400. |
 | 2026-06-29 | Added | No | Applied response now documents all `SchemaChangeResult` fields: `code`, `parent_id`, `series_id`, `applied`, `schema_epoch`, `current_schema_epoch`, `client_schema_epoch`, `object_schema_epochs`, `next_actions`, `conflicts`, `warnings`. |
@@ -590,4 +591,4 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 | 2026-06-26 | Changed | No | `extension_name` path parameter now validated against `^[\w\-]+$` on GET detail and DELETE routes. Previously accepted any string. |
 | 2026-06-26 | Changed | No | `GET /{connection_id}/installed` now filters at database level instead of fetching all and filtering in application code. Response shape unchanged. |
 | 2026-06-26 | Added | No | Response models (`ExtensionDetail`, `ExtensionListResponse`, `InstalledExtensionListResponse`) added to all GET endpoints for OpenAPI schema generation. |
-| 2026-06-26 | Changed | No | `GET /{connection_id}/{extension_name}` now accepts a `db` session for catalogue DB lookup, returning richer metadata when available. |
+| 2026-06-26 | Changed | No | `GET /{connection_id}/{extension_name}` now accepts a `db` session for catalog DB lookup, returning richer metadata when available. |

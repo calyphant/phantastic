@@ -49,11 +49,9 @@ export type AiChatSessionResponse = {
    */
   created_at: string;
   /**
-   * Scope
+   * The governed context stored once at creation.
    */
-  scope: {
-    [key: string]: unknown;
-  };
+  scope: AiGovernedContext;
   /**
    * Session Id
    */
@@ -61,9 +59,7 @@ export type AiChatSessionResponse = {
   /**
    * Turns
    */
-  turns: Array<{
-    [key: string]: unknown;
-  }>;
+  turns: Array<AiChatTurn>;
   /**
    * Updated At
    */
@@ -76,6 +72,28 @@ export type AiChatSessionResponse = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * AIChatTurn
+ *
+ * One message of a transcript. Turns are stored as user and model pairs.
+ */
+export type AiChatTurn = {
+  /**
+   * Role
+   */
+  role: "user" | "model";
+  /**
+   * Text
+   */
+  text: string;
+  /**
+   * Ts
+   *
+   * UTC ISO 8601 time the pair was stored.
+   */
+  ts: string;
 };
 
 /**
@@ -97,6 +115,20 @@ export type AiChatTurnRequest = {
 };
 
 /**
+ * AIConfidence
+ */
+export type AiConfidence = {
+  /**
+   * Level
+   */
+  level: "low" | "medium" | "high";
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
  * AIContextPayload
  */
 export type AiContextPayload = {
@@ -104,31 +136,31 @@ export type AiContextPayload = {
    * Error Payload
    */
   error_payload?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Execution Plan
    */
   execution_plan?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Runtime Metrics
    */
   runtime_metrics?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Sample Rows
    */
   sample_rows?: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }> | null;
   /**
    * Schema Snapshot
    */
   schema_snapshot?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Sql
@@ -138,13 +170,13 @@ export type AiContextPayload = {
    * Table Profile
    */
   table_profile?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * User Constraints
    */
   user_constraints?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
 };
 
@@ -190,12 +222,7 @@ export type AiContextTaskResponse = {
    * Assumptions
    */
   assumptions: Array<string>;
-  /**
-   * Confidence
-   */
-  confidence: {
-    [key: string]: unknown;
-  };
+  confidence: AiConfidence;
   /**
    * Contract Version
    */
@@ -203,27 +230,13 @@ export type AiContextTaskResponse = {
   /**
    * Evidence
    */
-  evidence: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Meta
-   */
-  meta: {
-    [key: string]: unknown;
-  };
-  /**
-   * Safety
-   */
-  safety: {
-    [key: string]: unknown;
-  };
+  evidence: Array<AiEvidenceSql | AiEvidenceContext>;
+  meta: AiResponseMeta;
+  safety: AiResponseSafety;
   /**
    * Suggested Actions
    */
-  suggested_actions: Array<{
-    [key: string]: unknown;
-  }>;
+  suggested_actions: Array<AiValidationCheckAction | AiSqlRewriteAction>;
   /**
    * Summary
    */
@@ -231,11 +244,242 @@ export type AiContextTaskResponse = {
   /**
    * Task
    */
-  task: string;
+  task:
+    | "query_explain"
+    | "query_optimize"
+    | "table_explain"
+    | "schema_assist"
+    | "result_analyze"
+    | "error_fix";
   /**
    * Warnings
    */
   warnings: Array<string>;
+};
+
+/**
+ * AIEvidenceContext
+ */
+export type AiEvidenceContext = {
+  /**
+   * Type
+   */
+  type: "context";
+  value: AiGovernedContext;
+};
+
+/**
+ * AIEvidenceSql
+ */
+export type AiEvidenceSql = {
+  /**
+   * Type
+   */
+  type: "sql";
+  /**
+   * Value
+   *
+   * The SQL the answer is about, cut to 2000 characters.
+   */
+  value: string;
+};
+
+/**
+ * AIExplainProviderPayload
+ *
+ * The request sent to the AI provider for an explanation, in the provider's own field names.
+ */
+export type AiExplainProviderPayload = {
+  /**
+   * Contents
+   */
+  contents: Array<AiProviderContent>;
+  generationConfig: AiProviderGenerationConfig;
+  systemInstruction: AiProviderContent;
+};
+
+/**
+ * AIGovernedContext
+ *
+ * What the model was shown: the request context after governance.
+ *
+ * The governance step only drops keys outside the allowlist and replaces the value of a denylisted
+ * key with ``"***"``, so each field is the client value, the mask or absent (``null``).
+ */
+export type AiGovernedContext = {
+  /**
+   * Error Payload
+   */
+  error_payload:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+  /**
+   * Execution Plan
+   */
+  execution_plan:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+  /**
+   * Runtime Metrics
+   */
+  runtime_metrics:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+  /**
+   * Sample Rows
+   */
+  sample_rows:
+    | Array<{
+        [key: string]: JsonValue;
+      }>
+    | "***"
+    | null;
+  /**
+   * Schema Snapshot
+   */
+  schema_snapshot:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+  /**
+   * Sql
+   */
+  sql: string | "***" | null;
+  /**
+   * Table Profile
+   */
+  table_profile:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+  /**
+   * User Constraints
+   */
+  user_constraints:
+    | {
+        [key: string]: JsonValue;
+      }
+    | "***"
+    | null;
+};
+
+/**
+ * AIProviderContent
+ */
+export type AiProviderContent = {
+  /**
+   * Parts
+   */
+  parts: Array<AiProviderPart>;
+  /**
+   * Role
+   */
+  role: "user" | "model" | "system";
+};
+
+/**
+ * AIProviderGenerationConfig
+ */
+export type AiProviderGenerationConfig = {
+  /**
+   * Temperature
+   */
+  temperature: number;
+};
+
+/**
+ * AIProviderPart
+ */
+export type AiProviderPart = {
+  /**
+   * Text
+   */
+  text: string;
+};
+
+/**
+ * AIResponseMeta
+ */
+export type AiResponseMeta = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Context Bytes
+   *
+   * Encoded size of the governed context.
+   */
+  context_bytes: number;
+  /**
+   * Latency Ms
+   */
+  latency_ms: number;
+  /**
+   * Model Used
+   */
+  model_used: string;
+  /**
+   * Parity Metric Key
+   */
+  parity_metric_key: string;
+  /**
+   * Request Id
+   *
+   * Caller's x-request-id or x-correlation-id; empty when neither was sent.
+   */
+  request_id: string;
+  /**
+   * Surface
+   */
+  surface: "query" | "table" | "schema" | "results" | "error" | "unknown";
+  /**
+   * Task
+   */
+  task:
+    | "query_explain"
+    | "query_optimize"
+    | "table_explain"
+    | "schema_assist"
+    | "result_analyze"
+    | "error_fix";
+  /**
+   * Workspace Id
+   *
+   * Empty when the caller has no workspace.
+   */
+  workspace_id: string;
+};
+
+/**
+ * AIResponseSafety
+ */
+export type AiResponseSafety = {
+  /**
+   * Destructive Possible
+   *
+   * True when a suggestion contains destructive SQL; the response also carries a warning.
+   */
+  destructive_possible: boolean;
+  /**
+   * Execution Performed
+   *
+   * The assistant never runs SQL.
+   */
+  execution_performed: false;
 };
 
 /**
@@ -257,6 +501,94 @@ export type AiSafetyPolicy = {
 };
 
 /**
+ * AISqlRewriteAction
+ */
+export type AiSqlRewriteAction = {
+  payload: AiSqlRewritePayload;
+  /**
+   * Rationale
+   */
+  rationale: string;
+  /**
+   * Risk Level
+   */
+  risk_level: "medium";
+  /**
+   * Type
+   */
+  type: "sql_rewrite";
+};
+
+/**
+ * AISqlRewritePayload
+ */
+export type AiSqlRewritePayload = {
+  /**
+   * Indexes
+   *
+   * CREATE INDEX statements, as text.
+   */
+  indexes: Array<string>;
+  /**
+   * Rewrites
+   */
+  rewrites: Array<QueryRewrite>;
+};
+
+/**
+ * AIValidationCheckAction
+ */
+export type AiValidationCheckAction = {
+  payload: AiValidationCheckPayload;
+  /**
+   * Rationale
+   */
+  rationale: string;
+  /**
+   * Risk Level
+   */
+  risk_level: "low";
+  /**
+   * Type
+   */
+  type: "validation_check";
+};
+
+/**
+ * AIValidationCheckPayload
+ */
+export type AiValidationCheckPayload = {
+  /**
+   * Action
+   */
+  action: "run_explain_analyze";
+};
+
+/**
+ * AcceptResolution
+ */
+export type AcceptResolution = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Resolved At
+   *
+   * Null when the producer did not record it.
+   */
+  resolved_at: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "accept";
+};
+
+/**
  * AccessMatrixGrant
  */
 export type AccessMatrixGrant = {
@@ -271,7 +603,8 @@ export type AccessMatrixGrant = {
   /**
    * Privilege
    */
-  privilege: string;
+  privilege:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "MAINTAIN";
 };
 
 /**
@@ -323,7 +656,7 @@ export type AccessMatrixTable = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "table" | "view" | "materialized_view";
   /**
    * Policy Count
    */
@@ -409,7 +742,7 @@ export type AccessRequestResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "pending" | "active" | "revoked" | "denied" | "expired";
 };
 
 /**
@@ -455,7 +788,7 @@ export type AccessRequestView = {
   /**
    * Status
    */
-  status: string;
+  status: "pending" | "active" | "revoked" | "denied" | "expired";
   /**
    * Ticket
    */
@@ -473,7 +806,30 @@ export type ActionExecuteRequest = {
   /**
    * Action Kind
    */
-  action_kind: string;
+  action_kind:
+    | "alter_system"
+    | "alter_table_autovacuum"
+    | "analyze_table"
+    | "cancel_backend"
+    | "create_index_concurrently"
+    | "diagnose_autovacuum_tuning"
+    | "diagnose_bloat"
+    | "diagnose_cache"
+    | "diagnose_growth"
+    | "diagnose_horizon"
+    | "diagnose_invalid_index"
+    | "diagnose_lock_table"
+    | "diagnose_manual_drop"
+    | "diagnose_missing_index"
+    | "diagnose_partitioned_index"
+    | "diagnose_partitions"
+    | "diagnose_pooling"
+    | "diagnose_replication"
+    | "diagnose_sequence_migration"
+    | "diagnose_temp"
+    | "drop_index_concurrently"
+    | "vacuum_freeze"
+    | "vacuum_table";
   /**
    * Confirm
    *
@@ -493,7 +849,30 @@ export type ActionExecuteResponse = {
   /**
    * Action Kind
    */
-  action_kind: string;
+  action_kind:
+    | "alter_system"
+    | "alter_table_autovacuum"
+    | "analyze_table"
+    | "cancel_backend"
+    | "create_index_concurrently"
+    | "diagnose_autovacuum_tuning"
+    | "diagnose_bloat"
+    | "diagnose_cache"
+    | "diagnose_growth"
+    | "diagnose_horizon"
+    | "diagnose_invalid_index"
+    | "diagnose_lock_table"
+    | "diagnose_manual_drop"
+    | "diagnose_missing_index"
+    | "diagnose_partitioned_index"
+    | "diagnose_partitions"
+    | "diagnose_pooling"
+    | "diagnose_replication"
+    | "diagnose_sequence_migration"
+    | "diagnose_temp"
+    | "drop_index_concurrently"
+    | "vacuum_freeze"
+    | "vacuum_table";
   /**
    * Connection Id
    */
@@ -518,12 +897,7 @@ export type ActionExecuteResponse = {
    * Sql
    */
   sql: string;
-  /**
-   * Verification
-   */
-  verification?: {
-    [key: string]: unknown;
-  } | null;
+  verification?: ActionVerification | null;
 };
 
 /**
@@ -551,7 +925,7 @@ export type ActionResponse = {
   /**
    * Action
    */
-  action: string;
+  action: "revoke_sessions" | "send_password_reset";
   /**
    * Case Id
    */
@@ -566,6 +940,64 @@ export type ActionResponse = {
  * ActionRisk
  */
 export type ActionRisk = "low" | "medium" | "high";
+
+/**
+ * ActionVerification
+ *
+ * What the re-check after an action measured. Each metric sets its own key; the rest are null.
+ */
+export type ActionVerification = {
+  checkpoints?: JsonValue;
+  connections?: JsonValue;
+  /**
+   * Dropped
+   */
+  dropped?: boolean | null;
+  /**
+   * Found
+   */
+  found?: boolean | null;
+  /**
+   * Index
+   */
+  index?: string | null;
+  /**
+   * Indisvalid
+   */
+  indisvalid?: boolean | null;
+  /**
+   * Lock Table Pct
+   */
+  lock_table_pct?: number | null;
+  /**
+   * Max Partitions
+   */
+  max_partitions?: number | null;
+  /**
+   * Mxid Percent Used
+   */
+  mxid_percent_used?: number | null;
+  /**
+   * Open Txn Count
+   */
+  open_txn_count?: number | null;
+  /**
+   * Stale Table Count
+   */
+  stale_table_count?: number | null;
+  /**
+   * Unindexed Fk Count
+   */
+  unindexed_fk_count?: number | null;
+  /**
+   * Worst Bloat Ratio Pct
+   */
+  worst_bloat_ratio_pct?: number | null;
+  /**
+   * Worst Sequence Pct Used
+   */
+  worst_sequence_pct_used?: number | null;
+};
 
 /**
  * ActiveLockItem
@@ -586,7 +1018,17 @@ export type ActiveLockItem = {
   /**
    * Mode
    */
-  mode?: string | null;
+  mode?:
+    | "AccessShareLock"
+    | "RowShareLock"
+    | "RowExclusiveLock"
+    | "ShareUpdateExclusiveLock"
+    | "ShareLock"
+    | "ShareRowExclusiveLock"
+    | "ExclusiveLock"
+    | "AccessExclusiveLock"
+    | "SIReadLock"
+    | null;
   /**
    * Pid
    */
@@ -598,7 +1040,14 @@ export type ActiveLockItem = {
   /**
    * State
    */
-  state?: string | null;
+  state?:
+    | "active"
+    | "idle"
+    | "idle in transaction"
+    | "idle in transaction (aborted)"
+    | "fastpath function call"
+    | "disabled"
+    | null;
   /**
    * Table Name
    */
@@ -610,7 +1059,17 @@ export type ActiveLockItem = {
   /**
    * Wait Event Type
    */
-  wait_event_type?: string | null;
+  wait_event_type?:
+    | "Activity"
+    | "BufferPin"
+    | "Client"
+    | "Extension"
+    | "IO"
+    | "IPC"
+    | "Lock"
+    | "LWLock"
+    | "Timeout"
+    | null;
 };
 
 /**
@@ -624,7 +1083,7 @@ export type ActiveLocksResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -633,6 +1092,82 @@ export type ActiveLocksResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * ActiveRowEditsTableView
+ */
+export type ActiveRowEditsTableView = {
+  /**
+   * Active Row Edit Count
+   */
+  active_row_edit_count: number;
+  /**
+   * Sample Locks
+   *
+   * At most 5 of the active locks.
+   */
+  sample_locks: Array<ActiveRowLockView>;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * ActiveRowEditsWarning
+ */
+export type ActiveRowEditsWarning = {
+  /**
+   * Code
+   */
+  code: "ACTIVE_ROW_EDITS";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+  /**
+   * Tables
+   */
+  tables: Array<ActiveRowEditsTableView>;
+};
+
+/**
+ * ActiveRowLockView
+ *
+ * A user editing a row in an affected table right now.
+ */
+export type ActiveRowLockView = {
+  /**
+   * Claimed At
+   */
+  claimed_at: string;
+  /**
+   * Pk Value
+   */
+  pk_value: string | null;
+  /**
+   * Ttl
+   *
+   * Seconds left on the lock. Negative when Redis reports no expiry.
+   */
+  ttl: number;
+  /**
+   * User Email
+   */
+  user_email: string;
+  /**
+   * User Id
+   */
+  user_id: string;
 };
 
 /**
@@ -704,12 +1239,7 @@ export type AddColumnBody = {
    * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
    */
   base_schema_epoch?: number | null;
-  /**
-   * Column
-   */
-  column: {
-    [key: string]: unknown;
-  };
+  column: ColumnDefinition;
   /**
    * Confirm Token
    *
@@ -837,11 +1367,11 @@ export type AddForeignKeyBody = {
   /**
    * On Delete
    */
-  on_delete?: string;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * On Update
    */
-  on_update?: string;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * Ref Columns
    */
@@ -922,6 +1452,15 @@ export type AddPrimaryKeyBody = {
    * Table
    */
   table: string;
+};
+
+/**
+ * AddTableTarget
+ *
+ * ``add_table``: a table only the live database has.
+ */
+export type AddTableTarget = {
+  live: CalyphTable;
 };
 
 /**
@@ -1057,57 +1596,65 @@ export type AdminApiKeyListResponse = {
 };
 
 /**
- * AdminAuditLogItem
- */
-export type AdminAuditLogItem = {
-  /**
-   * Action
-   */
-  action: string;
-  /**
-   * Created At
-   */
-  created_at: string;
-  /**
-   * Diff
-   */
-  diff?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Id
-   */
-  id: string;
-  /**
-   * Ip Address
-   */
-  ip_address?: string | null;
-  /**
-   * Resource Id
-   */
-  resource_id?: string | null;
-  /**
-   * Resource Type
-   */
-  resource_type?: string | null;
-  /**
-   * User Id
-   */
-  user_id?: string | null;
-  /**
-   * Workspace Id
-   */
-  workspace_id?: string | null;
-};
-
-/**
  * AdminAuditLogResponse
  */
 export type AdminAuditLogResponse = {
   /**
    * Logs
    */
-  logs: Array<AdminAuditLogItem>;
+  logs: Array<
+    | UserBanAuditEntry
+    | UserBanAttemptFailedAuditEntry
+    | UserForceVerifiedAuditEntry
+    | UserDeletedAuditEntry
+    | ApiKeyRevokedAuditEntry
+    | UserImpersonatedAuditEntry
+    | UserDataExportedAuditEntry
+    | TempUserCreatedAuditEntry
+    | RateLimitOverrideSetAuditEntry
+    | RateLimitOverrideRemovedAuditEntry
+    | WorkspaceSubdomainAuditEntry
+    | WorkspaceDeletedAuditEntry
+    | WorkspaceViewedAuditEntry
+    | WorkspaceOwnerChangedAuditEntry
+    | AiCreditAdjustedAuditEntry
+    | SubscriptionCancelledAuditEntry
+    | SubscriptionCancelFailedAuditEntry
+    | PaymentRefundedAuditEntry
+    | MigrationAdminAuditEntry
+    | ConnectionAdminAuditEntry
+    | SystemFlagAuditEntry
+    | SystemSettingAuditEntry
+    | DiagnosticOverviewAuditEntry
+    | DiagnosticSingleAuditEntry
+    | ExtensionRecalculateAuditEntry
+    | FeatureFlagSetAuditEntry
+    | FeatureFlagRemovedAuditEntry
+    | CatalogUpsertAuditEntry
+    | TableExportAuditEntry
+    | TableRowAuditEntry
+    | QueryExecuteAuditEntry
+    | ConnectionCreatedAuditEntry
+    | ConnectionDeletedAuditEntry
+    | MigrationAppliedAuditEntry
+    | BackupCreatedAuditEntry
+    | BackupTablesRecreatedAuditEntry
+    | BackupRestoredAuditEntry
+    | BackupDeletedAuditEntry
+    | SupportAccessRequestedAuditEntry
+    | SupportCodeRejectedAuditEntry
+    | SupportAccessGrantedAuditEntry
+    | SupportGrantTicketAuditEntry
+    | SupportSessionEndedAuditEntry
+    | SupportActionRefusedAuditEntry
+    | SupportActionAuditEntry
+    | RecoveryCaseOpenedAuditEntry
+    | RecoveryIdentityVerifiedAuditEntry
+    | RecoveryTicketAuditEntry
+    | RecoveryEmailChangeAuditEntry
+    | RecoveryCaseClosedAuditEntry
+    | LegacyAuditEntry
+  >;
 };
 
 /**
@@ -1156,10 +1703,7 @@ export type AdminBulkBanResponse = {
  * AdminConnectionDetailResponse
  */
 export type AdminConnectionDetailResponse = {
-  /**
-   * Cloud Provider
-   */
-  cloud_provider?: string | null;
+  cloud_provider?: CloudProvider | null;
   /**
    * Created At
    */
@@ -1176,22 +1720,16 @@ export type AdminConnectionDetailResponse = {
    * Is Active
    */
   is_active: boolean;
-  /**
-   * Lifecycle State
-   */
-  lifecycle_state?: string | null;
+  lifecycle_state?: ConnectionLifecycleState | null;
   /**
    * Name
    */
   name: string;
-  /**
-   * Status
-   */
-  status?: string | null;
+  status?: ConnectionStatus | null;
   /**
    * Type
    */
-  type: string;
+  type: "postgres";
   /**
    * Workspace Id
    */
@@ -1202,10 +1740,7 @@ export type AdminConnectionDetailResponse = {
  * AdminConnectionListItem
  */
 export type AdminConnectionListItem = {
-  /**
-   * Cloud Provider
-   */
-  cloud_provider: string;
+  cloud_provider: CloudProvider;
   /**
    * Created At
    */
@@ -1218,18 +1753,12 @@ export type AdminConnectionListItem = {
    * Is Active
    */
   is_active: boolean;
-  /**
-   * Lifecycle State
-   */
-  lifecycle_state: string;
+  lifecycle_state: ConnectionLifecycleState;
   /**
    * Name
    */
   name: string;
-  /**
-   * Status
-   */
-  status: string;
+  status: ConnectionStatus;
   /**
    * Workspace Id
    */
@@ -1447,7 +1976,7 @@ export type AdminInvoiceDetailResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Id
    */
@@ -1460,10 +1989,7 @@ export type AdminInvoiceDetailResponse = {
    * Paid At
    */
   paid_at?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: InvoiceStatus;
   /**
    * Workspace Id
    */
@@ -1485,7 +2011,7 @@ export type AdminInvoiceItem = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Id
    */
@@ -1494,10 +2020,7 @@ export type AdminInvoiceItem = {
    * Invoice Number
    */
   invoice_number?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: InvoiceStatus;
   /**
    * Workspace Id
    */
@@ -1541,7 +2064,7 @@ export type AdminMigrationDetailResponse = {
   /**
    * Execution Status
    */
-  execution_status: string;
+  execution_status: "applied" | "failed" | "pending" | "superseded" | "skipped";
   /**
    * Has Rollback Sql
    */
@@ -1573,7 +2096,7 @@ export type AdminMigrationDetailResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "applied" | "failed" | "pending" | "superseded" | "skipped" | "rolled_back";
   /**
    * Version
    */
@@ -1629,7 +2152,7 @@ export type AdminMigrationListItem = {
   /**
    * Status
    */
-  status: string;
+  status: "applied" | "failed" | "pending" | "superseded" | "skipped" | "rolled_back";
   /**
    * Version
    */
@@ -1695,7 +2218,7 @@ export type AdminPaymentDetailResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Id
    */
@@ -1707,11 +2230,8 @@ export type AdminPaymentDetailResponse = {
   /**
    * Provider
    */
-  provider?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  provider?: "flutterwave" | null;
+  status: BillingPaymentStatus;
   /**
    * Workspace Id
    */
@@ -1733,7 +2253,7 @@ export type AdminPaymentItem = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Id
    */
@@ -1741,11 +2261,8 @@ export type AdminPaymentItem = {
   /**
    * Provider
    */
-  provider?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  provider?: "flutterwave" | null;
+  status: BillingPaymentStatus;
   /**
    * Workspace Id
    */
@@ -1914,14 +2431,8 @@ export type AdminSubscriptionResponse = {
    * Id
    */
   id: string;
-  /**
-   * Plan Code
-   */
-  plan_code?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  plan_code?: PlanCode | null;
+  status: BillingSubscriptionStatus;
   /**
    * Workspace Id
    */
@@ -1957,7 +2468,7 @@ export type AdminSystemFlagResponse = {
   /**
    * Scope
    */
-  scope: string;
+  scope: "system";
   /**
    * Set
    */
@@ -1979,7 +2490,7 @@ export type AdminSystemFlagSetResponse = {
   /**
    * Scope
    */
-  scope: string;
+  scope: "system";
 };
 
 /**
@@ -2022,10 +2533,7 @@ export type AdminTempUserCreatedResponse = {
    * Expires At
    */
   expires_at: string;
-  /**
-   * Fake Tier
-   */
-  fake_tier: string;
+  fake_tier: PlanCode;
   /**
    * Is Temporary
    */
@@ -2066,10 +2574,7 @@ export type AdminTempUserItem = {
    * Expires At
    */
   expires_at?: string | null;
-  /**
-   * Fake Tier
-   */
-  fake_tier?: string | null;
+  fake_tier?: PlanCode | null;
   /**
    * Full Name
    */
@@ -2126,12 +2631,7 @@ export type AdminUserDetailResponse = {
    * Is Verified
    */
   is_verified: boolean;
-  /**
-   * Preferences
-   */
-  preferences?: {
-    [key: string]: unknown;
-  } | null;
+  preferences: PreferencesResponse;
   /**
    * Workspace Memberships
    */
@@ -2145,7 +2645,7 @@ export type AdminUserExportIdentity = {
   /**
    * Created At
    */
-  created_at?: string | null;
+  created_at: string | null;
   /**
    * Email
    */
@@ -2153,7 +2653,7 @@ export type AdminUserExportIdentity = {
   /**
    * Full Name
    */
-  full_name?: string | null;
+  full_name: string | null;
   /**
    * Id
    */
@@ -2171,22 +2671,42 @@ export type AdminUserExportResponse = {
   /**
    * Audit Logs
    */
-  audit_logs: Array<{
-    [key: string]: unknown;
-  }>;
+  audit_logs: Array<ExportUserAuditLog>;
+  /**
+   * Audit Logs Truncated
+   *
+   * True when the user has more than 1000 audit rows; only the first 1000 are listed.
+   */
+  audit_logs_truncated: boolean;
+  /**
+   * Backups
+   *
+   * At most 500.
+   */
+  backups: Array<ExportUserBackupRow>;
   /**
    * Connections
    */
-  connections: Array<{
-    [key: string]: unknown;
-  }>;
+  connections: Array<ExportUserConnection>;
+  /**
+   * Invoices
+   */
+  invoices: Array<ExportInvoiceRow>;
+  /**
+   * Notifications
+   *
+   * At most 500.
+   */
+  notifications: Array<ExportNotificationRow>;
+  /**
+   * Payments
+   */
+  payments: Array<ExportPaymentRow>;
   user: AdminUserExportIdentity;
   /**
    * Workspaces
    */
-  workspaces: Array<{
-    [key: string]: unknown;
-  }>;
+  workspaces: Array<ExportUserWorkspace>;
 };
 
 /**
@@ -2302,10 +2822,7 @@ export type AdminWorkspaceDetailResponse = {
    * Owner Status
    */
   owner_status: "ok" | "owner_inactive" | "no_owner";
-  /**
-   * Tier
-   */
-  tier?: string | null;
+  tier?: PlanCode | null;
 };
 
 /**
@@ -2315,7 +2832,7 @@ export type AdminWorkspaceExportIdentity = {
   /**
    * Created At
    */
-  created_at?: string | null;
+  created_at: string | null;
   /**
    * Id
    */
@@ -2324,10 +2841,7 @@ export type AdminWorkspaceExportIdentity = {
    * Name
    */
   name: string;
-  /**
-   * Tier
-   */
-  tier?: string | null;
+  tier: PlanCode;
 };
 
 /**
@@ -2337,43 +2851,37 @@ export type AdminWorkspaceExportResponse = {
   /**
    * Audit Logs
    */
-  audit_logs: Array<{
-    [key: string]: unknown;
-  }>;
+  audit_logs: Array<ExportWorkspaceAuditLog>;
   /**
    * Audit Logs Truncated
+   *
+   * True when the workspace has more than 1000 audit rows; only the first 1000 are listed.
    */
-  audit_logs_truncated?: boolean | null;
+  audit_logs_truncated: boolean;
   /**
    * Backups
+   *
+   * At most 500.
    */
-  backups?: Array<{
-    [key: string]: unknown;
-  }> | null;
+  backups: Array<ExportWorkspaceBackupRow>;
   /**
    * Connections
    */
-  connections: Array<{
-    [key: string]: unknown;
-  }>;
+  connections: Array<ExportWorkspaceConnection>;
   /**
    * Invoices
    */
-  invoices?: Array<{
-    [key: string]: unknown;
-  }> | null;
+  invoices: Array<ExportInvoiceRow>;
   /**
    * Notifications
+   *
+   * At most 500.
    */
-  notifications?: Array<{
-    [key: string]: unknown;
-  }> | null;
+  notifications: Array<ExportNotificationRow>;
   /**
    * Payments
    */
-  payments?: Array<{
-    [key: string]: unknown;
-  }> | null;
+  payments: Array<ExportPaymentRow>;
   workspace: AdminWorkspaceExportIdentity;
 };
 
@@ -2401,10 +2909,7 @@ export type AdminWorkspaceListItem = {
    * Slug
    */
   slug: string;
-  /**
-   * Tier
-   */
-  tier?: string | null;
+  tier?: PlanCode | null;
 };
 
 /**
@@ -2433,18 +2938,12 @@ export type AdminWorkspaceListResponse = {
  * AdminWorkspaceMembership
  */
 export type AdminWorkspaceMembership = {
-  /**
-   * Billing Tier
-   */
-  billing_tier?: string | null;
+  billing_tier?: PlanCode | null;
   /**
    * Name
    */
   name: string;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Workspace Id
    */
@@ -2567,6 +3066,42 @@ export type AdoptDriftResponse = {
 };
 
 /**
+ * AdvisorySafety
+ *
+ * What an AI advisory is guaranteed not to have done. Always these values today.
+ */
+export type AdvisorySafety = {
+  /**
+   * Can Approve
+   */
+  can_approve: false;
+  /**
+   * Can Bypass Deterministic Recommendations
+   */
+  can_bypass_deterministic_recommendations: false;
+  /**
+   * Can Change Conflict State
+   */
+  can_change_conflict_state: false;
+  /**
+   * Can Force Apply
+   */
+  can_force_apply: false;
+  /**
+   * Can Modify Sql
+   */
+  can_modify_sql: false;
+  /**
+   * Input Sanitized
+   */
+  input_sanitized: boolean;
+  /**
+   * Sql Bounded And Redacted
+   */
+  sql_bounded_and_redacted: boolean;
+};
+
+/**
  * AffectedObject
  *
  * A target object impacted by a schema-change plan.
@@ -2579,7 +3114,32 @@ export type AffectedObject = {
   /**
    * Operation
    */
-  operation: string;
+  operation:
+    | "create"
+    | "add"
+    | "alter"
+    | "drop"
+    | "delete"
+    | "rename"
+    | "comment"
+    | "grant"
+    | "revoke"
+    | "install"
+    | "uninstall"
+    | "enable"
+    | "disable"
+    | "force"
+    | "no_force"
+    | "add_check"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique"
+    | "alter_foreign_key"
+    | "rename_foreign_key"
+    | "raw_sql"
+    | "live"
+    | "pending"
+    | "unknown";
   /**
    * Schema Name
    */
@@ -2591,7 +3151,286 @@ export type AffectedObject = {
   /**
    * Type
    */
-  type: string;
+  type:
+    | "table"
+    | "column"
+    | "constraint"
+    | "index"
+    | "rls"
+    | "policy"
+    | "sequence"
+    | "grant"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "trigger"
+    | "function"
+    | "view"
+    | "migration"
+    | "sql";
+};
+
+/**
+ * AffectedObjectOverlap
+ *
+ * An object both series change, and how the two sides could settle it.
+ */
+export type AffectedObjectOverlap = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Is Destructive
+   */
+  is_destructive: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Severity
+   */
+  severity: "hard_blocked" | "review";
+  /**
+   * Source Migrations
+   */
+  source_migrations: Array<ObjectChangeRef>;
+  /**
+   * Suggested Strategies
+   */
+  suggested_strategies: Array<"rebase" | "squash" | "rename" | "accept">;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Target Migrations
+   */
+  target_migrations: Array<ObjectChangeRef>;
+  /**
+   * Type
+   *
+   * The object type as the registry recorded it, or `object` when it recorded none.
+   */
+  type:
+    | "table"
+    | "column"
+    | "constraint"
+    | "index"
+    | "rls"
+    | "policy"
+    | "sequence"
+    | "grant"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "trigger"
+    | "function"
+    | "view"
+    | "migration"
+    | "sql"
+    | "object";
+};
+
+/**
+ * AffectedObjectRef
+ *
+ * A schema object a migration touches.
+ */
+export type AffectedObjectRef = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Operation
+   */
+  operation:
+    | "create"
+    | "add"
+    | "alter"
+    | "drop"
+    | "delete"
+    | "rename"
+    | "comment"
+    | "grant"
+    | "revoke"
+    | "install"
+    | "uninstall"
+    | "enable"
+    | "disable"
+    | "force"
+    | "no_force"
+    | "add_check"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique"
+    | "alter_foreign_key"
+    | "rename_foreign_key"
+    | "raw_sql"
+    | "live"
+    | "pending"
+    | "unknown";
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type:
+    | "table"
+    | "column"
+    | "constraint"
+    | "index"
+    | "rls"
+    | "policy"
+    | "sequence"
+    | "grant"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "trigger"
+    | "function"
+    | "view"
+    | "migration"
+    | "sql";
+};
+
+/**
+ * AffectedObjectView
+ *
+ * A schema object a migration touches, as stored on the record.
+ */
+export type AffectedObjectView = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Operation
+   */
+  operation:
+    | "create"
+    | "add"
+    | "alter"
+    | "drop"
+    | "delete"
+    | "rename"
+    | "comment"
+    | "grant"
+    | "revoke"
+    | "install"
+    | "uninstall"
+    | "enable"
+    | "disable"
+    | "force"
+    | "no_force"
+    | "add_check"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique"
+    | "alter_foreign_key"
+    | "rename_foreign_key"
+    | "raw_sql"
+    | "live"
+    | "pending"
+    | "unknown";
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type:
+    | "table"
+    | "column"
+    | "constraint"
+    | "index"
+    | "rls"
+    | "policy"
+    | "sequence"
+    | "grant"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "trigger"
+    | "function"
+    | "view"
+    | "migration"
+    | "sql";
+};
+
+/**
+ * AiCreditAdjustedAuditEntry
+ */
+export type AiCreditAdjustedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.ai_credit_grant" | "admin.ai_credit_deduct";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: AiCreditAdjustmentDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * AiCreditAdjustmentDiff
+ */
+export type AiCreditAdjustmentDiff = {
+  /**
+   * Quantity
+   *
+   * Positive for a grant, negative for a deduction.
+   */
+  quantity: number;
+  /**
+   * Reason
+   */
+  reason: string;
 };
 
 /**
@@ -2642,6 +3481,18 @@ export type AiCreditBalanceResponse = {
 };
 
 /**
+ * AiCreditGrantMeta
+ */
+export type AiCreditGrantMeta = {
+  /**
+   * Rollover Deadline At
+   *
+   * ISO-8601 deadline, set on paid refills.
+   */
+  rollover_deadline_at: string | null;
+};
+
+/**
  * AiCreditGrantResponse
  *
  * A credit grant allocated to a workspace.
@@ -2671,7 +3522,7 @@ export type AiCreditGrantResponse = {
    *
    * Type of grant: ``monthly_allocation`` (plan benefit), ``paid_refill`` (one-time purchase), ``rollover`` (unused monthly credits).
    */
-  grant_type: string;
+  grant_type: "monthly_allocation" | "paid_refill" | "rollover";
   /**
    * Id
    *
@@ -2679,13 +3530,9 @@ export type AiCreditGrantResponse = {
    */
   id: string;
   /**
-   * Meta
-   *
-   * Additional metadata attached to this grant.
+   * The public part of the grant metadata.
    */
-  meta?: {
-    [key: string]: unknown;
-  };
+  meta: AiCreditGrantMeta;
   /**
    * Quantity Granted
    *
@@ -2709,7 +3556,7 @@ export type AiCreditGrantResponse = {
    *
    * Computed status: ``active`` (not expired, credits remain), ``depleted`` (credits exhausted), ``expired`` (past expires_at).
    */
-  status: string;
+  status: "active" | "depleted" | "expired";
   /**
    * Workspace Id
    *
@@ -2759,7 +3606,7 @@ export type AiCreditRefillCheckoutRequest = {
    *
    * ISO 4217 currency code. ``USD`` or ``NGN``.
    */
-  currency?: string;
+  currency?: "NGN" | "USD";
   /**
    * Idempotency Key
    *
@@ -2793,20 +3640,22 @@ export type AiOptimizeResponse = {
 
 /**
  * AiOptimizeSuggestions
+ *
+ * Optimization hints: index statements, query rewrites and warnings.
  */
 export type AiOptimizeSuggestions = {
   /**
    * Indexes
    */
-  indexes: Array<unknown>;
+  indexes: Array<string>;
   /**
    * Rewrites
    */
-  rewrites: Array<unknown>;
+  rewrites: Array<QueryRewrite>;
   /**
    * Warnings
    */
-  warnings: Array<unknown>;
+  warnings: Array<string>;
 };
 
 /**
@@ -2825,10 +3674,7 @@ export type AiQuotaResponse = {
    * Resets At
    */
   resets_at: string;
-  /**
-   * Tier
-   */
-  tier: string;
+  tier: PlanCode;
   /**
    * Unlimited
    */
@@ -2875,12 +3721,7 @@ export type AiSqlMigrationResponse = {
    * Advisory Only
    */
   advisory_only?: boolean;
-  /**
-   * Conflict Report
-   */
-  conflict_report?: {
-    [key: string]: unknown;
-  } | null;
+  conflict_report?: ConflictReportView | null;
   /**
    * Generated By
    */
@@ -2904,9 +3745,7 @@ export type AiSqlMigrationResponse = {
   /**
    * Parser Fallback Objects
    */
-  parser_fallback_objects?: Array<{
-    [key: string]: unknown;
-  }>;
+  parser_fallback_objects?: Array<ParsedSqlObject>;
   /**
    * Series Id
    */
@@ -2946,7 +3785,7 @@ export type AiStructuredSchemaChangeRequest = {
   /**
    * Action
    */
-  action: string;
+  action: "add_column" | "create_index" | "add_unique_constraint" | "create_policy";
   apply_mode?: ApplyMode | null;
   /**
    * Base Schema Epoch
@@ -3089,11 +3928,11 @@ export type AlterForeignKeyBody = {
   /**
    * On Delete
    */
-  on_delete?: string;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * On Update
    */
-  on_update?: string;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * Ref Columns
    */
@@ -3176,8 +4015,8 @@ export type AlterPolicyBody = {
    * Schema Name
    */
   schema_name?: string;
-  using?: PolicyExpression | null;
-  with_check?: PolicyExpression | null;
+  using?: PolicyExpressionInput | null;
+  with_check?: PolicyExpressionInput | null;
 };
 
 /**
@@ -3267,7 +4106,7 @@ export type ApiKeyCreatedResponse = {
   /**
    * Scope
    */
-  scope: string;
+  scope: "read" | "write" | "admin";
   /**
    * Warning
    */
@@ -3309,7 +4148,7 @@ export type ApiKeyItem = {
   /**
    * Scope
    */
-  scope: string;
+  scope: "read" | "write" | "admin";
   /**
    * Workspace Id
    */
@@ -3324,6 +4163,62 @@ export type ApiKeyListResponse = {
    * Api Keys
    */
   api_keys: Array<ApiKeyItem>;
+};
+
+/**
+ * ApiKeyRevokedAuditEntry
+ */
+export type ApiKeyRevokedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.api_key_revoked";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: ApiKeyRevokedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "api_key";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * ApiKeyRevokedDiff
+ */
+export type ApiKeyRevokedDiff = {
+  /**
+   * Key Name
+   */
+  key_name: string;
+  /**
+   * Target User Id
+   */
+  target_user_id: string;
 };
 
 /**
@@ -3422,6 +4317,204 @@ export type ApplyAllRequest = {
    * Optional durable idempotency key for retrying apply transitions safely.
    */
   idempotency_key?: string | null;
+};
+
+/**
+ * ApplyBlockedData
+ */
+export type ApplyBlockedData = {
+  /**
+   * Code
+   */
+  code: string;
+};
+
+/**
+ * ApplyBlockedEvent
+ */
+export type ApplyBlockedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_apply_blocked";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApplyBlockedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApplyBlockedPayload
+ */
+export type ApplyBlockedPayload = {
+  /**
+   * Code
+   *
+   * The apply block's own code, an open registry.
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * ApplyFailedData
+ */
+export type ApplyFailedData = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+};
+
+/**
+ * ApplyFailedEvent
+ */
+export type ApplyFailedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_apply_failed";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApplyFailedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApplyFailedPayload
+ */
+export type ApplyFailedPayload = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+};
+
+/**
+ * ApplyLeaseStateView
+ *
+ * Who holds the apply lease for the connection right now.
+ */
+export type ApplyLeaseStateView = {
+  /**
+   * Applying
+   */
+  applying: boolean;
+  /**
+   * Is Current Migration
+   *
+   * Null when the response is not about one migration.
+   */
+  is_current_migration: boolean | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Started At
+   */
+  started_at: string | null;
+  /**
+   * User Id
+   */
+  user_id: string | null;
 };
 
 /**
@@ -3638,6 +4731,55 @@ export type ApplyStatusResponse = {
 };
 
 /**
+ * ApplyWindowChangedEvent
+ */
+export type ApplyWindowChangedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_apply_window_updated" | "migration_apply_window_deleted";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApplyWindowRefPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
  * ApplyWindowCreateRequest
  *
  * Create one apply window; supports same-day and overnight windows.
@@ -3679,6 +4821,83 @@ export type ApplyWindowCreateRequest = {
    * Timezone
    */
   timezone?: string;
+};
+
+/**
+ * ApplyWindowCreatedData
+ */
+export type ApplyWindowCreatedData = {
+  /**
+   * Apply Window Id
+   */
+  apply_window_id: string;
+  /**
+   * Scope
+   */
+  scope: "connection" | "workspace";
+};
+
+/**
+ * ApplyWindowCreatedEvent
+ */
+export type ApplyWindowCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_apply_window_created";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApplyWindowCreatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApplyWindowCreatedPayload
+ */
+export type ApplyWindowCreatedPayload = {
+  /**
+   * Apply Window Id
+   */
+  apply_window_id: string;
+  /**
+   * Scope
+   */
+  scope: "connection" | "workspace";
 };
 
 /**
@@ -3731,6 +4950,28 @@ export type ApplyWindowListResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * ApplyWindowRefData
+ *
+ * Updated and deleted apply windows.
+ */
+export type ApplyWindowRefData = {
+  /**
+   * Apply Window Id
+   */
+  apply_window_id: string;
+};
+
+/**
+ * ApplyWindowRefPayload
+ */
+export type ApplyWindowRefPayload = {
+  /**
+   * Apply Window Id
+   */
+  apply_window_id: string;
 };
 
 /**
@@ -3797,6 +5038,25 @@ export type ApplyWindowResponse = {
 export type ApplyWindowSortField = "created_at" | "updated_at" | "name" | "timezone" | "is_active";
 
 /**
+ * ApplyWindowStatusView
+ */
+export type ApplyWindowStatusView = {
+  next_window: NextApplyWindowView | null;
+  /**
+   * Required
+   */
+  required: boolean;
+  /**
+   * Status
+   */
+  status: "not_required" | "allowed" | "blocked";
+  /**
+   * Window Id
+   */
+  window_id: string | null;
+};
+
+/**
  * ApplyWindowUpdateRequest
  *
  * Update one apply window; supports same-day and overnight windows.
@@ -3837,6 +5097,83 @@ export type ApplyWindowUpdateRequest = {
 };
 
 /**
+ * ApprovalApprovedData
+ */
+export type ApprovalApprovedData = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Decision
+   */
+  decision: "approved";
+};
+
+/**
+ * ApprovalCancelledEvent
+ */
+export type ApprovalCancelledEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_approval_cancelled";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApprovalCancelledPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalCancelledPayload
+ */
+export type ApprovalCancelledPayload = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
  * ApprovalCommentCreateRequest
  */
 export type ApprovalCommentCreateRequest = {
@@ -3870,6 +5207,97 @@ export type ApprovalCommentListResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * ApprovalCommentNotice
+ */
+export type ApprovalCommentNotice = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Comment Id
+   */
+  comment_id: string;
+};
+
+/**
+ * ApprovalCommentNotification
+ */
+export type ApprovalCommentNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "approval_comment";
+  payload: ApprovalCommentNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -3914,6 +5342,322 @@ export type ApprovalCommentResponse = {
  * ApprovalCommentSortField
  */
 export type ApprovalCommentSortField = "created_at";
+
+/**
+ * ApprovalCommentedData
+ */
+export type ApprovalCommentedData = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Comment Id
+   */
+  comment_id: string;
+};
+
+/**
+ * ApprovalCommentedEvent
+ */
+export type ApprovalCommentedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_approval_commented";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApprovalCommentedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalCommentedPayload
+ */
+export type ApprovalCommentedPayload = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Comment Id
+   */
+  comment_id: string;
+};
+
+/**
+ * ApprovalDecidedEvent
+ */
+export type ApprovalDecidedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_approval_approved" | "migration_approval_rejected";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApprovalDecisionPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalDecisionPayload
+ */
+export type ApprovalDecisionPayload = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Decision
+   */
+  decision: "approved" | "rejected";
+};
+
+/**
+ * ApprovalExpiredEvent
+ */
+export type ApprovalExpiredEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_approval_expired";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApprovalRefPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalRefPayload
+ */
+export type ApprovalRefPayload = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+};
+
+/**
+ * ApprovalRejectedData
+ */
+export type ApprovalRejectedData = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Decision
+   */
+  decision: "rejected";
+};
+
+/**
+ * ApprovalReminderNotice
+ */
+export type ApprovalReminderNotice = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   */
+  status: "pending" | "approved" | "rejected" | "cancelled" | "expired";
+  /**
+   * Title
+   */
+  title: string;
+};
+
+/**
+ * ApprovalReminderNotification
+ */
+export type ApprovalReminderNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "approval_reminder";
+  payload: ApprovalReminderNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
 
 /**
  * ApprovalRequestCancelRequest
@@ -3975,6 +5719,18 @@ export type ApprovalRequestListResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * ApprovalRequestRefData
+ *
+ * Cancelled and expired approval requests.
+ */
+export type ApprovalRequestRefData = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
 };
 
 /**
@@ -4052,6 +5808,198 @@ export type ApprovalRequestSortField =
 export type ApprovalRequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired";
 
 /**
+ * ApprovalRequestedData
+ */
+export type ApprovalRequestedData = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Reason Codes
+   */
+  reason_codes: Array<
+    "apply_mode_review_required" | "risk_level" | "conflict_severity" | "security_sensitive_source"
+  >;
+  /**
+   * Required Approvals
+   */
+  required_approvals: number;
+};
+
+/**
+ * ApprovalRequestedEvent
+ */
+export type ApprovalRequestedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_approval_requested";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ApprovalRequestedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalRequestedNotice
+ */
+export type ApprovalRequestedNotice = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+};
+
+/**
+ * ApprovalRequestedNotification
+ */
+export type ApprovalRequestedNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "approval_requested";
+  payload: ApprovalRequestedNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ApprovalRequestedPayload
+ */
+export type ApprovalRequestedPayload = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Reasons
+   *
+   * Why approval is needed, as `risk_level=risky` style strings.
+   */
+  reasons: Array<string>;
+  /**
+   * Required Approvals
+   */
+  required_approvals: number;
+};
+
+/**
  * ApprovalReviewCreateRequest
  */
 export type ApprovalReviewCreateRequest = {
@@ -4092,6 +6040,172 @@ export type ApprovalReviewerDecisionResponse = {
    * Reviewer Id
    */
   reviewer_id: string | null;
+};
+
+/**
+ * ApprovalSnapshotReviewer
+ */
+export type ApprovalSnapshotReviewer = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Created At
+   */
+  created_at: string | null;
+  /**
+   * Decision
+   */
+  decision: "approved" | "rejected";
+  /**
+   * Reviewer Id
+   */
+  reviewer_id: string | null;
+};
+
+/**
+ * ApprovalSnapshotView
+ *
+ * The approval state of a migration at the moment it was force-applied.
+ */
+export type ApprovalSnapshotView = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string | null;
+  /**
+   * Approval Required
+   */
+  approval_required: boolean;
+  /**
+   * Expires At
+   */
+  expires_at: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Received Approvals
+   */
+  received_approvals: number;
+  /**
+   * Rejection Reason
+   */
+  rejection_reason: string | null;
+  /**
+   * Required Approvals
+   */
+  required_approvals: number;
+  /**
+   * Reviewers
+   */
+  reviewers: Array<ApprovalSnapshotReviewer>;
+  /**
+   * Status
+   */
+  status:
+    "pending" | "approved" | "rejected" | "cancelled" | "expired" | "not_required" | "missing";
+};
+
+/**
+ * ApprovalStatusNotice
+ *
+ * An approval request reached a state: decided, cancelled or expired.
+ */
+export type ApprovalStatusNotice = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Reason
+   *
+   * Only a cancellation records why.
+   */
+  reason: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "approved" | "rejected" | "cancelled" | "expired";
+};
+
+/**
+ * ApprovalStatusNotification
+ */
+export type ApprovalStatusNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "approval_completed" | "approval_rejected";
+  payload: ApprovalStatusNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -4137,6 +6251,44 @@ export type ApprovalStatusResponse = {
 };
 
 /**
+ * ApprovalSummaryView
+ */
+export type ApprovalSummaryView = {
+  /**
+   * Approved Count
+   */
+  approved_count: number;
+  /**
+   * By Status
+   *
+   * Request count per approval status.
+   */
+  by_status: {
+    [key: string]: number;
+  };
+  /**
+   * Expired Count
+   */
+  expired_count: number;
+  /**
+   * Pending Count
+   */
+  pending_count: number;
+  /**
+   * Rejected Count
+   */
+  rejected_count: number;
+  /**
+   * Request Count
+   */
+  request_count: number;
+  /**
+   * Required Approvals
+   */
+  required_approvals: number;
+};
+
+/**
  * ArchivedResponse
  */
 export type ArchivedResponse = {
@@ -4147,45 +6299,33 @@ export type ArchivedResponse = {
 };
 
 /**
- * AuditEntryResponse
+ * AuditDiagnosticCheck
+ *
+ * A diagnostic check as recorded. ``details`` is whatever that check reports.
  */
-export type AuditEntryResponse = {
+export type AuditDiagnosticCheck = {
   /**
-   * Action
+   * Check Id
    */
-  action: string;
+  check_id: string;
   /**
-   * Actor Id
+   * Details
    */
-  actor_id?: string | null;
+  details: {
+    [key: string]: JsonValue;
+  };
   /**
-   * Created At
+   * Duration Ms
    */
-  created_at: string;
+  duration_ms: number;
   /**
-   * Diff
+   * Message
    */
-  diff?: {
-    [key: string]: unknown;
-  } | null;
+  message: string;
   /**
-   * Id
+   * Status
    */
-  id: string;
-  /**
-   * Meta
-   */
-  meta?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Resource Id
-   */
-  resource_id?: string | null;
-  /**
-   * Resource Type
-   */
-  resource_type?: string | null;
+  status: "success" | "warning" | "info" | "error";
 };
 
 /**
@@ -4195,7 +6335,59 @@ export type AuditListResponse = {
   /**
    * Entries
    */
-  entries: Array<AuditEntryResponse>;
+  entries: Array<
+    | UserBanAuditEntry
+    | UserBanAttemptFailedAuditEntry
+    | UserForceVerifiedAuditEntry
+    | UserDeletedAuditEntry
+    | ApiKeyRevokedAuditEntry
+    | UserImpersonatedAuditEntry
+    | UserDataExportedAuditEntry
+    | TempUserCreatedAuditEntry
+    | RateLimitOverrideSetAuditEntry
+    | RateLimitOverrideRemovedAuditEntry
+    | WorkspaceSubdomainAuditEntry
+    | WorkspaceDeletedAuditEntry
+    | WorkspaceViewedAuditEntry
+    | WorkspaceOwnerChangedAuditEntry
+    | AiCreditAdjustedAuditEntry
+    | SubscriptionCancelledAuditEntry
+    | SubscriptionCancelFailedAuditEntry
+    | PaymentRefundedAuditEntry
+    | MigrationAdminAuditEntry
+    | ConnectionAdminAuditEntry
+    | SystemFlagAuditEntry
+    | SystemSettingAuditEntry
+    | DiagnosticOverviewAuditEntry
+    | DiagnosticSingleAuditEntry
+    | ExtensionRecalculateAuditEntry
+    | FeatureFlagSetAuditEntry
+    | FeatureFlagRemovedAuditEntry
+    | CatalogUpsertAuditEntry
+    | TableExportAuditEntry
+    | TableRowAuditEntry
+    | QueryExecuteAuditEntry
+    | ConnectionCreatedAuditEntry
+    | ConnectionDeletedAuditEntry
+    | MigrationAppliedAuditEntry
+    | BackupCreatedAuditEntry
+    | BackupTablesRecreatedAuditEntry
+    | BackupRestoredAuditEntry
+    | BackupDeletedAuditEntry
+    | SupportAccessRequestedAuditEntry
+    | SupportCodeRejectedAuditEntry
+    | SupportAccessGrantedAuditEntry
+    | SupportGrantTicketAuditEntry
+    | SupportSessionEndedAuditEntry
+    | SupportActionRefusedAuditEntry
+    | SupportActionAuditEntry
+    | RecoveryCaseOpenedAuditEntry
+    | RecoveryIdentityVerifiedAuditEntry
+    | RecoveryTicketAuditEntry
+    | RecoveryEmailChangeAuditEntry
+    | RecoveryCaseClosedAuditEntry
+    | LegacyAuditEntry
+  >;
   /**
    * Limit
    */
@@ -4241,9 +6433,7 @@ export type AutoMigrateResponse = {
   /**
    * Changes
    */
-  changes?: Array<{
-    [key: string]: unknown;
-  }>;
+  changes?: Array<SchemaChangeView>;
   /**
    * Created
    */
@@ -4325,6 +6515,88 @@ export type AvsAddressFields = {
 };
 
 /**
+ * BackfillSafety
+ */
+export type BackfillSafety = {
+  /**
+   * Approval Backfill Required
+   */
+  approval_backfill_required: boolean;
+  /**
+   * Deployment Lifecycle Boundary
+   */
+  deployment_lifecycle_boundary: string;
+  /**
+   * Event Backfill Required
+   */
+  event_backfill_required: boolean;
+  /**
+   * Migration Series Backfill Required
+   */
+  migration_series_backfill_required: boolean;
+};
+
+/**
+ * BackupCreateMeta
+ */
+export type BackupCreateMeta = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Format
+   */
+  format: "calyph" | "sql";
+  /**
+   * Schema Only
+   */
+  schema_only: boolean;
+};
+
+/**
+ * BackupCreatedAuditEntry
+ */
+export type BackupCreatedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "backup.create";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: BackupCreateMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "backup";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
  * BackupCreatedResponse
  */
 export type BackupCreatedResponse = {
@@ -4356,10 +6628,71 @@ export type BackupCreatedResponse = {
    * Size Bytes
    */
   size_bytes?: number | null;
+  status: BackupStatus;
+};
+
+/**
+ * BackupDeleteMeta
+ */
+export type BackupDeleteMeta = {
   /**
-   * Status
+   * Connection Id
    */
-  status: string;
+  connection_id: string;
+  /**
+   * Format
+   */
+  format: "calyph" | "sql";
+  /**
+   * Label
+   */
+  label: string | null;
+  /**
+   * Size Bytes
+   */
+  size_bytes: number | null;
+};
+
+/**
+ * BackupDeletedAuditEntry
+ */
+export type BackupDeletedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "backup.delete";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: BackupDeleteMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "backup";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -4385,7 +6718,7 @@ export type BackupDetailResponse = {
   /**
    * Format
    */
-  format: string;
+  format: "calyph" | "sql";
   /**
    * Head Migration Id
    */
@@ -4409,7 +6742,7 @@ export type BackupDetailResponse = {
   /**
    * Privilege Warnings
    */
-  privilege_warnings: Array<unknown>;
+  privilege_warnings: Array<string>;
   /**
    * Row Count Total
    */
@@ -4438,10 +6771,7 @@ export type BackupDetailResponse = {
    * Size Bytes
    */
   size_bytes?: number | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: BackupStatus;
   /**
    * Storage Id
    */
@@ -4501,13 +6831,11 @@ export type BackupDiffResponse = {
   /**
    * Changes
    */
-  changes: Array<{
-    [key: string]: unknown;
-  }>;
+  changes: Array<SchemaChangeView>;
   /**
    * Diff Source
    */
-  diff_source: string;
+  diff_source: "schema_only";
   /**
    * Down Sql
    */
@@ -4597,41 +6925,21 @@ export type BackupDrillQueued = {
 };
 
 /**
- * BackupHealthCheckItem
- */
-export type BackupHealthCheckItem = {
-  /**
-   * Caveat
-   */
-  caveat?: string | null;
-  /**
-   * Created At
-   */
-  created_at: string;
-  /**
-   * Details
-   */
-  details: {
-    [key: string]: unknown;
-  };
-  /**
-   * Kind
-   */
-  kind: string;
-  /**
-   * Outcome
-   */
-  outcome: string;
-};
-
-/**
  * BackupHealthResponse
  */
 export type BackupHealthResponse = {
   /**
    * Checks
    */
-  checks: Array<BackupHealthCheckItem>;
+  checks: Array<
+    | PresentVerifiedCheck
+    | UnreachableCheck
+    | SizeMismatchCheck
+    | HeaderInvalidCheck
+    | RestoreSucceededCheck
+    | RestoreFailedCheck
+    | LegacyUnclassifiedCheck
+  >;
   /**
    * Drill Reason
    */
@@ -4675,7 +6983,7 @@ export type BackupListItem = {
   /**
    * Format
    */
-  format: string;
+  format: "calyph" | "sql";
   /**
    * Head Migration Id
    */
@@ -4695,7 +7003,7 @@ export type BackupListItem = {
   /**
    * Privilege Warnings
    */
-  privilege_warnings: Array<unknown>;
+  privilege_warnings: Array<string>;
   /**
    * Schema Fingerprint
    */
@@ -4720,10 +7028,7 @@ export type BackupListItem = {
    * Size Bytes
    */
   size_bytes?: number | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: BackupStatus;
   /**
    * Total Rows
    */
@@ -4754,6 +7059,211 @@ export type BackupListResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * BackupProgressEvent
+ *
+ * A backup was created or changed state. ``entity_id`` is the backup id.
+ */
+export type BackupProgressEvent = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "backup_progress";
+  /**
+   * Status
+   */
+  status: "pending" | "running" | "completed" | "failed" | "restored";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * BackupRecreateTablesMeta
+ */
+export type BackupRecreateTablesMeta = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Status
+   */
+  status:
+    | "applied"
+    | "pending"
+    | "queued"
+    | "blocked"
+    | "needs-review"
+    | "failed"
+    | "applying"
+    | "refresh-needed";
+  /**
+   * Tables
+   */
+  tables: Array<string>;
+};
+
+/**
+ * BackupRequirementView
+ */
+export type BackupRequirementView = {
+  /**
+   * Backup Freshness Minutes
+   */
+  backup_freshness_minutes: number | null;
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Required
+   */
+  required: boolean;
+  /**
+   * Status
+   */
+  status: "not_required" | "missing" | "present" | "stale" | "invalid";
+};
+
+/**
+ * BackupRestoreMeta
+ */
+export type BackupRestoreMeta = {
+  /**
+   * Conflict Strategy
+   */
+  conflict_strategy: "skip" | "overwrite" | "review" | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Job Id
+   */
+  job_id: string;
+  /**
+   * Restore Session Id
+   *
+   * Absent for a restore without a session.
+   */
+  restore_session_id: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "skip" | "overwrite" | "review" | null;
+};
+
+/**
+ * BackupRestoredAuditEntry
+ */
+export type BackupRestoredAuditEntry = {
+  /**
+   * Action
+   */
+  action: "backup.restore";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: BackupRestoreMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "backup";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * BackupStatus
+ */
+export type BackupStatus = "pending" | "running" | "completed" | "failed" | "restored";
+
+/**
+ * BackupTablesRecreatedAuditEntry
+ */
+export type BackupTablesRecreatedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "backup.recreate_tables";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: BackupRecreateTablesMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "backup";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -4814,10 +7324,7 @@ export type BillingAccountResponse = {
    * State
    */
   state?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: BillingAccountStatus;
   /**
    * Tax Id
    */
@@ -4835,6 +7342,11 @@ export type BillingAccountResponse = {
    */
   workspace_id?: string | null;
 };
+
+/**
+ * BillingAccountStatus
+ */
+export type BillingAccountStatus = "active" | "disabled" | "archived";
 
 /**
  * BillingAccountUpdateRequest
@@ -4889,27 +7401,38 @@ export type BillingMeResponse = {
   /**
    * Billing Currency
    */
-  billing_currency: string | null;
-  /**
-   * Entitlements
-   */
-  entitlements?: {
-    [key: string]: unknown;
-  } | null;
+  billing_currency: "NGN" | "USD" | null;
+  entitlements: EntitlementsView;
   /**
    * Status
    */
-  status: string;
+  status: BillingSubscriptionStatus | "explorer";
   subscription: SubscriptionResponse;
-  /**
-   * Tier
-   */
-  tier: string;
+  tier: PlanCode;
   /**
    * Workspace Id
    */
   workspace_id: string | null;
 };
+
+/**
+ * BillingPaymentStatus
+ */
+export type BillingPaymentStatus =
+  "pending" | "successful" | "failed" | "refunded" | "partially_refunded" | "disputed";
+
+/**
+ * BillingSubscriptionStatus
+ */
+export type BillingSubscriptionStatus =
+  | "incomplete"
+  | "trialing"
+  | "active"
+  | "past_due"
+  | "grace_period"
+  | "cancelled"
+  | "expired"
+  | "suspended";
 
 /**
  * BloatItem
@@ -4964,7 +7487,7 @@ export type BloatResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -4977,6 +7500,99 @@ export type BloatResponse = {
    * Toast
    */
   toast?: Array<ToastBloatItem>;
+};
+
+/**
+ * BlockedApplyNotice
+ */
+export type BlockedApplyNotice = {
+  /**
+   * Code
+   *
+   * The apply block's own code, an open registry.
+   */
+  code: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+};
+
+/**
+ * BlockedApplyNotification
+ */
+export type BlockedApplyNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "blocked_apply";
+  payload: BlockedApplyNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
 };
 
 /**
@@ -5048,9 +7664,7 @@ export type BulkDeleteRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -5082,14 +7696,14 @@ export type BulkDeleteRequest = {
   /**
    * Pk Values
    */
-  pk_values?: Array<unknown> | null;
+  pk_values?: Array<JsonValue> | null;
   /**
    * Pks
    *
    * Keys to delete, each naming every primary key column. Use for composite keys.
    */
   pks?: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }> | null;
 };
 
@@ -5116,7 +7730,7 @@ export type BulkDeleteResponse = {
   /**
    * Sample Pks
    */
-  sample_pks?: Array<unknown> | null;
+  sample_pks?: Array<JsonValue> | null;
   /**
    * Would Delete
    */
@@ -5127,18 +7741,12 @@ export type BulkDeleteResponse = {
  * BulkUpdateConflict
  */
 export type BulkUpdateConflict = {
-  /**
-   * Actual
-   */
-  actual?: unknown;
+  actual?: JsonValue;
   /**
    * Column
    */
   column: string;
-  /**
-   * Expected
-   */
-  expected?: unknown;
+  expected?: JsonValue;
 };
 
 /**
@@ -5150,25 +7758,22 @@ export type BulkUpdatePreviewItem = {
    */
   changes: {
     [key: string]: {
-      [key: string]: unknown;
+      [key: string]: JsonValue;
     };
   };
   /**
    * Current
    */
   current?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   lock_holder?: LockHolder | null;
-  /**
-   * Pk
-   */
-  pk: unknown;
+  pk: JsonValue;
   /**
    * Proposed
    */
   proposed: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Stale Conflicts
@@ -5191,9 +7796,7 @@ export type BulkUpdateRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -5228,7 +7831,7 @@ export type BulkUpdateRequest = {
    * Rows
    */
   rows: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }>;
 };
 
@@ -5265,10 +7868,7 @@ export type BulkUpdateResponse = {
  * BulkUpdateResultItem
  */
 export type BulkUpdateResultItem = {
-  /**
-   * Pk
-   */
-  pk: unknown;
+  pk: JsonValue;
   /**
    * Status
    */
@@ -5295,6 +7895,70 @@ export type BulkUpdateSummary = {
    * Would Update
    */
   would_update: number;
+};
+
+/**
+ * BundleMigration
+ */
+export type BundleMigration = {
+  /**
+   * Checksum
+   */
+  checksum: string;
+  /**
+   * Down Sql
+   *
+   * Redacted.
+   */
+  down_sql: string | null;
+  executable_sql: SqlPair;
+  /**
+   * Executable Sql Checksum
+   */
+  executable_sql_checksum: string;
+  /**
+   * Generated By
+   */
+  generated_by: string | null;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Label Redacted
+   */
+  label_redacted: string;
+  /**
+   * Meta
+   *
+   * The migration metadata with secret-like keys replaced by `[REDACTED]`.
+   */
+  meta: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Order Index
+   */
+  order_index: number;
+  /**
+   * Parent Source Migration Id
+   */
+  parent_source_migration_id: string | null;
+  preview_sql_redacted: SqlPair;
+  /**
+   * Source Migration Id
+   */
+  source_migration_id: string;
+  /**
+   * Up Sql
+   *
+   * Redacted.
+   */
+  up_sql: string;
+  /**
+   * Version
+   */
+  version: string;
 };
 
 /**
@@ -5335,7 +7999,7 @@ export type CacheStatsResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -5344,6 +8008,298 @@ export type CacheStatsResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * CalyphCheckConstraint
+ */
+export type CalyphCheckConstraint = {
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * Sqltext
+   */
+  sqltext: string;
+};
+
+/**
+ * CalyphColumn
+ */
+export type CalyphColumn = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Data Type
+   *
+   * Projected blocks used to spell this `type`; both are read.
+   */
+  data_type: string;
+  /**
+   * Default
+   */
+  default: string | null;
+  /**
+   * Element Type
+   */
+  element_type: string | null;
+  /**
+   * Is Array
+   */
+  is_array: boolean;
+  /**
+   * Is Primary Key
+   *
+   * Projected blocks used to spell this `primary_key`; both are read.
+   */
+  is_primary_key: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Nullable
+   */
+  nullable: boolean;
+};
+
+/**
+ * CalyphForeignKey
+ */
+export type CalyphForeignKey = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * On Delete
+   *
+   * Absent from blocks sealed before the action was stored.
+   */
+  on_delete: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
+  /**
+   * On Update
+   */
+  on_update: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
+  /**
+   * Referred Columns
+   */
+  referred_columns: Array<string>;
+  /**
+   * Referred Schema
+   */
+  referred_schema: string | null;
+  /**
+   * Referred Table
+   */
+  referred_table: string | null;
+};
+
+/**
+ * CalyphGrantEntry
+ */
+export type CalyphGrantEntry = {
+  /**
+   * Column
+   */
+  column: string | null;
+  /**
+   * Grantee
+   */
+  grantee: string;
+  /**
+   * Is Grantable
+   */
+  is_grantable: boolean;
+  /**
+   * Privilege
+   */
+  privilege:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "MAINTAIN";
+};
+
+/**
+ * CalyphGrants
+ */
+export type CalyphGrants = {
+  /**
+   * Entries
+   */
+  entries: Array<CalyphGrantEntry>;
+  /**
+   * Known
+   */
+  known: boolean;
+};
+
+/**
+ * CalyphIndex
+ */
+export type CalyphIndex = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Method
+   */
+  method: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Partial
+   */
+  partial: boolean;
+  /**
+   * Predicate
+   */
+  predicate: string | null;
+  /**
+   * Unique
+   */
+  unique: boolean;
+};
+
+/**
+ * CalyphPolicy
+ */
+export type CalyphPolicy = {
+  /**
+   * Command
+   */
+  command: "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Permissive
+   */
+  permissive: boolean;
+  /**
+   * Roles
+   */
+  roles: Array<string>;
+  /**
+   * Using
+   */
+  using: string | null;
+  /**
+   * With Check
+   */
+  with_check: string | null;
+};
+
+/**
+ * CalyphRls
+ */
+export type CalyphRls = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Forced
+   */
+  forced: boolean;
+  /**
+   * Known
+   */
+  known: boolean;
+};
+
+/**
+ * CalyphSchemaBlock
+ *
+ * The part of a sealed block a restore or rewind compares: the version and the tables by name.
+ */
+export type CalyphSchemaBlock = {
+  /**
+   * Calyph Schema Version
+   */
+  calyph_schema_version: number;
+  /**
+   * Tables
+   */
+  tables: {
+    [key: string]: CalyphTable;
+  };
+};
+
+/**
+ * CalyphTable
+ *
+ * One table of the block. A block sealed without introspection has only empty tables, which read as defaults.
+ */
+export type CalyphTable = {
+  /**
+   * Check Constraints
+   */
+  check_constraints: Array<CalyphCheckConstraint>;
+  /**
+   * Columns
+   */
+  columns: Array<CalyphColumn>;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys: Array<CalyphForeignKey>;
+  grants: CalyphGrants | null;
+  /**
+   * Indexes
+   */
+  indexes: Array<CalyphIndex>;
+  /**
+   * Kind
+   */
+  kind: "table" | "view" | "materialized_view";
+  /**
+   * Policies
+   */
+  policies: Array<CalyphPolicy>;
+  /**
+   * Primary Key
+   */
+  primary_key: Array<string>;
+  /**
+   * Absent from blocks sealed before row-level security was stored.
+   */
+  rls: CalyphRls | null;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate: number | null;
+  /**
+   * Schema
+   */
+  schema: string | null;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints: Array<CalyphUniqueConstraint>;
+};
+
+/**
+ * CalyphUniqueConstraint
+ */
+export type CalyphUniqueConstraint = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string;
 };
 
 /**
@@ -5453,7 +8409,7 @@ export type CaseResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "open" | "closed";
   /**
    * Ticket
    */
@@ -5465,7 +8421,7 @@ export type CaseResponse = {
   /**
    * Verification Method
    */
-  verification_method: string | null;
+  verification_method: "government_id" | "video_call" | "billing_record" | "other" | null;
   /**
    * Verified
    */
@@ -5477,13 +8433,73 @@ export type CaseResponse = {
 };
 
 /**
+ * CatalogUpsertAuditEntry
+ */
+export type CatalogUpsertAuditEntry = {
+  /**
+   * Action
+   */
+  action: "platform.catalog.upsert";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: CatalogUpsertDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: DisplayNameMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "extension_catalog";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * CatalogUpsertDiff
+ */
+export type CatalogUpsertDiff = {
+  /**
+   * Is Update
+   */
+  is_update: boolean;
+  /**
+   * Slug
+   */
+  slug: string;
+  /**
+   * Source
+   */
+  source: string;
+};
+
+/**
  * CategoryScore
  */
 export type CategoryScore = {
   /**
    * Category
    */
-  category: string;
+  category: "Storage" | "Performance" | "Connections" | "Maintenance" | "Replication";
   /**
    * Metric Count
    */
@@ -5552,6 +8568,64 @@ export type ChangeRoleRequest = {
 };
 
 /**
+ * ChangedColumnView
+ */
+export type ChangedColumnView = {
+  after: ProjectedColumn | null;
+  before: ProjectedColumn | null;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
+ * ChangedProjectedObjectView
+ */
+export type ChangedProjectedObjectView = {
+  after: ProjectedTable | null;
+  before: ProjectedTable | null;
+  /**
+   * Change Type
+   */
+  change_type: "added" | "removed" | "modified";
+  /**
+   * Changed Columns
+   */
+  changed_columns: Array<ChangedColumnView>;
+  /**
+   * Kind
+   */
+  kind: "table";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+};
+
+/**
+ * CheckConstraintDrift
+ */
+export type CheckConstraintDrift = {
+  /**
+   * Attribute
+   */
+  attribute: "check_constraints";
+  /**
+   * Backup
+   */
+  backup: Array<CalyphCheckConstraint>;
+  /**
+   * Live
+   */
+  live: Array<CalyphCheckConstraint>;
+};
+
+/**
  * CheckConstraintInfo
  */
 export type CheckConstraintInfo = {
@@ -5617,7 +8691,7 @@ export type CheckoutRequest = {
   /**
    * Product Type
    */
-  product_type?: string;
+  product_type?: "subscription" | "workspace_slot" | "ai_refill";
   /**
    * Redirect Url
    */
@@ -5675,7 +8749,7 @@ export type CheckoutResponse = {
    *
    * ISO 4217 currency code (e.g. USD, NGN).
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Expires At
    *
@@ -5705,7 +8779,7 @@ export type CheckoutResponse = {
    *
    * Type of product being purchased (e.g. subscription, ai_refill).
    */
-  product_type: string;
+  product_type: "subscription" | "workspace_slot" | "ai_refill";
   /**
    * Purchase Intent Id
    *
@@ -5717,7 +8791,7 @@ export type CheckoutResponse = {
    *
    * Provider charge status: succeeded, pending, failed, or voided.
    */
-  status: string;
+  status: "succeeded" | "pending" | "failed" | "voided";
   /**
    * Tx Ref
    *
@@ -5734,7 +8808,7 @@ export type CheckpointResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -5781,6 +8855,46 @@ export type CheckpointStats = {
    * Requested Checkpoint Pct
    */
   requested_checkpoint_pct?: number | number | null;
+};
+
+/**
+ * ChecksumOverlap
+ *
+ * Migrations with identical SQL on both sides.
+ */
+export type ChecksumOverlap = {
+  /**
+   * Checksum
+   */
+  checksum: string;
+  /**
+   * Source Migrations
+   */
+  source_migrations: Array<MigrationSeriesCompareMigrationResponse>;
+  /**
+   * Target Migrations
+   */
+  target_migrations: Array<MigrationSeriesCompareMigrationResponse>;
+};
+
+/**
+ * ClientPingFrame
+ */
+export type ClientPingFrame = {
+  /**
+   * Type
+   */
+  type: "ping";
+};
+
+/**
+ * ClientPongFrame
+ */
+export type ClientPongFrame = {
+  /**
+   * Type
+   */
+  type: "pong";
 };
 
 /**
@@ -5846,6 +8960,34 @@ export type ColumnDefinition = {
    * Vector Dimensions
    */
   vector_dimensions?: number | null;
+};
+
+/**
+ * ColumnDefinitionChangeTarget
+ *
+ * ``change_type`` where the type matches but nullability or the default differs.
+ */
+export type ColumnDefinitionChangeTarget = {
+  /**
+   * Backup Default
+   */
+  backup_default: string | null;
+  /**
+   * Backup Nullable
+   */
+  backup_nullable: boolean;
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Live Default
+   */
+  live_default: string | null;
+  /**
+   * Live Nullable
+   */
+  live_nullable: boolean;
 };
 
 /**
@@ -5943,13 +9085,56 @@ export type ColumnInfo = {
 };
 
 /**
- * ColumnTypeCatalogue
+ * ColumnSignature
  */
-export type ColumnTypeCatalogue = {
+export type ColumnSignature = {
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Data Type
+   */
+  data_type: string;
+};
+
+/**
+ * ColumnTarget
+ *
+ * ``add_column`` (live only) and ``drop_column`` (backup only).
+ */
+export type ColumnTarget = {
+  column: CalyphColumn;
+};
+
+/**
+ * ColumnTypeCatalog
+ */
+export type ColumnTypeCatalog = {
   /**
    * Column Types
    */
   column_types: Array<ColumnTypeEntry>;
+};
+
+/**
+ * ColumnTypeChangeTarget
+ *
+ * ``change_type`` where the data type differs.
+ */
+export type ColumnTypeChangeTarget = {
+  /**
+   * Backup Type
+   */
+  backup_type: string | null;
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Live Type
+   */
+  live_type: string | null;
 };
 
 /**
@@ -5993,6 +9178,26 @@ export type ColumnTypeEntry = {
 };
 
 /**
+ * ConfirmationChallengeWarning
+ *
+ * The one-time token to send back with ``confirmed=true``.
+ */
+export type ConfirmationChallengeWarning = {
+  /**
+   * Code
+   */
+  code: "CONFIRMATION_CHALLENGE";
+  /**
+   * Confirm Token
+   */
+  confirm_token: string;
+  /**
+   * Expires In Seconds
+   */
+  expires_in_seconds: number;
+};
+
+/**
  * ConfirmationDetail
  *
  * `detail` of a `409` whose code is CONFIRMATION_REQUIRED or CONFIRMATION_INVALID.
@@ -6019,7 +9224,7 @@ export type ConfirmationDetail = {
   /**
    * Risk Level
    */
-  risk_level: string;
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
   /**
    * Risk Reasons
    */
@@ -6031,19 +9236,376 @@ export type ConfirmationDetail = {
 };
 
 /**
+ * ConfirmationRequiredWarning
+ */
+export type ConfirmationRequiredWarning = {
+  /**
+   * Code
+   */
+  code: "CONFIRMATION_REQUIRED";
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+};
+
+/**
+ * ConflictAdvisoryRecord
+ *
+ * An AI conflict explanation without its text, which stays in the migration's metadata.
+ */
+export type ConflictAdvisoryRecord = {
+  /**
+   * Advisory Only
+   */
+  advisory_only: true;
+  /**
+   * Context Hash
+   */
+  context_hash: string;
+  /**
+   * Contract
+   */
+  contract: "migration_conflict_ai_explanation.v1";
+  /**
+   * Generated At
+   */
+  generated_at: string;
+  /**
+   * Generated By
+   */
+  generated_by: string;
+  /**
+   * Latency Ms
+   */
+  latency_ms: number;
+  /**
+   * Model
+   */
+  model: string | null;
+  /**
+   * Model Version
+   */
+  model_version: string | null;
+  /**
+   * Retained Until
+   */
+  retained_until: string | null;
+  safety: AdvisorySafety;
+};
+
+/**
+ * ConflictAdvisoryView
+ *
+ * An AI conflict explanation as the explain endpoint returns it, text included.
+ */
+export type ConflictAdvisoryView = {
+  /**
+   * Advisory Only
+   */
+  advisory_only: true;
+  /**
+   * Context Hash
+   */
+  context_hash: string;
+  /**
+   * Contract
+   */
+  contract: "migration_conflict_ai_explanation.v1";
+  /**
+   * Explanation
+   */
+  explanation: string;
+  /**
+   * Generated At
+   */
+  generated_at: string;
+  /**
+   * Generated By
+   */
+  generated_by: string;
+  /**
+   * Latency Ms
+   */
+  latency_ms: number;
+  /**
+   * Model
+   */
+  model: string | null;
+  /**
+   * Model Version
+   */
+  model_version: string | null;
+  /**
+   * Retained Until
+   */
+  retained_until: string | null;
+  safety: AdvisorySafety;
+};
+
+/**
+ * ConflictAiExplainedData
+ *
+ * An advisory-only AI explanation was stored. It can change no state.
+ */
+export type ConflictAiExplainedData = {
+  /**
+   * Advisory Only
+   */
+  advisory_only: true;
+};
+
+/**
+ * ConflictAiExplainedEvent
+ */
+export type ConflictAiExplainedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_conflict_ai_explained";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ConflictAiExplainedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConflictAiExplainedPayload
+ */
+export type ConflictAiExplainedPayload = {
+  advisory: ConflictAdvisoryRecord;
+  safety: AdvisorySafety;
+};
+
+/**
+ * ConflictConvertedToRenameData
+ */
+export type ConflictConvertedToRenameData = {
+  /**
+   * Rename Migration Id
+   */
+  rename_migration_id: string;
+  /**
+   * Source Migration Id
+   */
+  source_migration_id: string;
+  /**
+   * Suggestion Index
+   */
+  suggestion_index: number;
+};
+
+/**
+ * ConflictConvertedToRenameEvent
+ */
+export type ConflictConvertedToRenameEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_conflict_converted_to_rename";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ConflictConvertedToRenamePayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConflictConvertedToRenamePayload
+ */
+export type ConflictConvertedToRenamePayload = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Rename Migration Id
+   */
+  rename_migration_id: string;
+  /**
+   * Source Migration Id
+   */
+  source_migration_id: string;
+  /**
+   * Suggestion Index
+   */
+  suggestion_index: number;
+};
+
+/**
+ * ConflictDetailView
+ */
+export type ConflictDetailView = {
+  /**
+   * Affected Object Path
+   */
+  affected_object_path: string | null;
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<string>;
+  /**
+   * Can Auto Resolve
+   */
+  can_auto_resolve: boolean;
+  /**
+   * Code
+   */
+  code:
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED";
+  /**
+   * Conflict Id
+   *
+   * Stable hash of the code, both objects and the pending migration.
+   */
+  conflict_id: string | null;
+  dependency_edge: DependencyEdgeRef | null;
+  incoming_migration: IncomingMigrationRef | null;
+  incoming_object: ConflictObjectRef | null;
+  /**
+   * Message
+   */
+  message: string;
+  operation_pair: OperationPairView | null;
+  pending_migration: ConflictMigrationRef | null;
+  pending_object: ConflictObjectRef | null;
+  /**
+   * Requires Approval
+   */
+  requires_approval: boolean;
+  /**
+   * Severity
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block";
+  sql_snippets: ConflictSqlSnippets;
+  /**
+   * Suggested Actions
+   */
+  suggested_actions: Array<
+    "apply_predecessor_first" | "queue_after_predecessor" | "refresh" | "cancel" | "review"
+  >;
+};
+
+/**
+ * ConflictDiffPendingSql
+ */
+export type ConflictDiffPendingSql = {
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Sql
+   *
+   * Policy-redacted SQL.
+   */
+  sql: string | null;
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
  * ConflictDiffResponse
  */
 export type ConflictDiffResponse = {
-  /**
-   * Before Live Object Summary
-   */
-  before_live_object_summary: unknown;
+  before_live_object_summary: SchemaSnapshotOutput;
   /**
    * Conflicts By Object
    */
-  conflicts_by_object?: Array<{
-    [key: string]: unknown;
-  }>;
+  conflicts_by_object: Array<ConflictsByObjectView>;
   /**
    * Connection Id
    */
@@ -6052,28 +9614,13 @@ export type ConflictDiffResponse = {
    * Contract
    */
   contract: "migration_conflict_diff.v1";
-  /**
-   * Final Projected Object If Applied In Current Order
-   */
-  final_projected_object_if_applied_in_current_order: {
-    [key: string]: unknown;
-  };
-  /**
-   * Incoming Projected Object Summary
-   */
-  incoming_projected_object_summary: {
-    [key: string]: unknown;
-  };
+  final_projected_object_if_applied_in_current_order: ProjectionPayloadView;
+  incoming_projected_object_summary: ProjectionPayloadView;
   /**
    * Migration Id
    */
   migration_id: string;
-  /**
-   * Pending Projected Object Summary
-   */
-  pending_projected_object_summary: {
-    [key: string]: unknown;
-  };
+  pending_projected_object_summary: ProjectionPayloadView;
   /**
    * Projection Complete
    */
@@ -6081,25 +9628,32 @@ export type ConflictDiffResponse = {
   /**
    * Recommended Actions
    */
-  recommended_actions?: Array<{
-    [key: string]: string;
-  }>;
+  recommended_actions: Array<RecommendedActionView>;
   /**
    * Series Id
    */
   series_id: string;
-  /**
-   * Sql Preview
-   */
-  sql_preview: {
-    [key: string]: unknown;
-  };
+  sql_preview: ConflictDiffSqlPreview;
   /**
    * Unsupported Sql Fragments
    */
-  unsupported_sql_fragments?: Array<{
-    [key: string]: unknown;
-  }>;
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+};
+
+/**
+ * ConflictDiffSqlPreview
+ */
+export type ConflictDiffSqlPreview = {
+  /**
+   * Incoming
+   *
+   * Policy-redacted SQL of the migration being reviewed.
+   */
+  incoming: string | null;
+  /**
+   * Pending
+   */
+  pending: Array<ConflictDiffPendingSql>;
 };
 
 /**
@@ -6115,11 +9669,26 @@ export type ConflictEdgeResponse = {
   /**
    * Code
    */
-  code: string;
-  /**
-   * Conflict Type
-   */
-  conflict_type: string;
+  code:
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED";
   /**
    * Migration Id
    */
@@ -6127,7 +9696,429 @@ export type ConflictEdgeResponse = {
   /**
    * Severity
    */
-  severity: string;
+  severity: "info" | "ordering" | "review_required" | "hard_block";
+};
+
+/**
+ * ConflictMigrationRef
+ *
+ * A pending migration involved in a conflict.
+ */
+export type ConflictMigrationRef = {
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Label
+   */
+  label: string | null;
+  /**
+   * Order Index
+   */
+  order_index: number | null;
+  /**
+   * Series Id
+   */
+  series_id: string | null;
+  /**
+   * Version
+   */
+  version: string | null;
+};
+
+/**
+ * ConflictObjectRef
+ *
+ * A schema object on one side of a conflict.
+ */
+export type ConflictObjectRef = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Operation
+   */
+  operation: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type: string;
+};
+
+/**
+ * ConflictReportView
+ */
+export type ConflictReportView = {
+  /**
+   * Conflicts
+   */
+  conflicts: Array<ConflictDetailView>;
+  /**
+   * Divergent Heads
+   *
+   * Versions of divergent heads. Null when the producer did not check.
+   */
+  divergent_heads: Array<string> | null;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Options
+   */
+  options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
+  /**
+   * Projection Details
+   *
+   * Null when the producer did not build a projection, and for version 1 documents: their stored projection details are not mapped.
+   */
+  projection_details:
+    | ({
+        mode: "no_pending_projection";
+      } & NoPendingProjection)
+    | ({
+        mode: "affected_object_fallback";
+      } & FallbackProjection)
+    | ({
+        mode: "projected_schema";
+      } & ProjectedSchemaContext)
+    | null;
+  /**
+   * Schema Version
+   *
+   * 2 for reports the server built after this contract. 1 for a stored document read through the legacy adapter.
+   */
+  schema_version: 1 | 2;
+  /**
+   * Severity
+   *
+   * Highest severity among conflicts. Null when no conflict was classified.
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Summary
+   */
+  summary: string;
+};
+
+/**
+ * ConflictSeveritySummary
+ */
+export type ConflictSeveritySummary = {
+  /**
+   * Affected Object Overlap Count
+   */
+  affected_object_overlap_count: number;
+  /**
+   * Destructive Overlap
+   */
+  destructive_overlap: boolean;
+  /**
+   * Severity
+   */
+  severity: "none" | "warning" | "review" | "hard_blocked";
+  /**
+   * Sql Checksum Overlap Count
+   */
+  sql_checksum_overlap_count: number;
+  /**
+   * Warning Count
+   */
+  warning_count: number;
+};
+
+/**
+ * ConflictSnapshotData
+ *
+ * A conflict snapshot was appended: detected or resolved.
+ */
+export type ConflictSnapshotData = {
+  /**
+   * Conflict Count
+   */
+  conflict_count: number;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Snapshot Id
+   */
+  snapshot_id: string;
+};
+
+/**
+ * ConflictSnapshotEvent
+ */
+export type ConflictSnapshotEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_conflict_detected" | "migration_conflict_resolved";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ConflictSnapshotPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConflictSnapshotPayload
+ *
+ * A conflict detected or resolved, with the snapshot kept in the migration's metadata.
+ */
+export type ConflictSnapshotPayload = {
+  /**
+   * Conflict Count
+   */
+  conflict_count: number;
+  conflict_snapshot: ConflictSnapshotView;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Resolution
+   */
+  resolution:
+    | ({
+        strategy: "accept";
+      } & AcceptResolution)
+    | ({
+        strategy: "rebase";
+      } & RebaseResolution)
+    | ({
+        strategy: "skip";
+      } & SkipResolution)
+    | ({
+        strategy: "squash";
+      } & SquashResolution)
+    | ({
+        strategy: "convert_to_rename";
+      } & ConvertToRenameResolution)
+    | null;
+  /**
+   * Snapshot Id
+   */
+  snapshot_id: string;
+};
+
+/**
+ * ConflictSnapshotView
+ *
+ * Immutable evidence appended when a conflict is detected or resolved.
+ */
+export type ConflictSnapshotView = {
+  /**
+   * With every SQL snippet policy-redacted.
+   */
+  conflict_report: ConflictReportView | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_conflict_detected" | "migration_conflict_resolved";
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Resolution
+   */
+  resolution:
+    | ({
+        strategy: "accept";
+      } & AcceptResolution)
+    | ({
+        strategy: "rebase";
+      } & RebaseResolution)
+    | ({
+        strategy: "skip";
+      } & SkipResolution)
+    | ({
+        strategy: "squash";
+      } & SquashResolution)
+    | ({
+        strategy: "convert_to_rename";
+      } & ConvertToRenameResolution)
+    | null;
+  /**
+   * Snapshot Id
+   */
+  snapshot_id: string;
+};
+
+/**
+ * ConflictSqlSnippets
+ *
+ * Policy-redacted SQL for each side. ``None`` when that side has no SQL.
+ */
+export type ConflictSqlSnippets = {
+  /**
+   * Incoming
+   */
+  incoming: string | null;
+  /**
+   * Pending
+   */
+  pending: string | null;
+};
+
+/**
+ * ConflictSummaryView
+ */
+export type ConflictSummaryView = {
+  /**
+   * Codes
+   */
+  codes: Array<
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED"
+  >;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Severities
+   */
+  severities: Array<"info" | "ordering" | "review_required" | "hard_block">;
+};
+
+/**
+ * ConflictsByObjectView
+ */
+export type ConflictsByObjectView = {
+  /**
+   * Conflicts
+   */
+  conflicts: Array<ConflictDetailView>;
+  /**
+   * Object Path
+   */
+  object_path: string;
+};
+
+/**
+ * ConnectionAdminAuditEntry
+ */
+export type ConnectionAdminAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.connection_unlocked" | "admin.connection_deleted";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: ConnectionNameDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -6141,7 +10132,7 @@ export type ConnectionBaselineState = {
   /**
    * Last Attempt Status
    */
-  last_attempt_status?: string | null;
+  last_attempt_status?: "valid_snapshot" | "failed" | null;
   /**
    * Last Error
    */
@@ -6150,10 +10141,7 @@ export type ConnectionBaselineState = {
    * Last Error Code
    */
   last_error_code?: string | null;
-  /**
-   * Lifecycle State
-   */
-  lifecycle_state: string;
+  lifecycle_state: ConnectionLifecycleState;
   /**
    * Migration Id
    */
@@ -6183,9 +10171,333 @@ export type ConnectionCaBundleResponse = {
 };
 
 /**
+ * ConnectionCapabilities
+ *
+ * What the last connection test detected. ``null`` where the test did not reach it, or the stored
+ * document predates the key.
+ */
+export type ConnectionCapabilities = {
+  /**
+   * Extensions
+   */
+  extensions: Array<InstalledExtension>;
+  /**
+   * Has Pg Stat Statements
+   */
+  has_pg_stat_statements: boolean;
+  /**
+   * Has Pg Trgm
+   */
+  has_pg_trgm: boolean;
+  /**
+   * Has Pgvector
+   */
+  has_pgvector: boolean;
+  /**
+   * Has Postgis
+   */
+  has_postgis: boolean;
+  /**
+   * Has Uuid Ossp
+   */
+  has_uuid_ossp: boolean;
+  /**
+   * Pg Major
+   */
+  pg_major: number | null;
+  /**
+   * Pg Supported Range
+   *
+   * [min, max] supported majors.
+   */
+  pg_supported_range: [number, number] | null;
+  /**
+   * Pg Version Supported
+   */
+  pg_version_supported: boolean | null;
+  /**
+   * Pg Version Warning
+   */
+  pg_version_warning: string | null;
+  /**
+   * Absent when introspection failed; treat as read-only.
+   */
+  privileges: PrivilegeReportView | null;
+  ssl_advisory: SslAdvisory | null;
+};
+
+/**
+ * ConnectionCapabilitiesChangedEvent
+ *
+ * Extension capabilities changed. Refetch the connection capabilities.
+ */
+export type ConnectionCapabilitiesChangedEvent = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectRef>;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   */
+  entity_id: string | string;
+  /**
+   * Event
+   */
+  event: "connection_capabilities_changed";
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Status
+   */
+  migration_status: "pending" | "applying" | "applied" | "failed" | "rolled_back" | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  refresh_targets: RefreshTargets;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConnectionCreatedAuditEntry
+ */
+export type ConnectionCreatedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "connection.create";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: ConnectionCreatedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * ConnectionCreatedMeta
+ */
+export type ConnectionCreatedMeta = {
+  /**
+   * Name
+   */
+  name: string | null;
+};
+
+/**
+ * ConnectionDeletedAuditEntry
+ */
+export type ConnectionDeletedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "connection.delete";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * ConnectionLifecycleChangedEvent
+ *
+ * A connection's status or lifecycle state changed. ``entity_id`` is the connection id. Refetch it.
+ */
+export type ConnectionLifecycleChangedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "connection_lifecycle_changed";
+  /**
+   * Lifecycle State
+   */
+  lifecycle_state: "ready" | "baseline_required";
+  /**
+   * Status
+   */
+  status: "active" | "sleeping" | "unreachable" | "degraded";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * ConnectionLifecycleState
  */
 export type ConnectionLifecycleState = "baseline_required" | "ready";
+
+/**
+ * ConnectionNameDiff
+ */
+export type ConnectionNameDiff = {
+  /**
+   * Connection Name
+   */
+  connection_name: string;
+};
 
 /**
  * ConnectionResponse
@@ -6196,12 +10508,7 @@ export type ConnectionResponse = {
    * Ca Bundle Fingerprint
    */
   ca_bundle_fingerprint: string | null;
-  /**
-   * Capabilities
-   */
-  capabilities: {
-    [key: string]: unknown;
-  };
+  capabilities: ConnectionCapabilities;
   cloud_provider: CloudProvider;
   /**
    * Created At
@@ -6301,7 +10608,7 @@ export type ConnectionStatsResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -6347,11 +10654,11 @@ export type ConstraintInfo = {
   /**
    * On Delete
    */
-  on_delete?: string | null;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * On Update
    */
-  on_update?: string | null;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * Referred Columns
    */
@@ -6375,7 +10682,7 @@ export type ConstraintInfo = {
   /**
    * Type
    */
-  type: string;
+  type: "foreign_key" | "check" | "unique" | "primary_key";
 };
 
 /**
@@ -6428,11 +10735,9 @@ export type ConstraintViolationDetail = {
    */
   message: string;
   /**
-   * Pk
-   *
    * Only on bulk update: the key of the row that failed, as sent.
    */
-  pk?: unknown;
+  pk?: JsonValue;
   /**
    * Table
    */
@@ -6458,6 +10763,38 @@ export type ConstraintViolationResponse = {
    * Request Id
    */
   request_id?: string | null;
+};
+
+/**
+ * ConvertToRenameResolution
+ */
+export type ConvertToRenameResolution = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Cancelled Approval Requests
+   */
+  cancelled_approval_requests: number;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Rename Migration Id
+   */
+  rename_migration_id: string;
+  /**
+   * Resolved At
+   *
+   * Null when the producer did not record it.
+   */
+  resolved_at: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "convert_to_rename";
 };
 
 /**
@@ -6489,7 +10826,7 @@ export type CreateBackupRequest = {
   /**
    * Format
    */
-  format?: string;
+  format?: "calyph" | "sql";
   /**
    * Label
    */
@@ -6600,6 +10937,8 @@ export type CreateIndexBody = {
   base_schema_epoch?: number | null;
   /**
    * Concurrently
+   *
+   * Overrides index.concurrently.
    */
   concurrently?: boolean;
   /**
@@ -6618,12 +10957,7 @@ export type CreateIndexBody = {
    * Dry Run
    */
   dry_run?: boolean;
-  /**
-   * Index
-   */
-  index: {
-    [key: string]: unknown;
-  };
+  index: IndexDefinition;
   /**
    * Save As Migration
    *
@@ -6808,7 +11142,7 @@ export type CreateScheduleRequest = {
   /**
    * Format
    */
-  format?: string;
+  format?: "calyph" | "sql";
   /**
    * Label Template
    */
@@ -6930,9 +11264,7 @@ export type CreateTableBody = {
   /**
    * Columns
    */
-  columns?: Array<{
-    [key: string]: unknown;
-  }>;
+  columns?: Array<ColumnDefinition>;
   /**
    * Composite Pk
    */
@@ -7068,7 +11400,7 @@ export type DataTableItem = {
   /**
    * Table Type
    */
-  table_type: string;
+  table_type: "BASE TABLE" | "VIEW" | "FOREIGN" | "LOCAL TEMPORARY";
 };
 
 /**
@@ -7079,6 +11411,47 @@ export type DataTableListResponse = {
    * Tables
    */
   tables: Array<DataTableItem>;
+};
+
+/**
+ * DatabaseCheckDetails
+ */
+export type DatabaseCheckDetails = {
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Probe
+   */
+  probe: string | null;
+  /**
+   * Result
+   */
+  result: number | null;
+};
+
+/**
+ * DatabaseCheckResult
+ */
+export type DatabaseCheckResult = {
+  /**
+   * Check Id
+   */
+  check_id: "database_connectivity";
+  details: DatabaseCheckDetails;
+  /**
+   * Duration Ms
+   */
+  duration_ms: number;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   */
+  status: "success" | "warning" | "info" | "error";
 };
 
 /**
@@ -7138,9 +11511,7 @@ export type DeleteRowByKeyRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -7171,7 +11542,7 @@ export type DeleteRowByKeyRequest = {
    * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
    */
   pk: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -7201,8 +11572,116 @@ export type DeleteRowResponse = {
    * Row
    */
   row?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
+};
+
+/**
+ * DeletedEmailDiff
+ */
+export type DeletedEmailDiff = {
+  /**
+   * Deleted Email
+   */
+  deleted_email: string;
+};
+
+/**
+ * DeletionPolicyStateView
+ */
+export type DeletionPolicyStateView = {
+  /**
+   * Blocked Reasons
+   */
+  blocked_reasons: Array<"active_series" | "retention_hold" | "status_not_deletable">;
+  /**
+   * Eligible
+   */
+  eligible: boolean;
+};
+
+/**
+ * DependencyEdge
+ */
+export type DependencyEdge = {
+  /**
+   * From Node Id
+   */
+  from_node_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Relationship
+   */
+  relationship: string;
+  /**
+   * To Node Id
+   */
+  to_node_id: string;
+};
+
+/**
+ * DependencyEdgeRef
+ *
+ * An object the incoming change needs, and why.
+ */
+export type DependencyEdgeRef = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Reason
+   */
+  reason: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type: string;
+};
+
+/**
+ * DependencyGraph
+ */
+export type DependencyGraph = {
+  /**
+   * Edges
+   */
+  edges: Array<DependencyEdge>;
+  /**
+   * Nodes
+   */
+  nodes: Array<DependencyNode>;
+};
+
+/**
+ * DependencyNode
+ */
+export type DependencyNode = {
+  /**
+   * Id
+   */
+  id: string;
+  kind: ProjectedObjectKind;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  object_ref: DomainsMigrationsSchemaSimulationProjectedObjectRef | null;
 };
 
 /**
@@ -7238,7 +11717,7 @@ export type DescribedColumn = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "numeric" | "temporal" | "categorical";
   /**
    * Name
    */
@@ -7254,31 +11733,17 @@ export type DescribedColumn = {
 };
 
 /**
- * DiagnosticCheckResult
+ * DescriptionChange
  */
-export type DiagnosticCheckResult = {
+export type DescriptionChange = {
   /**
-   * Check Id
+   * From
    */
-  check_id: string;
+  from: string | null;
   /**
-   * Details
+   * To
    */
-  details?: {
-    [key: string]: unknown;
-  };
-  /**
-   * Duration Ms
-   */
-  duration_ms: number;
-  /**
-   * Message
-   */
-  message: string;
-  /**
-   * Status
-   */
-  status: "success" | "warning" | "info" | "error";
+  to: string | null;
 };
 
 /**
@@ -7313,13 +11778,75 @@ export type DiagnosticFinding = {
 };
 
 /**
+ * DiagnosticOverviewAuditEntry
+ */
+export type DiagnosticOverviewAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.diagnostics.overview";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: DiagnosticOverviewDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: DiagnosticOverviewMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "admin_diagnostics";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * DiagnosticOverviewDiff
+ */
+export type DiagnosticOverviewDiff = {
+  /**
+   * Overall Status
+   */
+  overall_status: "success" | "warning" | "info" | "error";
+};
+
+/**
+ * DiagnosticOverviewMeta
+ */
+export type DiagnosticOverviewMeta = {
+  /**
+   * Checks
+   */
+  checks: Array<AuditDiagnosticCheck>;
+};
+
+/**
  * DiagnosticOverviewResponse
  */
 export type DiagnosticOverviewResponse = {
   /**
    * Checks
    */
-  checks: Array<DiagnosticCheckResult>;
+  checks: Array<DatabaseCheckResult | RedisCheckResult | PgDumpCheckResult>;
   /**
    * Generated At
    */
@@ -7328,6 +11855,65 @@ export type DiagnosticOverviewResponse = {
    * Overall Status
    */
   overall_status: "success" | "warning" | "info" | "error";
+};
+
+/**
+ * DiagnosticSingleAuditEntry
+ */
+export type DiagnosticSingleAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.diagnostics.single";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: DiagnosticSingleDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: DiagnosticSingleMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "admin_diagnostics";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * DiagnosticSingleDiff
+ */
+export type DiagnosticSingleDiff = {
+  /**
+   * Status
+   */
+  status: "success" | "warning" | "info" | "error";
+};
+
+/**
+ * DiagnosticSingleMeta
+ */
+export type DiagnosticSingleMeta = {
+  check: AuditDiagnosticCheck;
 };
 
 /**
@@ -7377,7 +11963,7 @@ export type DiffJobResponse = {
    *
    * Error message if failed or timed out
    */
-  error?: string | null;
+  error: string | null;
   /**
    * Job Id
    */
@@ -7385,9 +11971,9 @@ export type DiffJobResponse = {
   /**
    * Result
    *
-   * Ephemeral-diff result object (source_label, target_label, changes, sql, has_destructive_changes, summary, diff_source) when completed
+   * Set when COMPLETED: a diff result for a diff against SQL or a backup, a list of changes for a diff between connections.
    */
-  result?: unknown | null;
+  result: DiffResult | Array<SchemaChangeView> | null;
   status: DiffJobStatus;
 };
 
@@ -7400,10 +11986,6 @@ export type DiffJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "TIMEOUT" |
  * DiffMigrationRequest
  */
 export type DiffMigrationRequest = {
-  /**
-   * Diff Source
-   */
-  diff_source?: string;
   /**
    * Down Sql
    */
@@ -7422,12 +12004,7 @@ export type DiffMigrationRequest = {
  * DiffMigrationResponse
  */
 export type DiffMigrationResponse = {
-  /**
-   * Conflict Report
-   */
-  conflict_report?: {
-    [key: string]: unknown;
-  } | null;
+  conflict_report?: ConflictReportView | null;
   /**
    * Generated By
    */
@@ -7451,9 +12028,7 @@ export type DiffMigrationResponse = {
   /**
    * Parser Fallback Objects
    */
-  parser_fallback_objects?: Array<{
-    [key: string]: unknown;
-  }>;
+  parser_fallback_objects?: Array<ParsedSqlObject>;
   /**
    * Series Id
    */
@@ -7515,15 +12090,51 @@ export type DiffResponse = {
   /**
    * Changes
    */
-  changes: Array<SchemaChangeResponse>;
+  changes: Array<SchemaChangeView>;
   /**
    * Diff Source
    */
-  diff_source?: string;
+  diff_source?: "live";
   /**
    * Error
    */
   error?: string | null;
+  /**
+   * Has Destructive Changes
+   */
+  has_destructive_changes: boolean;
+  /**
+   * Source Label
+   */
+  source_label: string;
+  /**
+   * Sql
+   */
+  sql: string;
+  /**
+   * Summary
+   */
+  summary: string;
+  /**
+   * Target Label
+   */
+  target_label: string;
+};
+
+/**
+ * DiffResult
+ *
+ * The outcome of a diff between two schemas.
+ */
+export type DiffResult = {
+  /**
+   * Changes
+   */
+  changes: Array<SchemaChangeView>;
+  /**
+   * Diff Source
+   */
+  diff_source: "live" | "schema_only";
   /**
    * Has Destructive Changes
    */
@@ -7632,6 +12243,123 @@ export type DisplayColumnsMap = {
 };
 
 /**
+ * DisplayNameMeta
+ */
+export type DisplayNameMeta = {
+  /**
+   * Display Name
+   */
+  display_name: string;
+};
+
+/**
+ * DriftFinding
+ *
+ * One difference between the expected source base and the target. Keys a finding does not have are `null`.
+ */
+export type DriftFinding = {
+  /**
+   * Affected By Promotion
+   */
+  affected_by_promotion: boolean | null;
+  /**
+   * Code
+   */
+  code:
+    | "MISSING_EXTENSION"
+    | "MISSING_PREREQUISITE_OBJECT"
+    | "TARGET_ONLY_CHANGE"
+    | "COLUMN_DEFAULT_DRIFT"
+    | "AFFECTED_OBJECT_DRIFT"
+    | "INDEX_DRIFT"
+    | "PRIMARY_KEY_DRIFT"
+    | "FOREIGN_KEY_DRIFT"
+    | "UNIQUE_CONSTRAINT_DRIFT"
+    | "CHECK_CONSTRAINT_DRIFT"
+    | "RLS_DRIFT"
+    | "POLICY_DRIFT"
+    | "ENUM_DRIFT"
+    | "APPLIED_SOURCE_CHECKSUM_MISMATCH"
+    | "SOURCE_ALREADY_APPLIED_DIFFERENT_ID"
+    | "MISSING_MIGRATION_EXTENSION_PREREQUISITE";
+  /**
+   * Drift Category
+   */
+  drift_category: "target_only_object" | "incompatible_object_fingerprint" | null;
+  /**
+   * Extension
+   *
+   * Extension findings.
+   */
+  extension: string | null;
+  /**
+   * Hard Block Reason
+   */
+  hard_block_reason: string | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Object Key
+   *
+   * Object findings.
+   */
+  object_key: string | null;
+  /**
+   * Object Kind
+   */
+  object_kind:
+    | "table"
+    | "column"
+    | "index"
+    | "trigger"
+    | "foreign_key"
+    | "primary_key"
+    | "unique_constraint"
+    | "check_constraint"
+    | "policy"
+    | "rls"
+    | "enum"
+    | "grant"
+    | null;
+  /**
+   * Object Name
+   */
+  object_name: string | null;
+  /**
+   * Review Reason
+   */
+  review_reason: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Scope
+   */
+  scope: "promoted_affected_object" | "target_only_unrelated" | "prerequisite" | null;
+  /**
+   * Severity
+   */
+  severity: "hard_block" | "requires_review" | "warning";
+  /**
+   * Source Migration Id
+   *
+   * Applied-migration findings.
+   */
+  source_migration_id: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+};
+
+/**
  * DriftStatusResponse
  *
  * Out-of-band schema change state for the connection, from the scheduled drift scan.
@@ -7649,6 +12377,46 @@ export type DriftStatusResponse = {
    * When the connection was last scanned. Null until the first scan: unknown, not clean.
    */
   last_scan_at?: string | null;
+};
+
+/**
+ * DrillProgressEvent
+ *
+ * A full restore drill was queued, started or finished. ``entity_id`` is the backup id.
+ */
+export type DrillProgressEvent = {
+  /**
+   * Backup Id
+   */
+  backup_id: string;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "drill_progress";
+  /**
+   * State
+   */
+  state: "queued" | "running" | "passed" | "failed";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -7890,6 +12658,15 @@ export type DropSequenceBody = {
 };
 
 /**
+ * DropTableTarget
+ *
+ * ``drop_table``: a table only the backup has.
+ */
+export type DropTableTarget = {
+  backup: CalyphTable;
+};
+
+/**
  * EmailChangeBody
  */
 export type EmailChangeBody = {
@@ -7926,7 +12703,7 @@ export type EmailChangeOutcome = {
   /**
    * Status
    */
-  status: string;
+  status: "awaiting_approval" | "held" | "applied" | "cancelled" | "failed";
 };
 
 /**
@@ -8029,6 +12806,47 @@ export type EnableRequest = {
 };
 
 /**
+ * EnabledDiff
+ */
+export type EnabledDiff = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+};
+
+/**
+ * EntitlementsView
+ *
+ * What a workspace is entitled to right now.
+ */
+export type EntitlementsView = {
+  /**
+   * Features
+   */
+  features: Array<string>;
+  limits: PlanLimits;
+  plan_code: PlanCode;
+  /**
+   * Source
+   *
+   * Why this entitlement was written, or `default_explorer` when none was.
+   */
+  source:
+    | "subscription"
+    | "trial"
+    | "enterprise_override"
+    | "manual_adjustment"
+    | "migration"
+    | "default_explorer";
+  /**
+   * Status
+   */
+  status: "active";
+  tier: PlanCode;
+};
+
+/**
  * EnumInfo
  */
 export type EnumInfo = {
@@ -8079,6 +12897,232 @@ export type EnumResponse = {
 };
 
 /**
+ * EnvironmentCreatedEvent
+ */
+export type EnvironmentCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_environment_created";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: EnvironmentCreatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * EnvironmentCreatedPayload
+ */
+export type EnvironmentCreatedPayload = {
+  /**
+   * Environment Id
+   */
+  environment_id: string;
+  /**
+   * Kind
+   */
+  kind: "development" | "staging" | "production" | "custom";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Promotion Order
+   */
+  promotion_order: number;
+  /**
+   * Requires Approval
+   */
+  requires_approval: boolean;
+  /**
+   * Requires Backup
+   */
+  requires_backup: boolean;
+};
+
+/**
+ * EnvironmentDeletedEvent
+ */
+export type EnvironmentDeletedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_environment_deleted";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: EnvironmentRefPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * EnvironmentRefPayload
+ */
+export type EnvironmentRefPayload = {
+  /**
+   * Environment Id
+   */
+  environment_id: string;
+};
+
+/**
+ * EnvironmentUpdatedEvent
+ */
+export type EnvironmentUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_environment_updated";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: EnvironmentUpdatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * EnvironmentUpdatedPayload
+ */
+export type EnvironmentUpdatedPayload = {
+  /**
+   * Environment Id
+   */
+  environment_id: string;
+  updates: EnvironmentUpdates;
+};
+
+/**
+ * EnvironmentUpdates
+ *
+ * The fields the update set. Only those are present.
+ */
+export type EnvironmentUpdates = {
+  /**
+   * Kind
+   */
+  kind: "development" | "staging" | "production" | "custom" | null;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * Promotion Order
+   */
+  promotion_order: number | null;
+  /**
+   * Requires Approval
+   */
+  requires_approval: boolean | null;
+  /**
+   * Requires Backup
+   */
+  requires_backup: boolean | null;
+};
+
+/**
  * ErrorEnvelope
  *
  * The body of every error response: the standard Calyphant envelope.
@@ -8088,10 +13132,7 @@ export type ErrorEnvelope = {
    * Code
    */
   code: string;
-  /**
-   * Detail
-   */
-  detail?: unknown;
+  detail?: JsonValue;
   /**
    * Error
    */
@@ -8100,6 +13141,36 @@ export type ErrorEnvelope = {
    * Request Id
    */
   request_id?: string | null;
+};
+
+/**
+ * EventBackfillFinding
+ */
+export type EventBackfillFinding = {
+  /**
+   * Boundary
+   */
+  boundary: string;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -8182,12 +13253,97 @@ export type ExecuteResponse = {
    * Rows
    */
   rows: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }>;
   /**
    * Truncated
    */
   truncated: boolean;
+};
+
+/**
+ * ExpectedBase
+ *
+ * The source schema the chain was written against.
+ */
+export type ExpectedBase = {
+  /**
+   * Captured At
+   */
+  captured_at: string;
+  schema: SchemaSnapshotOutput;
+  /**
+   * Schema Checksum
+   */
+  schema_checksum: string;
+  /**
+   * Source
+   */
+  source:
+    | "source_export_snapshot"
+    | "client_override"
+    | "source_live_introspection_fallback"
+    | "missing"
+    | "caller_supplied";
+};
+
+/**
+ * ExpectedBaseSource
+ *
+ * Where the expected base schema came from.
+ */
+export type ExpectedBaseSource = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Captured At
+   */
+  captured_at: string | null;
+  /**
+   * Reason
+   */
+  reason: string | null;
+  /**
+   * Schema Checksum
+   */
+  schema_checksum: string | null;
+  /**
+   * Source
+   */
+  source:
+    | "source_export_snapshot"
+    | "client_override"
+    | "source_live_introspection_fallback"
+    | "missing"
+    | "caller_supplied";
+};
+
+/**
+ * ExpiredApprovalFinding
+ */
+export type ExpiredApprovalFinding = {
+  /**
+   * Approval Request Id
+   */
+  approval_request_id: string;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -8217,11 +13373,9 @@ export type ExplainAiResponse = {
    */
   model: string;
   /**
-   * Payload
+   * The request that was sent to the AI provider.
    */
-  payload: {
-    [key: string]: unknown;
-  };
+  payload: AiExplainProviderPayload;
 };
 
 /**
@@ -8238,12 +13392,7 @@ export type ExplainConflictsRequest = {
  * ExplainConflictsResponse
  */
 export type ExplainConflictsResponse = {
-  /**
-   * Advisory
-   */
-  advisory: {
-    [key: string]: unknown;
-  };
+  advisory: ConflictAdvisoryView;
   /**
    * Connection Id
    */
@@ -8256,12 +13405,7 @@ export type ExplainConflictsResponse = {
    * Migration Id
    */
   migration_id: string;
-  /**
-   * Safety
-   */
-  safety: {
-    [key: string]: unknown;
-  };
+  safety: AdvisorySafety;
 };
 
 /**
@@ -8294,10 +13438,7 @@ export type ExplainResponse = {
    * Analyzed
    */
   analyzed: boolean;
-  /**
-   * Plan
-   */
-  plan: unknown;
+  plan: JsonValue;
   /**
    * Text Plan
    */
@@ -8395,11 +13536,11 @@ export type ExportForeignKey = {
   /**
    * On Delete
    */
-  on_delete?: string | null;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * On Update
    */
-  on_update?: string | null;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * Referred Columns
    */
@@ -8445,6 +13586,351 @@ export type ExportIndex = {
 };
 
 /**
+ * ExportInvoiceRow
+ */
+export type ExportInvoiceRow = {
+  /**
+   * Created At
+   */
+  created_at: string | null;
+  /**
+   * Currency
+   */
+  currency: "USD" | "NGN";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Number
+   */
+  number: string;
+  status: InvoiceStatus;
+  /**
+   * Total Minor
+   */
+  total_minor: number;
+};
+
+/**
+ * ExportNotificationRow
+ */
+export type ExportNotificationRow = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  kind: NotificationKind;
+  /**
+   * Title
+   */
+  title: string;
+};
+
+/**
+ * ExportPaymentRow
+ */
+export type ExportPaymentRow = {
+  /**
+   * Amount Minor
+   */
+  amount_minor: number;
+  /**
+   * Currency
+   */
+  currency: "USD" | "NGN";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Invoice Id
+   */
+  invoice_id: string | null;
+  /**
+   * Provider
+   */
+  provider: "flutterwave";
+  status: BillingPaymentStatus;
+};
+
+/**
+ * ExportUserAuditLog
+ */
+export type ExportUserAuditLog = {
+  /**
+   * Action
+   */
+  action:
+    | "admin.user_banned"
+    | "admin.user_unbanned"
+    | "admin.user_ban_attempt_failed"
+    | "admin.force_verify"
+    | "admin.user_deleted"
+    | "admin.temp_user_deleted"
+    | "admin.api_key_revoked"
+    | "admin.user_impersonated"
+    | "admin.user_data_exported"
+    | "admin.temp_user_created"
+    | "admin.rate_limit_override_set"
+    | "admin.rate_limit_override_removed"
+    | "admin.workspace_subdomain_update"
+    | "admin.workspace_deleted"
+    | "admin.workspace_viewed"
+    | "admin.workspace_data_exported"
+    | "admin.workspace_owner_restored"
+    | "admin.workspace_ownership_transferred"
+    | "admin.ai_credit_grant"
+    | "admin.ai_credit_deduct"
+    | "admin.subscription_cancelled"
+    | "admin.subscription_cancel_failed"
+    | "admin.payment_refunded"
+    | "admin.migration_rollback"
+    | "admin.migration_force_applied"
+    | "admin.connection_unlocked"
+    | "admin.connection_deleted"
+    | "admin.system_flag_set"
+    | "admin.system_setting_changed"
+    | "admin.diagnostics.overview"
+    | "admin.diagnostics.single"
+    | "admin.extensions.recalculate"
+    | "admin.flag.set"
+    | "admin.flag.removed"
+    | "platform.catalog.upsert"
+    | "table.export"
+    | "table_row.insert"
+    | "table_row.update"
+    | "table_row.delete"
+    | "table_row.undo"
+    | "query.execute"
+    | "connection.create"
+    | "connection.delete"
+    | "migration.applied"
+    | "backup.create"
+    | "backup.recreate_tables"
+    | "backup.restore"
+    | "backup.delete"
+    | "support.access_requested"
+    | "support.code_rejected"
+    | "support.access_granted"
+    | "support.access_revoked"
+    | "support.session_ended"
+    | "support.action_refused"
+    | "support.action"
+    | "recovery.case_opened"
+    | "recovery.identity_verified"
+    | "recovery.sessions_revoked"
+    | "recovery.password_reset_sent"
+    | "recovery.email_change_requested"
+    | "recovery.email_change_approved"
+    | "recovery.email_change_cancelled"
+    | "recovery.email_change_applied"
+    | "recovery.email_change_failed"
+    | "recovery.case_closed"
+    | "legacy_unclassified";
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: string | null;
+};
+
+/**
+ * ExportUserBackupRow
+ */
+export type ExportUserBackupRow = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  status: BackupStatus;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ExportUserConnection
+ */
+export type ExportUserConnection = {
+  cloud_provider: CloudProvider;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ExportUserWorkspace
+ *
+ * A workspace the user owns (with ``name`` and ``tier``) or only belongs to (both ``null``).
+ */
+export type ExportUserWorkspace = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string | null;
+  role: WorkspaceRole;
+  tier: PlanCode | null;
+};
+
+/**
+ * ExportWorkspaceAuditLog
+ */
+export type ExportWorkspaceAuditLog = {
+  /**
+   * Action
+   */
+  action:
+    | "admin.user_banned"
+    | "admin.user_unbanned"
+    | "admin.user_ban_attempt_failed"
+    | "admin.force_verify"
+    | "admin.user_deleted"
+    | "admin.temp_user_deleted"
+    | "admin.api_key_revoked"
+    | "admin.user_impersonated"
+    | "admin.user_data_exported"
+    | "admin.temp_user_created"
+    | "admin.rate_limit_override_set"
+    | "admin.rate_limit_override_removed"
+    | "admin.workspace_subdomain_update"
+    | "admin.workspace_deleted"
+    | "admin.workspace_viewed"
+    | "admin.workspace_data_exported"
+    | "admin.workspace_owner_restored"
+    | "admin.workspace_ownership_transferred"
+    | "admin.ai_credit_grant"
+    | "admin.ai_credit_deduct"
+    | "admin.subscription_cancelled"
+    | "admin.subscription_cancel_failed"
+    | "admin.payment_refunded"
+    | "admin.migration_rollback"
+    | "admin.migration_force_applied"
+    | "admin.connection_unlocked"
+    | "admin.connection_deleted"
+    | "admin.system_flag_set"
+    | "admin.system_setting_changed"
+    | "admin.diagnostics.overview"
+    | "admin.diagnostics.single"
+    | "admin.extensions.recalculate"
+    | "admin.flag.set"
+    | "admin.flag.removed"
+    | "platform.catalog.upsert"
+    | "table.export"
+    | "table_row.insert"
+    | "table_row.update"
+    | "table_row.delete"
+    | "table_row.undo"
+    | "query.execute"
+    | "connection.create"
+    | "connection.delete"
+    | "migration.applied"
+    | "backup.create"
+    | "backup.recreate_tables"
+    | "backup.restore"
+    | "backup.delete"
+    | "support.access_requested"
+    | "support.code_rejected"
+    | "support.access_granted"
+    | "support.access_revoked"
+    | "support.session_ended"
+    | "support.action_refused"
+    | "support.action"
+    | "recovery.case_opened"
+    | "recovery.identity_verified"
+    | "recovery.sessions_revoked"
+    | "recovery.password_reset_sent"
+    | "recovery.email_change_requested"
+    | "recovery.email_change_approved"
+    | "recovery.email_change_cancelled"
+    | "recovery.email_change_applied"
+    | "recovery.email_change_failed"
+    | "recovery.case_closed"
+    | "legacy_unclassified";
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Resource Type
+   */
+  resource_type: string | null;
+  /**
+   * User Id
+   */
+  user_id: string | null;
+};
+
+/**
+ * ExportWorkspaceBackupRow
+ */
+export type ExportWorkspaceBackupRow = {
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string;
+  status: BackupStatus;
+};
+
+/**
+ * ExportWorkspaceConnection
+ */
+export type ExportWorkspaceConnection = {
+  cloud_provider: CloudProvider;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
+ * ExportedEmailMeta
+ */
+export type ExportedEmailMeta = {
+  /**
+   * Exported Email
+   */
+  exported_email: string;
+};
+
+/**
  * ExposureFinding
  */
 export type ExposureFinding = {
@@ -8459,13 +13945,38 @@ export type ExposureFinding = {
 };
 
 /**
+ * ExtensionDependenciesWarning
+ */
+export type ExtensionDependenciesWarning = {
+  /**
+   * Code
+   */
+  code: "EXTENSION_DEPENDENCIES";
+  /**
+   * Extensions
+   */
+  extensions: Array<string>;
+};
+
+/**
  * ExtensionDetail
  */
 export type ExtensionDetail = {
   /**
    * Category
    */
-  category?: string;
+  category?:
+    | "ai"
+    | "data_types"
+    | "geospatial"
+    | "language"
+    | "monitoring"
+    | "performance"
+    | "search"
+    | "security"
+    | "time_series"
+    | "utility"
+    | "other";
   /**
    * Default Version
    */
@@ -8523,9 +14034,643 @@ export type ExtensionListResponse = {
 };
 
 /**
+ * ExtensionRecalculateAuditEntry
+ */
+export type ExtensionRecalculateAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.extensions.recalculate";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: ExtensionRecalculateDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "extension_catalog";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * ExtensionRecalculateDiff
+ */
+export type ExtensionRecalculateDiff = {
+  /**
+   * Force Refresh External
+   */
+  force_refresh_external: boolean;
+  /**
+   * Refreshed
+   */
+  refreshed: number;
+  /**
+   * Seeded Now
+   */
+  seeded_now: number;
+  /**
+   * Total Entries
+   */
+  total_entries: number;
+};
+
+/**
+ * ExtensionRow
+ *
+ * An extension installed in the database.
+ */
+export type ExtensionRow = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Default Version
+   */
+  default_version: string | null;
+  /**
+   * Installed Version
+   */
+  installed_version: string | null;
+  /**
+   * Is Superuser Owned
+   */
+  is_superuser_owned: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owner Name
+   */
+  owner_name: string | null;
+};
+
+/**
+ * ExtensionsRequiredWarning
+ */
+export type ExtensionsRequiredWarning = {
+  /**
+   * Code
+   */
+  code: "EXTENSIONS_REQUIRED";
+  /**
+   * Extensions
+   */
+  extensions: Array<string>;
+};
+
+/**
  * ExternalCaptureReason
  */
 export type ExternalCaptureReason = "inline_commit_drift_detection";
+
+/**
+ * ExternalDriftCapturedData
+ */
+export type ExternalDriftCapturedData = {
+  /**
+   * Capture Version
+   */
+  capture_version: string;
+  /**
+   * Captured Before Migration Id
+   */
+  captured_before_migration_id: string | null;
+  /**
+   * Schema Fingerprint After
+   */
+  schema_fingerprint_after: string | null;
+  /**
+   * Schema Fingerprint Before
+   */
+  schema_fingerprint_before: string | null;
+};
+
+/**
+ * ExternalDriftCapturedEvent
+ */
+export type ExternalDriftCapturedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ExternalDriftCapturedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "external_drift_captured";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * ExternalDriftCapturedPayload
+ */
+export type ExternalDriftCapturedPayload = {
+  /**
+   * Capture Version
+   */
+  capture_version: string;
+  /**
+   * Captured Before Migration Id
+   */
+  captured_before_migration_id: string | null;
+  /**
+   * Schema Fingerprint After
+   */
+  schema_fingerprint_after: string;
+  /**
+   * Schema Fingerprint Before
+   */
+  schema_fingerprint_before: string;
+};
+
+/**
+ * ExternalDriftDetectedData
+ */
+export type ExternalDriftDetectedData = {
+  /**
+   * Access Changed
+   */
+  access_changed: boolean;
+  /**
+   * Detected By
+   */
+  detected_by: "scheduled_scan";
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  /**
+   * Schema Fingerprint After
+   */
+  schema_fingerprint_after: string;
+  /**
+   * Schema Fingerprint Before
+   */
+  schema_fingerprint_before: string | null;
+};
+
+/**
+ * ExternalDriftDetectedEvent
+ */
+export type ExternalDriftDetectedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ExternalDriftDetectedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "external_drift_detected";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * ExternalDriftDetectedPayload
+ */
+export type ExternalDriftDetectedPayload = {
+  /**
+   * Access Changed
+   */
+  access_changed: boolean;
+  /**
+   * Detected By
+   */
+  detected_by: "scheduled_scan";
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number;
+  /**
+   * Schema Fingerprint After
+   */
+  schema_fingerprint_after: string;
+  /**
+   * Schema Fingerprint Before
+   */
+  schema_fingerprint_before: string | null;
+};
+
+/**
+ * ExternalDriftNotice
+ */
+export type ExternalDriftNotice = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+};
+
+/**
+ * ExternalDriftNotification
+ */
+export type ExternalDriftNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "external_drift_detected";
+  payload: ExternalDriftNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * FailedApplyNotice
+ */
+export type FailedApplyNotice = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+};
+
+/**
+ * FailedApplyNotification
+ */
+export type FailedApplyNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "failed_apply";
+  payload: FailedApplyNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * FallbackProjection
+ *
+ * Projection could not be built, so conflicts came from affected objects.
+ */
+export type FallbackProjection = {
+  /**
+   * After Validation Codes
+   */
+  after_validation_codes: Array<string> | null;
+  /**
+   * Before Validation Codes
+   */
+  before_validation_codes: Array<string> | null;
+  /**
+   * Fallback Reason
+   */
+  fallback_reason: "projection_unavailable" | "unsupported_or_incomplete_projection";
+  /**
+   * Mode
+   */
+  mode: "affected_object_fallback";
+  /**
+   * Projection Complete
+   */
+  projection_complete: false;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment> | null;
+};
+
+/**
+ * FeatureFlagRemovedAuditEntry
+ */
+export type FeatureFlagRemovedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.flag.removed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: FeatureFlagRemovedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "feature_flag";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * FeatureFlagRemovedDiff
+ */
+export type FeatureFlagRemovedDiff = {
+  /**
+   * Flag
+   */
+  flag: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * FeatureFlagSetAuditEntry
+ */
+export type FeatureFlagSetAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.flag.set";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: FeatureFlagSetDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "feature_flag";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * FeatureFlagSetDiff
+ */
+export type FeatureFlagSetDiff = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Flag
+   */
+  flag: string;
+  /**
+   * Ttl Days
+   */
+  ttl_days: number | null;
+};
 
 /**
  * FetchRowsRequest
@@ -8538,9 +14683,7 @@ export type FetchRowsRequest = {
   /**
    * Filters
    */
-  filters?: Array<{
-    [key: string]: unknown;
-  }>;
+  filters?: Array<RowFilter>;
   /**
    * Limit
    */
@@ -8552,9 +14695,175 @@ export type FetchRowsRequest = {
   /**
    * Sort
    */
-  sort?: Array<{
-    [key: string]: unknown;
-  }>;
+  sort?: Array<RowSort>;
+};
+
+/**
+ * FindingBucket[EventBackfillFinding]
+ */
+export type FindingBucketEventBackfillFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<EventBackfillFinding>;
+};
+
+/**
+ * FindingBucket[ExpiredApprovalFinding]
+ */
+export type FindingBucketExpiredApprovalFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<ExpiredApprovalFinding>;
+};
+
+/**
+ * FindingBucket[InvalidParentFinding]
+ */
+export type FindingBucketInvalidParentFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<InvalidParentFinding>;
+};
+
+/**
+ * FindingBucket[InvalidPolicyFinding]
+ */
+export type FindingBucketInvalidPolicyFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<InvalidPolicyFinding>;
+};
+
+/**
+ * FindingBucket[MalformedMetadataFinding]
+ */
+export type FindingBucketMalformedMetadataFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<MalformedMetadataFinding>;
+};
+
+/**
+ * FindingBucket[MissingApprovalFinding]
+ */
+export type FindingBucketMissingApprovalFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<MissingApprovalFinding>;
+};
+
+/**
+ * FindingBucket[NotificationFailureFinding]
+ */
+export type FindingBucketNotificationFailureFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<NotificationFailureFinding>;
+};
+
+/**
+ * FindingBucket[OrphanedSeriesFinding]
+ */
+export type FindingBucketOrphanedSeriesFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<OrphanedSeriesFinding>;
+};
+
+/**
+ * FindingBucket[ProjectionCacheFinding]
+ */
+export type FindingBucketProjectionCacheFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<ProjectionCacheFinding>;
+};
+
+/**
+ * FindingBucket[RetentionFinding]
+ */
+export type FindingBucketRetentionFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<RetentionFinding>;
+};
+
+/**
+ * FindingBucket[StaleLeaseFinding]
+ */
+export type FindingBucketStaleLeaseFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<StaleLeaseFinding>;
+};
+
+/**
+ * FindingBucket[StuckPromotionFinding]
+ */
+export type FindingBucketStuckPromotionFinding = {
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Items
+   */
+  items: Array<StuckPromotionFinding>;
 };
 
 /**
@@ -8579,6 +14888,190 @@ export type FlagOverrideRequest = {
    * User Id
    */
   user_id: string;
+};
+
+/**
+ * ForbiddenDetail
+ *
+ * ``detail`` of a 403 that is not a role refusal.
+ *
+ * Some codes add fields (``READ_ONLY_CONNECTION`` adds ``hint``, the login
+ * verification codes add ``requires_verification``), so extra keys are allowed.
+ */
+export type ForbiddenDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "ENTITLEMENT_EXCEEDED"
+    | "SHARE_GUEST_FORBIDDEN"
+    | "WORKSPACE_SCOPE_MISMATCH"
+    | "ACCOUNT_TOKEN_REQUIRED"
+    | "WORKSPACE_CONTEXT_REQUIRED"
+    | "IMPORT_SESSION_MISMATCH"
+    | "RESOURCE_SCOPE_VIOLATION"
+    | "READ_ONLY_CONNECTION"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "API_KEY_SCOPE_INSUFFICIENT"
+    | "IMPERSONATION_READ_ONLY"
+    | "SUBDOMAIN_LOCKED"
+    | "ACCOUNT_NOT_VERIFIED"
+    | "ACCOUNT_PENDING_VERIFICATION"
+    | "ACCOUNT_INACTIVE"
+    | "ACCOUNT_RESTRICTED"
+    | "SUPERADMIN_REQUIRED"
+    | "CONNECTION_NOT_IN_WORKSPACE"
+    | "QUERY_NOT_OWNED"
+    | "CANNOT_RECOVER_SUPERADMIN"
+    | "SELF_RECOVERY"
+    | "SELF_APPROVAL"
+    | "CODE_INVALID"
+    | "payment_instrument_access_denied"
+    | "operator_required"
+    | "billing_account_inactive"
+    | "FORBIDDEN";
+  /**
+   * Message
+   */
+  message: string;
+  [key: string]: unknown;
+};
+
+/**
+ * ForbiddenErrorResponse
+ *
+ * Body of every 403 that is not a role refusal.
+ */
+export type ForbiddenErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "ENTITLEMENT_EXCEEDED"
+    | "SHARE_GUEST_FORBIDDEN"
+    | "WORKSPACE_SCOPE_MISMATCH"
+    | "ACCOUNT_TOKEN_REQUIRED"
+    | "WORKSPACE_CONTEXT_REQUIRED"
+    | "IMPORT_SESSION_MISMATCH"
+    | "RESOURCE_SCOPE_VIOLATION"
+    | "READ_ONLY_CONNECTION"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "API_KEY_SCOPE_INSUFFICIENT"
+    | "IMPERSONATION_READ_ONLY"
+    | "SUBDOMAIN_LOCKED"
+    | "ACCOUNT_NOT_VERIFIED"
+    | "ACCOUNT_PENDING_VERIFICATION"
+    | "ACCOUNT_INACTIVE"
+    | "ACCOUNT_RESTRICTED"
+    | "SUPERADMIN_REQUIRED"
+    | "CONNECTION_NOT_IN_WORKSPACE"
+    | "QUERY_NOT_OWNED"
+    | "CANNOT_RECOVER_SUPERADMIN"
+    | "SELF_RECOVERY"
+    | "SELF_APPROVAL"
+    | "CODE_INVALID"
+    | "payment_instrument_access_denied"
+    | "operator_required"
+    | "billing_account_inactive"
+    | "FORBIDDEN";
+  detail: ForbiddenDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id: string | null;
+};
+
+/**
+ * ForceAppliedData
+ */
+export type ForceAppliedData = {
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Force Audit Id
+   */
+  force_audit_id: string;
+  /**
+   * Force Role
+   */
+  force_role: "owner" | "admin" | "editor" | "viewer" | null;
+};
+
+/**
+ * ForceAppliedEvent
+ */
+export type ForceAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_force_applied";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ForceAppliedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ForceAppliedPayload
+ */
+export type ForceAppliedPayload = {
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Force Audit Id
+   */
+  force_audit_id: string;
+  /**
+   * Force Role
+   */
+  force_role: "owner" | "admin" | "editor" | "viewer" | null;
+  /**
+   * Reason
+   */
+  reason: string;
 };
 
 /**
@@ -8607,22 +15100,12 @@ export type ForceApplyAuditListResponse = {
  * ForceApplyAuditResponse
  */
 export type ForceApplyAuditResponse = {
-  /**
-   * Approval Snapshot
-   */
-  approval_snapshot: {
-    [key: string]: unknown;
-  };
+  approval_snapshot: ApprovalSnapshotView | null;
   /**
    * Backup Id
    */
   backup_id: string | null;
-  /**
-   * Conflict Snapshot
-   */
-  conflict_snapshot: {
-    [key: string]: unknown;
-  };
+  conflict_snapshot: ConflictReportView | null;
   /**
    * Connection Id
    */
@@ -8670,9 +15153,285 @@ export type ForceApplyMigrationRequest = {
 };
 
 /**
+ * ForceApplyNotice
+ */
+export type ForceApplyNotice = {
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  /**
+   * Force Audit Id
+   */
+  force_audit_id: string;
+  /**
+   * Forced By
+   */
+  forced_by: string | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Title
+   */
+  title: string;
+};
+
+/**
+ * ForceApplyNotification
+ */
+export type ForceApplyNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "force_apply";
+  payload: ForceApplyNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ForceApplyRequirementsView
+ */
+export type ForceApplyRequirementsView = {
+  /**
+   * Allowed Roles
+   */
+  allowed_roles: Array<"owner" | "admin" | "editor" | "viewer">;
+  /**
+   * Backup Id Required
+   */
+  backup_id_required: boolean;
+  /**
+   * Backup Required
+   */
+  backup_required: boolean;
+  /**
+   * Confirmation Required
+   */
+  confirmation_required: boolean;
+  /**
+   * Emergency Force Apply Allowed
+   */
+  emergency_force_apply_allowed: boolean;
+  /**
+   * Reason Required
+   */
+  reason_required: boolean;
+  /**
+   * Role Allowed
+   */
+  role_allowed: boolean;
+};
+
+/**
+ * ForceAuditRetentionEvent
+ */
+export type ForceAuditRetentionEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_force_audit_retention_updated";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: ForceAuditRetentionPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ForceAuditRetentionPayload
+ */
+export type ForceAuditRetentionPayload = {
+  /**
+   * Force Audit Id
+   */
+  force_audit_id: string;
+  /**
+   * Reason
+   */
+  reason: string | null;
+  /**
+   * Retained Until
+   */
+  retained_until: string | null;
+  /**
+   * Retention Hold
+   */
+  retention_hold: boolean;
+};
+
+/**
+ * ForceAuditRetentionUpdatedData
+ */
+export type ForceAuditRetentionUpdatedData = {
+  /**
+   * Force Audit Id
+   */
+  force_audit_id: string;
+  /**
+   * Retained Until
+   */
+  retained_until: string | null;
+  /**
+   * Retention Hold
+   */
+  retention_hold: boolean;
+};
+
+/**
  * ForceAuditSortField
  */
 export type ForceAuditSortField = "created_at" | "risk_level";
+
+/**
+ * ForceAuditView
+ *
+ * The latest force-apply audit row. The snapshots are stored evidence, null when none was recorded.
+ */
+export type ForceAuditView = {
+  approval_snapshot: ApprovalSnapshotView | null;
+  /**
+   * Backup Id
+   */
+  backup_id: string | null;
+  conflict_snapshot: ConflictReportView | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Forced By
+   */
+  forced_by: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
 
 /**
  * ForceDeleteWorkspaceRequest
@@ -8701,11 +15460,11 @@ export type ForeignKeyDefinition = {
   /**
    * On Delete
    */
-  on_delete?: string;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * On Update
    */
-  on_update?: string;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT";
   /**
    * Ref Columns
    */
@@ -8718,6 +15477,24 @@ export type ForeignKeyDefinition = {
    * Ref Table
    */
   ref_table: string;
+};
+
+/**
+ * ForeignKeyDrift
+ */
+export type ForeignKeyDrift = {
+  /**
+   * Attribute
+   */
+  attribute: "foreign_keys";
+  /**
+   * Backup
+   */
+  backup: Array<CalyphForeignKey>;
+  /**
+   * Live
+   */
+  live: Array<CalyphForeignKey>;
 };
 
 /**
@@ -8735,11 +15512,11 @@ export type ForeignKeyInfo = {
   /**
    * On Delete
    */
-  on_delete?: string | null;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * On Update
    */
-  on_update?: string | null;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * Ref Columns
    */
@@ -8804,13 +15581,35 @@ export type GovernancePolicyReadResponse = {
 };
 
 /**
+ * GovernancePolicyRef
+ */
+export type GovernancePolicyRef = {
+  /**
+   * Environment Id
+   */
+  environment_id: string | null;
+  /**
+   * Policy Id
+   */
+  policy_id: string | null;
+  /**
+   * Precedence Rank
+   */
+  precedence_rank: number;
+  /**
+   * Version
+   */
+  version: number;
+};
+
+/**
  * GovernancePolicyResponse
  */
 export type GovernancePolicyResponse = {
   /**
    * Active Series Switch Allowed Roles
    */
-  active_series_switch_allowed_roles: Array<string>;
+  active_series_switch_allowed_roles: Array<"owner" | "admin" | "editor" | "viewer">;
   /**
    * Ai Advisory Retention Days
    */
@@ -8862,7 +15661,7 @@ export type GovernancePolicyResponse = {
   /**
    * Force Apply Allowed Roles
    */
-  force_apply_allowed_roles: Array<string>;
+  force_apply_allowed_roles: Array<"owner" | "admin" | "editor" | "viewer">;
   /**
    * Force Apply Bypass Apply Windows
    */
@@ -8932,12 +15731,7 @@ export type GovernancePolicyResponse = {
    * Self Approval Allowed
    */
   self_approval_allowed: boolean;
-  /**
-   * Sql Preview Redaction Policy
-   */
-  sql_preview_redaction_policy: {
-    [key: string]: unknown;
-  };
+  sql_preview_redaction_policy: SqlRedactionPolicyOutput;
   /**
    * Updated At
    */
@@ -8984,7 +15778,7 @@ export type GovernancePolicyUpdateRequest = {
   /**
    * Active Series Switch Allowed Roles
    */
-  active_series_switch_allowed_roles?: Array<string> | null;
+  active_series_switch_allowed_roles?: Array<"owner" | "admin" | "editor" | "viewer"> | null;
   /**
    * Ai Advisory Retention Days
    */
@@ -9024,7 +15818,7 @@ export type GovernancePolicyUpdateRequest = {
   /**
    * Force Apply Allowed Roles
    */
-  force_apply_allowed_roles?: Array<string> | null;
+  force_apply_allowed_roles?: Array<"owner" | "admin" | "editor" | "viewer"> | null;
   /**
    * Force Apply Bypass Apply Windows
    */
@@ -9095,12 +15889,88 @@ export type GovernancePolicyUpdateRequest = {
    * Self Approval Allowed
    */
   self_approval_allowed?: boolean | null;
+  sql_preview_redaction_policy?: SqlRedactionPolicyInput | null;
+};
+
+/**
+ * GovernancePolicyUpdatedData
+ */
+export type GovernancePolicyUpdatedData = {
   /**
-   * Sql Preview Redaction Policy
+   * Policy Id
    */
-  sql_preview_redaction_policy?: {
-    [key: string]: unknown;
-  } | null;
+  policy_id: string;
+  /**
+   * Version
+   */
+  version: number;
+};
+
+/**
+ * GovernancePolicyUpdatedEvent
+ */
+export type GovernancePolicyUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_governance_policy_updated";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: GovernancePolicyUpdatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * GovernancePolicyUpdatedPayload
+ */
+export type GovernancePolicyUpdatedPayload = {
+  /**
+   * Idempotency Key
+   */
+  idempotency_key: string | null;
+  /**
+   * Policy Id
+   */
+  policy_id: string;
+  /**
+   * Version
+   */
+  version: number;
 };
 
 /**
@@ -9189,7 +16059,8 @@ export type GrantInfo = {
   /**
    * Privilege
    */
-  privilege: string;
+  privilege:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "MAINTAIN";
 };
 
 /**
@@ -9229,7 +16100,8 @@ export type GrantPrivilegeBody = {
   /**
    * Privilege
    */
-  privilege: string;
+  privilege:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
   /**
    * Save As Migration
    *
@@ -9266,7 +16138,7 @@ export type HttpValidationError = {
   detail?:
     | Array<ValidationError>
     | {
-        [key: string]: unknown;
+        [key: string]: JsonValue;
       }
     | string
     | null;
@@ -9293,6 +16165,71 @@ export type HardDeleteUserRequest = {
 };
 
 /**
+ * HeaderInvalidCheck
+ */
+export type HeaderInvalidCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: HeaderInvalidDetails;
+  /**
+   * Kind
+   */
+  kind: "lite";
+  /**
+   * Outcome
+   */
+  outcome: "header_invalid";
+};
+
+/**
+ * HeaderInvalidDetails
+ */
+export type HeaderInvalidDetails = {
+  /**
+   * Reason
+   */
+  reason: "header missing or unsigned" | "hmac mismatch";
+};
+
+/**
+ * HealthCounters
+ *
+ * Cumulative counters kept on a report so the next one can compute rates.
+ */
+export type HealthCounters = {
+  /**
+   * Collected At
+   *
+   * ISO-8601 time the counters were read.
+   */
+  collected_at: string;
+  /**
+   * Sequences
+   *
+   * Keyed by `schema.table.column`.
+   */
+  sequences?: {
+    [key: string]: SequenceCounter;
+  } | null;
+  /**
+   * Sessions Total
+   */
+  sessions_total?: number | null;
+  /**
+   * Stale Tables
+   */
+  stale_tables?: Array<string> | null;
+};
+
+/**
  * HealthReport
  */
 export type HealthReport = {
@@ -9308,12 +16245,7 @@ export type HealthReport = {
    * Connection Id
    */
   connection_id: string;
-  /**
-   * Counters
-   */
-  counters?: {
-    [key: string]: unknown;
-  } | null;
+  counters?: HealthCounters | null;
   /**
    * Findings
    */
@@ -9408,9 +16340,7 @@ export type HistoryDiffResponse = {
   /**
    * Changes
    */
-  changes: Array<{
-    [key: string]: unknown;
-  }>;
+  changes: Array<SchemaChangeView>;
   /**
    * Down Sql
    */
@@ -9464,13 +16394,21 @@ export type HistoryResponse = {
   /**
    * Trend
    */
-  trend: Array<{
-    [key: string]: unknown;
-  }>;
+  trend: Array<TrendPoint>;
   /**
    * Truncated
    */
   truncated?: boolean;
+};
+
+/**
+ * ImpersonatedMeta
+ */
+export type ImpersonatedMeta = {
+  /**
+   * Impersonated Email
+   */
+  impersonated_email: string;
 };
 
 /**
@@ -9559,7 +16497,7 @@ export type ImportChunkRequest = {
    * Rows
    */
   rows: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }>;
 };
 
@@ -9649,9 +16587,7 @@ export type ImportEpochMetadata = {
   /**
    * Pending Schema Changes
    */
-  pending_schema_changes: Array<{
-    [key: string]: unknown;
-  }>;
+  pending_schema_changes: Array<PendingSchemaChange>;
   /**
    * Schema Epoch
    */
@@ -9749,9 +16685,7 @@ export type ImportSchemaPlanOffer = {
   /**
    * Affected Objects
    */
-  affected_objects?: Array<{
-    [key: string]: unknown;
-  }>;
+  affected_objects?: Array<AffectedObject>;
   /**
    * Blocking
    */
@@ -9763,7 +16697,7 @@ export type ImportSchemaPlanOffer = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "add_missing_columns" | "create_table" | "post_import_index";
   /**
    * Label
    */
@@ -9772,16 +16706,23 @@ export type ImportSchemaPlanOffer = {
    * Missing Column Definitions
    */
   missing_column_definitions?: Array<string>;
-  /**
-   * Registration
-   */
-  registration?: {
-    [key: string]: unknown;
-  } | null;
+  registration?: SchemaChangeResult | null;
   /**
    * Sql
    */
   sql?: Array<string>;
+};
+
+/**
+ * IncomingMigrationRef
+ *
+ * The migration being created, which has no id yet.
+ */
+export type IncomingMigrationRef = {
+  /**
+   * Label
+   */
+  label: string;
 };
 
 /**
@@ -9827,6 +16768,24 @@ export type IndexDefinition = {
 };
 
 /**
+ * IndexDrift
+ */
+export type IndexDrift = {
+  /**
+   * Attribute
+   */
+  attribute: "indexes";
+  /**
+   * Backup
+   */
+  backup: Array<CalyphIndex>;
+  /**
+   * Live
+   */
+  live: Array<CalyphIndex>;
+};
+
+/**
  * IndexInfo
  */
 export type IndexInfo = {
@@ -9865,9 +16824,9 @@ export type IndexInfo = {
 };
 
 /**
- * IndexMethodCatalogue
+ * IndexMethodCatalog
  */
-export type IndexMethodCatalogue = {
+export type IndexMethodCatalog = {
   /**
    * Index Methods
    */
@@ -9897,6 +16856,42 @@ export type IndexMethodEntry = {
 };
 
 /**
+ * IndexRecommendation
+ *
+ * One model-written index suggestion, after the strict contract check in the collector.
+ */
+export type IndexRecommendation = {
+  /**
+   * Affected Queries
+   *
+   * Each cut to 200 characters.
+   */
+  affected_queries: Array<string>;
+  /**
+   * Impact
+   */
+  impact: "high" | "medium" | "low";
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Sql
+   *
+   * A single CREATE INDEX statement.
+   */
+  sql: string;
+  /**
+   * Table
+   */
+  table: string;
+  /**
+   * Title
+   */
+  title: string;
+};
+
+/**
  * IndexRecommendationsResponse
  */
 export type IndexRecommendationsResponse = {
@@ -9915,9 +16910,7 @@ export type IndexRecommendationsResponse = {
   /**
    * Recommendations
    */
-  recommendations: Array<{
-    [key: string]: unknown;
-  }>;
+  recommendations: Array<IndexRecommendation>;
   /**
    * Schema
    */
@@ -9985,7 +16978,7 @@ export type IndexStatsResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -10005,9 +16998,7 @@ export type InsertRowRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -10022,8 +17013,26 @@ export type InsertRowRequest = {
    * Data
    */
   data: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
+};
+
+/**
+ * InstalledExtension
+ */
+export type InstalledExtension = {
+  /**
+   * Default Version
+   */
+  default_version: string | null;
+  /**
+   * Installed Version
+   */
+  installed_version: string | null;
+  /**
+   * Name
+   */
+  name: string;
 };
 
 /**
@@ -10041,13 +17050,123 @@ export type InstalledExtensionListResponse = {
 };
 
 /**
+ * InsufficientRoleDetail
+ *
+ * ``detail`` of a role refusal. Typed so generated clients can read the two roles.
+ *
+ * ``allowed_roles`` lists every role that may perform the action, highest first;
+ * empty when no role may (for example managing an owner). Most gates are a
+ * minimum rank, so it is ``required_role`` and every role above it, but a
+ * governance policy may allow any subset (force-apply can allow ``owner`` and
+ * ``editor`` without ``admin``). ``required_role`` is the lowest allowed role,
+ * null when none is. ``current_role`` is the caller's role; null when the caller
+ * is not a member. Share-link guests report ``viewer``, the access they hold.
+ */
+export type InsufficientRoleDetail = {
+  /**
+   * Allowed Roles
+   */
+  allowed_roles: Array<"owner" | "admin" | "editor" | "viewer">;
+  /**
+   * Code
+   */
+  code: "INSUFFICIENT_ROLE";
+  /**
+   * Current Role
+   */
+  current_role: "owner" | "admin" | "editor" | "viewer" | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Required Role
+   */
+  required_role: "owner" | "admin" | "editor" | "viewer" | null;
+};
+
+/**
+ * InsufficientRoleErrorResponse
+ *
+ * Body of every workspace-role refusal, in every domain.
+ */
+export type InsufficientRoleErrorResponse = {
+  /**
+   * Code
+   */
+  code: "INSUFFICIENT_ROLE";
+  detail: InsufficientRoleDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id: string | null;
+};
+
+/**
+ * InvalidParentFinding
+ */
+export type InvalidParentFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Parent Id
+   */
+  parent_id: string;
+  /**
+   * Reason
+   */
+  reason: "parent_missing_in_workspace_connection_scope" | "parent_crosses_workspace_or_connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * InvalidPolicyFinding
+ */
+export type InvalidPolicyFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Errors
+   */
+  errors: Array<string>;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Policy Id
+   */
+  policy_id: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
  * InviteAcceptedResponse
  */
 export type InviteAcceptedResponse = {
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Workspace Id
    */
@@ -10118,12 +17237,15 @@ export type InvoicePdfResponse = {
    */
   pdf_url?: string | null;
   /**
-   * Status
-   *
    * Generation status: pending, ready, or failed.
    */
-  status: string;
+  status: InvoicePdfStatus;
 };
+
+/**
+ * InvoicePdfStatus
+ */
+export type InvoicePdfStatus = "pending" | "ready" | "failed";
 
 /**
  * InvoiceResponse
@@ -10152,7 +17274,7 @@ export type InvoiceResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Due At
    */
@@ -10178,21 +17300,16 @@ export type InvoiceResponse = {
    */
   pdf_url?: string | null;
   /**
-   * Plan Code
-   *
    * Plan or product code this invoice was billed for, taken from its invoice lines. ``null`` if not applicable or not recorded.
    */
-  plan_code?: string | null;
+  plan_code?: PlanCode | null;
   /**
    * Product Type
    *
    * Type of product this invoice was billed for (e.g. subscription, workspace_slot, ai_refill), taken from its invoice lines. ``null`` if the invoice has no lines with a recorded product type.
    */
-  product_type?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  product_type?: "subscription" | "workspace_slot" | "ai_refill" | null;
+  status: InvoiceStatus;
   /**
    * Subtotal Minor
    */
@@ -10208,6 +17325,260 @@ export type InvoiceResponse = {
 };
 
 /**
+ * InvoiceStatus
+ */
+export type InvoiceStatus = "draft" | "open" | "paid" | "void" | "uncollectible";
+
+export type JsonValue = unknown;
+
+/**
+ * LegacyAuditEntry
+ *
+ * A stored row this contract does not classify, shown as recorded.
+ *
+ * ``recorded_action`` and ``resource_type`` are the stored strings. ``diff`` and ``meta`` are the
+ * stored documents, untouched. New writes never produce this: a writer hands over a typed
+ * payload, so an action without a member cannot be written. Rows come here when an older release
+ * wrote an action that no longer exists, or a payload with other keys than today's.
+ */
+export type LegacyAuditEntry = {
+  /**
+   * Action
+   */
+  action: "legacy_unclassified";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Diff
+   */
+  diff: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  /**
+   * Meta
+   */
+  meta: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Recorded Action
+   */
+  recorded_action: string;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * LegacyMigrationEvent
+ *
+ * A stored event this contract does not classify, shown as recorded.
+ */
+export type LegacyMigrationEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "legacy_unclassified";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Payload
+   */
+  payload: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Recorded Event Type
+   */
+  recorded_event_type: string;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * LegacyNotification
+ *
+ * A stored notification this contract does not classify, shown as recorded.
+ */
+export type LegacyNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "legacy_unclassified";
+  /**
+   * Payload
+   */
+  payload: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Recorded Notification Type
+   */
+  recorded_notification_type: string;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * LegacyUnclassifiedCheck
+ *
+ * A stored row that fits no member, with what was recorded.
+ */
+export type LegacyUnclassifiedCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Details
+   */
+  details: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Kind
+   */
+  kind: string;
+  /**
+   * Outcome
+   */
+  outcome: "legacy_unclassified";
+  /**
+   * Recorded Outcome
+   */
+  recorded_outcome: string;
+};
+
+/**
  * LimitsResponse
  */
 export type LimitsResponse = {
@@ -10215,16 +17586,8 @@ export type LimitsResponse = {
    * Features
    */
   features: Array<string>;
-  /**
-   * Limits
-   */
-  limits: {
-    [key: string]: unknown;
-  };
-  /**
-   * Tier
-   */
-  tier: string;
+  limits: PlanLimits;
+  tier: PlanCode;
 };
 
 /**
@@ -10281,7 +17644,7 @@ export type LockHeartbeatRequest = {
    * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
    */
   pk?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Pk Value
@@ -10357,7 +17720,7 @@ export type LockRowByKeyRequest = {
    * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
    */
   pk: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -10408,7 +17771,14 @@ export type LongTxnItem = {
   /**
    * State
    */
-  state?: string | null;
+  state?:
+    | "active"
+    | "idle"
+    | "idle in transaction"
+    | "idle in transaction (aborted)"
+    | "fastpath function call"
+    | "disabled"
+    | null;
   /**
    * Txn Duration Seconds
    */
@@ -10424,7 +17794,17 @@ export type LongTxnItem = {
   /**
    * Wait Event Type
    */
-  wait_event_type?: string | null;
+  wait_event_type?:
+    | "Activity"
+    | "BufferPin"
+    | "Client"
+    | "Extension"
+    | "IO"
+    | "IPC"
+    | "Lock"
+    | "LWLock"
+    | "Timeout"
+    | null;
 };
 
 /**
@@ -10438,7 +17818,7 @@ export type LongTxnResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -10447,6 +17827,124 @@ export type LongTxnResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * MalformedMetadataFinding
+ */
+export type MalformedMetadataFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Errors
+   */
+  errors: Array<string>;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * MemberJoinedEvent
+ *
+ * A member joined. ``entity_id`` is the user id.
+ */
+export type MemberJoinedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "member_joined";
+  /**
+   * Role
+   */
+  role: "owner" | "admin" | "editor" | "viewer";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MemberLeftEvent
+ *
+ * A member was removed or left. ``entity_id`` is the user id. The server closes that user's sockets with code 4003.
+ */
+export type MemberLeftEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "member_left";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MemberRoleChangedEvent
+ *
+ * A member's role changed. ``entity_id`` is the user id; ``role`` is the new role.
+ */
+export type MemberRoleChangedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "member_role_changed";
+  /**
+   * Role
+   */
+  role: "owner" | "admin" | "editor" | "viewer";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -10482,17 +17980,15 @@ export type MergeConflictItem = {
   /**
    * Severity
    */
-  severity: string;
+  severity: "info" | "ordering" | "review_required" | "hard_block";
   /**
    * Source Migrations
    */
-  source_migrations?: Array<{
-    [key: string]: unknown;
-  }>;
+  source_migrations?: Array<ObjectChangeRef>;
   /**
    * Suggested Strategies
    */
-  suggested_strategies?: Array<string>;
+  suggested_strategies?: Array<"rebase" | "squash" | "rename" | "accept">;
   /**
    * Table Name
    */
@@ -10500,13 +17996,28 @@ export type MergeConflictItem = {
   /**
    * Target Migrations
    */
-  target_migrations?: Array<{
-    [key: string]: unknown;
-  }>;
+  target_migrations?: Array<ObjectChangeRef>;
   /**
    * Type
    */
-  type: string;
+  type:
+    | "table"
+    | "column"
+    | "constraint"
+    | "index"
+    | "rls"
+    | "policy"
+    | "sequence"
+    | "grant"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "trigger"
+    | "function"
+    | "view"
+    | "migration"
+    | "sql"
+    | "object";
 };
 
 /**
@@ -10550,7 +18061,7 @@ export type MergeConflictsResponse = {
   /**
    * Merge Status
    */
-  merge_status: string;
+  merge_status: "safe" | "requires_review" | "hard_blocked" | "resolved";
   /**
    * Source Series Id
    */
@@ -10576,7 +18087,7 @@ export type MergeMigrationSeriesRequest = {
   /**
    * Mode
    */
-  mode?: string;
+  mode?: "move" | "squash";
   /**
    * Resolutions
    *
@@ -10594,9 +18105,302 @@ export type MergeMigrationSeriesRequest = {
 };
 
 /**
+ * MessageWarning
+ */
+export type MessageWarning = {
+  /**
+   * Code
+   */
+  code:
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "ENUM_VALUE_DROP_REQUIRES_REPLACEMENT_WORKFLOW";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
  * MetricStatus
  */
 export type MetricStatus = "healthy" | "warning" | "critical" | "unknown";
+
+/**
+ * MigrationAdminActionDiff
+ */
+export type MigrationAdminActionDiff = {
+  /**
+   * Migration Label
+   */
+  migration_label: string;
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
+ * MigrationAdminAuditEntry
+ */
+export type MigrationAdminAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.migration_rollback" | "admin.migration_force_applied";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: MigrationAdminActionDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "migration";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * MigrationAppliedAuditEntry
+ */
+export type MigrationAppliedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "migration.applied";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: MigrationAppliedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "migration";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * MigrationAppliedEvent
+ *
+ * An apply succeeded. ``entity_id`` is the migration id.
+ */
+export type MigrationAppliedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_applied";
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Label
+   */
+  migration_label: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationAppliedMeta
+ */
+export type MigrationAppliedMeta = {
+  /**
+   * Checksum
+   */
+  checksum: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Force Apply
+   */
+  force_apply: boolean;
+  /**
+   * Generated By
+   */
+  generated_by: "manual" | "diff" | "ai" | "auto" | "restore" | "promotion" | "baseline" | "rewind";
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
+ * MigrationApplyBlockedEvent
+ */
+export type MigrationApplyBlockedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApplyBlockedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_apply_blocked";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApplyFailedEvent
+ */
+export type MigrationApplyFailedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApplyFailedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_apply_failed";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
 
 /**
  * MigrationApplyQueuedResponse
@@ -10621,6 +18425,553 @@ export type MigrationApplyQueuedResponse = {
 };
 
 /**
+ * MigrationApplyStartedEvent
+ *
+ * An apply began. Disable Apply for other viewers until a terminal migration event arrives.
+ */
+export type MigrationApplyStartedEvent = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectRef>;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   */
+  entity_id: string | string;
+  /**
+   * Event
+   */
+  event: "migration_apply_started";
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Status
+   */
+  migration_status: "pending" | "applying" | "applied" | "failed" | "rolled_back" | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  refresh_targets: RefreshTargets;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApplyWindowCreatedEvent
+ */
+export type MigrationApplyWindowCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApplyWindowCreatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_apply_window_created";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApplyWindowDeletedEvent
+ */
+export type MigrationApplyWindowDeletedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApplyWindowRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_apply_window_deleted";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApplyWindowUpdatedEvent
+ */
+export type MigrationApplyWindowUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApplyWindowRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_apply_window_updated";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalApprovedEvent
+ */
+export type MigrationApprovalApprovedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalApprovedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_approved";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalCancelledEvent
+ */
+export type MigrationApprovalCancelledEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalRequestRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_cancelled";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalCommentedEvent
+ */
+export type MigrationApprovalCommentedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalCommentedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_commented";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalExpiredEvent
+ */
+export type MigrationApprovalExpiredEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalRequestRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_expired";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalRejectedEvent
+ */
+export type MigrationApprovalRejectedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalRejectedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_rejected";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationApprovalRequestedEvent
+ */
+export type MigrationApprovalRequestedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ApprovalRequestedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_approval_requested";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationBatchApplyQueuedResponse
  */
 export type MigrationBatchApplyQueuedResponse = {
@@ -10640,6 +18991,241 @@ export type MigrationBatchApplyQueuedResponse = {
    * Task Id
    */
   task_id: string;
+};
+
+/**
+ * MigrationBundleView
+ */
+export type MigrationBundleView = {
+  /**
+   * Base Migration Id
+   */
+  base_migration_id: string | null;
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string;
+  /**
+   * Canonicalization Version
+   */
+  canonicalization_version: number;
+  /**
+   * Created At
+   */
+  created_at: string;
+  expected_base: ExpectedBase | null;
+  /**
+   * Format Version
+   */
+  format_version: number;
+  /**
+   * Migrations
+   */
+  migrations: Array<BundleMigration>;
+  /**
+   * Signature
+   */
+  signature: string;
+  /**
+   * Source Connection Id
+   */
+  source_connection_id: string;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationConflictAiExplainedEvent
+ */
+export type MigrationConflictAiExplainedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ConflictAiExplainedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_conflict_ai_explained";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationConflictConvertedToRenameEvent
+ */
+export type MigrationConflictConvertedToRenameEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ConflictConvertedToRenameData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_conflict_converted_to_rename";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationConflictDetectedEvent
+ */
+export type MigrationConflictDetectedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ConflictSnapshotData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_conflict_detected";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationConflictResolvedEvent
+ */
+export type MigrationConflictResolvedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ConflictSnapshotData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_conflict_resolved";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -10709,7 +19295,7 @@ export type MigrationEnvironmentResponse = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "development" | "staging" | "production" | "custom";
   /**
    * Name
    */
@@ -10769,7 +19355,46 @@ export type MigrationEventListResponse = {
   /**
    * Items
    */
-  items: Array<MigrationEventResponse>;
+  items: Array<
+    | ApprovalRequestedEvent
+    | ApprovalDecidedEvent
+    | ApprovalCommentedEvent
+    | ApprovalCancelledEvent
+    | ApprovalExpiredEvent
+    | ApplyWindowCreatedEvent
+    | ApplyWindowChangedEvent
+    | ForceAuditRetentionEvent
+    | ForceAppliedEvent
+    | GovernancePolicyUpdatedEvent
+    | ApplyBlockedEvent
+    | ApplyFailedEvent
+    | PromotionStatusChangedEvent
+    | PromotionImportedEvent
+    | PromotionApplyStartedEvent
+    | PromotionCancelledEvent
+    | PromotionItemEvent
+    | PromotionItemFailedEvent
+    | PromotionAppliedEvent
+    | PromotionCancelRequestedEvent
+    | PromotionDriftCheckedEvent
+    | EnvironmentCreatedEvent
+    | EnvironmentUpdatedEvent
+    | EnvironmentDeletedEvent
+    | SeriesCreatedEvent
+    | SeriesUpdatedEvent
+    | SeriesDeletedEvent
+    | SeriesStatusChangedEvent
+    | SeriesSwitchedEvent
+    | SeriesRebasedEvent
+    | SeriesMergedEvent
+    | MigrationSplitEvent
+    | ConflictSnapshotEvent
+    | ConflictConvertedToRenameEvent
+    | ConflictAiExplainedEvent
+    | ExternalDriftCapturedEvent
+    | ExternalDriftDetectedEvent
+    | LegacyMigrationEvent
+  >;
   /**
    * Limit
    */
@@ -10782,58 +19407,6 @@ export type MigrationEventListResponse = {
    * Total
    */
   total: number;
-};
-
-/**
- * MigrationEventResponse
- */
-export type MigrationEventResponse = {
-  /**
-   * Actor Id
-   */
-  actor_id: string | null;
-  /**
-   * Connection Id
-   */
-  connection_id: string;
-  /**
-   * Created At
-   */
-  created_at: string;
-  /**
-   * Event Type
-   */
-  event_type: string;
-  /**
-   * Id
-   */
-  id: string;
-  /**
-   * Migration Id
-   */
-  migration_id: string | null;
-  /**
-   * Payload
-   */
-  payload: {
-    [key: string]: unknown;
-  };
-  /**
-   * Payload Hash
-   */
-  payload_hash: string;
-  /**
-   * Previous Event Hash
-   */
-  previous_event_hash?: string | null;
-  /**
-   * Redacted Fields
-   */
-  redacted_fields?: Array<string>;
-  /**
-   * Workspace Id
-   */
-  workspace_id: string;
 };
 
 /**
@@ -10853,6 +19426,156 @@ export type MigrationExportResponse = {
    * Filename
    */
   filename: string;
+};
+
+/**
+ * MigrationFailedEvent
+ *
+ * An apply raised outside the governance gates. ``entity_id`` is the migration id. Read the migration for detail.
+ */
+export type MigrationFailedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Error Code
+   */
+  error_code: "INSUFFICIENT_PRIVILEGES" | "APPLY_EXECUTION_FAILED";
+  /**
+   * Event
+   */
+  event: "migration_failed";
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Label
+   */
+  migration_label: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationForceAppliedEvent
+ */
+export type MigrationForceAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ForceAppliedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_force_applied";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationForceAuditRetentionUpdatedEvent
+ */
+export type MigrationForceAuditRetentionUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ForceAuditRetentionUpdatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_force_audit_retention_updated";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -10901,7 +19624,7 @@ export type MigrationGovernanceErrorResponse = {
    * Detail
    */
   detail?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Error
@@ -10911,6 +19634,820 @@ export type MigrationGovernanceErrorResponse = {
    * Request Id
    */
   request_id: string;
+};
+
+/**
+ * MigrationGovernancePolicyUpdatedEvent
+ */
+export type MigrationGovernancePolicyUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: GovernancePolicyUpdatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_governance_policy_updated";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationProjectionItem
+ *
+ * Ordered migration included in a projection request.
+ */
+export type MigrationProjectionItem = {
+  /**
+   * Checksum
+   */
+  checksum: string;
+  /**
+   * Generated By
+   */
+  generated_by: string;
+  /**
+   * Has Conflict
+   */
+  has_conflict: boolean;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Order Index
+   */
+  order_index: number;
+  /**
+   * Parent Id
+   */
+  parent_id: string | null;
+  /**
+   * Series Id
+   */
+  series_id: string | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Syntax Valid
+   */
+  syntax_valid: boolean | null;
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
+ * MigrationPromotionAppliedEvent
+ */
+export type MigrationPromotionAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionAppliedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_applied";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionApplyStartedEvent
+ */
+export type MigrationPromotionApplyStartedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionApplyStartedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_apply_started";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionCancelRequestedEvent
+ */
+export type MigrationPromotionCancelRequestedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionCancelRequestedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_cancel_requested";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionCancelledEvent
+ */
+export type MigrationPromotionCancelledEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionCancelledData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_cancelled";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionDriftCheckedEvent
+ */
+export type MigrationPromotionDriftCheckedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionDriftCheckedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_drift_checked";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionEnvironmentCreatedEvent
+ */
+export type MigrationPromotionEnvironmentCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionEnvironmentCreatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_environment_created";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionEnvironmentDeletedEvent
+ */
+export type MigrationPromotionEnvironmentDeletedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionEnvironmentRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_environment_deleted";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionEnvironmentUpdatedEvent
+ */
+export type MigrationPromotionEnvironmentUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionEnvironmentUpdatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_environment_updated";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionImportedEvent
+ */
+export type MigrationPromotionImportedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionImportedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_imported";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionItemAlreadyAppliedEvent
+ */
+export type MigrationPromotionItemAlreadyAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionItemData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_item_already_applied";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionItemAppliedEvent
+ */
+export type MigrationPromotionItemAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionItemData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_item_applied";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionItemApplyingEvent
+ */
+export type MigrationPromotionItemApplyingEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionItemData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_item_applying";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionItemFailedEvent
+ */
+export type MigrationPromotionItemFailedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionItemFailedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_item_failed";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationPromotionStatusChangedEvent
+ */
+export type MigrationPromotionStatusChangedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: PromotionStatusChangedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_promotion_status_changed";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -10933,9 +20470,7 @@ export type MigrationResponse = {
   /**
    * Affected Objects
    */
-  affected_objects?: Array<{
-    [key: string]: unknown;
-  }>;
+  affected_objects?: Array<AffectedObjectView>;
   /**
    * Applied
    */
@@ -10948,18 +20483,8 @@ export type MigrationResponse = {
    * Applied By
    */
   applied_by?: string | null;
-  /**
-   * Apply Lease State
-   */
-  apply_lease_state?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Apply Window Status
-   */
-  apply_window_status?: {
-    [key: string]: unknown;
-  } | null;
+  apply_lease_state?: ApplyLeaseStateView | null;
+  apply_window_status?: ApplyWindowStatusView | null;
   /**
    * Approval Request Id
    */
@@ -10967,13 +20492,16 @@ export type MigrationResponse = {
   /**
    * Approval Status
    */
-  approval_status?: string | null;
-  /**
-   * Backup Requirement
-   */
-  backup_requirement?: {
-    [key: string]: unknown;
-  } | null;
+  approval_status?:
+    | "not_required"
+    | "missing"
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "cancelled"
+    | "expired"
+    | null;
+  backup_requirement?: BackupRequirementView | null;
   /**
    * Badges
    */
@@ -10987,18 +20515,8 @@ export type MigrationResponse = {
    * Checksum
    */
   checksum: string;
-  /**
-   * Conflict Report
-   */
-  conflict_report?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Conflicts Summary
-   */
-  conflicts_summary?: {
-    [key: string]: unknown;
-  } | null;
+  conflict_report?: ConflictReportView | null;
+  conflicts_summary?: RecordConflictSummaryView | null;
   /**
    * Connection Id
    */
@@ -11011,14 +20529,20 @@ export type MigrationResponse = {
    * Created By
    */
   created_by?: string | null;
-  /**
-   * Created By Workspace Role
-   */
-  created_by_workspace_role?: string | null;
+  created_by_workspace_role?: WorkspaceRole | null;
   /**
    * Derived Status
    */
-  derived_status?: string | null;
+  derived_status?:
+    | "applied"
+    | "failed"
+    | "blocked_validation"
+    | "blocked_conflict"
+    | "pending"
+    | "applying"
+    | "superseded"
+    | "skipped"
+    | null;
   /**
    * Diff Fingerprint
    */
@@ -11047,12 +20571,7 @@ export type MigrationResponse = {
    * Force Apply Allowed
    */
   force_apply_allowed?: boolean;
-  /**
-   * Force Apply Requirements
-   */
-  force_apply_requirements?: {
-    [key: string]: unknown;
-  } | null;
+  force_apply_requirements?: ForceApplyRequirementsView | null;
   /**
    * Generated By
    */
@@ -11085,22 +20604,17 @@ export type MigrationResponse = {
    * Label
    */
   label: string;
-  /**
-   * Last Force Audit
-   */
-  last_force_audit?: {
-    [key: string]: unknown;
-  } | null;
+  last_force_audit?: ForceAuditView | null;
   /**
    * Migration Kind
+   *
+   * `baseline` for the migration that records a connection's starting schema.
    */
-  migration_kind?: string | null;
+  migration_kind?: "baseline" | null;
   /**
    * Object Schema Epochs
    */
-  object_schema_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  object_schema_epochs?: Array<ObjectSchemaEpochView>;
   /**
    * Order Index
    */
@@ -11113,18 +20627,8 @@ export type MigrationResponse = {
    * Pending Predecessor Count
    */
   pending_predecessor_count?: number;
-  /**
-   * Projection Summary
-   */
-  projection_summary?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Projection Uncertainty
-   */
-  projection_uncertainty?: {
-    [key: string]: unknown;
-  } | null;
+  projection_summary?: ProjectionSummaryView | null;
+  projection_uncertainty?: ProjectionUncertaintyView | null;
   provenance?: MigrationProvenance;
   /**
    * Received Approvals
@@ -11141,13 +20645,11 @@ export type MigrationResponse = {
   /**
    * Reviewers
    */
-  reviewers?: Array<{
-    [key: string]: unknown;
-  }>;
+  reviewers?: Array<ReviewerDecisionView>;
   /**
    * Risk Level
    */
-  risk_level?: string | null;
+  risk_level?: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
   /**
    * Risk Reasons
    */
@@ -11179,20 +20681,75 @@ export type MigrationResponse = {
   /**
    * Series Status
    */
-  series_status?: string | null;
+  series_status?: "active" | "archived" | "merged" | "abandoned" | null;
   /**
    * Source Action
    */
-  source_action?: string | null;
+  source_action?:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
   /**
    * Source Domain
    */
   source_domain?: string | null;
   /**
    * Source Metadata
+   *
+   * Where the record came from. Set by the server for baselines, drift adoption and gated applies, and by the caller for external captures, so its keys are open.
    */
   source_metadata?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
   /**
    * Sql Applied
@@ -11201,7 +20758,17 @@ export type MigrationResponse = {
   /**
    * Status
    */
-  status?: string | null;
+  status?:
+    | "applied"
+    | "failed"
+    | "blocked_validation"
+    | "blocked_conflict"
+    | "pending"
+    | "applying"
+    | "superseded"
+    | "skipped"
+    | "needs-review"
+    | null;
   /**
    * Status Label
    */
@@ -11230,21 +20797,63 @@ export type MigrationResponse = {
 export type MigrationRiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
 
 /**
+ * MigrationRolledBackEvent
+ *
+ * A rollback succeeded; the migration is pending again. ``entity_id`` is the migration id.
+ */
+export type MigrationRolledBackEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_rolled_back";
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Migration Label
+   */
+  migration_label: string;
+  /**
+   * Migration Version
+   */
+  migration_version: string;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationRolloutDiagnosticsResponse
  */
 export type MigrationRolloutDiagnosticsResponse = {
-  /**
-   * Backfill Safety
-   */
-  backfill_safety: {
-    [key: string]: unknown;
-  };
-  /**
-   * Checks
-   */
-  checks: {
-    [key: string]: unknown;
-  };
+  backfill_safety: BackfillSafety;
+  checks: RolloutChecks;
   /**
    * Connection Id
    */
@@ -11288,6 +20897,53 @@ export type MigrationSeriesActivateResponse = {
 };
 
 /**
+ * MigrationSeriesArchivedEvent
+ */
+export type MigrationSeriesArchivedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesStatusChangedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_archived";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationSeriesCompareMigrationResponse
  */
 export type MigrationSeriesCompareMigrationResponse = {
@@ -11328,24 +20984,17 @@ export type MigrationSeriesCompareResponse = {
   /**
    * Affected Object Overlap
    */
-  affected_object_overlap?: Array<{
-    [key: string]: unknown;
-  }>;
+  affected_object_overlap?: Array<AffectedObjectOverlap>;
   common_ancestor?: MigrationSeriesCompareMigrationResponse | null;
   /**
    * Common Ancestor Status
    */
-  common_ancestor_status: string;
-  /**
-   * Conflict Severity Summary
-   */
-  conflict_severity_summary?: {
-    [key: string]: unknown;
-  };
+  common_ancestor_status: "found" | "COMMON_ANCESTOR_NOT_FOUND";
+  conflict_severity_summary: ConflictSeveritySummary;
   /**
    * Merge Status
    */
-  merge_status: string;
+  merge_status: "safe" | "requires_review" | "hard_blocked" | "resolved";
   /**
    * Migrations Only In Source
    */
@@ -11354,18 +21003,8 @@ export type MigrationSeriesCompareResponse = {
    * Migrations Only In Target
    */
   migrations_only_in_target?: Array<MigrationSeriesCompareMigrationResponse>;
-  /**
-   * Projected Validation
-   */
-  projected_validation?: {
-    [key: string]: unknown;
-  };
-  /**
-   * Projection Uncertainty
-   */
-  projection_uncertainty?: {
-    [key: string]: unknown;
-  };
+  projected_validation: ProjectedValidation;
+  projection_uncertainty: ProjectionUncertainty;
   /**
    * Source Series Id
    */
@@ -11373,9 +21012,7 @@ export type MigrationSeriesCompareResponse = {
   /**
    * Sql Checksum Overlap
    */
-  sql_checksum_overlap?: Array<{
-    [key: string]: unknown;
-  }>;
+  sql_checksum_overlap?: Array<ChecksumOverlap>;
   /**
    * Target Series Id
    */
@@ -11384,6 +21021,100 @@ export type MigrationSeriesCompareResponse = {
    * Warnings
    */
   warnings?: Array<string>;
+};
+
+/**
+ * MigrationSeriesCreatedEvent
+ */
+export type MigrationSeriesCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesCreatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_created";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationSeriesDeletedEvent
+ */
+export type MigrationSeriesDeletedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesRefData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_deleted";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -11409,6 +21140,53 @@ export type MigrationSeriesListResponse = {
 };
 
 /**
+ * MigrationSeriesMergedEvent
+ */
+export type MigrationSeriesMergedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesMergedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_merged";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationSeriesMigrationResponse
  */
 export type MigrationSeriesMigrationResponse = {
@@ -11416,12 +21194,7 @@ export type MigrationSeriesMigrationResponse = {
    * Applied
    */
   applied: boolean;
-  /**
-   * Apply Window Status
-   */
-  apply_window_status?: {
-    [key: string]: unknown;
-  } | null;
+  apply_window_status?: ApplyWindowStatusView | null;
   /**
    * Approval Request Id
    */
@@ -11429,13 +21202,16 @@ export type MigrationSeriesMigrationResponse = {
   /**
    * Approval Status
    */
-  approval_status?: string | null;
-  /**
-   * Backup Requirement
-   */
-  backup_requirement?: {
-    [key: string]: unknown;
-  } | null;
+  approval_status?:
+    | "not_required"
+    | "missing"
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "cancelled"
+    | "expired"
+    | null;
+  backup_requirement?: BackupRequirementView | null;
   /**
    * Execution Status
    */
@@ -11444,12 +21220,7 @@ export type MigrationSeriesMigrationResponse = {
    * Force Apply Allowed
    */
   force_apply_allowed?: boolean;
-  /**
-   * Force Apply Requirements
-   */
-  force_apply_requirements?: {
-    [key: string]: unknown;
-  } | null;
+  force_apply_requirements?: ForceApplyRequirementsView | null;
   /**
    * Id
    */
@@ -11466,12 +21237,7 @@ export type MigrationSeriesMigrationResponse = {
    * Label
    */
   label: string;
-  /**
-   * Last Force Audit
-   */
-  last_force_audit?: {
-    [key: string]: unknown;
-  } | null;
+  last_force_audit?: ForceAuditView | null;
   /**
    * Order Index
    */
@@ -11491,9 +21257,7 @@ export type MigrationSeriesMigrationResponse = {
   /**
    * Reviewers
    */
-  reviewers?: Array<{
-    [key: string]: unknown;
-  }>;
+  reviewers?: Array<ReviewerDecisionView>;
   /**
    * Series Name
    */
@@ -11501,7 +21265,7 @@ export type MigrationSeriesMigrationResponse = {
   /**
    * Series Status
    */
-  series_status?: string | null;
+  series_status?: "active" | "archived" | "merged" | "abandoned" | null;
   /**
    * Sql Applied
    */
@@ -11538,6 +21302,53 @@ export type MigrationSeriesOperationResponse = {
 };
 
 /**
+ * MigrationSeriesRebasedEvent
+ */
+export type MigrationSeriesRebasedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesRebasedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_rebased";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationSeriesResponse
  */
 export type MigrationSeriesResponse = {
@@ -11545,12 +21356,7 @@ export type MigrationSeriesResponse = {
    * Applied Count
    */
   applied_count?: number;
-  /**
-   * Approval Summary
-   */
-  approval_summary?: {
-    [key: string]: unknown;
-  };
+  approval_summary: ApprovalSummaryView;
   /**
    * Archived At
    */
@@ -11559,12 +21365,7 @@ export type MigrationSeriesResponse = {
    * Base Migration Id
    */
   base_migration_id?: string | null;
-  /**
-   * Conflict Summary
-   */
-  conflict_summary?: {
-    [key: string]: unknown;
-  };
+  conflict_summary: ConflictSummaryView;
   /**
    * Connection Id
    */
@@ -11577,12 +21378,7 @@ export type MigrationSeriesResponse = {
    * Created By
    */
   created_by?: string | null;
-  /**
-   * Deletion Policy State
-   */
-  deletion_policy_state?: {
-    [key: string]: unknown;
-  };
+  deletion_policy_state: DeletionPolicyStateView;
   /**
    * Description
    */
@@ -11632,16 +21428,11 @@ export type MigrationSeriesResponse = {
    * Retention Hold
    */
   retention_hold: boolean;
-  /**
-   * Retention Policy State
-   */
-  retention_policy_state?: {
-    [key: string]: unknown;
-  };
+  retention_policy_state: RetentionPolicyStateView;
   /**
    * Status
    */
-  status: string;
+  status: "active" | "archived" | "merged" | "abandoned";
   tail_migration?: MigrationSeriesMigrationResponse | null;
   /**
    * Updated At
@@ -11654,6 +21445,53 @@ export type MigrationSeriesResponse = {
 };
 
 /**
+ * MigrationSeriesRestoredEvent
+ */
+export type MigrationSeriesRestoredEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesStatusChangedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_restored";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * MigrationSeriesStatusActionRequest
  */
 export type MigrationSeriesStatusActionRequest = {
@@ -11661,6 +21499,53 @@ export type MigrationSeriesStatusActionRequest = {
    * Idempotency Key
    */
   idempotency_key?: string | null;
+};
+
+/**
+ * MigrationSeriesSwitchedEvent
+ */
+export type MigrationSeriesSwitchedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesSwitchedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_switched";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -11706,6 +21591,178 @@ export type MigrationSeriesTreeResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * MigrationSeriesUpdatedEvent
+ */
+export type MigrationSeriesUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: SeriesUpdatedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_series_updated";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationSplitData
+ */
+export type MigrationSplitData = {
+  /**
+   * Cancelled Approval Requests
+   */
+  cancelled_approval_requests: number;
+  /**
+   * New Migration Ids
+   */
+  new_migration_ids: Array<string>;
+  /**
+   * Original Migration Id
+   */
+  original_migration_id: string;
+};
+
+/**
+ * MigrationSplitEvent
+ */
+export type MigrationSplitEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: MigrationSplitData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "migration_split";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MigrationSplitPayload
+ */
+export type MigrationSplitPayload = {
+  /**
+   * Cancelled Approval Requests
+   */
+  cancelled_approval_requests: number;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Groups
+   */
+  groups: Array<SplitGroup>;
+  /**
+   * New Migration Ids
+   */
+  new_migration_ids: Array<string>;
+  /**
+   * Original Migration Id
+   */
+  original_migration_id: string;
+  /**
+   * Request Hash
+   */
+  request_hash: string;
+};
+
+/**
+ * MissingApprovalFinding
+ */
+export type MissingApprovalFinding = {
+  /**
+   * Conflict Severity
+   */
+  conflict_severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -11787,6 +21844,100 @@ export type MxidTableItem = {
 };
 
 /**
+ * NameChange
+ */
+export type NameChange = {
+  /**
+   * From
+   */
+  from: string;
+  /**
+   * To
+   */
+  to: string;
+};
+
+/**
+ * NewOwnerDiff
+ */
+export type NewOwnerDiff = {
+  /**
+   * New Owner Email
+   */
+  new_owner_email: string;
+  /**
+   * New Owner Id
+   */
+  new_owner_id: string;
+};
+
+/**
+ * NextActionView
+ *
+ * A suggested follow-up for a blocked, queued or review-needed result.
+ */
+export type NextActionView = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Label
+   */
+  label: string;
+};
+
+/**
+ * NextApplyWindowView
+ *
+ * The next apply window a blocked migration could run in.
+ */
+export type NextApplyWindowView = {
+  /**
+   * Applies To Risk Levels
+   */
+  applies_to_risk_levels: Array<"safe" | "normal" | "risky" | "destructive" | "security_sensitive">;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Days Of Week
+   *
+   * 0 to 6, as stored on the window.
+   */
+  days_of_week: Array<number>;
+  /**
+   * End Time
+   *
+   * ISO 8601 time of day.
+   */
+  end_time: string;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Next Start At
+   */
+  next_start_at: string;
+  /**
+   * Start Time
+   *
+   * ISO 8601 time of day.
+   */
+  start_time: string;
+  /**
+   * Timezone
+   */
+  timezone: string;
+};
+
+/**
  * NlToSqlRequest
  */
 export type NlToSqlRequest = {
@@ -11800,6 +21951,38 @@ export type NlToSqlRequest = {
    * If true, uses the advanced reasoning model. Burns 3x quota.
    */
   use_thinking_model?: boolean;
+};
+
+/**
+ * NoDetails
+ *
+ * The check recorded nothing beyond its outcome.
+ */
+export type NoDetails = {
+  [key: string]: never;
+};
+
+/**
+ * NoPayload
+ *
+ * The action records nothing in this column. Stored as ``{}``.
+ */
+export type NoPayload = {
+  [key: string]: never;
+};
+
+/**
+ * NoPendingProjection
+ */
+export type NoPendingProjection = {
+  /**
+   * Mode
+   */
+  mode: "no_pending_projection";
+  /**
+   * Projection Complete
+   */
+  projection_complete: true;
 };
 
 /**
@@ -11836,6 +22019,51 @@ export type NotificationDispatchFailureRequest = {
    * Permanently Failed
    */
   permanently_failed?: boolean;
+};
+
+/**
+ * NotificationFailureFinding
+ */
+export type NotificationFailureFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Notification Id
+   */
+  notification_id: string;
+  /**
+   * Notification Type
+   */
+  notification_type:
+    | "approval_requested"
+    | "approval_completed"
+    | "approval_rejected"
+    | "approval_reminder"
+    | "approval_comment"
+    | "force_apply"
+    | "blocked_apply"
+    | "failed_apply"
+    | "promotion_status_changed"
+    | "external_drift_detected"
+    | "migration_series_created";
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -11901,7 +22129,7 @@ export type NotificationOutboxClaimRequest = {
   /**
    * Channel
    */
-  channel?: string | null;
+  channel?: "in_app" | "toast" | "email" | null;
   /**
    * Limit
    */
@@ -11927,7 +22155,19 @@ export type NotificationOutboxClaimResponse = {
   /**
    * Items
    */
-  items: Array<NotificationOutboxResponse>;
+  items: Array<
+    | ApprovalRequestedNotification
+    | ApprovalStatusNotification
+    | ApprovalReminderNotification
+    | ApprovalCommentNotification
+    | ForceApplyNotification
+    | BlockedApplyNotification
+    | FailedApplyNotification
+    | PromotionStatusNotification
+    | ExternalDriftNotification
+    | SeriesCreatedNotification
+    | LegacyNotification
+  >;
   /**
    * Locked Until
    */
@@ -11955,7 +22195,7 @@ export type NotificationOutboxDispatchRequest = {
   /**
    * Channel
    */
-  channel?: string | null;
+  channel?: "in_app" | "toast" | "email" | null;
   /**
    * Limit
    */
@@ -11993,7 +22233,19 @@ export type NotificationOutboxDispatchResponse = {
   /**
    * Items
    */
-  items: Array<NotificationOutboxResponse>;
+  items: Array<
+    | ApprovalRequestedNotification
+    | ApprovalStatusNotification
+    | ApprovalReminderNotification
+    | ApprovalCommentNotification
+    | ForceApplyNotification
+    | BlockedApplyNotification
+    | FailedApplyNotification
+    | PromotionStatusNotification
+    | ExternalDriftNotification
+    | SeriesCreatedNotification
+    | LegacyNotification
+  >;
   /**
    * Sent Count
    */
@@ -12007,7 +22259,19 @@ export type NotificationOutboxListResponse = {
   /**
    * Items
    */
-  items: Array<NotificationOutboxResponse>;
+  items: Array<
+    | ApprovalRequestedNotification
+    | ApprovalStatusNotification
+    | ApprovalReminderNotification
+    | ApprovalCommentNotification
+    | ForceApplyNotification
+    | BlockedApplyNotification
+    | FailedApplyNotification
+    | PromotionStatusNotification
+    | ExternalDriftNotification
+    | SeriesCreatedNotification
+    | LegacyNotification
+  >;
   /**
    * Limit
    */
@@ -12020,83 +22284,6 @@ export type NotificationOutboxListResponse = {
    * Total
    */
   total: number;
-};
-
-/**
- * NotificationOutboxResponse
- */
-export type NotificationOutboxResponse = {
-  /**
-   * Attempt Count
-   */
-  attempt_count: number;
-  /**
-   * Channel
-   */
-  channel: string;
-  /**
-   * Claimed At
-   */
-  claimed_at?: string | null;
-  /**
-   * Connection Id
-   */
-  connection_id: string | null;
-  /**
-   * Created At
-   */
-  created_at: string;
-  /**
-   * Dispatch Locked Until
-   */
-  dispatch_locked_until?: string | null;
-  /**
-   * Dispatch Token
-   */
-  dispatch_token?: string | null;
-  /**
-   * Event Id
-   */
-  event_id: string | null;
-  /**
-   * Id
-   */
-  id: string;
-  /**
-   * Last Error
-   */
-  last_error: string | null;
-  /**
-   * Migration Id
-   */
-  migration_id: string | null;
-  /**
-   * Next Attempt At
-   */
-  next_attempt_at: string;
-  /**
-   * Notification Type
-   */
-  notification_type: string;
-  /**
-   * Payload
-   */
-  payload: {
-    [key: string]: unknown;
-  };
-  /**
-   * Recipient User Id
-   */
-  recipient_user_id: string | null;
-  /**
-   * Sent At
-   */
-  sent_at: string | null;
-  status: NotificationOutboxStatus;
-  /**
-   * Workspace Id
-   */
-  workspace_id: string;
 };
 
 /**
@@ -12229,10 +22416,7 @@ export type NotificationResponse = {
    * Is Pinned
    */
   is_pinned: boolean;
-  /**
-   * Kind
-   */
-  kind: string;
+  kind: NotificationKind;
   /**
    * Read
    */
@@ -12257,6 +22441,151 @@ export type NotifiedApprover = {
    * Role
    */
   role: "owner" | "admin";
+};
+
+/**
+ * ObjectChangeRef
+ *
+ * One migration's change to an object both series touch.
+ */
+export type ObjectChangeRef = {
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Operation
+   */
+  operation:
+    | "create"
+    | "add"
+    | "alter"
+    | "drop"
+    | "delete"
+    | "rename"
+    | "comment"
+    | "grant"
+    | "revoke"
+    | "install"
+    | "uninstall"
+    | "enable"
+    | "disable"
+    | "force"
+    | "no_force"
+    | "add_check"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique"
+    | "alter_foreign_key"
+    | "rename_foreign_key"
+    | "raw_sql"
+    | "live"
+    | "pending"
+    | "unknown";
+  /**
+   * Source
+   *
+   * Whether the change came from recorded metadata or was read from the SQL.
+   */
+  source: "metadata" | "sql_parser";
+  /**
+   * Version
+   */
+  version: string;
+};
+
+/**
+ * ObjectEpochRef
+ *
+ * A durable schema-object epoch the client observed.
+ *
+ * This is the shape the server returns as ``object_schema_epochs`` on apply
+ * responses, so a client can echo it back unchanged. The legacy aliases
+ * (``type``, ``schema``, ``table``, ``name``) are still read so existing
+ * clients keep working, but the published schema shows only the canonical
+ * names.
+ */
+export type ObjectEpochRef = {
+  /**
+   * Epoch
+   */
+  epoch: number;
+  /**
+   * Object Type
+   */
+  object_type: "schema" | "table" | "enum" | "extension" | "function";
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
+};
+
+/**
+ * ObjectSchemaEpoch
+ *
+ * The epoch of one schema object after a migration applied.
+ */
+export type ObjectSchemaEpoch = {
+  /**
+   * Connection Schema Epoch
+   */
+  connection_schema_epoch: number;
+  /**
+   * Epoch
+   */
+  epoch: number;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: "schema" | "table" | "enum" | "extension" | "function";
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * ObjectSchemaEpochView
+ *
+ * The epoch of one schema object after a migration applied, as stored on the record.
+ */
+export type ObjectSchemaEpochView = {
+  /**
+   * Connection Schema Epoch
+   */
+  connection_schema_epoch: number | null;
+  /**
+   * Epoch
+   */
+  epoch: number;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   */
+  object_type: "schema" | "table" | "enum" | "extension" | "function";
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
 };
 
 /**
@@ -12314,6 +22643,20 @@ export type OpenCaseBody = {
 };
 
 /**
+ * OperationPairView
+ */
+export type OperationPairView = {
+  /**
+   * Incoming
+   */
+  incoming: string | null;
+  /**
+   * Pending
+   */
+  pending: string | null;
+};
+
+/**
  * OptimizeRequest
  */
 export type OptimizeRequest = {
@@ -12327,6 +22670,36 @@ export type OptimizeRequest = {
    * If true, uses the advanced reasoning model. Burns 3x quota.
    */
   use_thinking_model?: boolean;
+};
+
+/**
+ * OrphanedSeriesFinding
+ */
+export type OrphanedSeriesFinding = {
+  /**
+   * Active Series Id
+   */
+  active_series_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Reason
+   */
+  reason: "connection_active_series_missing" | "migration_series_missing";
+  /**
+   * Series Id
+   */
+  series_id: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -12370,6 +22743,45 @@ export type PaginatedResponseConnectionResponse = {
 };
 
 /**
+ * ParsedSqlObject
+ *
+ * An object a migration's SQL touches, as the parser read it.
+ */
+export type ParsedSqlObject = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Operation
+   */
+  operation:
+    "add" | "alter" | "create" | "delete" | "drop" | "install" | "rename" | "uninstall" | "unknown";
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type:
+    | "column"
+    | "constraint"
+    | "enum"
+    | "enum_value"
+    | "extension"
+    | "function"
+    | "index"
+    | "table"
+    | "trigger"
+    | "view";
+};
+
+/**
  * PasswordResetConfirm
  */
 export type PasswordResetConfirm = {
@@ -12391,6 +22803,24 @@ export type PasswordResetRequest = {
    * Email
    */
   email: string;
+};
+
+/**
+ * PaymentInstrumentMeta
+ */
+export type PaymentInstrumentMeta = {
+  /**
+   * Provider Event Id
+   */
+  provider_event_id: string | null;
+  /**
+   * Provider Payment Method Id
+   */
+  provider_payment_method_id: string | null;
+  /**
+   * Provider Session Id
+   */
+  provider_session_id: string | null;
 };
 
 export type PaymentInstrumentRequest = unknown & {
@@ -12489,7 +22919,7 @@ export type PaymentInstrumentResponse = {
   /**
    * Instrument Type
    */
-  instrument_type?: string | null;
+  instrument_type?: "card" | "bank" | "wallet" | "provider_customer" | null;
   /**
    * Issuer
    */
@@ -12498,20 +22928,95 @@ export type PaymentInstrumentResponse = {
    * Last4
    */
   last4?: string | null;
-  /**
-   * Meta
-   */
-  meta?: {
-    [key: string]: string | number | number | boolean | null;
-  };
+  meta: PaymentInstrumentMeta;
   /**
    * Provider
    */
-  provider: string;
+  provider: "flutterwave";
   /**
    * Risk Status
    */
-  risk_status: string;
+  risk_status: "unreviewed" | "approved" | "blocked" | "requires_review";
+};
+
+/**
+ * PaymentMeta
+ */
+export type PaymentMeta = {
+  /**
+   * Provider
+   */
+  provider: "flutterwave" | null;
+  /**
+   * Provider Transaction Id
+   */
+  provider_transaction_id: string | null;
+  /**
+   * Webhook Event Id
+   */
+  webhook_event_id: string | null;
+};
+
+/**
+ * PaymentRefundDiff
+ */
+export type PaymentRefundDiff = {
+  /**
+   * Amount
+   *
+   * Minor units of the payment's currency.
+   */
+  amount: number;
+  /**
+   * Provider Refund Id
+   */
+  provider_refund_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
+ * PaymentRefundedAuditEntry
+ */
+export type PaymentRefundedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.payment_refunded";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: PaymentRefundDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "payment";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -12533,7 +23038,7 @@ export type PaymentResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Id
    */
@@ -12542,12 +23047,7 @@ export type PaymentResponse = {
    * Invoice Id
    */
   invoice_id?: string | null;
-  /**
-   * Meta
-   */
-  meta?: {
-    [key: string]: unknown;
-  };
+  meta: PaymentMeta;
   /**
    * Paid At
    */
@@ -12555,7 +23055,7 @@ export type PaymentResponse = {
   /**
    * Provider
    */
-  provider: string;
+  provider: "flutterwave";
   /**
    * Provider Transaction Id
    */
@@ -12564,10 +23064,7 @@ export type PaymentResponse = {
    * Purchase Intent Id
    */
   purchase_intent_id?: string | null;
-  /**
-   * Status
-   */
-  status: string;
+  status: BillingPaymentStatus;
 };
 
 /**
@@ -12581,17 +23078,25 @@ export type PendingChangesResponse = {
   /**
    * Object Type
    */
-  object_type: string;
+  object_type:
+    | "schema"
+    | "table"
+    | "column"
+    | "index"
+    | "foreign_key"
+    | "check_constraint"
+    | "unique_constraint"
+    | "primary_key"
+    | "rls_state"
+    | "policy"
+    | "enum_type"
+    | "extension"
+    | "migration";
   /**
    * Pending
    */
   pending: Array<PendingSchemaChange>;
-  /**
-   * Projection Banner
-   */
-  projection_banner?: {
-    [key: string]: unknown;
-  } | null;
+  projection_banner?: ProjectionBanner | null;
   /**
    * Schema Name
    */
@@ -12609,9 +23114,57 @@ export type PendingChangesResponse = {
 /**
  * PendingConflict
  *
- * One conflict of a pending migration. The report's own keys (code, severity, ...) pass through.
+ * One conflict of a pending migration, with the migration that owns it.
  */
 export type PendingConflict = {
+  /**
+   * Affected Object Path
+   */
+  affected_object_path: string | null;
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<string>;
+  /**
+   * Can Auto Resolve
+   */
+  can_auto_resolve: boolean;
+  /**
+   * Code
+   */
+  code:
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED";
+  /**
+   * Conflict Id
+   *
+   * Stable hash of the code, both objects and the pending migration.
+   */
+  conflict_id: string | null;
+  dependency_edge: DependencyEdgeRef | null;
+  incoming_migration: IncomingMigrationRef | null;
+  incoming_object: ConflictObjectRef | null;
+  /**
+   * Message
+   */
+  message: string;
   /**
    * Migration Id
    */
@@ -12624,7 +23177,24 @@ export type PendingConflict = {
    * Migration Version
    */
   migration_version: string;
-  [key: string]: unknown;
+  operation_pair: OperationPairView | null;
+  pending_migration: ConflictMigrationRef | null;
+  pending_object: ConflictObjectRef | null;
+  /**
+   * Requires Approval
+   */
+  requires_approval: boolean;
+  /**
+   * Severity
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block";
+  sql_snippets: ConflictSqlSnippets;
+  /**
+   * Suggested Actions
+   */
+  suggested_actions: Array<
+    "apply_predecessor_first" | "queue_after_predecessor" | "refresh" | "cancel" | "review"
+  >;
 };
 
 /**
@@ -12654,7 +23224,9 @@ export type PendingConflictsResponse = {
   /**
    * Resolution Options
    */
-  resolution_options: Array<"accept" | "rebase" | "skip" | "squash">;
+  resolution_options: Array<
+    "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename"
+  >;
   /**
    * Summary
    */
@@ -12685,10 +23257,7 @@ export type PendingInviteItem = {
    * Invited By
    */
   invited_by: string;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Status
    */
@@ -12714,27 +23283,52 @@ export type PendingSchemaChange = {
   /**
    * Affected Objects
    */
-  affected_objects: Array<{
-    [key: string]: unknown;
-  }>;
+  affected_objects: Array<AffectedObjectView>;
   /**
    * Conflict Codes
    */
-  conflict_codes?: Array<string>;
+  conflict_codes: Array<
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED"
+  >;
   /**
    * Conflict Options
    */
-  conflict_options?: Array<unknown>;
+  conflict_options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
   /**
    * Conflict Severity
    */
-  conflict_severity?: string | null;
-  /**
-   * Conflicts
-   */
-  conflicts?: {
-    [key: string]: unknown;
-  } | null;
+  conflict_severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  conflicts: ConflictReportView | null;
   /**
    * Label
    */
@@ -12746,15 +23340,68 @@ export type PendingSchemaChange = {
   /**
    * Risk Level
    */
-  risk_level: string;
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
   /**
    * Source Action
    */
-  source_action?: string | null;
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
   /**
    * Source Domain
    */
-  source_domain?: string | null;
+  source_domain: string | null;
   /**
    * Status
    */
@@ -12763,6 +23410,65 @@ export type PendingSchemaChange = {
    * Version
    */
   version: string;
+};
+
+/**
+ * PgDumpCheckDetails
+ */
+export type PgDumpCheckDetails = {
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Host
+   */
+  host: string | null;
+  /**
+   * Path
+   *
+   * Where pg_dump was found; null when it is not installed.
+   */
+  path: string | null;
+  /**
+   * Return Code
+   */
+  return_code: number | null;
+  /**
+   * Skipped
+   */
+  skipped: boolean | null;
+  /**
+   * Stderr
+   */
+  stderr: string | null;
+  /**
+   * Stream Discarded
+   */
+  stream_discarded: boolean | null;
+};
+
+/**
+ * PgDumpCheckResult
+ */
+export type PgDumpCheckResult = {
+  /**
+   * Check Id
+   */
+  check_id: "pg_dump_runtime";
+  details: PgDumpCheckDetails;
+  /**
+   * Duration Ms
+   */
+  duration_ms: number;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   */
+  status: "success" | "warning" | "info" | "error";
 };
 
 /**
@@ -12805,6 +23511,132 @@ export type PingResponse = {
 export type PlanCode = "explorer" | "team" | "business" | "enterprise";
 
 /**
+ * PlanLimits
+ *
+ * Every limit a plan sets. ``null`` where a plan has no cap.
+ */
+export type PlanLimits = {
+  /**
+   * Ai Requests Per Day
+   */
+  ai_requests_per_day: number;
+  /**
+   * Backup Retention Days
+   */
+  backup_retention_days: number;
+  /**
+   * Backups
+   */
+  backups: number;
+  /**
+   * Can Emergency Force Rewind
+   */
+  can_emergency_force_rewind: boolean;
+  /**
+   * Can Require Approvals
+   */
+  can_require_approvals: boolean;
+  /**
+   * Can Rewind
+   */
+  can_rewind: boolean;
+  /**
+   * Can Run Shadow Restore
+   */
+  can_run_shadow_restore: boolean;
+  /**
+   * Can Run Simulation Dry Run
+   */
+  can_run_simulation_dry_run: "none" | "reversible_only" | "any";
+  /**
+   * Can Schedule Backups
+   */
+  can_schedule_backups: boolean;
+  /**
+   * Connections
+   */
+  connections: number;
+  /**
+   * Contact Sales
+   *
+   * True when the plan is sold through sales.
+   */
+  contact_sales: boolean;
+  /**
+   * Export Max Rows
+   */
+  export_max_rows: number;
+  /**
+   * Handpick Max Tables
+   */
+  handpick_max_tables: number;
+  /**
+   * Max Backup Storage Bytes
+   */
+  max_backup_storage_bytes: number;
+  /**
+   * Max Concurrent Backup Jobs
+   */
+  max_concurrent_backup_jobs: number;
+  /**
+   * Max Concurrent Imports
+   */
+  max_concurrent_imports: number;
+  /**
+   * Max Concurrent Restore Jobs
+   */
+  max_concurrent_restore_jobs: number;
+  /**
+   * Max Import Rows Per Job
+   */
+  max_import_rows_per_job: number;
+  /**
+   * Max Monthly Egress Bytes
+   */
+  max_monthly_egress_bytes: number;
+  /**
+   * Min Backup Interval Seconds
+   */
+  min_backup_interval_seconds: number;
+  /**
+   * Pre Restore Local Only Forced
+   */
+  pre_restore_local_only_forced: boolean;
+  /**
+   * Pre Restore Retention Days Max
+   */
+  pre_restore_retention_days_max: number | null;
+  /**
+   * Query Timeout Seconds
+   */
+  query_timeout_seconds: number;
+  /**
+   * Restore Reconcile Max Severity
+   */
+  restore_reconcile_max_severity: "safe" | "lossy" | "destructive";
+  /**
+   * Rewind Max Hops
+   */
+  rewind_max_hops: number | null;
+  /**
+   * Rewind Reversibility Min
+   */
+  rewind_reversibility_min: "reversible" | "snapshot_required" | "unsafe";
+  /**
+   * Saved Queries
+   */
+  saved_queries: number;
+  /**
+   * Streaming Rows
+   */
+  streaming_rows: number;
+  /**
+   * Workspace Members
+   */
+  workspace_members: number;
+};
+
+/**
  * PlanResponse
  */
 export type PlanResponse = {
@@ -12816,26 +23648,15 @@ export type PlanResponse = {
    * Features
    */
   features: Array<string>;
-  /**
-   * Limits
-   */
-  limits: {
-    [key: string]: unknown;
-  };
-  /**
-   * Plan Code
-   */
-  plan_code: string;
+  limits: PlanLimits;
+  plan_code: PlanCode;
   /**
    * Prices
    */
   prices: {
     [key: string]: number;
   };
-  /**
-   * Tier
-   */
-  tier: string;
+  tier: PlanCode;
 };
 
 /**
@@ -12864,6 +23685,46 @@ export type PlatformAvatarResponse = {
    * Slug
    */
   slug: string;
+};
+
+/**
+ * PolicyAst
+ *
+ * The policy definition kept as metadata. Metadata written as a patch carries only the parts it changed.
+ */
+export type PolicyAstInput = {
+  command?: PolicyCommand | null;
+  mode?: PolicyMode | null;
+  /**
+   * Name
+   */
+  name?: string | null;
+  /**
+   * Roles
+   */
+  roles?: Array<string> | null;
+  using?: PolicyExpressionInput | null;
+  with_check?: PolicyExpressionInput | null;
+};
+
+/**
+ * PolicyAst
+ *
+ * The policy definition kept as metadata. Metadata written as a patch carries only the parts it changed.
+ */
+export type PolicyAstOutput = {
+  command?: PolicyCommand | null;
+  mode?: PolicyMode | null;
+  /**
+   * Name
+   */
+  name?: string | null;
+  /**
+   * Roles
+   */
+  roles?: Array<string> | null;
+  using?: PolicyExpressionOutput | null;
+  with_check?: PolicyExpressionOutput | null;
 };
 
 /**
@@ -12929,8 +23790,8 @@ export type PolicyDefinition = {
    * Roles
    */
   roles?: Array<string>;
-  using?: PolicyExpression | null;
-  with_check?: PolicyExpression | null;
+  using?: PolicyExpressionInput | null;
+  with_check?: PolicyExpressionInput | null;
 };
 
 /**
@@ -12938,16 +23799,33 @@ export type PolicyDefinition = {
  *
  * Bounded boolean expression AST for PostgreSQL RLS policies.
  */
-export type PolicyExpression = {
+export type PolicyExpressionInput = {
   /**
    * Left
    */
-  left?: unknown;
+  left?: PolicyOperand | PolicyExpressionInput | null;
   operator: PolicyExpressionOperator;
   /**
    * Right
    */
-  right?: unknown;
+  right?: PolicyOperand | PolicyExpressionInput | Array<PolicyOperand> | null;
+};
+
+/**
+ * PolicyExpression
+ *
+ * Bounded boolean expression AST for PostgreSQL RLS policies.
+ */
+export type PolicyExpressionOutput = {
+  /**
+   * Left
+   */
+  left?: PolicyOperand | PolicyExpressionOutput | null;
+  operator: PolicyExpressionOperator;
+  /**
+   * Right
+   */
+  right?: PolicyOperand | PolicyExpressionOutput | Array<PolicyOperand> | null;
 };
 
 /**
@@ -12959,11 +23837,11 @@ export type PolicyExpressionOperator =
 /**
  * PolicyInfo
  */
-export type PolicyInfo = {
+export type PolicyInfoInput = {
   /**
    * Command
    */
-  command: string;
+  command: "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
   /**
    * Editable Visual
    */
@@ -12983,13 +23861,8 @@ export type PolicyInfo = {
   /**
    * Permissive
    */
-  permissive: string;
-  /**
-   * Policy Ast
-   */
-  policy_ast?: {
-    [key: string]: unknown;
-  } | null;
+  permissive: "PERMISSIVE" | "RESTRICTIVE";
+  policy_ast?: PolicyAstInput | null;
   /**
    * Roles
    */
@@ -12997,7 +23870,54 @@ export type PolicyInfo = {
   /**
    * Source
    */
-  source?: string;
+  source?: "database" | "visual_editor";
+  /**
+   * Using
+   */
+  using?: string | null;
+  /**
+   * With Check
+   */
+  with_check?: string | null;
+};
+
+/**
+ * PolicyInfo
+ */
+export type PolicyInfoOutput = {
+  /**
+   * Command
+   */
+  command: "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
+  /**
+   * Editable Visual
+   */
+  editable_visual?: boolean;
+  /**
+   * Metadata Sql Hash
+   */
+  metadata_sql_hash?: string | null;
+  /**
+   * Metadata Updated At
+   */
+  metadata_updated_at?: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Permissive
+   */
+  permissive: "PERMISSIVE" | "RESTRICTIVE";
+  policy_ast?: PolicyAstOutput | null;
+  /**
+   * Roles
+   */
+  roles?: Array<string>;
+  /**
+   * Source
+   */
+  source?: "database" | "visual_editor";
   /**
    * Using
    */
@@ -13015,7 +23935,7 @@ export type PolicyListResponse = {
   /**
    * Policies
    */
-  policies: Array<PolicyInfo>;
+  policies: Array<PolicyInfoOutput>;
   rls: RlsInfo;
   /**
    * Total
@@ -13024,9 +23944,165 @@ export type PolicyListResponse = {
 };
 
 /**
+ * PolicyMetadataRefreshRequiredEvent
+ *
+ * Policy metadata changed. Refetch the policies in ``refresh_targets``.
+ */
+export type PolicyMetadataRefreshRequiredEvent = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectRef>;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   */
+  entity_id: string | string;
+  /**
+   * Event
+   */
+  event: "policy_metadata_refresh_required";
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Status
+   */
+  migration_status: "pending" | "applying" | "applied" | "failed" | "rolled_back" | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  refresh_targets: RefreshTargets;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * PolicyMode
  */
 export type PolicyMode = "PERMISSIVE" | "RESTRICTIVE";
+
+/**
+ * PolicyOperand
+ *
+ * Strictly validated policy-expression operand.
+ *
+ * The API never accepts raw SQL policy predicates. The client submits this
+ * bounded AST, and the backend compiles it into SQL after validating every
+ * identifier and every context primitive. Derivatives (compiled SQL) are not
+ * trusted as input.
+ */
+export type PolicyOperand = {
+  /**
+   * Claim
+   */
+  claim?: string | null;
+  /**
+   * Column
+   */
+  column?: string | null;
+  kind: PolicyOperandKind;
+  /**
+   * Value
+   */
+  value?: string | number | number | boolean | null;
+};
+
+/**
+ * PolicyOperandKind
+ */
+export type PolicyOperandKind =
+  "column" | "literal" | "auth_uid" | "auth_jwt_claim" | "current_user" | "current_role";
 
 /**
  * PreferenceUpdates
@@ -13079,6 +24155,49 @@ export type PreferencesResponse = {
 };
 
 /**
+ * PresentVerifiedCheck
+ */
+export type PresentVerifiedCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: NoDetails;
+  /**
+   * Kind
+   */
+  kind: "lite";
+  /**
+   * Outcome
+   */
+  outcome: "present_verified";
+};
+
+/**
+ * PrimaryKeyDrift
+ */
+export type PrimaryKeyDrift = {
+  /**
+   * Attribute
+   */
+  attribute: "primary_key";
+  /**
+   * Backup
+   */
+  backup: Array<string>;
+  /**
+   * Live
+   */
+  live: Array<string>;
+};
+
+/**
  * PrimaryKeyResponse
  */
 export type PrimaryKeyResponse = {
@@ -13097,9 +24216,7 @@ export type PrimaryKeyResponse = {
   /**
    * Pending Schema Changes
    */
-  pending_schema_changes: Array<{
-    [key: string]: unknown;
-  }>;
+  pending_schema_changes: Array<PendingSchemaChange>;
   /**
    * Pk Column
    */
@@ -13113,6 +24230,42 @@ export type PrimaryKeyResponse = {
    */
   schema_epoch: number;
   schema_epochs: TableSchemaEpochs;
+};
+
+/**
+ * PrivilegeReportView
+ *
+ * What the connected role may do. Human-readable lists are display text, not an enum.
+ */
+export type PrivilegeReportView = {
+  /**
+   * Can Create Schema
+   */
+  can_create_schema: boolean;
+  /**
+   * Can Manage Extensions
+   */
+  can_manage_extensions: boolean;
+  /**
+   * Can Read Stats
+   */
+  can_read_stats: boolean;
+  /**
+   * Current Role
+   */
+  current_role: string;
+  /**
+   * Is Read Only
+   */
+  is_read_only: boolean;
+  /**
+   * Missing Roles
+   */
+  missing_roles: Array<string>;
+  /**
+   * Privilege Warnings
+   */
+  privilege_warnings: Array<string>;
 };
 
 /**
@@ -13274,7 +24427,7 @@ export type ProductLimitResponse = {
   /**
    * Restore Reconcile Max Severity
    */
-  restore_reconcile_max_severity?: string | null;
+  restore_reconcile_max_severity?: "safe" | "lossy" | "destructive" | null;
   /**
    * Rewind Max Hops
    */
@@ -13351,11 +24504,469 @@ export type ProductResponse = {
   /**
    * Product Type
    */
-  product_type: string;
+  product_type: "subscription" | "workspace_slot" | "ai_refill";
   /**
    * Provider Support
    */
   provider_support?: Array<string>;
+};
+
+/**
+ * ProjectedCheck
+ *
+ * One finding of a projected validation. Fields a check does not have are `null`.
+ */
+export type ProjectedCheck = {
+  /**
+   * Advisory Metadata
+   */
+  advisory_metadata: boolean | null;
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  next_window: NextApplyWindowView | null;
+  object_ref: DomainsMigrationsCompareContractProjectedObjectRef | null;
+  /**
+   * Passed
+   */
+  passed: boolean;
+  policy: GovernancePolicyRef | null;
+  /**
+   * Required Approvals
+   */
+  required_approvals: number | null;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Severity
+   */
+  severity: "error" | "warning" | "info";
+  /**
+   * Statement Index
+   */
+  statement_index: number | null;
+};
+
+/**
+ * ProjectedCheckConstraint
+ */
+export type ProjectedCheckConstraint = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Sqltext
+   */
+  sqltext: string;
+};
+
+/**
+ * ProjectedColumn
+ */
+export type ProjectedColumn = {
+  /**
+   * Character Maximum Length
+   */
+  character_maximum_length: number | null;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Datetime Precision
+   */
+  datetime_precision: number | null;
+  /**
+   * Default
+   */
+  default: string | null;
+  /**
+   * Element Type
+   */
+  element_type: string | null;
+  /**
+   * Is Array
+   */
+  is_array: boolean;
+  /**
+   * Is Primary Key
+   */
+  is_primary_key: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Nullable
+   */
+  nullable: boolean;
+  /**
+   * Numeric Precision
+   */
+  numeric_precision: number | null;
+  /**
+   * Numeric Scale
+   */
+  numeric_scale: number | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedEnumType
+ */
+export type ProjectedEnumType = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Values
+   */
+  values: Array<string>;
+};
+
+/**
+ * ProjectedExtension
+ */
+export type ProjectedExtension = {
+  /**
+   * Installed
+   */
+  installed: boolean;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Version
+   */
+  version: string | null;
+};
+
+/**
+ * ProjectedForeignKey
+ */
+export type ProjectedForeignKey = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * On Delete
+   */
+  on_delete: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
+  /**
+   * On Update
+   */
+  on_update: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
+  /**
+   * Referred Columns
+   */
+  referred_columns: Array<string>;
+  /**
+   * Referred Schema
+   */
+  referred_schema: string | null;
+  /**
+   * Referred Table
+   */
+  referred_table: string;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedIndex
+ */
+export type ProjectedIndex = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Expression
+   */
+  expression: string | null;
+  /**
+   * Is Expression
+   */
+  is_expression: boolean;
+  /**
+   * Method
+   */
+  method: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Partial
+   */
+  partial: boolean;
+  /**
+   * Predicate
+   */
+  predicate: string | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Unique
+   */
+  unique: boolean;
+};
+
+/**
+ * ProjectedObjectKind
+ *
+ * Object kinds represented by the internal projected schema model.
+ */
+export type ProjectedObjectKind =
+  | "schema"
+  | "table"
+  | "column"
+  | "index"
+  | "foreign_key"
+  | "check_constraint"
+  | "unique_constraint"
+  | "primary_key"
+  | "rls_state"
+  | "policy"
+  | "enum_type"
+  | "extension"
+  | "migration";
+
+/**
+ * ProjectedObjectSourceMapping
+ *
+ * Mapping from one projected object to the source rows that produced it.
+ */
+export type ProjectedObjectSourceMapping = {
+  object_ref: DomainsMigrationsSchemaSimulationProjectedObjectRef;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedPolicy
+ */
+export type ProjectedPolicy = {
+  /**
+   * Command
+   */
+  command: "ALL" | "SELECT" | "INSERT" | "UPDATE" | "DELETE";
+  /**
+   * Editable Visual
+   */
+  editable_visual: boolean;
+  /**
+   * Metadata Sql Hash
+   */
+  metadata_sql_hash: string | null;
+  /**
+   * Metadata Updated At
+   */
+  metadata_updated_at: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Permissive
+   */
+  permissive: "PERMISSIVE" | "RESTRICTIVE";
+  /**
+   * Roles
+   */
+  roles: Array<string>;
+  /**
+   * Source
+   */
+  source: "database" | "visual_editor";
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Using
+   */
+  using: string | null;
+  /**
+   * With Check
+   */
+  with_check: string | null;
+};
+
+/**
+ * ProjectedPrimaryKey
+ */
+export type ProjectedPrimaryKey = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedRlsState
+ */
+export type ProjectedRlsState = {
+  /**
+   * Enabled
+   */
+  enabled: boolean;
+  /**
+   * Forced
+   */
+  forced: boolean;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedSchema
+ */
+export type ProjectedSchema = {
+  /**
+   * Database
+   */
+  database: string | null;
+  /**
+   * Enums
+   */
+  enums: Array<ProjectedEnumType>;
+  /**
+   * Extensions
+   */
+  extensions: Array<ProjectedExtension>;
+  /**
+   * Pg Version
+   */
+  pg_version: string | null;
+  /**
+   * Schemas
+   */
+  schemas: Array<ProjectedSchemaNamespace>;
+  /**
+   * Tables
+   */
+  tables: Array<ProjectedTable>;
+};
+
+/**
+ * ProjectedSchemaContext
+ */
+export type ProjectedSchemaContext = {
+  after: ProjectedSchema;
+  /**
+   * After Epoch Marker
+   */
+  after_epoch_marker: string;
+  before: ProjectedSchema;
+  /**
+   * Before Epoch Marker
+   */
+  before_epoch_marker: string;
+  /**
+   * Changed Projected Objects
+   */
+  changed_projected_objects: Array<ChangedProjectedObjectView>;
+  /**
+   * Conflict Basis
+   */
+  conflict_basis: "projected_object_before_after";
+  /**
+   * Mode
+   */
+  mode: "projected_schema";
+  /**
+   * Projection Complete
+   */
+  projection_complete: true;
+};
+
+/**
+ * ProjectedSchemaNamespace
+ */
+export type ProjectedSchemaNamespace = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owner
+   */
+  owner: string | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
 };
 
 /**
@@ -13374,37 +24985,15 @@ export type ProjectedSchemaResponse = {
    * Contract
    */
   contract: "projected_schema.v1";
-  /**
-   * Dependency Graph
-   */
-  dependency_graph: {
-    [key: string]: unknown;
-  };
-  live_state: SchemaSnapshot;
+  dependency_graph: DependencyGraph;
+  live_state: SchemaSnapshotOutput;
   /**
    * Ordered Migrations Included
    */
-  ordered_migrations_included: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Pending Head Migration Used
-   */
-  pending_head_migration_used?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Pending Projected State
-   */
-  pending_projected_state?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Projected Schema
-   */
-  projected_schema: {
-    [key: string]: unknown;
-  };
+  ordered_migrations_included: Array<MigrationProjectionItem>;
+  pending_head_migration_used: MigrationProjectionItem | null;
+  pending_projected_state: ProjectedSchema | null;
+  projected_schema: ProjectedSchema;
   /**
    * Projected Schema Epoch Marker
    */
@@ -13413,28 +25002,16 @@ export type ProjectedSchemaResponse = {
    * Projection Complete
    */
   projection_complete: boolean;
-  /**
-   * Projection Completeness
-   */
-  projection_completeness: {
-    [key: string]: unknown;
-  };
-  /**
-   * Projection Confidence
-   */
-  projection_confidence: string;
+  projection_completeness: ProjectionCompleteness;
+  projection_confidence: ProjectionConfidence;
   /**
    * Simulation Errors
    */
-  simulation_errors: Array<{
-    [key: string]: unknown;
-  }>;
+  simulation_errors: Array<ProjectionIssue>;
   /**
    * Source Mappings
    */
-  source_mappings: Array<{
-    [key: string]: unknown;
-  }>;
+  source_mappings: Array<ProjectedObjectSourceMapping>;
   /**
    * Unsupported Or Uncertain State
    */
@@ -13442,25 +25019,18 @@ export type ProjectedSchemaResponse = {
   /**
    * Unsupported Sql Fragments
    */
-  unsupported_sql_fragments: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Validation Summary
-   */
-  validation_summary: {
-    [key: string]: unknown;
-  };
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  validation_summary: ProjectionValidationSummary;
   /**
    * Warnings
    */
-  warnings: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings: Array<ProjectionIssue>;
 };
 
 /**
  * ProjectedStaleSchemaDecision
+ *
+ * Whether a client's schema epoch is still usable once pending migrations are projected.
  */
 export type ProjectedStaleSchemaDecision = {
   /**
@@ -13473,22 +25043,23 @@ export type ProjectedStaleSchemaDecision = {
   contract: "projected_stale_schema_decision.v1";
   /**
    * Current Schema Epoch
+   *
+   * Null only on the live-epoch fallback when the epoch was not known.
    */
-  current_schema_epoch: number;
+  current_schema_epoch: number | null;
   /**
    * Decision
    */
-  decision: "fresh_live_schema" | "stale_live_schema" | "valid_against_pending_projection";
+  decision:
+    | "fresh_live_schema"
+    | "stale_live_schema"
+    | "valid_against_pending_projection"
+    | "projection_unavailable";
   /**
    * Fallback
    */
   fallback?: "live_schema_epoch" | null;
-  /**
-   * Pending Head Migration
-   */
-  pending_head_migration?: {
-    [key: string]: unknown;
-  } | null;
+  pending_head_migration?: MigrationProjectionItem | null;
   /**
    * Projected Schema Epoch Marker
    */
@@ -13497,10 +25068,7 @@ export type ProjectedStaleSchemaDecision = {
    * Projection Complete
    */
   projection_complete: boolean;
-  /**
-   * Projection Confidence
-   */
-  projection_confidence: string;
+  projection_confidence: ProjectionConfidence;
   /**
    * Stale Relative To Live
    */
@@ -13508,13 +25076,71 @@ export type ProjectedStaleSchemaDecision = {
   /**
    * Unsupported Sql Fragments
    */
-  unsupported_sql_fragments?: Array<{
-    [key: string]: unknown;
-  }>;
+  unsupported_sql_fragments?: Array<UnsupportedSqlFragment>;
   /**
    * Valid Against Pending Projection
    */
   valid_against_pending_projection: boolean;
+};
+
+/**
+ * ProjectedTable
+ */
+export type ProjectedTable = {
+  /**
+   * Check Constraints
+   */
+  check_constraints: Array<ProjectedCheckConstraint>;
+  /**
+   * Columns
+   */
+  columns: Array<ProjectedColumn>;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys: Array<ProjectedForeignKey>;
+  /**
+   * Indexes
+   */
+  indexes: Array<ProjectedIndex>;
+  /**
+   * Kind
+   */
+  kind: "table" | "view" | "materialized_view";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Policies
+   */
+  policies: Array<ProjectedPolicy>;
+  primary_key: ProjectedPrimaryKey | null;
+  rls: ProjectedRlsState;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate: number | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints: Array<ProjectedUniqueConstraint>;
+  /**
+   * View Definition
+   */
+  view_definition: string | null;
 };
 
 /**
@@ -13533,37 +25159,15 @@ export type ProjectedTableResponse = {
    * Contract
    */
   contract: "projected_schema.v1";
-  /**
-   * Dependency Graph
-   */
-  dependency_graph: {
-    [key: string]: unknown;
-  };
-  live_state: TableInfo;
+  dependency_graph: DependencyGraph;
+  live_state: TableInfoOutput;
   /**
    * Ordered Migrations Included
    */
-  ordered_migrations_included: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Pending Head Migration Used
-   */
-  pending_head_migration_used?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Pending Projected State
-   */
-  pending_projected_state?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Projected Schema
-   */
-  projected_schema: {
-    [key: string]: unknown;
-  };
+  ordered_migrations_included: Array<MigrationProjectionItem>;
+  pending_head_migration_used: MigrationProjectionItem | null;
+  pending_projected_state: ProjectedSchema | null;
+  projected_schema: ProjectedSchema;
   /**
    * Projected Schema Epoch Marker
    */
@@ -13572,28 +25176,16 @@ export type ProjectedTableResponse = {
    * Projection Complete
    */
   projection_complete: boolean;
-  /**
-   * Projection Completeness
-   */
-  projection_completeness: {
-    [key: string]: unknown;
-  };
-  /**
-   * Projection Confidence
-   */
-  projection_confidence: string;
+  projection_completeness: ProjectionCompleteness;
+  projection_confidence: ProjectionConfidence;
   /**
    * Simulation Errors
    */
-  simulation_errors: Array<{
-    [key: string]: unknown;
-  }>;
+  simulation_errors: Array<ProjectionIssue>;
   /**
    * Source Mappings
    */
-  source_mappings: Array<{
-    [key: string]: unknown;
-  }>;
+  source_mappings: Array<ProjectedObjectSourceMapping>;
   /**
    * Unsupported Or Uncertain State
    */
@@ -13601,33 +25193,727 @@ export type ProjectedTableResponse = {
   /**
    * Unsupported Sql Fragments
    */
-  unsupported_sql_fragments: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Validation Summary
-   */
-  validation_summary: {
-    [key: string]: unknown;
-  };
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  validation_summary: ProjectionValidationSummary;
   /**
    * Warnings
    */
-  warnings: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings: Array<ProjectionIssue>;
+};
+
+/**
+ * ProjectedUniqueConstraint
+ */
+export type ProjectedUniqueConstraint = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * Sources
+   */
+  sources: Array<ProjectionSource>;
+};
+
+/**
+ * ProjectedValidation
+ *
+ * The result of validating a projected chain before a merge or apply-all.
+ *
+ * The metadata pass always runs. The full projection fields are `null` when it did not.
+ */
+export type ProjectedValidation = {
+  /**
+   * Base Schema Epoch
+   */
+  base_schema_epoch: number | null;
+  /**
+   * Checks
+   */
+  checks: Array<ProjectedCheck>;
+  /**
+   * Codes
+   */
+  codes: Array<string>;
+  /**
+   * Error Codes
+   */
+  error_codes: Array<string>;
+  /**
+   * Full Projection Ran
+   */
+  full_projection_ran: boolean | null;
+  /**
+   * Governance Policy Checks
+   */
+  governance_policy_checks: Array<ProjectedCheck> | null;
+  /**
+   * Governance Policy Error Codes
+   */
+  governance_policy_error_codes: Array<string> | null;
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string | null;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean | null;
+  /**
+   * Projection Confidence
+   */
+  projection_confidence: "complete" | "partial" | "unsupported" | null;
+  /**
+   * Projection Error Codes
+   */
+  projection_error_codes: Array<string> | null;
+  /**
+   * Projection Errors
+   */
+  projection_errors: Array<ProjectedCheck> | null;
+  /**
+   * Projection Lookup Warning
+   */
+  projection_lookup_warning: string | null;
+  /**
+   * Valid
+   */
+  valid: boolean;
+};
+
+/**
+ * ProjectionBanner
+ *
+ * What pending migrations do to the schema on screen, summarised for a banner.
+ */
+export type ProjectionBanner = {
+  /**
+   * Affected Object Count
+   */
+  affected_object_count: number;
+  /**
+   * Contract
+   */
+  contract: "pending_projection_banner.v1";
+  /**
+   * Destructive Migration Count
+   */
+  destructive_migration_count: number;
+  /**
+   * Fallback
+   *
+   * Set when the projection was unavailable and the banner came from pending metadata.
+   */
+  fallback?: "pending_metadata" | null;
+  /**
+   * High Risk Or Destructive
+   *
+   * True when a pending migration is destructive. Other risk levels do not set it.
+   */
+  high_risk_or_destructive: boolean;
+  /**
+   * Pending Count
+   */
+  pending_count: number;
+  pending_head_migration: MigrationProjectionItem | null;
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string | null;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  projection_completeness: ProjectionCompleteness;
+  projection_confidence: ProjectionConfidence;
+  /**
+   * Risk Levels
+   */
+  risk_levels: Array<"safe" | "normal" | "risky" | "destructive" | "security_sensitive">;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  /**
+   * Validation Codes
+   */
+  validation_codes: Array<string>;
+};
+
+/**
+ * ProjectionCacheFinding
+ *
+ * Either the cache could not be read (`reason`, `error`) or a cached tail no longer matches (the rest).
+ */
+export type ProjectionCacheFinding = {
+  /**
+   * Actual Tail Checksum
+   */
+  actual_tail_checksum: string | null;
+  /**
+   * Actual Tail Migration Id
+   */
+  actual_tail_migration_id: string | null;
+  /**
+   * Cached Tail Checksum
+   */
+  cached_tail_checksum: string | null;
+  /**
+   * Cached Tail Migration Id
+   */
+  cached_tail_migration_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Reason
+   */
+  reason: "projection_cache_unavailable" | null;
+  /**
+   * Series Id
+   */
+  series_id: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * ProjectionCompleteness
+ *
+ * Explicit certainty contract for clients consuming future-schema projections.
+ */
+export type ProjectionCompleteness = {
+  /**
+   * Complete
+   */
+  complete: boolean;
+  confidence: ProjectionConfidence;
+  /**
+   * Reason Codes
+   */
+  reason_codes: Array<string>;
+  /**
+   * Uncertain State Present
+   */
+  uncertain_state_present: boolean;
+  /**
+   * Unsupported Sql Present
+   */
+  unsupported_sql_present: boolean;
+};
+
+/**
+ * ProjectionConfidence
+ *
+ * Confidence level for a projected schema response.
+ */
+export type ProjectionConfidence = "complete" | "partial" | "unsupported";
+
+/**
+ * ProjectionContext
+ *
+ * Branch/promotion context preserved on projected objects and sources.
+ */
+export type ProjectionContext = {
+  /**
+   * Bundle Export Id
+   */
+  bundle_export_id: string | null;
+  /**
+   * Promotion Item Id
+   */
+  promotion_item_id: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string | null;
+  /**
+   * Series Id
+   */
+  series_id: string | null;
+  /**
+   * Source Connection Id
+   */
+  source_connection_id: string | null;
+  /**
+   * Source Migration Id
+   */
+  source_migration_id: string | null;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string | null;
+};
+
+/**
+ * ProjectionIssue
+ */
+export type ProjectionIssue = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  object_ref: DomainsMigrationsSchemaSimulationProjectedObjectRef | null;
+  severity: ProjectionIssueSeverity;
+};
+
+/**
+ * ProjectionIssueSeverity
+ *
+ * Severity used by warnings, errors, and validation entries.
+ */
+export type ProjectionIssueSeverity = "info" | "warning" | "error";
+
+/**
+ * ProjectionPayloadView
+ *
+ * One simulation result as the conflict diff shows it.
+ */
+export type ProjectionPayloadView = {
+  projected_schema: ProjectedSchema;
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  projection_confidence: ProjectionConfidence;
+  /**
+   * Simulation Errors
+   */
+  simulation_errors: Array<ProjectionIssue>;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  validation_summary: ProjectionValidationSummary;
+  /**
+   * Warnings
+   */
+  warnings: Array<ProjectionIssue>;
+};
+
+/**
+ * ProjectionSource
+ *
+ * Where a projected object came from.
+ */
+export type ProjectionSource = {
+  affected_object: AffectedObjectRef | null;
+  context: ProjectionContext;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Source Type
+   */
+  source_type: "live_schema" | "migration" | "projected_schema" | "projection";
+  /**
+   * Statement Index
+   */
+  statement_index: number | null;
+};
+
+/**
+ * ProjectionSummaryView
+ *
+ * What the projection engine concluded when the migration was registered.
+ *
+ * Two writers: the full result, and a fallback written when the simulation
+ * failed (``fallback`` and ``error`` set, the rest null or empty).
+ */
+export type ProjectionSummaryView = {
+  /**
+   * Contract
+   */
+  contract: "migration_registration_projection.v1";
+  /**
+   * Error
+   */
+  error: "projection_simulation_unavailable" | null;
+  /**
+   * Fallback
+   */
+  fallback: "affected_object_checks" | null;
+  pending_head_migration: MigrationProjectionItem | null;
+  /**
+   * Projected Schema Epoch Marker
+   */
+  projected_schema_epoch_marker: string | null;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  projection_completeness: ProjectionCompleteness | null;
+  projection_confidence: ProjectionConfidence | null;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  /**
+   * Validation Codes
+   */
+  validation_codes: Array<string>;
+};
+
+/**
+ * ProjectionUncertainty
+ */
+export type ProjectionUncertainty = {
+  /**
+   * Codes
+   */
+  codes: Array<string>;
+  /**
+   * Fallback
+   */
+  fallback: "affected_object_overlap" | null;
+  /**
+   * Uncertain
+   */
+  uncertain: boolean;
+  /**
+   * Unsupported Sql Fragments
+   *
+   * Set when a full projection ran.
+   */
+  unsupported_sql_fragments: Array<UnsupportedSqlFragmentView> | null;
+};
+
+/**
+ * ProjectionUncertaintyView
+ */
+export type ProjectionUncertaintyView = {
+  /**
+   * Fallback
+   */
+  fallback: "affected_object_checks" | null;
+  /**
+   * Projection Complete
+   */
+  projection_complete: boolean;
+  /**
+   * Unsupported Sql Fragments
+   */
+  unsupported_sql_fragments: Array<UncertainSqlFragmentView>;
+  /**
+   * Unsupported Sql Present
+   */
+  unsupported_sql_present: boolean;
+};
+
+/**
+ * ProjectionValidationSummary
+ */
+export type ProjectionValidationSummary = {
+  /**
+   * Checks
+   */
+  checks: Array<ValidationCheck>;
+  /**
+   * Valid
+   */
+  valid: boolean;
+};
+
+/**
+ * PromotionAppliedData
+ */
+export type PromotionAppliedData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Count
+   */
+  item_count: number;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+};
+
+/**
+ * PromotionAppliedEvent
+ */
+export type PromotionAppliedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_applied";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionAppliedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionAppliedPayload
+ */
+export type PromotionAppliedPayload = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Count
+   */
+  item_count: number;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+};
+
+/**
+ * PromotionApplyStartedData
+ */
+export type PromotionApplyStartedData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Count
+   */
+  item_count: number;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Resumed From Status
+   */
+  resumed_from_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+};
+
+/**
+ * PromotionApplyStartedEvent
+ */
+export type PromotionApplyStartedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_apply_started";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionApplyStartedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionApplyStartedPayload
+ */
+export type PromotionApplyStartedPayload = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Count
+   */
+  item_count: number;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Resumed From Status
+   */
+  resumed_from_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
 };
 
 /**
  * PromotionBundleResponse
  */
 export type PromotionBundleResponse = {
-  /**
-   * Bundle
-   */
-  bundle: {
-    [key: string]: unknown;
-  };
+  bundle: MigrationBundleView;
   /**
    * Bundle Checksum
    */
@@ -13644,12 +25930,7 @@ export type PromotionBundleResponse = {
    * Export Id
    */
   export_id: string;
-  /**
-   * Redaction Summary
-   */
-  redaction_summary?: {
-    [key: string]: unknown;
-  };
+  redaction_summary?: RedactionSummary | null;
   /**
    * Signature
    */
@@ -13657,25 +25938,446 @@ export type PromotionBundleResponse = {
 };
 
 /**
+ * PromotionCancelRequestedData
+ */
+export type PromotionCancelRequestedData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Previous Status
+   */
+  previous_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Remaining Item Count
+   */
+  remaining_item_count: number;
+  /**
+   * Remaining Item Ids
+   */
+  remaining_item_ids: Array<string>;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
+ * PromotionCancelRequestedEvent
+ */
+export type PromotionCancelRequestedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_cancel_requested";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionCancelRequestedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionCancelRequestedPayload
+ *
+ * Empty beyond the run when the run had no partial failure to cancel.
+ */
+export type PromotionCancelRequestedPayload = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Previous Status
+   */
+  previous_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Remaining Item Count
+   */
+  remaining_item_count: number | null;
+  /**
+   * Remaining Item Ids
+   */
+  remaining_item_ids: Array<string> | null;
+};
+
+/**
+ * PromotionCancelledData
+ */
+export type PromotionCancelledData = {
+  /**
+   * Before Item Id
+   */
+  before_item_id: string | null;
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
+ * PromotionCancelledEvent
+ */
+export type PromotionCancelledEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_cancelled";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionCancelledPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionCancelledPayload
+ */
+export type PromotionCancelledPayload = {
+  /**
+   * Before Item Id
+   */
+  before_item_id: string;
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
  * PromotionDriftCheckRequest
  */
 export type PromotionDriftCheckRequest = {
-  /**
-   * Expected Base Schema
-   */
-  expected_base_schema?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Target Live Schema
-   */
-  target_live_schema?: {
-    [key: string]: unknown;
-  } | null;
+  expected_base_schema?: SchemaSnapshotInput | null;
+  target_live_schema?: SchemaSnapshotInput | null;
   /**
    * Target Schema
    */
   target_schema?: string;
+};
+
+/**
+ * PromotionDriftCheckedData
+ */
+export type PromotionDriftCheckedData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Bundle Export Id
+   */
+  bundle_export_id: string;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status: "clean" | "warning" | "requires_review" | "hard_block" | null;
+};
+
+/**
+ * PromotionDriftCheckedEvent
+ */
+export type PromotionDriftCheckedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_drift_checked";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionDriftCheckedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionDriftCheckedPayload
+ */
+export type PromotionDriftCheckedPayload = {
+  /**
+   * Bundle Export Id
+   */
+  bundle_export_id: string;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status: "clean" | "warning" | "requires_review" | "hard_block" | null;
+};
+
+/**
+ * PromotionDriftReport
+ */
+export type PromotionDriftReport = {
+  expected_base_source: ExpectedBaseSource;
+  /**
+   * Expected Schema Checksum
+   */
+  expected_schema_checksum: string;
+  /**
+   * Findings
+   */
+  findings: Array<DriftFinding>;
+  /**
+   * Introspection Timestamp
+   */
+  introspection_timestamp: string;
+  /**
+   * Status
+   */
+  status: "clean" | "warning" | "requires_review" | "hard_block";
+  /**
+   * Target Schema Checksum
+   */
+  target_schema_checksum: string;
+  /**
+   * Target Schema Epoch
+   */
+  target_schema_epoch: number | null;
+};
+
+/**
+ * PromotionEnvironmentCreatedData
+ */
+export type PromotionEnvironmentCreatedData = {
+  /**
+   * Environment Id
+   */
+  environment_id: string;
+  /**
+   * Kind
+   */
+  kind: "development" | "staging" | "production" | "custom";
+  /**
+   * Promotion Order
+   */
+  promotion_order: number;
+  /**
+   * Requires Approval
+   */
+  requires_approval: boolean;
+  /**
+   * Requires Backup
+   */
+  requires_backup: boolean;
+};
+
+/**
+ * PromotionEnvironmentRefData
+ *
+ * Deleted promotion environments.
+ */
+export type PromotionEnvironmentRefData = {
+  /**
+   * Environment Id
+   */
+  environment_id: string;
+};
+
+/**
+ * PromotionEnvironmentUpdatedData
+ */
+export type PromotionEnvironmentUpdatedData = {
+  /**
+   * Changed Fields
+   */
+  changed_fields: Array<
+    "name" | "kind" | "promotion_order" | "requires_approval" | "requires_backup"
+  >;
+  /**
+   * Environment Id
+   */
+  environment_id: string;
 };
 
 /**
@@ -13690,6 +26392,392 @@ export type PromotionImportRequest = {
    * Target Schema
    */
   target_schema?: string;
+};
+
+/**
+ * PromotionImportedData
+ */
+export type PromotionImportedData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+  /**
+   * Target Migration Ids
+   */
+  target_migration_ids: Array<string>;
+};
+
+/**
+ * PromotionImportedEvent
+ */
+export type PromotionImportedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_imported";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionImportedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionImportedPayload
+ */
+export type PromotionImportedPayload = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Source To Target Migration Ids
+   */
+  source_to_target_migration_ids: {
+    [key: string]: string;
+  };
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+  /**
+   * Target Migration Ids
+   */
+  target_migration_ids: Array<string>;
+};
+
+/**
+ * PromotionItemData
+ *
+ * An item started applying, was applied, or was already applied.
+ */
+export type PromotionItemData = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Id
+   */
+  item_id: string;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
+};
+
+/**
+ * PromotionItemEvent
+ */
+export type PromotionItemEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type:
+    | "migration_promotion_item_already_applied"
+    | "migration_promotion_item_applying"
+    | "migration_promotion_item_applied";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionItemPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionItemFailedData
+ */
+export type PromotionItemFailedData = {
+  /**
+   * Applied Item Count
+   */
+  applied_item_count: number;
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Failure
+   */
+  failure: "target_migration_not_found" | "apply_failed";
+  /**
+   * Item Id
+   */
+  item_id: string;
+  /**
+   * Partial Application
+   */
+  partial_application: boolean;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Remaining Item Count
+   */
+  remaining_item_count: number;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+  /**
+   * Terminal Status
+   */
+  terminal_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
+ * PromotionItemFailedEvent
+ */
+export type PromotionItemFailedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_item_failed";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionItemFailedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionItemFailedPayload
+ *
+ * The apply failing records the counts and resume point. A missing target migration records only the code.
+ */
+export type PromotionItemFailedPayload = {
+  /**
+   * Applied Item Count
+   */
+  applied_item_count: number | null;
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Code
+   */
+  code: "TARGET_MIGRATION_NOT_FOUND" | null;
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Item Id
+   */
+  item_id: string;
+  /**
+   * Partial Application
+   */
+  partial_application: boolean | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Remaining Item Count
+   */
+  remaining_item_count: number | null;
+  resume_point: PromotionResumePoint | null;
+  /**
+   * Resume Supported
+   */
+  resume_supported: boolean | null;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+  /**
+   * Terminal Status
+   */
+  terminal_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+};
+
+/**
+ * PromotionItemPayload
+ */
+export type PromotionItemPayload = {
+  /**
+   * Bundle Checksum
+   */
+  bundle_checksum: string | null;
+  /**
+   * Item Id
+   */
+  item_id: string;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string;
 };
 
 /**
@@ -13715,11 +26803,29 @@ export type PromotionItemResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "pending" | "applying" | "applied" | "failed";
   /**
    * Target Migration Id
    */
   target_migration_id?: string | null;
+};
+
+/**
+ * PromotionResumePoint
+ */
+export type PromotionResumePoint = {
+  /**
+   * Applied Item Ids
+   */
+  applied_item_ids: Array<string>;
+  /**
+   * Failed Item Id
+   */
+  failed_item_id: string | null;
+  /**
+   * Pending Item Ids
+   */
+  pending_item_ids: Array<string>;
 };
 
 /**
@@ -13743,11 +26849,9 @@ export type PromotionRunResponse = {
    */
   created_by?: string | null;
   /**
-   * Drift Report
+   * Null until a drift check has run.
    */
-  drift_report?: {
-    [key: string]: unknown;
-  };
+  drift_report?: PromotionDriftReport | null;
   /**
    * Id
    */
@@ -13767,7 +26871,18 @@ export type PromotionRunResponse = {
   /**
    * Status
    */
-  status: string;
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
   /**
    * Target Connection Id
    */
@@ -13776,6 +26891,245 @@ export type PromotionRunResponse = {
    * Updated At
    */
   updated_at?: string | null;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionStatusChangedData
+ */
+export type PromotionStatusChangedData = {
+  /**
+   * Environment Id
+   */
+  environment_id: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Previous Status
+   */
+  previous_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string | null;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
+ * PromotionStatusChangedEvent
+ */
+export type PromotionStatusChangedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_promotion_status_changed";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: PromotionStatusChangedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * PromotionStatusChangedPayload
+ *
+ * Two producers write this event. The sweep of abandoned runs sets the run, previous status and reason.
+ * The status notification sets the migration, environment, promotion and message.
+ */
+export type PromotionStatusChangedPayload = {
+  /**
+   * Environment Id
+   */
+  environment_id: string | null;
+  /**
+   * Message
+   */
+  message: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Previous Status
+   */
+  previous_status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned"
+    | null;
+  /**
+   * Promotion Id
+   */
+  promotion_id: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string | null;
+  /**
+   * Reason
+   */
+  reason: "abandoned_after_timeout" | null;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+};
+
+/**
+ * PromotionStatusNotification
+ */
+export type PromotionStatusNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "promotion_status_changed";
+  payload: PromotionStatusChangedPayload;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
   /**
    * Workspace Id
    */
@@ -13793,7 +27147,7 @@ export type PurchaseIntentCreateResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Expected Amount Minor
    */
@@ -13813,11 +27167,8 @@ export type PurchaseIntentCreateResponse = {
   /**
    * Product Type
    */
-  product_type: string;
-  /**
-   * Status
-   */
-  status: string;
+  product_type: "subscription" | "workspace_slot" | "ai_refill";
+  status: PurchaseIntentStatus;
   /**
    * Updated At
    */
@@ -13843,7 +27194,7 @@ export type PurchaseIntentRequest = {
   /**
    * Product Type
    */
-  product_type: string;
+  product_type: "subscription" | "workspace_slot" | "ai_refill";
   /**
    * Workspace Id
    */
@@ -13861,7 +27212,7 @@ export type PurchaseIntentResponse = {
   /**
    * Currency
    */
-  currency: string;
+  currency: "NGN" | "USD";
   /**
    * Expected Amount Minor
    */
@@ -13881,11 +27232,8 @@ export type PurchaseIntentResponse = {
   /**
    * Product Type
    */
-  product_type: string;
-  /**
-   * Status
-   */
-  status: string;
+  product_type: "subscription" | "workspace_slot" | "ai_refill";
+  status: PurchaseIntentStatus;
   /**
    * Updated At
    */
@@ -13895,6 +27243,18 @@ export type PurchaseIntentResponse = {
    */
   workspace_id?: string | null;
 };
+
+/**
+ * PurchaseIntentStatus
+ */
+export type PurchaseIntentStatus =
+  | "pending"
+  | "checkout_created"
+  | "checkout_failed"
+  | "consumed"
+  | "cancelled"
+  | "expired"
+  | "failed";
 
 /**
  * PurgedCountResponse
@@ -13928,6 +27288,76 @@ export type QueryConflictResponse = {
    * Request Id
    */
   request_id?: string | null;
+};
+
+/**
+ * QueryExecuteAuditEntry
+ */
+export type QueryExecuteAuditEntry = {
+  /**
+   * Action
+   */
+  action: "query.execute";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: QueryExecuteMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * QueryExecuteMeta
+ */
+export type QueryExecuteMeta = {
+  /**
+   * Auth Method
+   */
+  auth_method: "access_token" | "api_key" | "share_link" | null;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+  /**
+   * Sql Preview
+   *
+   * The first 200 characters of the statement.
+   */
+  sql_preview: string;
+  /**
+   * Sql Sha256
+   */
+  sql_sha256: string;
+  /**
+   * Statement Class
+   */
+  statement_class: "read" | "write" | "ddl" | "unknown";
 };
 
 /**
@@ -13975,6 +27405,76 @@ export type QueryHistoryResponse = {
 };
 
 /**
+ * QueryRewrite
+ */
+export type QueryRewrite = {
+  /**
+   * Improved
+   */
+  improved: string;
+  /**
+   * Original
+   */
+  original: string;
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
+ * RateLimitOverrideRemovedAuditEntry
+ */
+export type RateLimitOverrideRemovedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.rate_limit_override_removed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: RateLimitOverrideRemovedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RateLimitOverrideRemovedDiff
+ */
+export type RateLimitOverrideRemovedDiff = {
+  /**
+   * Endpoint
+   */
+  endpoint: string;
+};
+
+/**
  * RateLimitOverrideRequest
  */
 export type RateLimitOverrideRequest = {
@@ -14005,6 +27505,68 @@ export type RateLimitOverrideRequest = {
 };
 
 /**
+ * RateLimitOverrideSetAuditEntry
+ */
+export type RateLimitOverrideSetAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.rate_limit_override_set";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: RateLimitOverrideSetDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RateLimitOverrideSetDiff
+ */
+export type RateLimitOverrideSetDiff = {
+  /**
+   * Endpoint
+   */
+  endpoint: string;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Window
+   *
+   * Window in seconds.
+   */
+  window: number;
+};
+
+/**
  * ReadStateResponse
  */
 export type ReadStateResponse = {
@@ -14029,7 +27591,7 @@ export type ReadinessResponse = {
   /**
    * Environment
    */
-  environment: string;
+  environment: "development" | "staging" | "production";
   /**
    * Status
    */
@@ -14038,6 +27600,26 @@ export type ReadinessResponse = {
    * Version
    */
   version: string;
+};
+
+/**
+ * ReasonDiff
+ */
+export type ReasonDiff = {
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
+ * ReasonMeta
+ */
+export type ReasonMeta = {
+  /**
+   * Reason
+   */
+  reason: string;
 };
 
 /**
@@ -14059,15 +27641,417 @@ export type RebaseMigrationSeriesRequest = {
 };
 
 /**
+ * RebaseResolution
+ */
+export type RebaseResolution = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * After Migration
+   */
+  after_migration: string;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Resolved At
+   *
+   * Null when the producer did not record it.
+   */
+  resolved_at: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "rebase";
+};
+
+/**
  * RecalculateExtensionsRequest
  */
 export type RecalculateExtensionsRequest = {
   /**
    * Force Refresh External
    *
-   * When true, refreshes all known catalogue entries from external providers.
+   * When true, refreshes all known catalog entries from external providers.
    */
   force_refresh_external?: boolean;
+};
+
+/**
+ * RecommendedActionView
+ */
+export type RecommendedActionView = {
+  /**
+   * Code
+   */
+  code:
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review";
+  /**
+   * Label
+   */
+  label: string;
+};
+
+/**
+ * RecordConflictSummaryView
+ *
+ * The conflict report of one migration, summarised. Series use ``ConflictSummaryView``.
+ */
+export type RecordConflictSummaryView = {
+  /**
+   * Codes
+   */
+  codes: Array<
+    | "EXTENSION_INSTALL_UNINSTALL_CONFLICT"
+    | "EXTENSION_ORDERING"
+    | "ENUM_CONFLICT"
+    | "TABLE_RENAME_DROP_CONFLICT"
+    | "SAME_COLUMN_ADD_CONFLICT"
+    | "SAME_COLUMN_CONFLICT"
+    | "INDEX_CONFLICT"
+    | "CONSTRAINT_CONFLICT"
+    | "POLICY_RLS_OVERLAP"
+    | "SAME_TABLE_PENDING_CHANGE"
+    | "SAME_OBJECT"
+    | "PROJECTED_OBJECT_CHANGE"
+    | "PENDING_EXTENSION_DEPENDENCY"
+    | "PENDING_FUNCTION_DEPENDENCY"
+    | "PENDING_RLS_DEPENDENCY"
+    | "PENDING_FOREIGN_KEY_DEPENDENCY"
+    | "PENDING_COLUMN_DEPENDENCY"
+    | "PENDING_OBJECT_DEPENDENCY"
+    | "LEGACY_UNCLASSIFIED"
+  >;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Options
+   */
+  options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
+  /**
+   * Severity
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Summary
+   */
+  summary: string | null;
+};
+
+/**
+ * RecoveryActorMeta
+ */
+export type RecoveryActorMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support" | "account owner";
+};
+
+/**
+ * RecoveryCaseClosedAuditEntry
+ */
+export type RecoveryCaseClosedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "recovery.case_closed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RecoveryActorMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "account_recovery_case";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RecoveryCaseOpenedAuditEntry
+ */
+export type RecoveryCaseOpenedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "recovery.case_opened";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RecoveryCaseOpenedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "account_recovery_case";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RecoveryCaseOpenedMeta
+ */
+export type RecoveryCaseOpenedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support" | "account owner";
+  /**
+   * Target User Id
+   */
+  target_user_id: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
+ * RecoveryEmailChangeAuditEntry
+ */
+export type RecoveryEmailChangeAuditEntry = {
+  /**
+   * Action
+   */
+  action:
+    | "recovery.email_change_requested"
+    | "recovery.email_change_approved"
+    | "recovery.email_change_cancelled"
+    | "recovery.email_change_applied"
+    | "recovery.email_change_failed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RecoveryEmailChangeMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "account_recovery_case";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RecoveryEmailChangeMeta
+ */
+export type RecoveryEmailChangeMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support" | "account owner";
+  /**
+   * Change Id
+   */
+  change_id: string;
+};
+
+/**
+ * RecoveryIdentityVerifiedAuditEntry
+ */
+export type RecoveryIdentityVerifiedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "recovery.identity_verified";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RecoveryIdentityVerifiedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "account_recovery_case";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RecoveryIdentityVerifiedMeta
+ */
+export type RecoveryIdentityVerifiedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support" | "account owner";
+  /**
+   * Method
+   */
+  method: "government_id" | "video_call" | "billing_record" | "other";
+};
+
+/**
+ * RecoveryTicketAuditEntry
+ */
+export type RecoveryTicketAuditEntry = {
+  /**
+   * Action
+   */
+  action: "recovery.sessions_revoked" | "recovery.password_reset_sent";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RecoveryTicketMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "account_recovery_case";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RecoveryTicketMeta
+ */
+export type RecoveryTicketMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support" | "account owner";
+  /**
+   * Ticket
+   */
+  ticket: string;
 };
 
 /**
@@ -14136,7 +28120,7 @@ export type RecreateTablesResponse = {
   /**
    * Risk Level
    */
-  risk_level: string;
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
   /**
    * Risk Reasons
    */
@@ -14152,6 +28136,56 @@ export type RecreateTablesResponse = {
 };
 
 /**
+ * RedactionRule
+ */
+export type RedactionRuleInput = {
+  /**
+   * Pattern
+   *
+   * A regular expression, matched case-insensitively.
+   */
+  pattern: string;
+  /**
+   * Replacement
+   *
+   * Defaults to `[REDACTED]`.
+   */
+  replacement?: string | null;
+};
+
+/**
+ * RedactionRule
+ */
+export type RedactionRuleOutput = {
+  /**
+   * Pattern
+   *
+   * A regular expression, matched case-insensitively.
+   */
+  pattern: string;
+  /**
+   * Replacement
+   *
+   * Defaults to `[REDACTED]`.
+   */
+  replacement: string | null;
+};
+
+/**
+ * RedactionSummary
+ */
+export type RedactionSummary = {
+  /**
+   * Policy
+   */
+  policy: string;
+  /**
+   * Redacted
+   */
+  redacted: boolean;
+};
+
+/**
  * RedeemShareLinkRequest
  */
 export type RedeemShareLinkRequest = {
@@ -14159,6 +28193,43 @@ export type RedeemShareLinkRequest = {
    * Guest Session Token
    */
   guest_session_token?: string | null;
+};
+
+/**
+ * RedisCheckDetails
+ */
+export type RedisCheckDetails = {
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Ping
+   */
+  ping: string | null;
+};
+
+/**
+ * RedisCheckResult
+ */
+export type RedisCheckResult = {
+  /**
+   * Check Id
+   */
+  check_id: "redis_connectivity";
+  details: RedisCheckDetails;
+  /**
+   * Duration Ms
+   */
+  duration_ms: number;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   */
+  status: "success" | "warning" | "info" | "error";
 };
 
 /**
@@ -14174,11 +28245,11 @@ export type ReferencingForeignKeyInfo = {
   /**
    * On Delete
    */
-  on_delete?: string | null;
+  on_delete?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * On Update
    */
-  on_update?: string | null;
+  on_update?: "NO ACTION" | "RESTRICT" | "CASCADE" | "SET NULL" | "SET DEFAULT" | null;
   /**
    * Referencing Columns
    */
@@ -14212,6 +28283,24 @@ export type ReferencingForeignKeysResponse = {
 };
 
 /**
+ * RefreshPolicyRef
+ */
+export type RefreshPolicyRef = {
+  /**
+   * Policy Name
+   */
+  policy_name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
  * RefreshRequest
  */
 export type RefreshRequest = {
@@ -14223,6 +28312,48 @@ export type RefreshRequest = {
    * Workspace Id
    */
   workspace_id?: string | null;
+};
+
+/**
+ * RefreshTableRef
+ */
+export type RefreshTableRef = {
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+};
+
+/**
+ * RefreshTargets
+ *
+ * What the console should refetch after a migration changed something.
+ */
+export type RefreshTargets = {
+  /**
+   * Extensions
+   */
+  extensions: Array<string>;
+  /**
+   * Policies
+   */
+  policies: Array<RefreshPolicyRef>;
+  /**
+   * Schemas
+   */
+  schemas: Array<string>;
+  /**
+   * Screens
+   */
+  screens: Array<"schema" | "table" | "policy" | "extension">;
+  /**
+   * Tables
+   */
+  tables: Array<RefreshTableRef>;
 };
 
 /**
@@ -14280,7 +28411,30 @@ export type RemediationAction = {
   /**
    * Kind
    */
-  kind: string;
+  kind:
+    | "alter_system"
+    | "alter_table_autovacuum"
+    | "analyze_table"
+    | "cancel_backend"
+    | "create_index_concurrently"
+    | "diagnose_autovacuum_tuning"
+    | "diagnose_bloat"
+    | "diagnose_cache"
+    | "diagnose_growth"
+    | "diagnose_horizon"
+    | "diagnose_invalid_index"
+    | "diagnose_lock_table"
+    | "diagnose_manual_drop"
+    | "diagnose_missing_index"
+    | "diagnose_partitioned_index"
+    | "diagnose_partitions"
+    | "diagnose_pooling"
+    | "diagnose_replication"
+    | "diagnose_sequence_migration"
+    | "diagnose_temp"
+    | "drop_index_concurrently"
+    | "vacuum_freeze"
+    | "vacuum_table";
   /**
    * Requires Confirm
    */
@@ -14459,6 +28613,40 @@ export type RenameIndexBody = {
 };
 
 /**
+ * RenameObject
+ */
+export type RenameObject = {
+  /**
+   * Data Type
+   *
+   * Columns only.
+   */
+  data_type: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Signature
+   *
+   * Tables only: the column and type pairs that matched.
+   */
+  signature: Array<ColumnSignature> | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Type
+   */
+  type: "column" | "table";
+};
+
+/**
  * RenameResolutionSuggestionResponse
  */
 export type RenameResolutionSuggestionResponse = {
@@ -14493,9 +28681,47 @@ export type RenameResolutionSuggestionResponse = {
   /**
    * Suggestions
    */
-  suggestions?: Array<{
-    [key: string]: unknown;
-  }>;
+  suggestions?: Array<RenameSuggestion>;
+};
+
+/**
+ * RenameSuggestion
+ */
+export type RenameSuggestion = {
+  /**
+   * Auto Apply
+   */
+  auto_apply: false;
+  /**
+   * Confidence
+   */
+  confidence: "high" | "medium" | "low";
+  /**
+   * Generated Sql Suggestion
+   */
+  generated_sql_suggestion: string;
+  new_object: RenameObject;
+  old_object: RenameObject;
+  /**
+   * Required Approval
+   */
+  required_approval: true;
+  /**
+   * Required Confirmation
+   */
+  required_confirmation: true;
+  /**
+   * Resolution Path
+   */
+  resolution_path: "convertible_to_rebase_or_metadata_resolution" | "requires_new_migration";
+  /**
+   * Risks
+   */
+  risks: Array<string>;
+  /**
+   * Statement Indexes
+   */
+  statement_indexes: [number, number];
 };
 
 /**
@@ -14599,7 +28825,7 @@ export type ReplicaItem = {
   /**
    * State
    */
-  state?: string | null;
+  state?: "startup" | "catchup" | "streaming" | "backup" | "stopping" | null;
   /**
    * Write Lag Seconds
    */
@@ -14621,7 +28847,7 @@ export type ReplicationResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -14663,13 +28889,122 @@ export type ResolveConflictRequest = {
    *
    * Resolution strategy: 'accept' — clear conflict flag, allow apply; 'rebase' — move after target_migration_id; 'skip' — mark applied without executing SQL; 'squash' — merge into target_migration_id; 'split' — split the migration using split_groups; 'convert_to_rename' — create a reviewed rename migration from a deterministic suggestion.
    */
-  strategy: string;
+  strategy: "accept" | "rebase" | "skip" | "squash" | "split" | "convert_to_rename";
   /**
    * Target Migration Id
    *
    * Required for 'rebase' and 'squash' strategies.
    */
   target_migration_id?: string | null;
+};
+
+/**
+ * RestoreAppliedResult
+ *
+ * Phase 2 of a `.calyph` restore: the rows were written.
+ */
+export type RestoreAppliedResult = {
+  /**
+   * Audit Warning
+   *
+   * True when no restore migration was recorded.
+   */
+  audit_warning: boolean;
+  /**
+   * Kind
+   */
+  kind: "restored";
+  /**
+   * Phase
+   */
+  phase: 2;
+  /**
+   * Restore Migration Id
+   */
+  restore_migration_id: string | null;
+  /**
+   * Restored Tables
+   */
+  restored_tables: Array<string>;
+  /**
+   * Rewind Hops
+   *
+   * Set by a rewind-then-restore session only.
+   */
+  rewind_hops: number | null;
+  /**
+   * Rewind Series Id
+   *
+   * Set by a rewind-then-restore session only.
+   */
+  rewind_series_id: string | null;
+  /**
+   * Schema Order Index
+   */
+  schema_order_index: number;
+  /**
+   * Schema Version
+   */
+  schema_version: string | null;
+  /**
+   * Skipped Rows
+   */
+  skipped_rows: {
+    [key: string]: number;
+  };
+  /**
+   * Strategy
+   */
+  strategy: "skip" | "overwrite" | "review";
+};
+
+/**
+ * RestoreChoices
+ *
+ * The durable choices of a restore session: empty until the session is started.
+ */
+export type RestoreChoices = {
+  /**
+   * Per Row Overrides
+   */
+  per_row_overrides?: {
+    [key: string]: {
+      [key: string]: "skip" | "overwrite";
+    };
+  };
+  reconciliation?: RestoreReconciliation;
+  /**
+   * Selected Tables
+   */
+  selected_tables?: Array<string> | null;
+};
+
+/**
+ * RestoreConflictTable
+ *
+ * What the conflict scan found for one table.
+ */
+export type RestoreConflictTable = {
+  /**
+   * Conflicting Count
+   */
+  conflicting_count: number;
+  /**
+   * Conflicting Pks
+   *
+   * At most 100 primary keys that already exist live.
+   */
+  conflicting_pks: Array<string>;
+  /**
+   * New Rows
+   */
+  new_rows: number;
+  /**
+   * Note
+   *
+   * Set when the scan could not run, e.g. no primary key.
+   */
+  note: string | null;
 };
 
 /**
@@ -14688,16 +29023,58 @@ export type RestoreExecutionRequest = {
       [key: string]: "skip" | "overwrite";
     };
   };
-  /**
-   * Reconciliation
-   */
-  reconciliation?: {
-    [key: string]: unknown;
-  };
+  reconciliation?: RestoreReconciliation;
   /**
    * Selected Tables
    */
   selected_tables?: Array<string> | null;
+};
+
+/**
+ * RestoreFailedCheck
+ */
+export type RestoreFailedCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: RestoreFailedDetails;
+  /**
+   * Kind
+   */
+  kind: "full_drill";
+  /**
+   * Outcome
+   */
+  outcome: "restore_failed";
+};
+
+/**
+ * RestoreFailedDetails
+ */
+export type RestoreFailedDetails = {
+  /**
+   * Error
+   *
+   * Set when the drill could not run or timed out.
+   */
+  error: string | null;
+  /**
+   * Return Code
+   *
+   * psql exit code when the restore ran and failed.
+   */
+  return_code: number | null;
+  /**
+   * Stderr
+   */
+  stderr: string | null;
 };
 
 /**
@@ -14717,7 +29094,7 @@ export type RestoreJobResponse = {
   /**
    * Error
    */
-  error?: string | null;
+  error: string | null;
   /**
    * Job Id
    */
@@ -14725,13 +29102,55 @@ export type RestoreJobResponse = {
   /**
    * Result
    */
-  result?: {
-    [key: string]: unknown;
-  } | null;
+  result:
+    | ({
+        kind: "preflight";
+      } & RestorePreflightResult)
+    | ({
+        kind: "restored";
+      } & RestoreAppliedResult)
+    | ({
+        kind: "sql_restored";
+      } & RestoreSqlResult)
+    | null;
   /**
    * Status
    */
-  status: string;
+  status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+};
+
+/**
+ * RestorePreflightResult
+ *
+ * Phase 1 of a `.calyph` restore: nothing is written, the conflicts are reported.
+ */
+export type RestorePreflightResult = {
+  /**
+   * Conflict Report
+   */
+  conflict_report: {
+    [key: string]: RestoreConflictTable;
+  };
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Kind
+   */
+  kind: "preflight";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Phase
+   */
+  phase: 1;
+  /**
+   * Restore Session Id
+   */
+  restore_session_id: string;
 };
 
 /**
@@ -14777,6 +29196,36 @@ export type RestoreProposalResponse = {
 export type RestoreReconcileSeverity = "safe" | "lossy" | "destructive";
 
 /**
+ * RestoreReconciliation
+ *
+ * What the user supplies for each delta operation that `requires_input`, by bucket.
+ *
+ * Every key is ``table.column`` (or ``table.target name``). ``defaults`` carries the value inserted for a
+ * NOT NULL column the backup lacks, ``casts`` the bare PostgreSQL type a changed column is cast to,
+ * ``renames`` the live column a backup column maps to.
+ */
+export type RestoreReconciliation = {
+  /**
+   * Casts
+   */
+  casts?: {
+    [key: string]: string;
+  };
+  /**
+   * Defaults
+   */
+  defaults?: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Renames
+   */
+  renames?: {
+    [key: string]: string;
+  };
+};
+
+/**
  * RestoreRequest
  */
 export type RestoreRequest = {
@@ -14795,7 +29244,7 @@ export type RestoreRequest = {
   /**
    * Strategy
    */
-  strategy?: string | null;
+  strategy?: "skip" | "overwrite" | "review" | null;
 };
 
 /**
@@ -14855,9 +29304,24 @@ export type RestoreSchemaDeltaOperation = {
   /**
    * Target
    */
-  target: {
-    [key: string]: unknown;
-  };
+  target:
+    | AddTableTarget
+    | DropTableTarget
+    | ColumnTarget
+    | ColumnTypeChangeTarget
+    | ColumnDefinitionChangeTarget
+    | ({
+        attribute: "primary_key";
+      } & PrimaryKeyDrift)
+    | ({
+        attribute: "indexes";
+      } & IndexDrift)
+    | ({
+        attribute: "foreign_keys";
+      } & ForeignKeyDrift)
+    | ({
+        attribute: "check_constraints";
+      } & CheckConstraintDrift);
 };
 
 /**
@@ -14913,15 +29377,61 @@ export type RestoreSessionListResponse = {
 };
 
 /**
+ * RestoreSessionProgressEvent
+ *
+ * A restore session was created or changed state. ``entity_id`` is the restore session id.
+ */
+export type RestoreSessionProgressEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "restore_session_progress";
+  /**
+   * Restore Session Id
+   */
+  restore_session_id: string;
+  /**
+   * State
+   */
+  state:
+    | "proposed"
+    | "preflighted"
+    | "snapshot_staged"
+    | "snapshot_downloaded"
+    | "applying"
+    | "applied"
+    | "needs_decision"
+    | "committed"
+    | "aborted"
+    | "aborted_snapshot_expired"
+    | "recovery_required";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
  * RestoreSessionResponse
  */
 export type RestoreSessionResponse = {
-  /**
-   * Choices
-   */
-  choices: {
-    [key: string]: unknown;
-  };
+  choices: RestoreChoices;
   /**
    * Completed At
    */
@@ -14954,10 +29464,7 @@ export type RestoreSessionResponse = {
    * Source Backup Id
    */
   source_backup_id: string;
-  /**
-   * State
-   */
-  state: string;
+  state: RestoreSessionState;
   /**
    * Strategy
    */
@@ -14969,6 +29476,81 @@ export type RestoreSessionResponse = {
 };
 
 /**
+ * RestoreSessionState
+ */
+export type RestoreSessionState =
+  | "proposed"
+  | "preflighted"
+  | "snapshot_staged"
+  | "snapshot_downloaded"
+  | "applying"
+  | "applied"
+  | "needs_decision"
+  | "committed"
+  | "aborted"
+  | "aborted_snapshot_expired"
+  | "recovery_required";
+
+/**
+ * RestoreSqlResult
+ *
+ * A `.sql` backup restored through psql.
+ */
+export type RestoreSqlResult = {
+  /**
+   * Error Count
+   */
+  error_count: number;
+  /**
+   * Errors
+   *
+   * At most 50 lines psql reported as errors.
+   */
+  errors: Array<string>;
+  /**
+   * Format
+   */
+  format: "sql";
+  /**
+   * Kind
+   */
+  kind: "sql_restored";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Success
+   */
+  success: boolean;
+};
+
+/**
+ * RestoreSucceededCheck
+ */
+export type RestoreSucceededCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: NoDetails;
+  /**
+   * Kind
+   */
+  kind: "full_drill";
+  /**
+   * Outcome
+   */
+  outcome: "restore_succeeded";
+};
+
+/**
  * RestoredResponse
  */
 export type RestoredResponse = {
@@ -14976,6 +29558,94 @@ export type RestoredResponse = {
    * Restored
    */
   restored: boolean;
+};
+
+/**
+ * RetentionFinding
+ */
+export type RetentionFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Retention Days
+   */
+  retention_days: number;
+  /**
+   * Type
+   */
+  type: "migration_event" | "bundle_export" | "force_apply_audit";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * RetentionHoldChange
+ */
+export type RetentionHoldChange = {
+  /**
+   * From
+   */
+  from: boolean;
+  /**
+   * To
+   */
+  to: boolean;
+};
+
+/**
+ * RetentionPolicyStateView
+ */
+export type RetentionPolicyStateView = {
+  /**
+   * Reason
+   */
+  reason: "retention_hold" | "active_series" | null;
+  /**
+   * Retained
+   */
+  retained: boolean;
+  /**
+   * Retention Hold
+   */
+  retention_hold: boolean;
+};
+
+/**
+ * ReviewerDecisionView
+ */
+export type ReviewerDecisionView = {
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Created At
+   */
+  created_at: string | null;
+  /**
+   * Decision
+   */
+  decision: "approved" | "rejected";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Reviewer Id
+   */
+  reviewer_id: string | null;
 };
 
 /**
@@ -15015,7 +29685,8 @@ export type RevokePrivilegeBody = {
   /**
    * Privilege
    */
-  privilege: string;
+  privilege:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
   /**
    * Save As Migration
    *
@@ -15076,6 +29747,34 @@ export type RewindApplyRequest = {
 export type RewindApprovalRoleMinimum = "editor" | "admin" | "owner";
 
 /**
+ * RewindDataLossEstimate
+ *
+ * What a rewind can lose, judged from the plan alone: a schema-only simulation sees no rows.
+ */
+export type RewindDataLossEstimate = {
+  /**
+   * Estimated Rows At Risk
+   *
+   * Always null today: row loss cannot be estimated from the schema.
+   */
+  estimated_rows_at_risk: number | null;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Risk
+   *
+   * `lossy` when any hop needs a snapshot to undo.
+   */
+  risk: "none" | "lossy";
+  /**
+   * Snapshot Required Hops
+   */
+  snapshot_required_hops: number;
+};
+
+/**
  * RewindPlanRequest
  */
 export type RewindPlanRequest = {
@@ -15118,7 +29817,7 @@ export type RewindPlanResponse = {
   /**
    * Risk Level
    */
-  risk_level: string;
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
   /**
    * Risk Reasons
    */
@@ -15141,12 +29840,7 @@ export type RewindPlanResponse = {
  * RewindSimulationResponse
  */
 export type RewindSimulationResponse = {
-  /**
-   * Data Loss Estimate
-   */
-  data_loss_estimate: {
-    [key: string]: unknown;
-  };
+  data_loss_estimate: RewindDataLossEstimate;
   /**
    * Projection Complete
    */
@@ -15168,6 +29862,28 @@ export type RewindSimulationResponse = {
  * Risk classification used for confirmation, warnings, and review.
  */
 export type RiskLevel = "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+
+/**
+ * RiskLevelWarning
+ */
+export type RiskLevelWarning = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectView>;
+  /**
+   * Code
+   */
+  code: "RISK_LEVEL";
+  /**
+   * Reasons
+   */
+  reasons: Array<string>;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive";
+};
 
 /**
  * RlsBody
@@ -15233,12 +29949,7 @@ export type RlsInfo = {
  * RollbackSimulationResponse
  */
 export type RollbackSimulationResponse = {
-  /**
-   * Data Loss Estimate
-   */
-  data_loss_estimate: {
-    [key: string]: unknown;
-  };
+  data_loss_estimate: RewindDataLossEstimate;
   /**
    * Dropped Objects
    */
@@ -15251,12 +29962,7 @@ export type RollbackSimulationResponse = {
    * Live Head Migration Id
    */
   live_head_migration_id: string;
-  /**
-   * Projected Schema
-   */
-  projected_schema: {
-    [key: string]: unknown;
-  };
+  projected_schema: CalyphSchemaBlock;
   /**
    * Projection Complete
    */
@@ -15324,7 +30030,7 @@ export type RolloutAuditResponse = {
   /**
    * New Mode
    */
-  new_mode?: string | null;
+  new_mode?: "enabled" | "disabled" | "sales_only" | "maintenance" | null;
   /**
    * Old Enabled
    */
@@ -15332,7 +30038,7 @@ export type RolloutAuditResponse = {
   /**
    * Old Mode
    */
-  old_mode?: string | null;
+  old_mode?: "enabled" | "disabled" | "sales_only" | "maintenance" | null;
   /**
    * Reason
    */
@@ -15348,11 +30054,29 @@ export type RolloutAuditResponse = {
   /**
    * Scope Type
    */
-  scope_type: string;
+  scope_type: "global" | "workspace" | "user" | "provider" | "cohort";
   /**
    * Ticket Ref
    */
   ticket_ref?: string | null;
+};
+
+/**
+ * RolloutChecks
+ */
+export type RolloutChecks = {
+  expired_approvals_not_marked_expired: FindingBucketExpiredApprovalFinding;
+  governance_policies_invalid: FindingBucketInvalidPolicyFinding;
+  invalid_parent_chains: FindingBucketInvalidParentFinding;
+  malformed_schema_change_metadata: FindingBucketMalformedMetadataFinding;
+  migration_event_backfill_boundaries: FindingBucketEventBackfillFinding;
+  missing_approval_records_for_review_required_migrations: FindingBucketMissingApprovalFinding;
+  notification_outbox_failures_phase7_events: FindingBucketNotificationFailureFinding;
+  orphaned_series_ids: FindingBucketOrphanedSeriesFinding;
+  projection_cache_stale: FindingBucketProjectionCacheFinding;
+  promotion_runs_stuck_non_terminal: FindingBucketStuckPromotionFinding;
+  retention_exceeded: FindingBucketRetentionFinding;
+  stale_apply_leases: FindingBucketStaleLeaseFinding;
 };
 
 /**
@@ -15479,7 +30203,7 @@ export type RolloutControlResponse = {
   /**
    * Scope Type
    */
-  scope_type: string;
+  scope_type: "global" | "workspace" | "user" | "provider" | "cohort";
   /**
    * Starts At
    */
@@ -15527,6 +30251,214 @@ export type RotateCredentialsRequest = {
 };
 
 /**
+ * RowAuditMeta
+ */
+export type RowAuditMeta = {
+  /**
+   * Connection Id
+   *
+   * The connection the row lives behind. The entry's workspace_id column holds the workspace.
+   */
+  connection_id: string;
+  /**
+   * Pk Column
+   */
+  pk_column: string | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Snapshot Format
+   *
+   * Version of the encoding of the row images. 2 today.
+   */
+  snapshot_format: number;
+  /**
+   * Table
+   */
+  table: string;
+};
+
+/**
+ * RowFilter
+ *
+ * One condition of a row query. `is_null` and `is_not_null` take no value, `in` takes a list, `like` and
+ * `ilike` take a pattern, the rest compare to a scalar.
+ */
+export type RowFilter = {
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Operator
+   */
+  operator:
+    | "eq"
+    | "neq"
+    | "gt"
+    | "gte"
+    | "lt"
+    | "lte"
+    | "like"
+    | "ilike"
+    | "is_null"
+    | "is_not_null"
+    | "in";
+  value?: JsonValue;
+};
+
+/**
+ * RowImageDiff
+ *
+ * The row before and after. User data, so open by nature. ``{}`` when there was no such image.
+ */
+export type RowImageDiff = {
+  /**
+   * After
+   */
+  after: {
+    [key: string]: JsonValue;
+  };
+  /**
+   * Before
+   */
+  before: {
+    [key: string]: JsonValue;
+  };
+};
+
+/**
+ * RowLockClaimedEvent
+ *
+ * A row lock was claimed. ``entity_id`` is derived from the row, so locks on different rows never collapse.
+ */
+export type RowLockClaimedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Hash of the identity of the thing that changed, for things with no single id. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "row_lock_claimed";
+  holder: RowLockHolder;
+  /**
+   * Pk Value
+   */
+  pk_value: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * RowLockHolder
+ *
+ * Who holds a row lock.
+ */
+export type RowLockHolder = {
+  /**
+   * Claimed At
+   */
+  claimed_at: string;
+  /**
+   * Pk Value
+   *
+   * Set only when the lock key is a hash, so the locked row stays recoverable.
+   */
+  pk_value: string | null;
+  /**
+   * User Email
+   */
+  user_email: string;
+  /**
+   * User Id
+   */
+  user_id: string;
+};
+
+/**
+ * RowLockReleasedEvent
+ *
+ * A row lock was released.
+ */
+export type RowLockReleasedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Hash of the identity of the thing that changed, for things with no single id. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "row_lock_released";
+  /**
+   * Pk Value
+   */
+  pk_value: string;
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * RowSort
+ */
+export type RowSort = {
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Direction
+   */
+  direction?: "asc" | "desc";
+};
+
+/**
  * RowsPageResponse
  */
 export type RowsPageResponse = {
@@ -15546,13 +30478,25 @@ export type RowsPageResponse = {
    * Rows
    */
   rows: Array<{
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   }>;
   /**
    * Total
    */
   total: number;
 };
+
+/**
+ * SSLMode
+ *
+ * PostgreSQL sslmode values recognized by the connections domain.
+ *
+ * Values match libpq's own names verbatim so a DSN's query string can be
+ * written and read without translation. `verify_full` uses an underscore
+ * because enum member names cannot contain hyphens — the .value stays
+ * `"verify-full"` for wire compatibility.
+ */
+export type SslMode = "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
 
 /**
  * SaveQueryRequest
@@ -15629,7 +30573,7 @@ export type SavedQueryItem = {
   /**
    * Tags
    */
-  tags: Array<unknown>;
+  tags: Array<string>;
   /**
    * Workspace Id
    */
@@ -15661,7 +30605,7 @@ export type ScheduleResponse = {
   /**
    * Format
    */
-  format: string;
+  format: "calyph" | "sql";
   /**
    * Id
    */
@@ -15739,9 +30683,7 @@ export type SchemaChangeApplyResponse = {
   /**
    * Conflicts
    */
-  conflicts?: Array<{
-    [key: string]: unknown;
-  }>;
+  conflicts?: Array<ConflictDetailView>;
   /**
    * Current Schema Epoch
    */
@@ -15781,15 +30723,11 @@ export type SchemaChangeApplyResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<{
-    [key: string]: unknown;
-  }>;
+  next_actions?: Array<NextActionView>;
   /**
    * Object Schema Epochs
    */
-  object_schema_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  object_schema_epochs?: Array<ObjectSchemaEpochView>;
   /**
    * Parent Id
    */
@@ -15815,16 +30753,94 @@ export type SchemaChangeApplyResponse = {
    * Sql
    */
   sql: Array<string>;
-  /**
-   * Status
-   */
-  status?: string | null;
+  status?: SchemaChangeResponseStatus | null;
   /**
    * Warnings
    */
-  warnings?: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings?: Array<
+    | SchemaChangeConflictsWarning
+    | ExtensionsRequiredWarning
+    | ExtensionDependenciesWarning
+    | ConfirmationRequiredWarning
+    | ConfirmationChallengeWarning
+    | RiskLevelWarning
+    | ActiveRowEditsWarning
+    | MessageWarning
+  >;
+};
+
+/**
+ * SchemaChangeConflictsWarning
+ *
+ * The conflicts this change has with pending migrations, as the full report.
+ */
+export type SchemaChangeConflictsWarning = {
+  /**
+   * Code
+   */
+  code: "SCHEMA_CHANGE_CONFLICTS";
+  /**
+   * Conflicts
+   */
+  conflicts: Array<ConflictDetailView>;
+  /**
+   * Divergent Heads
+   *
+   * Versions of divergent heads. Null when the producer did not check.
+   */
+  divergent_heads: Array<string> | null;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Options
+   */
+  options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
+  /**
+   * Projection Details
+   *
+   * Null when the producer did not build a projection, and for version 1 documents: their stored projection details are not mapped.
+   */
+  projection_details:
+    | ({
+        mode: "no_pending_projection";
+      } & NoPendingProjection)
+    | ({
+        mode: "affected_object_fallback";
+      } & FallbackProjection)
+    | ({
+        mode: "projected_schema";
+      } & ProjectedSchemaContext)
+    | null;
+  /**
+   * Schema Version
+   *
+   * 2 for reports the server built after this contract. 1 for a stored document read through the legacy adapter.
+   */
+  schema_version: 1 | 2;
+  /**
+   * Severity
+   *
+   * Highest severity among conflicts. Null when no conflict was classified.
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Summary
+   */
+  summary: string;
 };
 
 /**
@@ -15852,35 +30868,19 @@ export type SchemaChangeDryRun = {
 };
 
 /**
- * SchemaChangeResponse
+ * SchemaChangeResponseStatus
+ *
+ * Frontend-facing schema-change response statuses.
  */
-export type SchemaChangeResponse = {
-  /**
-   * Detail
-   */
-  detail?: string | null;
-  /**
-   * Is Destructive
-   */
-  is_destructive?: boolean;
-  kind: ChangeKind;
-  /**
-   * Object Name
-   */
-  object_name: string;
-  /**
-   * Object Type
-   */
-  object_type: string;
-  /**
-   * Sql
-   */
-  sql?: string | null;
-  /**
-   * Table Name
-   */
-  table_name?: string | null;
-};
+export type SchemaChangeResponseStatus =
+  | "applied"
+  | "pending"
+  | "queued"
+  | "blocked"
+  | "needs-review"
+  | "failed"
+  | "applying"
+  | "refresh-needed";
 
 /**
  * SchemaChangeResult
@@ -15907,9 +30907,7 @@ export type SchemaChangeResult = {
   /**
    * Conflicts
    */
-  conflicts?: Array<{
-    [key: string]: unknown;
-  }>;
+  conflicts?: Array<ConflictDetailView>;
   /**
    * Current Schema Epoch
    */
@@ -15941,15 +30939,11 @@ export type SchemaChangeResult = {
   /**
    * Next Actions
    */
-  next_actions?: Array<{
-    [key: string]: unknown;
-  }>;
+  next_actions?: Array<NextActionView>;
   /**
    * Object Schema Epochs
    */
-  object_schema_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  object_schema_epochs?: Array<ObjectSchemaEpochView>;
   /**
    * Parent Id
    */
@@ -15975,16 +30969,255 @@ export type SchemaChangeResult = {
    * Sql
    */
   sql: Array<string>;
-  /**
-   * Status
-   */
-  status: string;
+  status: SchemaChangeResponseStatus;
   /**
    * Warnings
    */
-  warnings?: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings?: Array<
+    | SchemaChangeConflictsWarning
+    | ExtensionsRequiredWarning
+    | ExtensionDependenciesWarning
+    | ConfirmationRequiredWarning
+    | ConfirmationChallengeWarning
+    | RiskLevelWarning
+    | ActiveRowEditsWarning
+    | MessageWarning
+  >;
+};
+
+/**
+ * SchemaChangeView
+ */
+export type SchemaChangeView = {
+  /**
+   * Detail
+   */
+  detail: string | null;
+  /**
+   * Is Destructive
+   */
+  is_destructive: boolean;
+  kind: ChangeKind;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Order Index
+   */
+  migration_order_index: number | null;
+  /**
+   * Migration Version
+   *
+   * Only history diffs: the migration it came from.
+   */
+  migration_version: string | null;
+  /**
+   * Object Name
+   */
+  object_name: string;
+  /**
+   * Object Type
+   *
+   * Derived from `kind` when the producer did not set it.
+   */
+  object_type:
+    | "table"
+    | "column"
+    | "index"
+    | "constraint"
+    | "foreign_key"
+    | "primary_key"
+    | "extension"
+    | "enum"
+    | "sequence"
+    | "schema";
+  /**
+   * Sql
+   *
+   * Only the live diff carries the statement for a change.
+   */
+  sql: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+};
+
+/**
+ * SchemaChangedEvent
+ *
+ * Schema of a connection changed.
+ *
+ * Two sources send it. ``origin`` ``schema_editor`` fills ``change_kind`` and
+ * the object names, and ``entity_id`` scopes the change so unrelated changes
+ * do not collapse. ``origin`` ``migration`` fills the migration fields, and
+ * ``entity_id`` is the migration id. Fields a source does not know are ``null``.
+ */
+export type SchemaChangedEvent = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectRef>;
+  /**
+   * Change Kind
+   */
+  change_kind:
+    | "table_created"
+    | "table_renamed"
+    | "table_dropped"
+    | "table_comment_set"
+    | "column_added"
+    | "column_altered"
+    | "column_dropped"
+    | "column_comment_set"
+    | "pk_added"
+    | "unique_constraint_added"
+    | "check_constraint_added"
+    | "fk_added"
+    | "fk_modified"
+    | "fk_renamed"
+    | "constraint_dropped"
+    | "index_created"
+    | "index_renamed"
+    | "index_dropped"
+    | "policy_created"
+    | "policy_altered"
+    | "policy_dropped"
+    | "grant_added"
+    | "grant_revoked"
+    | "enum_created"
+    | "enum_value_added"
+    | "enum_value_renamed"
+    | "enum_dropped"
+    | "sequence_created"
+    | "sequence_altered"
+    | "sequence_dropped"
+    | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   */
+  entity_id: string | string;
+  /**
+   * Event
+   */
+  event: "schema_changed";
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Status
+   */
+  migration_status: "pending" | "applying" | "applied" | "failed" | "rolled_back" | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Object Name
+   */
+  object_name: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  /**
+   * Origin
+   */
+  origin: "schema_editor" | "migration";
+  refresh_targets: RefreshTargets | null;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -16004,7 +31237,7 @@ export type SchemaEpochRow = {
   /**
    * Object Type
    */
-  object_type: string;
+  object_type: "schema" | "table" | "enum" | "extension" | "function";
   /**
    * Schema Name
    */
@@ -16077,7 +31310,7 @@ export type SchemaListResponse = {
  *
  * Full structural snapshot of a database at a point in time.
  */
-export type SchemaSnapshot = {
+export type SchemaSnapshotInput = {
   /**
    * Database
    */
@@ -16089,9 +31322,7 @@ export type SchemaSnapshot = {
   /**
    * Extensions
    */
-  extensions: Array<{
-    [key: string]: unknown;
-  }>;
+  extensions: Array<ExtensionRow>;
   /**
    * Pg Version
    */
@@ -16107,13 +31338,51 @@ export type SchemaSnapshot = {
   /**
    * Tables
    */
-  tables: Array<TableInfo>;
+  tables: Array<TableInfoInput>;
   /**
    * Unreadable Entities
    */
-  unreadable_entities?: Array<{
-    [key: string]: unknown;
-  }>;
+  unreadable_entities?: Array<UnreadableEntity>;
+};
+
+/**
+ * SchemaSnapshot
+ *
+ * Full structural snapshot of a database at a point in time.
+ */
+export type SchemaSnapshotOutput = {
+  /**
+   * Database
+   */
+  database: string;
+  /**
+   * Enums
+   */
+  enums: Array<EnumInfo>;
+  /**
+   * Extensions
+   */
+  extensions: Array<ExtensionRow>;
+  /**
+   * Pg Version
+   */
+  pg_version: string;
+  /**
+   * Schemas
+   */
+  schemas: Array<string>;
+  /**
+   * Sequences
+   */
+  sequences: Array<SequenceInfo>;
+  /**
+   * Tables
+   */
+  tables: Array<TableInfoOutput>;
+  /**
+   * Unreadable Entities
+   */
+  unreadable_entities?: Array<UnreadableEntity>;
 };
 
 /**
@@ -16223,7 +31492,7 @@ export type SeqScanResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -16232,6 +31501,24 @@ export type SeqScanResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * SequenceCounter
+ */
+export type SequenceCounter = {
+  /**
+   * Capacity
+   */
+  capacity: number;
+  /**
+   * Last Value
+   */
+  last_value: number;
+  /**
+   * Min Value
+   */
+  min_value: number;
 };
 
 /**
@@ -16325,6 +31612,558 @@ export type SequenceResponse = {
 };
 
 /**
+ * SeriesChanges
+ *
+ * The fields a series update changed. Only those are present.
+ */
+export type SeriesChanges = {
+  description: DescriptionChange | null;
+  name: NameChange | null;
+  retention_hold: RetentionHoldChange | null;
+};
+
+/**
+ * SeriesCreatedData
+ */
+export type SeriesCreatedData = {
+  /**
+   * Activated
+   */
+  activated: boolean;
+  /**
+   * Base Migration Id
+   */
+  base_migration_id: string | null;
+  /**
+   * Copied Migration Count
+   */
+  copied_migration_count: number;
+  /**
+   * Copy Pending Changes
+   */
+  copy_pending_changes: boolean;
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesCreatedEvent
+ */
+export type SeriesCreatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_created";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesCreatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesCreatedNotice
+ */
+export type SeriesCreatedNotice = {
+  /**
+   * Activated
+   */
+  activated: boolean;
+  /**
+   * Copied Migration Count
+   */
+  copied_migration_count: number;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesCreatedNotification
+ */
+export type SeriesCreatedNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "migration_series_created";
+  payload: SeriesCreatedNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesCreatedPayload
+ */
+export type SeriesCreatedPayload = {
+  /**
+   * Activated
+   */
+  activated: boolean;
+  /**
+   * Base Migration Id
+   */
+  base_migration_id: string | null;
+  /**
+   * Copied Migration Count
+   */
+  copied_migration_count: number;
+  /**
+   * Copy Pending Changes
+   */
+  copy_pending_changes: boolean;
+  /**
+   * Idempotency Key
+   */
+  idempotency_key: string | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesDeletedEvent
+ */
+export type SeriesDeletedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_deleted";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesDeletedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesDeletedPayload
+ */
+export type SeriesDeletedPayload = {
+  /**
+   * Series Id
+   */
+  series_id: string;
+  /**
+   * Series Name
+   */
+  series_name: string;
+};
+
+/**
+ * SeriesMergeResolution
+ *
+ * A resolution the caller gave for a merge conflict (``MergeConflictResolution`` in the router).
+ */
+export type SeriesMergeResolution = {
+  /**
+   * Conflict Id
+   */
+  conflict_id: string;
+  /**
+   * Custom Sql
+   */
+  custom_sql: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "rebase" | "squash" | "rename" | "accept" | "custom_sql";
+  /**
+   * Target Object Rename
+   */
+  target_object_rename: string | null;
+};
+
+/**
+ * SeriesMergedData
+ */
+export type SeriesMergedData = {
+  /**
+   * Active Series Switched To Target
+   */
+  active_series_switched_to_target: boolean;
+  /**
+   * Comparison Merge Status
+   */
+  comparison_merge_status: "safe" | "requires_review" | "hard_blocked" | "resolved";
+  /**
+   * Mode
+   */
+  mode: "move" | "squash";
+  /**
+   * Moved Migration Ids
+   */
+  moved_migration_ids: Array<string>;
+  /**
+   * Resolution Count
+   */
+  resolution_count: number;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Squashed Migration Id
+   */
+  squashed_migration_id: string | null;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+};
+
+/**
+ * SeriesMergedEvent
+ */
+export type SeriesMergedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_merged";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesMergedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesMergedPayload
+ */
+export type SeriesMergedPayload = {
+  /**
+   * Active Series Switched To Target
+   */
+  active_series_switched_to_target: boolean;
+  /**
+   * Comparison Merge Status
+   */
+  comparison_merge_status: "safe" | "requires_review" | "hard_blocked" | "resolved";
+  /**
+   * Mode
+   */
+  mode: "move" | "squash";
+  /**
+   * Moved Migration Ids
+   */
+  moved_migration_ids: Array<string>;
+  /**
+   * Resolutions
+   */
+  resolutions: Array<SeriesMergeResolution>;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Squashed Migration Id
+   */
+  squashed_migration_id: string | null;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+};
+
+/**
+ * SeriesRebasedData
+ */
+export type SeriesRebasedData = {
+  /**
+   * Moved Migration Ids
+   */
+  moved_migration_ids: Array<string>;
+  /**
+   * New Base Migration Id
+   */
+  new_base_migration_id: string | null;
+  /**
+   * Previous Base Migration Id
+   */
+  previous_base_migration_id: string | null;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+};
+
+/**
+ * SeriesRebasedEvent
+ */
+export type SeriesRebasedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_rebased";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesRebasedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesRebasedPayload
+ */
+export type SeriesRebasedPayload = {
+  /**
+   * Moved Migration Ids
+   */
+  moved_migration_ids: Array<string>;
+  /**
+   * New Base Migration Id
+   */
+  new_base_migration_id: string | null;
+  /**
+   * Previous Base Migration Id
+   */
+  previous_base_migration_id: string | null;
+  /**
+   * Source Series Id
+   */
+  source_series_id: string;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+  /**
+   * Target Series Id
+   */
+  target_series_id: string;
+};
+
+/**
+ * SeriesRefData
+ *
+ * Deleted series.
+ */
+export type SeriesRefData = {
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
  * SeriesSimulationResponse
  */
 export type SeriesSimulationResponse = {
@@ -16336,12 +32175,7 @@ export type SeriesSimulationResponse = {
    * Contract
    */
   contract: "migration_series_simulation.v1";
-  /**
-   * Dependency Graph
-   */
-  dependency_graph: {
-    [key: string]: unknown;
-  };
+  dependency_graph: DependencyGraph;
   /**
    * Live State
    */
@@ -16351,21 +32185,9 @@ export type SeriesSimulationResponse = {
   /**
    * Ordered Migrations Included
    */
-  ordered_migrations_included: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Pending Head Migration Used
-   */
-  pending_head_migration_used?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Pending Projected State
-   */
-  pending_projected_state: {
-    [key: string]: unknown;
-  };
+  ordered_migrations_included: Array<MigrationProjectionItem>;
+  pending_head_migration_used: MigrationProjectionItem | null;
+  pending_projected_state: ProjectedSchema;
   /**
    * Projected Schema Epoch Marker
    */
@@ -16374,28 +32196,16 @@ export type SeriesSimulationResponse = {
    * Projection Complete
    */
   projection_complete: boolean;
-  /**
-   * Projection Completeness
-   */
-  projection_completeness: {
-    [key: string]: unknown;
-  };
-  /**
-   * Projection Confidence
-   */
-  projection_confidence: string;
+  projection_completeness: ProjectionCompleteness;
+  projection_confidence: ProjectionConfidence;
   /**
    * Simulation Errors
    */
-  simulation_errors: Array<{
-    [key: string]: unknown;
-  }>;
+  simulation_errors: Array<ProjectionIssue>;
   /**
    * Source Mappings
    */
-  source_mappings: Array<{
-    [key: string]: unknown;
-  }>;
+  source_mappings: Array<ProjectedObjectSourceMapping>;
   /**
    * Unsupported Or Uncertain State
    */
@@ -16403,21 +32213,310 @@ export type SeriesSimulationResponse = {
   /**
    * Unsupported Sql Fragments
    */
-  unsupported_sql_fragments: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Validation Summary
-   */
-  validation_summary: {
-    [key: string]: unknown;
-  };
+  unsupported_sql_fragments: Array<UnsupportedSqlFragment>;
+  validation_summary: ProjectionValidationSummary;
   /**
    * Warnings
    */
-  warnings: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings: Array<ProjectionIssue>;
+};
+
+/**
+ * SeriesStatusChangedData
+ *
+ * A series was archived or restored.
+ */
+export type SeriesStatusChangedData = {
+  /**
+   * New Status
+   */
+  new_status: "active" | "archived" | "merged" | "abandoned";
+  /**
+   * Previous Status
+   */
+  previous_status: "active" | "archived" | "merged" | "abandoned";
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesStatusChangedEvent
+ */
+export type SeriesStatusChangedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_archived" | "migration_series_restored";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesStatusChangedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesStatusChangedPayload
+ */
+export type SeriesStatusChangedPayload = {
+  /**
+   * New Status
+   */
+  new_status: "active" | "archived" | "merged" | "abandoned";
+  /**
+   * Previous Status
+   */
+  previous_status: "active" | "archived" | "merged" | "abandoned";
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesSwitchedData
+ */
+export type SeriesSwitchedData = {
+  /**
+   * New Series Id
+   */
+  new_series_id: string;
+  /**
+   * Pending Count
+   */
+  pending_count: number;
+  /**
+   * Previous Series Id
+   */
+  previous_series_id: string | null;
+};
+
+/**
+ * SeriesSwitchedEvent
+ */
+export type SeriesSwitchedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_switched";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesSwitchedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesSwitchedPayload
+ */
+export type SeriesSwitchedPayload = {
+  /**
+   * Idempotency Key
+   */
+  idempotency_key: string | null;
+  /**
+   * New Series Id
+   */
+  new_series_id: string;
+  /**
+   * Pending Count
+   */
+  pending_count: number;
+  /**
+   * Previous Series Id
+   */
+  previous_series_id: string | null;
+  /**
+   * Request Hash
+   */
+  request_hash: string | null;
+  /**
+   * Warnings
+   */
+  warnings: Array<string>;
+};
+
+/**
+ * SeriesUpdatedData
+ */
+export type SeriesUpdatedData = {
+  /**
+   * Changed Fields
+   */
+  changed_fields: Array<"name" | "description" | "retention_hold">;
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * SeriesUpdatedEvent
+ */
+export type SeriesUpdatedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Event Type
+   */
+  event_type: "migration_series_updated";
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  payload: SeriesUpdatedPayload;
+  /**
+   * Payload Hash
+   */
+  payload_hash: string;
+  /**
+   * Previous Event Hash
+   */
+  previous_event_hash: string | null;
+  /**
+   * Redacted Fields
+   *
+   * Paths in `payload` whose value was replaced with [REDACTED] before storage.
+   */
+  redacted_fields: Array<string>;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * SeriesUpdatedPayload
+ */
+export type SeriesUpdatedPayload = {
+  changes: SeriesChanges;
+  /**
+   * Series Id
+   */
+  series_id: string;
+};
+
+/**
+ * ServerErrorFrame
+ *
+ * The last client frame was rejected. The socket stays open until ``MAX_INVALID_CLIENT_FRAMES`` is reached.
+ */
+export type ServerErrorFrame = {
+  /**
+   * Code
+   */
+  code: "invalid_frame";
+  /**
+   * Type
+   */
+  type: "error";
+};
+
+/**
+ * ServerPingFrame
+ *
+ * Heartbeat after 30 s of silence. Reply with ``ClientPingFrame`` or ``ClientPongFrame``.
+ */
+export type ServerPingFrame = {
+  /**
+   * Type
+   */
+  type: "ping";
+};
+
+/**
+ * ServerPongFrame
+ *
+ * Reply to a client ``ping``.
+ */
+export type ServerPongFrame = {
+  /**
+   * Type
+   */
+  type: "pong";
 };
 
 /**
@@ -16581,10 +32680,7 @@ export type ShareLinkRedemptionResponse = {
    */
   max_uses?: number | null;
   redemption: ShareLinkRedemption;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Share Url
    */
@@ -16631,10 +32727,7 @@ export type ShareLinkResponse = {
    * Max Uses
    */
   max_uses?: number | null;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Share Url
    */
@@ -16649,6 +32742,34 @@ export type ShareLinkResponse = {
   use_count: number;
   /**
    * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ShareLinkRevokedEvent
+ *
+ * A share link was revoked. ``entity_id`` is the share link id.
+ */
+export type ShareLinkRevokedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "share_link_revoked";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
    */
   workspace_id: string;
 };
@@ -16676,6 +32797,73 @@ export type SimulateMigrationSeriesRequest = {
 };
 
 /**
+ * SizeMismatchCheck
+ */
+export type SizeMismatchCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: SizeMismatchDetails;
+  /**
+   * Kind
+   */
+  kind: "lite";
+  /**
+   * Outcome
+   */
+  outcome: "size_mismatch";
+};
+
+/**
+ * SizeMismatchDetails
+ */
+export type SizeMismatchDetails = {
+  /**
+   * Actual Size Bytes
+   */
+  actual_size_bytes: number;
+  /**
+   * Recorded Size Bytes
+   */
+  recorded_size_bytes: number;
+};
+
+/**
+ * SkipResolution
+ */
+export type SkipResolution = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Note
+   */
+  note: string;
+  /**
+   * Resolved At
+   *
+   * Null when the producer did not record it.
+   */
+  resolved_at: string | null;
+  /**
+   * Strategy
+   */
+  strategy: "skip";
+};
+
+/**
  * SlowQueriesResponse
  */
 export type SlowQueriesResponse = {
@@ -16686,7 +32874,7 @@ export type SlowQueriesResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -16826,6 +33014,20 @@ export type SnapshotSummary = {
 export type SortDirection = "asc" | "desc";
 
 /**
+ * SplitGroup
+ */
+export type SplitGroup = {
+  /**
+   * Label
+   */
+  label: string;
+  /**
+   * Statement Indexes
+   */
+  statement_indexes: Array<number>;
+};
+
+/**
  * SplitMigrationGroupRequest
  */
 export type SplitMigrationGroupRequest = {
@@ -16884,15 +33086,27 @@ export type SplitMigrationResponse = {
 };
 
 /**
+ * SqlPair
+ */
+export type SqlPair = {
+  /**
+   * Down Sql
+   */
+  down_sql: string | null;
+  /**
+   * Up Sql
+   */
+  up_sql: string;
+};
+
+/**
  * SqlPreviewResponse
  */
 export type SqlPreviewResponse = {
   /**
    * Affected Objects
    */
-  affected_objects?: Array<{
-    [key: string]: unknown;
-  }>;
+  affected_objects?: Array<AffectedObjectView>;
   /**
    * Client Schema Epoch
    */
@@ -16912,9 +33126,7 @@ export type SqlPreviewResponse = {
   /**
    * Conflicts
    */
-  conflicts?: Array<{
-    [key: string]: unknown;
-  }>;
+  conflicts?: Array<ConflictDetailView>;
   /**
    * Current Schema Epoch
    */
@@ -16950,29 +33162,14 @@ export type SqlPreviewResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<{
-    [key: string]: unknown;
-  }>;
-  /**
-   * Projected Stale Schema Decision
-   */
-  projected_stale_schema_decision?: {
-    [key: string]: unknown;
-  } | null;
-  /**
-   * Projection Banner
-   */
-  projection_banner?: {
-    [key: string]: unknown;
-  } | null;
+  next_actions?: Array<NextActionView>;
+  projected_stale_schema_decision?: ProjectedStaleSchemaDecision | null;
+  projection_banner?: ProjectionBanner | null;
   /**
    * Requires Confirmation
    */
   requires_confirmation?: boolean;
-  /**
-   * Risk Level
-   */
-  risk_level?: string | null;
+  risk_level?: RiskLevel | null;
   /**
    * Risk Reasons
    */
@@ -16982,17 +33179,278 @@ export type SqlPreviewResponse = {
    */
   sql: Array<string>;
   /**
-   * Status
-   *
    * Normalized schema-change status when a route is registry-backed or blocked by migration policy.
    */
-  status?: string | null;
+  status?: SchemaChangeResponseStatus | null;
   /**
    * Warnings
    */
-  warnings?: Array<{
-    [key: string]: unknown;
-  }>;
+  warnings?: Array<
+    | SchemaChangeConflictsWarning
+    | ExtensionsRequiredWarning
+    | ExtensionDependenciesWarning
+    | ConfirmationRequiredWarning
+    | ConfirmationChallengeWarning
+    | RiskLevelWarning
+    | ActiveRowEditsWarning
+    | MessageWarning
+  >;
+};
+
+/**
+ * SqlRedactionPolicy
+ *
+ * Every setting is optional, and `null` means the server default.
+ */
+export type SqlRedactionPolicyInput = {
+  /**
+   * Additional Patterns
+   */
+  additional_patterns?: Array<RedactionRuleInput> | null;
+  /**
+   * Literal Replacement
+   *
+   * Default `'…'`.
+   */
+  literal_replacement?: string | null;
+  /**
+   * Max Length
+   *
+   * Longest snippet kept. Default 160.
+   */
+  max_length?: number | null;
+  /**
+   * Redact All Sql
+   *
+   * Replace every snippet with `replacement`.
+   */
+  redact_all_sql?: boolean | null;
+  /**
+   * Redact Literals
+   *
+   * Default true. False keeps string and number literals.
+   */
+  redact_literals?: boolean | null;
+  /**
+   * Replacement
+   *
+   * Default `[SQL_REDACTED_BY_POLICY]`.
+   */
+  replacement?: string | null;
+  /**
+   * Sensitive Keywords
+   */
+  sensitive_keywords?: Array<string> | null;
+};
+
+/**
+ * SqlRedactionPolicy
+ *
+ * Every setting is optional, and `null` means the server default.
+ */
+export type SqlRedactionPolicyOutput = {
+  /**
+   * Additional Patterns
+   */
+  additional_patterns: Array<RedactionRuleOutput> | null;
+  /**
+   * Literal Replacement
+   *
+   * Default `'…'`.
+   */
+  literal_replacement: string | null;
+  /**
+   * Max Length
+   *
+   * Longest snippet kept. Default 160.
+   */
+  max_length: number | null;
+  /**
+   * Redact All Sql
+   *
+   * Replace every snippet with `replacement`.
+   */
+  redact_all_sql: boolean | null;
+  /**
+   * Redact Literals
+   *
+   * Default true. False keeps string and number literals.
+   */
+  redact_literals: boolean | null;
+  /**
+   * Replacement
+   *
+   * Default `[SQL_REDACTED_BY_POLICY]`.
+   */
+  replacement: string | null;
+  /**
+   * Sensitive Keywords
+   */
+  sensitive_keywords: Array<string> | null;
+};
+
+/**
+ * SquashResolution
+ *
+ * Two producers write this: the conflict resolver, and the series merge that supersedes a migration.
+ */
+export type SquashResolution = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Comment
+   */
+  comment: string | null;
+  /**
+   * Execution Status
+   */
+  execution_status: "superseded" | null;
+  /**
+   * Note
+   */
+  note: string | null;
+  /**
+   * Resolved At
+   *
+   * Null when the producer did not record it.
+   */
+  resolved_at: string | null;
+  /**
+   * Sql Executed
+   */
+  sql_executed: boolean | null;
+  /**
+   * Strategy
+   */
+  strategy: "squash";
+  /**
+   * Superseded By Migration Id
+   */
+  superseded_by_migration_id: string | null;
+  /**
+   * Target Migration Id
+   */
+  target_migration_id: string | null;
+};
+
+/**
+ * SslAdvisory
+ *
+ * A non-blocking note on what the chosen sslmode trades away.
+ */
+export type SslAdvisory = {
+  /**
+   * Code
+   */
+  code: "SSL_REQUIRE_NO_CA_VERIFY" | "SSL_VERIFY_CA_NO_HOSTNAME_CHECK";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Recommended Action
+   */
+  recommended_action: string;
+  /**
+   * Severity
+   */
+  severity: "warning" | "info";
+  /**
+   * Sslmode
+   */
+  sslmode: "require" | "verify-ca";
+};
+
+/**
+ * StaleLeaseFinding
+ */
+export type StaleLeaseFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Error
+   */
+  error: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Lease
+   */
+  lease: {
+    [key: string]: JsonValue;
+  } | null;
+  /**
+   * Reason
+   */
+  reason: "stale_or_missing_migration_id" | "lease_read_failed";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * StorageCapabilities
+ *
+ * What the probe measured about one storage location. A key is ``null`` when the probe did not reach it.
+ */
+export type StorageCapabilities = {
+  /**
+   * Checksum Mode
+   */
+  checksum_mode: "when_supported" | "when_required" | null;
+  /**
+   * Download Must Proxy Through Backend
+   */
+  download_must_proxy_through_backend: boolean | null;
+  /**
+   * Max Object Size Bytes
+   */
+  max_object_size_bytes: number | null;
+  /**
+   * Max Parts
+   */
+  max_parts: number | null;
+  /**
+   * Multipart Error
+   *
+   * Provider error code when multipart failed.
+   */
+  multipart_error: string | null;
+  /**
+   * Multipart Min Part Bytes
+   */
+  multipart_min_part_bytes: number | null;
+  /**
+   * Multipart Min Part Bytes Error
+   */
+  multipart_min_part_bytes_error: string | null;
+  /**
+   * Multipart Supported
+   */
+  multipart_supported: boolean | null;
+  /**
+   * Non Uniform Middle Parts Error
+   */
+  non_uniform_middle_parts_error: string | null;
+  /**
+   * Non Uniform Middle Parts Supported
+   */
+  non_uniform_middle_parts_supported: boolean | null;
+  /**
+   * Presigned Downloads Supported
+   */
+  presigned_downloads_supported: boolean | null;
+  /**
+   * Presigned Error
+   */
+  presigned_error: string | null;
 };
 
 /**
@@ -17053,12 +33511,7 @@ export type StorageConfigResponse = {
    * Bucket
    */
   bucket: string;
-  /**
-   * Capabilities
-   */
-  capabilities?: {
-    [key: string]: unknown;
-  } | null;
+  capabilities?: StorageCapabilities | null;
   /**
    * Created At
    */
@@ -17078,7 +33531,7 @@ export type StorageConfigResponse = {
   /**
    * Provider
    */
-  provider: string;
+  provider: "aws" | "r2" | "b2" | "minio" | "wasabi" | "self_hosted";
   /**
    * Region
    */
@@ -17207,6 +33660,61 @@ export type StreamRequest = {
 };
 
 /**
+ * StuckPromotionFinding
+ */
+export type StuckPromotionFinding = {
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Id
+   */
+  id: string | null;
+  /**
+   * Promotion Run Id
+   */
+  promotion_run_id: string;
+  /**
+   * Status
+   */
+  status:
+    | "draft"
+    | "drift_checking"
+    | "blocked"
+    | "ready"
+    | "applying"
+    | "applied"
+    | "failed"
+    | "failed_partial"
+    | "cancelled"
+    | "cancelled_after_partial_failure"
+    | "abandoned";
+  /**
+   * Updated At
+   */
+  updated_at: string;
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SubdomainChangeDiff
+ */
+export type SubdomainChangeDiff = {
+  /**
+   * After
+   */
+  after: string | null;
+  /**
+   * Before
+   */
+  before: string | null;
+};
+
+/**
  * SubdomainUpdatedResponse
  */
 export type SubdomainUpdatedResponse = {
@@ -17218,6 +33726,104 @@ export type SubdomainUpdatedResponse = {
    * Updated
    */
   updated: boolean;
+};
+
+/**
+ * SubscriptionCancelFailedAuditEntry
+ */
+export type SubscriptionCancelFailedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.subscription_cancel_failed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: SubscriptionCancelFailedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SubscriptionCancelFailedDiff
+ */
+export type SubscriptionCancelFailedDiff = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Reason
+   */
+  reason: string;
+};
+
+/**
+ * SubscriptionCancelledAuditEntry
+ */
+export type SubscriptionCancelledAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.subscription_cancelled";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: ReasonDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -17295,22 +33901,13 @@ export type SubscriptionResponse = {
    * Id
    */
   id?: string | null;
-  /**
-   * Pending Plan Code
-   */
-  pending_plan_code?: string | null;
-  /**
-   * Plan Code
-   */
-  plan_code?: string | null;
+  pending_plan_code?: PlanCode | null;
+  plan_code?: PlanCode | null;
   /**
    * Status
    */
-  status?: string | null;
-  /**
-   * Tier
-   */
-  tier?: string | null;
+  status?: BillingSubscriptionStatus | "explorer" | null;
+  tier?: PlanCode | null;
 };
 
 /**
@@ -17418,13 +34015,269 @@ export type SummaryPendingApprovals = {
 };
 
 /**
+ * SupportAccessGrantedAuditEntry
+ */
+export type SupportAccessGrantedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "support.access_granted";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportAccessGrantedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "support_access_grant";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportAccessGrantedMeta
+ */
+export type SupportAccessGrantedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
+ * SupportAccessRequestedAuditEntry
+ */
+export type SupportAccessRequestedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "support.access_requested";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportAccessRequestedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "support_access_grant";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportAccessRequestedMeta
+ */
+export type SupportAccessRequestedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Recipient Count
+   */
+  recipient_count: number;
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
+ * SupportActionAuditEntry
+ */
+export type SupportActionAuditEntry = {
+  /**
+   * Action
+   */
+  action: "support.action";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportActionMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportActionMeta
+ */
+export type SupportActionMeta = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Changed
+   */
+  changed: boolean;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Grant Id
+   */
+  grant_id: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
+ * SupportActionRefusedAuditEntry
+ */
+export type SupportActionRefusedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "support.action_refused";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportActionRefusedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportActionRefusedMeta
+ */
+export type SupportActionRefusedMeta = {
+  /**
+   * Action
+   */
+  action: string;
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
  * SupportActionResult
  */
 export type SupportActionResult = {
   /**
    * Action
    */
-  action: string;
+  action: "release_apply_lease" | "free_import_slots";
   /**
    * Changed
    *
@@ -17485,10 +34338,63 @@ export type SupportBackupView = {
    * Size Bytes
    */
   size_bytes: number | null;
+  status: BackupStatus;
+};
+
+/**
+ * SupportCodeRejectedAuditEntry
+ */
+export type SupportCodeRejectedAuditEntry = {
   /**
-   * Status
+   * Action
    */
-  status: string;
+  action: "support.code_rejected";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportCodeRejectedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "support_access_grant";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportCodeRejectedMeta
+ */
+export type SupportCodeRejectedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Reason
+   */
+  reason: string;
 };
 
 /**
@@ -17535,14 +34441,50 @@ export type SupportConnectionView = {
    * Last Connected At
    */
   last_connected_at: string | null;
+  lifecycle_state: ConnectionLifecycleState;
+  status: ConnectionStatus;
+};
+
+/**
+ * SupportGrantTicketAuditEntry
+ */
+export type SupportGrantTicketAuditEntry = {
   /**
-   * Lifecycle State
+   * Action
    */
-  lifecycle_state: string;
+  action: "support.access_revoked";
   /**
-   * Status
+   * Actor Id
    */
-  status: string;
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportTicketMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "support_access_grant";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -17609,14 +34551,71 @@ export type SupportRestoreView = {
    * Restore Id
    */
   restore_id: string;
-  /**
-   * State
-   */
-  state: string;
+  state: RestoreSessionState;
   /**
    * Updated At
    */
   updated_at: string;
+};
+
+/**
+ * SupportSessionEndedAuditEntry
+ */
+export type SupportSessionEndedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "support.session_ended";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: SupportSessionEndedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "support_access_grant";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SupportSessionEndedMeta
+ */
+export type SupportSessionEndedMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Ended By
+   */
+  ended_by: "support";
+  /**
+   * Ticket
+   */
+  ticket: string;
 };
 
 /**
@@ -17648,7 +34647,7 @@ export type SupportSessionOpenedResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "pending" | "active" | "revoked" | "denied" | "expired";
   /**
    * Ticket
    */
@@ -17656,7 +34655,7 @@ export type SupportSessionOpenedResponse = {
   /**
    * Token Type
    */
-  token_type?: string;
+  token_type?: "bearer";
   /**
    * Workspace Id
    */
@@ -17690,6 +34689,20 @@ export type SupportSessionResponse = {
 };
 
 /**
+ * SupportTicketMeta
+ */
+export type SupportTicketMeta = {
+  /**
+   * Actor
+   */
+  actor: "Calyphant support";
+  /**
+   * Ticket
+   */
+  ticket: string;
+};
+
+/**
  * SwitchSslModeRequest
  */
 export type SwitchSslModeRequest = {
@@ -17697,6 +34710,106 @@ export type SwitchSslModeRequest = {
    * Sslmode
    */
   sslmode: string;
+};
+
+/**
+ * SystemFlagAuditEntry
+ */
+export type SystemFlagAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.system_flag_set";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: EnabledDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "system_flag";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SystemSettingAuditEntry
+ */
+export type SystemSettingAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.system_setting_changed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: SystemSettingDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "system_setting";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * SystemSettingDiff
+ */
+export type SystemSettingDiff = {
+  /**
+   * Value Length
+   */
+  value_length: number;
+  /**
+   * Value Preview
+   *
+   * The first 20 characters, then an ellipsis when longer.
+   */
+  value_preview: string;
 };
 
 /**
@@ -17783,7 +34896,7 @@ export type TableDetailResponse = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "table" | "view" | "materialized_view";
   /**
    * Name
    */
@@ -17803,7 +34916,7 @@ export type TableDetailResponse = {
   /**
    * Policies
    */
-  policies?: Array<PolicyInfo>;
+  policies?: Array<PolicyInfoOutput>;
   /**
    * Policy Count
    */
@@ -17813,12 +34926,7 @@ export type TableDetailResponse = {
    */
   primary_key?: Array<string>;
   projected_stale_schema_decision: ProjectedStaleSchemaDecision;
-  /**
-   * Projection Banner
-   */
-  projection_banner?: {
-    [key: string]: unknown;
-  } | null;
+  projection_banner?: ProjectionBanner | null;
   rls?: RlsInfo;
   /**
    * Row Count Estimate
@@ -17836,7 +34944,7 @@ export type TableDetailResponse = {
   /**
    * Unique Constraints
    */
-  unique_constraints?: Array<unknown>;
+  unique_constraints?: Array<UniqueConstraintInfo>;
   /**
    * View Definition
    */
@@ -17858,7 +34966,7 @@ export type TableEpochRow = {
   /**
    * Object Type
    */
-  object_type: string;
+  object_type: "schema" | "table" | "enum" | "extension" | "function";
   /**
    * Schema Name
    */
@@ -17867,6 +34975,92 @@ export type TableEpochRow = {
    * Table Name
    */
   table_name: string;
+};
+
+/**
+ * TableExportAuditEntry
+ */
+export type TableExportAuditEntry = {
+  /**
+   * Action
+   */
+  action: "table.export";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: TableExportDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: TableExportMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "table";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * TableExportDiff
+ */
+export type TableExportDiff = {
+  /**
+   * Format
+   */
+  format: "json" | "sql";
+  /**
+   * Rows Exported
+   */
+  rows_exported: number;
+  /**
+   * Truncated
+   */
+  truncated: boolean;
+};
+
+/**
+ * TableExportMeta
+ */
+export type TableExportMeta = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Format
+   */
+  format: "json" | "sql";
+  /**
+   * Row Limit
+   */
+  row_limit: number;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Table
+   */
+  table: string;
 };
 
 /**
@@ -17894,7 +35088,7 @@ export type TableExportResponse = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "table" | "view" | "materialized_view";
   /**
    * Primary Key
    */
@@ -17918,7 +35112,7 @@ export type TableExportResponse = {
   /**
    * Unique Constraints
    */
-  unique_constraints: Array<unknown>;
+  unique_constraints: Array<UniqueConstraintInfo>;
 };
 
 /**
@@ -17942,7 +35136,7 @@ export type TableExposure = {
 /**
  * TableInfo
  */
-export type TableInfo = {
+export type TableInfoInput = {
   /**
    * Check Constraints
    */
@@ -17974,7 +35168,7 @@ export type TableInfo = {
   /**
    * Kind
    */
-  kind: string;
+  kind: "table" | "view" | "materialized_view";
   /**
    * Name
    */
@@ -17986,7 +35180,7 @@ export type TableInfo = {
   /**
    * Policies
    */
-  policies?: Array<PolicyInfo>;
+  policies?: Array<PolicyInfoInput>;
   /**
    * Policy Count
    */
@@ -18007,7 +35201,82 @@ export type TableInfo = {
   /**
    * Unique Constraints
    */
-  unique_constraints?: Array<unknown>;
+  unique_constraints?: Array<UniqueConstraintInfo>;
+  /**
+   * View Definition
+   */
+  view_definition?: string | null;
+};
+
+/**
+ * TableInfo
+ */
+export type TableInfoOutput = {
+  /**
+   * Check Constraints
+   */
+  check_constraints?: Array<CheckConstraintInfo>;
+  /**
+   * Columns
+   */
+  columns?: Array<ColumnInfo>;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Foreign Keys
+   */
+  foreign_keys?: Array<ForeignKeyInfo>;
+  /**
+   * Grants
+   */
+  grants?: Array<GrantInfo>;
+  /**
+   * Grants Known
+   */
+  grants_known?: boolean;
+  /**
+   * Indexes
+   */
+  indexes?: Array<IndexInfo>;
+  /**
+   * Kind
+   */
+  kind: "table" | "view" | "materialized_view";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Policies
+   */
+  policies?: Array<PolicyInfoOutput>;
+  /**
+   * Policy Count
+   */
+  policy_count?: number;
+  /**
+   * Primary Key
+   */
+  primary_key?: Array<string>;
+  rls?: RlsInfo;
+  /**
+   * Row Count Estimate
+   */
+  row_count_estimate?: number | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Unique Constraints
+   */
+  unique_constraints?: Array<UniqueConstraintInfo>;
   /**
    * View Definition
    */
@@ -18022,12 +35291,7 @@ export type TableListResponse = {
    * Pending Schema Changes
    */
   pending_schema_changes: Array<PendingSchemaChange>;
-  /**
-   * Projection Banner
-   */
-  projection_banner?: {
-    [key: string]: unknown;
-  } | null;
+  projection_banner?: ProjectionBanner | null;
   /**
    * Tables
    */
@@ -18036,6 +35300,172 @@ export type TableListResponse = {
    * Total
    */
   total: number;
+};
+
+/**
+ * TableRowAuditEntry
+ */
+export type TableRowAuditEntry = {
+  /**
+   * Action
+   */
+  action: "table_row.insert" | "table_row.update" | "table_row.delete" | "table_row.undo";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: RowImageDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: RowAuditMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "table_row";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * TableSchemaEpochChangedEvent
+ *
+ * Table schema epochs moved. Refetch the tables in ``refresh_targets``.
+ */
+export type TableSchemaEpochChangedEvent = {
+  /**
+   * Affected Objects
+   */
+  affected_objects: Array<AffectedObjectRef>;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   */
+  entity_id: string | string;
+  /**
+   * Event
+   */
+  event: "table_schema_epoch_changed";
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Migration Label
+   */
+  migration_label: string | null;
+  /**
+   * Migration Status
+   */
+  migration_status: "pending" | "applying" | "applied" | "failed" | "rolled_back" | null;
+  /**
+   * Migration Version
+   */
+  migration_version: string | null;
+  /**
+   * Object Schema Epochs
+   */
+  object_schema_epochs: Array<ObjectSchemaEpoch>;
+  refresh_targets: RefreshTargets;
+  /**
+   * Risk Level
+   */
+  risk_level: "safe" | "normal" | "risky" | "destructive" | "security_sensitive" | null;
+  /**
+   * Schema Epoch
+   */
+  schema_epoch: number | null;
+  /**
+   * Source Action
+   */
+  source_action:
+    | "add_column"
+    | "add_check_constraint"
+    | "add_enum_value"
+    | "add_foreign_key"
+    | "add_primary_key"
+    | "add_unique_constraint"
+    | "alter_column"
+    | "alter_column_atomic"
+    | "alter_foreign_key"
+    | "alter_policy"
+    | "alter_sequence"
+    | "apply_registered"
+    | "apply_registered_schema_change"
+    | "convert_to_rename"
+    | "create_enum"
+    | "create_index"
+    | "create_policy"
+    | "create_sequence"
+    | "create_table"
+    | "drop_column"
+    | "drop_constraint"
+    | "drop_enum"
+    | "drop_index"
+    | "drop_policy"
+    | "drop_sequence"
+    | "drop_table"
+    | "grant_privilege"
+    | "import_add_missing_columns"
+    | "import_add_post_import_indexes"
+    | "import_create_new_table"
+    | "import_init_add_missing_columns"
+    | "import_init_create_table"
+    | "install_extension"
+    | "raw_sql"
+    | "recreate_tables_from_backup"
+    | "rename_enum_value"
+    | "rename_foreign_key"
+    | "rename_index"
+    | "rename_table"
+    | "revoke_privilege"
+    | "set_column_comment"
+    | "set_table_comment"
+    | "split_migration"
+    | "uninstall_extension"
+    | "enable_row_level_security"
+    | "disable_row_level_security"
+    | "force_row_level_security"
+    | "no_force_row_level_security"
+    | "ai_structured_add_column"
+    | "ai_structured_create_index"
+    | "ai_structured_add_unique_constraint"
+    | "ai_structured_create_policy"
+    | null;
+  /**
+   * Source Domain
+   */
+  source_domain: string | null;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -18109,7 +35539,7 @@ export type TableSizesResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -18128,7 +35558,7 @@ export type TempFileResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -18178,6 +35608,63 @@ export type TempFileStats = {
 };
 
 /**
+ * TempUserCreatedAuditEntry
+ */
+export type TempUserCreatedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.temp_user_created";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: TempUserCreatedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * TempUserCreatedDiff
+ */
+export type TempUserCreatedDiff = {
+  /**
+   * Expires At
+   */
+  expires_at: string;
+  /**
+   * Expires In Days
+   */
+  expires_in_days: number;
+  fake_tier: PlanCode;
+};
+
+/**
  * TestConnectionRequest
  */
 export type TestConnectionRequest = {
@@ -18201,21 +35688,13 @@ export type TestConnectionResponse = {
    * Ca Bundle Upload Supported
    */
   ca_bundle_upload_supported?: boolean | null;
-  /**
-   * Capabilities
-   */
-  capabilities?: {
-    [key: string]: unknown;
-  } | null;
+  capabilities?: ConnectionCapabilities | null;
   cloud_provider?: CloudProvider | null;
   /**
    * Database
    */
   database?: string | null;
-  /**
-   * Effective Sslmode
-   */
-  effective_sslmode?: string | null;
+  effective_sslmode?: SslMode | null;
   /**
    * Error
    */
@@ -18309,7 +35788,7 @@ export type TokenResponse = {
   /**
    * Token Type
    */
-  token_type?: string;
+  token_type?: "bearer";
 };
 
 /**
@@ -18335,6 +35814,106 @@ export type TransferWorkspaceRequest = {
 };
 
 /**
+ * TrendPoint
+ */
+export type TrendPoint = {
+  /**
+   * Score
+   */
+  score: number;
+  status: MetricStatus;
+  /**
+   * T
+   */
+  t: string;
+};
+
+/**
+ * UiToastEvent
+ *
+ * A transient in-app toast for one user. ``entity_id`` is that user's id.
+ */
+export type UiToastEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "ui_toast";
+  meta: UiToastMeta;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * UiToastMeta
+ */
+export type UiToastMeta = {
+  /**
+   * Body
+   */
+  body: string | null;
+  /**
+   * Kind
+   */
+  kind:
+    | "admin_diagnostic_failed"
+    | "admin_diagnostic_success"
+    | "billing_ai_refill_purchased"
+    | "billing_payment_failed"
+    | "billing_payment_succeeded"
+    | "billing_subscription_upgraded"
+    | "billing_workspace_slot_purchased"
+    | "connection_baseline_anchor_required"
+    | "connection_baseline_automatic_failed"
+    | "connection_baseline_reonboard_failed"
+    | "connection_baseline_reonboard_succeeded"
+    | "connection_baseline_retry_failed"
+    | "db_connection_failed"
+    | "db_connection_success";
+  /**
+   * Priority
+   */
+  priority: "High" | "Medium" | "Low";
+  /**
+   * Title
+   */
+  title: string;
+};
+
+/**
+ * UncertainSqlFragmentView
+ *
+ * A statement the simulator could not project, found by the registration-time scan.
+ */
+export type UncertainSqlFragmentView = {
+  /**
+   * Reason
+   */
+  reason: "unsupported_for_projection";
+  /**
+   * Redacted Sql Snippet
+   */
+  redacted_sql_snippet: string;
+  /**
+   * Statement Index
+   */
+  statement_index: number;
+};
+
+/**
  * UndoRowByKeyRequest
  */
 export type UndoRowByKeyRequest = {
@@ -18344,7 +35923,7 @@ export type UndoRowByKeyRequest = {
    * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
    */
   pk: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -18356,13 +35935,13 @@ export type UndoRowByKeyResponse = {
    * Pk
    */
   pk: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Restored Row
    */
   restored_row: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Schema
@@ -18398,7 +35977,7 @@ export type UndoRowResponse = {
    * Restored Row
    */
   restored_row: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Schema
@@ -18433,6 +36012,65 @@ export type UniqueConstraintDefinition = {
 };
 
 /**
+ * UniqueConstraintInfo
+ */
+export type UniqueConstraintInfo = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
+ * UnreachableCheck
+ */
+export type UnreachableCheck = {
+  /**
+   * Caveat
+   *
+   * Set on lite checks, which prove presence and size, never that the backup restores.
+   */
+  caveat: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  details: UnreachableDetails;
+  /**
+   * Kind
+   */
+  kind: "lite";
+  /**
+   * Outcome
+   */
+  outcome: "unreachable";
+};
+
+/**
+ * UnreachableDetails
+ */
+export type UnreachableDetails = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Missing Part
+   *
+   * 1-based part that could not be read; null when the failure was not about one part.
+   */
+  missing_part: number | null;
+  /**
+   * Total Parts
+   */
+  total_parts: number | null;
+};
+
+/**
  * UnreadCountResponse
  */
 export type UnreadCountResponse = {
@@ -18440,6 +36078,70 @@ export type UnreadCountResponse = {
    * Unread
    */
   unread: number;
+};
+
+/**
+ * UnreadableEntity
+ *
+ * Something introspection could not read, so the snapshot is incomplete for it.
+ */
+export type UnreadableEntity = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Type
+   */
+  type: "schema";
+};
+
+/**
+ * UnsupportedSqlFragment
+ */
+export type UnsupportedSqlFragment = {
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Redacted Sql Snippet
+   */
+  redacted_sql_snippet: string;
+  /**
+   * Statement Index
+   */
+  statement_index: number;
+};
+
+/**
+ * UnsupportedSqlFragmentView
+ */
+export type UnsupportedSqlFragmentView = {
+  /**
+   * Migration Id
+   */
+  migration_id: string;
+  /**
+   * Reason
+   */
+  reason: string;
+  /**
+   * Redacted Sql Snippet
+   */
+  redacted_sql_snippet: string;
+  /**
+   * Statement Index
+   */
+  statement_index: number;
 };
 
 /**
@@ -18516,9 +36218,7 @@ export type UpdateRowByKeyRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -18533,7 +36233,7 @@ export type UpdateRowByKeyRequest = {
    * Data
    */
   data: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Pk
@@ -18541,7 +36241,7 @@ export type UpdateRowByKeyRequest = {
    * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
    */
   pk: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Row Version
@@ -18549,7 +36249,7 @@ export type UpdateRowByKeyRequest = {
    * Snapshot of column values the client last read for this row. When supplied, the server verifies no column changed since the snapshot was taken before writing. Omit only for programmatic / internal callers.
    */
   row_version?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
 };
 
@@ -18562,9 +36262,7 @@ export type UpdateRowRequest = {
    *
    * Optional client-observed durable object epochs for table/object scopes.
    */
-  base_object_epochs?: Array<{
-    [key: string]: unknown;
-  }>;
+  base_object_epochs?: Array<ObjectEpochRef>;
   /**
    * Base Schema Epoch
    */
@@ -18579,7 +36277,7 @@ export type UpdateRowRequest = {
    * Data
    */
   data: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
   /**
    * Row Version
@@ -18587,7 +36285,7 @@ export type UpdateRowRequest = {
    * Snapshot of column values the client last read for this row. When supplied, the server verifies no column changed since the snapshot was taken before writing. Omit only for programmatic / internal callers.
    */
   row_version?: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   } | null;
 };
 
@@ -18664,6 +36362,18 @@ export type UploadWorkspaceCaBundleRequest = {
 };
 
 /**
+ * UsageLedgerMeta
+ */
+export type UsageLedgerMeta = {
+  /**
+   * Operation
+   *
+   * The AI operation that consumed the credits.
+   */
+  operation: string | null;
+};
+
+/**
  * UsageLedgerPageResponse
  *
  * Paginated response for usage ledger entries.
@@ -18717,13 +36427,9 @@ export type UsageLedgerResponse = {
    */
   idempotency_key?: string | null;
   /**
-   * Meta
-   *
-   * Additional context for this debit entry, e.g. the AI operation type.
+   * The public part of the debit metadata.
    */
-  meta?: {
-    [key: string]: unknown;
-  };
+  meta: UsageLedgerMeta;
   /**
    * Occurred At
    *
@@ -18759,13 +36465,291 @@ export type UsageLedgerResponse = {
    *
    * Debit status. Always ``settled`` for ledger entries. Other statuses (``pending``, ``failed``) may be added in future.
    */
-  status: string;
+  status: "settled";
   /**
    * Workspace Id
    *
    * Workspace this entry belongs to.
    */
   workspace_id: string;
+};
+
+/**
+ * UserBanAttemptFailedAuditEntry
+ */
+export type UserBanAttemptFailedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.user_ban_attempt_failed";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: UserBanAttemptFailedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * UserBanAttemptFailedMeta
+ */
+export type UserBanAttemptFailedMeta = {
+  /**
+   * Bulk Operation
+   */
+  bulk_operation: true;
+  /**
+   * Error
+   */
+  error: string;
+};
+
+/**
+ * UserBanAuditEntry
+ */
+export type UserBanAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.user_banned" | "admin.user_unbanned";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: UserBanMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * UserBanMeta
+ */
+export type UserBanMeta = {
+  /**
+   * Bulk Operation
+   *
+   * True when the ban came from the bulk endpoint. Absent for a single ban.
+   */
+  bulk_operation: true | null;
+};
+
+/**
+ * UserDataExportedAuditEntry
+ */
+export type UserDataExportedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.user_data_exported";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: ExportedEmailMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * UserDeletedAuditEntry
+ */
+export type UserDeletedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.user_deleted" | "admin.temp_user_deleted";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: DeletedEmailDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * UserForceVerifiedAuditEntry
+ */
+export type UserForceVerifiedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.force_verify";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * UserImpersonatedAuditEntry
+ */
+export type UserImpersonatedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.user_impersonated";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: ImpersonatedMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "user";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -18888,7 +36872,7 @@ export type VacuumResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -18924,23 +36908,42 @@ export type ValidateMigrationResponse = {
 };
 
 /**
+ * ValidationCheck
+ */
+export type ValidationCheck = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Passed
+   */
+  passed: boolean;
+  severity: ProjectionIssueSeverity;
+};
+
+/**
  * ValidationError
+ *
+ * One request validation failure. `loc` locates the field; `field` is `loc` joined with arrows.
  */
 export type ValidationError = {
   /**
-   * Context
+   * Field
    */
-  ctx?: {
-    [key: string]: unknown;
-  };
-  /**
-   * Input
-   */
-  input?: unknown;
+  field: string;
   /**
    * Location
    */
   loc: Array<string | number>;
+  /**
+   * Message
+   */
+  message: string;
   /**
    * Message
    */
@@ -19012,13 +37015,23 @@ export type WorkspaceCaBundleResponse = {
 };
 
 /**
+ * WorkspaceClientFrame
+ *
+ * Every frame a client may send. Anything else is rejected with `ServerErrorFrame`.
+ */
+export type WorkspaceClientFrame =
+  | ({
+      type: "ping";
+    } & ClientPingFrame)
+  | ({
+      type: "pong";
+    } & ClientPongFrame);
+
+/**
  * WorkspaceCreatedResponse
  */
 export type WorkspaceCreatedResponse = {
-  /**
-   * Billing Tier
-   */
-  billing_tier: string;
+  billing_tier: PlanCode;
   /**
    * Id
    */
@@ -19052,6 +37065,285 @@ export type WorkspaceDefaultSchemaResponse = {
 };
 
 /**
+ * WorkspaceDeletedAuditEntry
+ */
+export type WorkspaceDeletedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.workspace_deleted";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: WorkspaceDeletedDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * WorkspaceDeletedDiff
+ */
+export type WorkspaceDeletedDiff = {
+  /**
+   * Workspace Name
+   */
+  workspace_name: string;
+};
+
+/**
+ * WorkspaceDeletedEvent
+ *
+ * The workspace was deleted. The server closes every socket with code 4003 right after.
+ */
+export type WorkspaceDeletedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "workspace_deleted";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * WorkspaceEvent
+ *
+ * Any domain event on the workspace socket. Discriminated on `event`.
+ */
+export type WorkspaceEvent =
+  | ({
+      event: "workspace_deleted";
+    } & WorkspaceDeletedEvent)
+  | ({
+      event: "member_left";
+    } & MemberLeftEvent)
+  | ({
+      event: "member_joined";
+    } & MemberJoinedEvent)
+  | ({
+      event: "member_role_changed";
+    } & MemberRoleChangedEvent)
+  | ({
+      event: "share_link_revoked";
+    } & ShareLinkRevokedEvent)
+  | ({
+      event: "workspace_updated";
+    } & WorkspaceUpdatedEvent)
+  | ({
+      event: "ui_toast";
+    } & UiToastEvent)
+  | ({
+      event: "schema_changed";
+    } & SchemaChangedEvent)
+  | ({
+      event: "migration_applied";
+    } & MigrationAppliedEvent)
+  | ({
+      event: "migration_failed";
+    } & MigrationFailedEvent)
+  | ({
+      event: "migration_rolled_back";
+    } & MigrationRolledBackEvent)
+  | ({
+      event: "migration_apply_started";
+    } & MigrationApplyStartedEvent)
+  | ({
+      event: "table_schema_epoch_changed";
+    } & TableSchemaEpochChangedEvent)
+  | ({
+      event: "policy_metadata_refresh_required";
+    } & PolicyMetadataRefreshRequiredEvent)
+  | ({
+      event: "connection_capabilities_changed";
+    } & ConnectionCapabilitiesChangedEvent)
+  | ({
+      event: "connection_lifecycle_changed";
+    } & ConnectionLifecycleChangedEvent)
+  | ({
+      event: "backup_progress";
+    } & BackupProgressEvent)
+  | ({
+      event: "restore_session_progress";
+    } & RestoreSessionProgressEvent)
+  | ({
+      event: "drill_progress";
+    } & DrillProgressEvent)
+  | ({
+      event: "row_lock_claimed";
+    } & RowLockClaimedEvent)
+  | ({
+      event: "row_lock_released";
+    } & RowLockReleasedEvent)
+  | ({
+      event: "migration_approval_requested";
+    } & MigrationApprovalRequestedEvent)
+  | ({
+      event: "migration_approval_approved";
+    } & MigrationApprovalApprovedEvent)
+  | ({
+      event: "migration_approval_rejected";
+    } & MigrationApprovalRejectedEvent)
+  | ({
+      event: "migration_approval_cancelled";
+    } & MigrationApprovalCancelledEvent)
+  | ({
+      event: "migration_approval_expired";
+    } & MigrationApprovalExpiredEvent)
+  | ({
+      event: "migration_approval_commented";
+    } & MigrationApprovalCommentedEvent)
+  | ({
+      event: "migration_force_applied";
+    } & MigrationForceAppliedEvent)
+  | ({
+      event: "migration_force_audit_retention_updated";
+    } & MigrationForceAuditRetentionUpdatedEvent)
+  | ({
+      event: "migration_apply_blocked";
+    } & MigrationApplyBlockedEvent)
+  | ({
+      event: "migration_apply_failed";
+    } & MigrationApplyFailedEvent)
+  | ({
+      event: "migration_apply_window_created";
+    } & MigrationApplyWindowCreatedEvent)
+  | ({
+      event: "migration_apply_window_updated";
+    } & MigrationApplyWindowUpdatedEvent)
+  | ({
+      event: "migration_apply_window_deleted";
+    } & MigrationApplyWindowDeletedEvent)
+  | ({
+      event: "migration_governance_policy_updated";
+    } & MigrationGovernancePolicyUpdatedEvent)
+  | ({
+      event: "migration_conflict_detected";
+    } & MigrationConflictDetectedEvent)
+  | ({
+      event: "migration_conflict_resolved";
+    } & MigrationConflictResolvedEvent)
+  | ({
+      event: "migration_conflict_ai_explained";
+    } & MigrationConflictAiExplainedEvent)
+  | ({
+      event: "migration_conflict_converted_to_rename";
+    } & MigrationConflictConvertedToRenameEvent)
+  | ({
+      event: "migration_split";
+    } & MigrationSplitEvent)
+  | ({
+      event: "migration_promotion_status_changed";
+    } & MigrationPromotionStatusChangedEvent)
+  | ({
+      event: "migration_promotion_imported";
+    } & MigrationPromotionImportedEvent)
+  | ({
+      event: "migration_promotion_apply_started";
+    } & MigrationPromotionApplyStartedEvent)
+  | ({
+      event: "migration_promotion_applied";
+    } & MigrationPromotionAppliedEvent)
+  | ({
+      event: "migration_promotion_cancel_requested";
+    } & MigrationPromotionCancelRequestedEvent)
+  | ({
+      event: "migration_promotion_cancelled";
+    } & MigrationPromotionCancelledEvent)
+  | ({
+      event: "migration_promotion_drift_checked";
+    } & MigrationPromotionDriftCheckedEvent)
+  | ({
+      event: "migration_promotion_item_applying";
+    } & MigrationPromotionItemApplyingEvent)
+  | ({
+      event: "migration_promotion_item_applied";
+    } & MigrationPromotionItemAppliedEvent)
+  | ({
+      event: "migration_promotion_item_already_applied";
+    } & MigrationPromotionItemAlreadyAppliedEvent)
+  | ({
+      event: "migration_promotion_item_failed";
+    } & MigrationPromotionItemFailedEvent)
+  | ({
+      event: "migration_promotion_environment_created";
+    } & MigrationPromotionEnvironmentCreatedEvent)
+  | ({
+      event: "migration_promotion_environment_updated";
+    } & MigrationPromotionEnvironmentUpdatedEvent)
+  | ({
+      event: "migration_promotion_environment_deleted";
+    } & MigrationPromotionEnvironmentDeletedEvent)
+  | ({
+      event: "migration_series_created";
+    } & MigrationSeriesCreatedEvent)
+  | ({
+      event: "migration_series_updated";
+    } & MigrationSeriesUpdatedEvent)
+  | ({
+      event: "migration_series_switched";
+    } & MigrationSeriesSwitchedEvent)
+  | ({
+      event: "migration_series_archived";
+    } & MigrationSeriesArchivedEvent)
+  | ({
+      event: "migration_series_restored";
+    } & MigrationSeriesRestoredEvent)
+  | ({
+      event: "migration_series_merged";
+    } & MigrationSeriesMergedEvent)
+  | ({
+      event: "migration_series_rebased";
+    } & MigrationSeriesRebasedEvent)
+  | ({
+      event: "migration_series_deleted";
+    } & MigrationSeriesDeletedEvent)
+  | ({
+      event: "external_drift_detected";
+    } & ExternalDriftDetectedEvent)
+  | ({
+      event: "external_drift_captured";
+    } & ExternalDriftCapturedEvent);
+
+/**
  * WorkspaceListResponse
  */
 export type WorkspaceListResponse = {
@@ -19065,10 +37357,7 @@ export type WorkspaceListResponse = {
  * WorkspaceLookupResponse
  */
 export type WorkspaceLookupResponse = {
-  /**
-   * Billing Tier
-   */
-  billing_tier: string;
+  billing_tier: PlanCode;
   /**
    * Canonical
    */
@@ -19081,10 +37370,7 @@ export type WorkspaceLookupResponse = {
    * Name
    */
   name: string;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Slug
    */
@@ -19115,10 +37401,7 @@ export type WorkspaceMemberItem = {
    * Name
    */
   name?: string | null;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * User Id
    */
@@ -19149,10 +37432,7 @@ export type WorkspaceOverview = {
   backups_by_status: {
     [key: string]: number;
   };
-  /**
-   * Billing Tier
-   */
-  billing_tier: string;
+  billing_tier: PlanCode;
   /**
    * Connection Count
    */
@@ -19181,6 +37461,48 @@ export type WorkspaceOverview = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * WorkspaceOwnerChangedAuditEntry
+ */
+export type WorkspaceOwnerChangedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.workspace_owner_restored" | "admin.workspace_ownership_transferred";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NewOwnerDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -19281,6 +37603,214 @@ export type WorkspaceSecurityPolicyUpdate = {
 };
 
 /**
+ * WorkspaceServerMessage
+ *
+ * Every frame the server can send on the workspace socket.
+ */
+export type WorkspaceServerMessage =
+  | ({
+      event: "workspace_deleted";
+    } & WorkspaceDeletedEvent)
+  | ({
+      event: "member_left";
+    } & MemberLeftEvent)
+  | ({
+      event: "member_joined";
+    } & MemberJoinedEvent)
+  | ({
+      event: "member_role_changed";
+    } & MemberRoleChangedEvent)
+  | ({
+      event: "share_link_revoked";
+    } & ShareLinkRevokedEvent)
+  | ({
+      event: "workspace_updated";
+    } & WorkspaceUpdatedEvent)
+  | ({
+      event: "ui_toast";
+    } & UiToastEvent)
+  | ({
+      event: "schema_changed";
+    } & SchemaChangedEvent)
+  | ({
+      event: "migration_applied";
+    } & MigrationAppliedEvent)
+  | ({
+      event: "migration_failed";
+    } & MigrationFailedEvent)
+  | ({
+      event: "migration_rolled_back";
+    } & MigrationRolledBackEvent)
+  | ({
+      event: "migration_apply_started";
+    } & MigrationApplyStartedEvent)
+  | ({
+      event: "table_schema_epoch_changed";
+    } & TableSchemaEpochChangedEvent)
+  | ({
+      event: "policy_metadata_refresh_required";
+    } & PolicyMetadataRefreshRequiredEvent)
+  | ({
+      event: "connection_capabilities_changed";
+    } & ConnectionCapabilitiesChangedEvent)
+  | ({
+      event: "connection_lifecycle_changed";
+    } & ConnectionLifecycleChangedEvent)
+  | ({
+      event: "backup_progress";
+    } & BackupProgressEvent)
+  | ({
+      event: "restore_session_progress";
+    } & RestoreSessionProgressEvent)
+  | ({
+      event: "drill_progress";
+    } & DrillProgressEvent)
+  | ({
+      event: "row_lock_claimed";
+    } & RowLockClaimedEvent)
+  | ({
+      event: "row_lock_released";
+    } & RowLockReleasedEvent)
+  | ({
+      event: "migration_approval_requested";
+    } & MigrationApprovalRequestedEvent)
+  | ({
+      event: "migration_approval_approved";
+    } & MigrationApprovalApprovedEvent)
+  | ({
+      event: "migration_approval_rejected";
+    } & MigrationApprovalRejectedEvent)
+  | ({
+      event: "migration_approval_cancelled";
+    } & MigrationApprovalCancelledEvent)
+  | ({
+      event: "migration_approval_expired";
+    } & MigrationApprovalExpiredEvent)
+  | ({
+      event: "migration_approval_commented";
+    } & MigrationApprovalCommentedEvent)
+  | ({
+      event: "migration_force_applied";
+    } & MigrationForceAppliedEvent)
+  | ({
+      event: "migration_force_audit_retention_updated";
+    } & MigrationForceAuditRetentionUpdatedEvent)
+  | ({
+      event: "migration_apply_blocked";
+    } & MigrationApplyBlockedEvent)
+  | ({
+      event: "migration_apply_failed";
+    } & MigrationApplyFailedEvent)
+  | ({
+      event: "migration_apply_window_created";
+    } & MigrationApplyWindowCreatedEvent)
+  | ({
+      event: "migration_apply_window_updated";
+    } & MigrationApplyWindowUpdatedEvent)
+  | ({
+      event: "migration_apply_window_deleted";
+    } & MigrationApplyWindowDeletedEvent)
+  | ({
+      event: "migration_governance_policy_updated";
+    } & MigrationGovernancePolicyUpdatedEvent)
+  | ({
+      event: "migration_conflict_detected";
+    } & MigrationConflictDetectedEvent)
+  | ({
+      event: "migration_conflict_resolved";
+    } & MigrationConflictResolvedEvent)
+  | ({
+      event: "migration_conflict_ai_explained";
+    } & MigrationConflictAiExplainedEvent)
+  | ({
+      event: "migration_conflict_converted_to_rename";
+    } & MigrationConflictConvertedToRenameEvent)
+  | ({
+      event: "migration_split";
+    } & MigrationSplitEvent)
+  | ({
+      event: "migration_promotion_status_changed";
+    } & MigrationPromotionStatusChangedEvent)
+  | ({
+      event: "migration_promotion_imported";
+    } & MigrationPromotionImportedEvent)
+  | ({
+      event: "migration_promotion_apply_started";
+    } & MigrationPromotionApplyStartedEvent)
+  | ({
+      event: "migration_promotion_applied";
+    } & MigrationPromotionAppliedEvent)
+  | ({
+      event: "migration_promotion_cancel_requested";
+    } & MigrationPromotionCancelRequestedEvent)
+  | ({
+      event: "migration_promotion_cancelled";
+    } & MigrationPromotionCancelledEvent)
+  | ({
+      event: "migration_promotion_drift_checked";
+    } & MigrationPromotionDriftCheckedEvent)
+  | ({
+      event: "migration_promotion_item_applying";
+    } & MigrationPromotionItemApplyingEvent)
+  | ({
+      event: "migration_promotion_item_applied";
+    } & MigrationPromotionItemAppliedEvent)
+  | ({
+      event: "migration_promotion_item_already_applied";
+    } & MigrationPromotionItemAlreadyAppliedEvent)
+  | ({
+      event: "migration_promotion_item_failed";
+    } & MigrationPromotionItemFailedEvent)
+  | ({
+      event: "migration_promotion_environment_created";
+    } & MigrationPromotionEnvironmentCreatedEvent)
+  | ({
+      event: "migration_promotion_environment_updated";
+    } & MigrationPromotionEnvironmentUpdatedEvent)
+  | ({
+      event: "migration_promotion_environment_deleted";
+    } & MigrationPromotionEnvironmentDeletedEvent)
+  | ({
+      event: "migration_series_created";
+    } & MigrationSeriesCreatedEvent)
+  | ({
+      event: "migration_series_updated";
+    } & MigrationSeriesUpdatedEvent)
+  | ({
+      event: "migration_series_switched";
+    } & MigrationSeriesSwitchedEvent)
+  | ({
+      event: "migration_series_archived";
+    } & MigrationSeriesArchivedEvent)
+  | ({
+      event: "migration_series_restored";
+    } & MigrationSeriesRestoredEvent)
+  | ({
+      event: "migration_series_merged";
+    } & MigrationSeriesMergedEvent)
+  | ({
+      event: "migration_series_rebased";
+    } & MigrationSeriesRebasedEvent)
+  | ({
+      event: "migration_series_deleted";
+    } & MigrationSeriesDeletedEvent)
+  | ({
+      event: "external_drift_detected";
+    } & ExternalDriftDetectedEvent)
+  | ({
+      event: "external_drift_captured";
+    } & ExternalDriftCapturedEvent)
+  | ({
+      type: "ping";
+    } & ServerPingFrame)
+  | ({
+      type: "pong";
+    } & ServerPongFrame)
+  | ({
+      type: "error";
+    } & ServerErrorFrame);
+
+/**
  * WorkspaceSlotBalanceResponse
  */
 export type WorkspaceSlotBalanceResponse = {
@@ -19324,6 +37854,16 @@ export type WorkspaceSlotCheckoutRequest = {
 };
 
 /**
+ * WorkspaceSlotLedgerMeta
+ */
+export type WorkspaceSlotLedgerMeta = {
+  /**
+   * Invoice Id
+   */
+  invoice_id: string | null;
+};
+
+/**
  * WorkspaceSlotLedgerResponse
  */
 export type WorkspaceSlotLedgerResponse = {
@@ -19339,12 +37879,7 @@ export type WorkspaceSlotLedgerResponse = {
    * Id
    */
   id: string;
-  /**
-   * Meta
-   */
-  meta?: {
-    [key: string]: unknown;
-  };
+  meta: WorkspaceSlotLedgerMeta;
   /**
    * Payment Id
    */
@@ -19364,13 +37899,52 @@ export type WorkspaceSlotLedgerResponse = {
 };
 
 /**
+ * WorkspaceSubdomainAuditEntry
+ */
+export type WorkspaceSubdomainAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.workspace_subdomain_update";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: SubdomainChangeDiff;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: ReasonMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
  * WorkspaceSubdomainLookupResponse
  */
 export type WorkspaceSubdomainLookupResponse = {
-  /**
-   * Billing Tier
-   */
-  billing_tier: string;
+  billing_tier: PlanCode;
   /**
    * Id
    */
@@ -19379,10 +37953,7 @@ export type WorkspaceSubdomainLookupResponse = {
    * Name
    */
   name: string;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Slug
    */
@@ -19397,10 +37968,7 @@ export type WorkspaceSubdomainLookupResponse = {
  * WorkspaceSummary
  */
 export type WorkspaceSummary = {
-  /**
-   * Billing Tier
-   */
-  billing_tier: string;
+  billing_tier: PlanCode;
   /**
    * Created At
    */
@@ -19413,10 +37981,7 @@ export type WorkspaceSummary = {
    * Name
    */
   name: string;
-  /**
-   * Role
-   */
-  role: string;
+  role: WorkspaceRole;
   /**
    * Slug
    */
@@ -19434,6 +37999,76 @@ export type WorkspaceSummaryResponse = {
   connections_needing_attention: SummaryConnectionsAttention;
   failed_backups: SummaryFailedBackups;
   pending_approvals: SummaryPendingApprovals;
+};
+
+/**
+ * WorkspaceUpdatedEvent
+ *
+ * The workspace was renamed. ``entity_id`` is the workspace id; name and slug may both have changed.
+ */
+export type WorkspaceUpdatedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "workspace_updated";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * WorkspaceViewedAuditEntry
+ */
+export type WorkspaceViewedAuditEntry = {
+  /**
+   * Action
+   */
+  action: "admin.workspace_viewed" | "admin.workspace_data_exported";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: NoPayload;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "workspace";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
 };
 
 /**
@@ -19478,7 +38113,7 @@ export type XidResponse = {
   /**
    * Required Role
    */
-  required_role?: string | null;
+  required_role?: "pg_monitor" | "pg_monitor or superuser" | null;
   /**
    * Restricted
    */
@@ -19499,6 +38134,41 @@ export type DomainsAdminRouterRollbackMigrationRequest = {
    * Reason for rollback
    */
   reason: string;
+};
+
+/**
+ * ProjectedObjectRef
+ */
+export type DomainsMigrationsCompareContractProjectedObjectRef = {
+  /**
+   * Kind
+   */
+  kind:
+    | "schema"
+    | "table"
+    | "column"
+    | "index"
+    | "foreign_key"
+    | "check_constraint"
+    | "unique_constraint"
+    | "primary_key"
+    | "rls_state"
+    | "policy"
+    | "enum_type"
+    | "extension"
+    | "migration";
+  /**
+   * Name
+   */
+  name: string | null;
+  /**
+   * Schema Name
+   */
+  schema_name: string | null;
+  /**
+   * Table Name
+   */
+  table_name: string | null;
 };
 
 /**
@@ -19525,6 +38195,27 @@ export type DomainsMigrationsRouterRollbackMigrationRequest = {
    * Reason
    */
   reason: string;
+};
+
+/**
+ * ProjectedObjectRef
+ *
+ * Stable address for an object in a projected schema response.
+ */
+export type DomainsMigrationsSchemaSimulationProjectedObjectRef = {
+  kind: ProjectedObjectKind;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema Name
+   */
+  schema_name?: string | null;
+  /**
+   * Table Name
+   */
+  table_name?: string | null;
 };
 
 /**
@@ -19564,7 +38255,8 @@ export type DomainsSchemaRouterEditorGrantResponse = {
   /**
    * Privilege Type
    */
-  privilege_type: string;
+  privilege_type:
+    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "MAINTAIN";
 };
 
 /**
@@ -19600,7 +38292,7 @@ export type DomainsSupportRouterGrantResponse = {
   /**
    * Status
    */
-  status: string;
+  status: "pending" | "active" | "revoked" | "denied" | "expired";
   /**
    * Ticket
    */
@@ -19678,6 +38370,12 @@ export type AuditLogApiV1AdminAuditGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Audit Log Api V1 Admin Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -19736,9 +38434,11 @@ export type ListConnectionsApiV1AdminConnectionsGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Connections Api V1 Admin Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -19784,6 +38484,12 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Connection Api V1 Admin Connections  Connection Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -19827,6 +38533,12 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Connection Detail Api V1 Admin Connections  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -19872,6 +38584,12 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
    */
   401: unknown;
   /**
+   * Response 403 Force Unlock Connection Api V1 Admin Connections  Connection Id  Unlock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -19911,10 +38629,19 @@ export type DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Diagnostics Overview Api V1 Admin Diagnostics Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Cooldown active
    */
   429: unknown;
 };
+
+export type DiagnosticsOverviewApiV1AdminDiagnosticsGetError =
+  DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors[keyof DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors];
 
 export type DiagnosticsOverviewApiV1AdminDiagnosticsGetResponses = {
   /**
@@ -19944,6 +38671,12 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Diagnostics Single Api V1 Admin Diagnostics  Check Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Diagnostic check not found
    */
   404: unknown;
@@ -19962,22 +38695,33 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetError =
 
 export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetResponses = {
   /**
+   * Response Diagnostics Single Api V1 Admin Diagnostics  Check Id  Get
+   *
    * Successful Response
    */
-  200: DiagnosticCheckResult;
+  200:
+    | ({
+        check_id: "database_connectivity";
+      } & DatabaseCheckResult)
+    | ({
+        check_id: "redis_connectivity";
+      } & RedisCheckResult)
+    | ({
+        check_id: "pg_dump_runtime";
+      } & PgDumpCheckResult);
 };
 
 export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetResponse =
   DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetResponses[keyof DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetResponses];
 
-export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostData = {
+export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostData = {
   body: RecalculateExtensionsRequest;
   path?: never;
   query?: never;
   url: "/api/v1/admin/extensions/recalculate";
 };
 
-export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors = {
+export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors = {
   /**
    * Malformed request body (not valid JSON)
    */
@@ -19986,6 +38730,12 @@ export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Recalculate Extension Catalog Api V1 Admin Extensions Recalculate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -19996,18 +38746,18 @@ export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErro
   429: HttpValidationError;
 };
 
-export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostError =
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors[keyof RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostErrors];
+export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostError =
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors[keyof RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors];
 
-export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses = {
+export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses = {
   /**
    * Successful Response
    */
   200: AdminExtensionRecalculateResponse;
 };
 
-export type RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponse =
-  RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses[keyof RecalculateExtensionCatalogueApiV1AdminExtensionsRecalculatePostResponses];
+export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponse =
+  RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses[keyof RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostResponses];
 
 export type SetFeatureFlagApiV1AdminFlagsPostData = {
   body: FlagOverrideRequest;
@@ -20025,6 +38775,12 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Feature Flag Api V1 Admin Flags Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -20070,6 +38826,12 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Remove Feature Flag Api V1 Admin Flags  Flag Name   Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20114,6 +38876,12 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List All Invoices Api V1 Admin Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20153,6 +38921,12 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Invoice Api V1 Admin Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invoice not found
    */
@@ -20220,9 +38994,11 @@ export type ListMigrationsApiV1AdminMigrationsGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Migrations Api V1 Admin Migrations Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -20263,6 +39039,12 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Migration Api V1 Admin Migrations  Migration Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Migration not found
    */
@@ -20312,6 +39094,12 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErro
    */
   401: unknown;
   /**
+   * Response 403 Force Apply Migration Api V1 Admin Migrations  Migration Id  Force Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Migration not found
    */
   404: unknown;
@@ -20359,6 +39147,12 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollback Migration Api V1 Admin Migrations  Migration Id  Rollback Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Migration not found
    */
@@ -20408,6 +39202,12 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List All Payments Api V1 Admin Payments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20447,6 +39247,12 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Payment Api V1 Admin Payments  Payment Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Payment not found
    */
@@ -20496,6 +39302,12 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Refund Payment Api V1 Admin Payments  Payment Id  Refund Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Payment not found
    */
   404: unknown;
@@ -20535,6 +39347,12 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Platform Stats Api V1 Admin Stats Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -20569,6 +39387,12 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set System Flag Api V1 Admin System Flags Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -20608,6 +39432,12 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List System Flags Api V1 Admin System Flags List Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -20651,6 +39481,12 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get System Flag Api V1 Admin System Flags  Flag Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20690,6 +39526,12 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get System Setting Api V1 Admin System Settings  Key  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Setting not found
    */
@@ -20739,6 +39581,12 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set System Setting Api V1 Admin System Settings  Key  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20783,6 +39631,12 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Temp Users Api V1 Admin Temp Users Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20821,6 +39675,12 @@ export type CreateTempUserApiV1AdminTempUsersPostErrors = {
    * Unauthorized
    */
   401: unknown;
+  /**
+   * Response 403 Create Temp User Api V1 Admin Temp Users Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation error
    */
@@ -20861,6 +39721,12 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Temp User Api V1 Admin Temp Users  Temp User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Temp user not found
    */
@@ -20918,6 +39784,12 @@ export type ListUsersApiV1AdminUsersGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Users Api V1 Admin Users Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -20956,6 +39828,12 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Bulk Ban Users Api V1 Admin Users Bulk Ban Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -21001,6 +39879,12 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Hard Delete User Api V1 Admin Users  Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -21044,6 +39928,12 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get User Detail Api V1 Admin Users  Target User Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -21089,6 +39979,12 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Api Keys Api V1 Admin Users  Target User Id  Api Keys Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -21132,6 +40028,12 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke User Api Key Api V1 Admin Users  Target User Id  Api Keys  Key Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * API key not found
    */
@@ -21181,6 +40083,12 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Ban Or Unban User Api V1 Admin Users  Target User Id  Ban Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -21229,6 +40137,12 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Impersonate User Api V1 Admin Users  Target User Id  Impersonate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -21273,6 +40187,12 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Verify User Api V1 Admin Users  Target User Id  Verify Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -21316,6 +40236,12 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Export User Data Api V1 Admin Users  User Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -21365,6 +40291,12 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Rate Limit Override Api V1 Admin Users  User Id  Rate Limits Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -21408,6 +40340,12 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Rate Limit Override Api V1 Admin Users  User Id  Rate Limits  Endpoint Pattern  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit override not found
    */
@@ -21473,9 +40411,11 @@ export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Workspaces Api V1 Admin Workspaces Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -21521,6 +40461,12 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Force Delete Workspace Api V1 Admin Workspaces  Workspace Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -21565,6 +40511,12 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Workspace Detail Api V1 Admin Workspaces  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -21608,6 +40560,12 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Ai Balance Api V1 Admin Workspaces  Workspace Id  Ai Credits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -21657,6 +40615,12 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
    */
   401: unknown;
   /**
+   * Response 403 Deduct Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Deduct Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -21705,6 +40669,12 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
    */
   401: unknown;
   /**
+   * Response 403 Grant Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Grant Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -21748,6 +40718,12 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Export Workspace Data Api V1 Admin Workspaces  Workspace Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -21797,6 +40773,12 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
    */
   401: unknown;
   /**
+   * Response 403 Set Workspace Subdomain Api V1 Admin Workspaces  Workspace Id  Subdomain Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -21845,6 +40827,12 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteE
    */
   401: unknown;
   /**
+   * Response 403 Cancel Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -21884,6 +40872,12 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No subscription found
    */
@@ -21933,6 +40927,12 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
    */
   401: unknown;
   /**
+   * Response 403 Transfer Workspace Api V1 Admin Workspaces  Workspace Id  Transfer Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace or new owner not found
    */
   404: unknown;
@@ -21971,6 +40971,12 @@ export type ListAllChatSessionsApiV1AiChatSessionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List All Chat Sessions Api V1 Ai Chat Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -22011,6 +41017,12 @@ export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22055,6 +41067,12 @@ export type GetChatSessionApiV1AiChatSessionsSessionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22104,6 +41122,12 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22138,6 +41162,12 @@ export type GetQuotaStatusApiV1AiQuotaGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Quota Status Api V1 Ai Quota Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -22202,6 +41232,12 @@ export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError
    */
   401: unknown;
   /**
+   * Response 403 List Chat Sessions For Connection Api V1 Ai  Connection Id  Chat Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22249,6 +41285,12 @@ export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostErrors =
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22298,6 +41340,12 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22342,6 +41390,12 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22385,6 +41439,12 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Register Ai Structured Schema Change Api V1 Ai  Connection Id  Schema Change Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22432,6 +41492,12 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22475,6 +41541,12 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Register Ai Sql Migration Api V1 Ai  Connection Id  Sql Migration Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22520,6 +41592,12 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22563,6 +41641,12 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22626,9 +41710,11 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
    */
   401: unknown;
   /**
-   * Workspace context, admin scope and owner or admin role required
+   * Response 403 List Workspace Audit Api V1 Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22708,6 +41794,12 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Request Email Change Api V1 Auth Change Email Request Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22750,6 +41842,12 @@ export type ChangePasswordApiV1AuthChangePasswordPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Change Password Api V1 Auth Change Password Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22833,9 +41931,11 @@ export type LoginApiV1AuthLoginPostErrors = {
    */
   401: unknown;
   /**
-   * Account inactive or pending verification
+   * Response 403 Login Api V1 Auth Login Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -22880,6 +41980,12 @@ export type LogoutApiV1AuthLogoutPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Logout Api V1 Auth Logout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -22915,6 +42021,12 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Logout All Api V1 Auth Logout All Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -22949,6 +42061,12 @@ export type RefreshTokensApiV1AuthRefreshPostErrors = {
    * Invalid token
    */
   401: unknown;
+  /**
+   * Response 403 Refresh Tokens Api V1 Auth Refresh Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -23149,6 +42267,12 @@ export type ImportSignedBackupApiV1BackupsImportPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Import Signed Backup Api V1 Backups Import Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23188,6 +42312,12 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Restore session not found in this workspace
    */
@@ -23234,6 +42364,12 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      */
     401: unknown;
     /**
+     * Response 403 Abort Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Abort Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23276,6 +42412,12 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -23320,6 +42462,12 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
      */
     401: unknown;
     /**
+     * Response 403 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23362,6 +42510,12 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -23410,6 +42564,12 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
      */
     401: unknown;
     /**
+     * Response 403 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23456,6 +42616,12 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      */
     401: unknown;
     /**
+     * Response 403 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23497,6 +42663,12 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Restore Job Status Api V1 Backups Restore  Job Id  Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Restore job not found or expired
    */
   404: unknown;
@@ -23536,6 +42708,12 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Disable Storage Config Api V1 Backups Storage Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -23566,6 +42744,12 @@ export type GetStorageConfigApiV1BackupsStorageGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Storage Config Api V1 Backups Storage Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -23601,6 +42785,12 @@ export type SetStorageConfigApiV1BackupsStoragePutErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Storage Config Api V1 Backups Storage Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -23641,6 +42831,12 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Rotate Storage Credentials Api V1 Backups Storage Credentials Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23680,6 +42876,12 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Storage Limit Api V1 Backups Storage Limit Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23714,6 +42916,12 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Storage Summary Api V1 Backups Storage Summary Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -23760,6 +42968,12 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Backups Api V1 Backups  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23804,6 +43018,12 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23847,6 +43067,12 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Diff Backups Endpoint Api V1 Backups  Connection Id  Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -23899,6 +43125,12 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
    */
   401: unknown;
   /**
+   * Response 403 List Restore Sessions Endpoint Api V1 Backups  Connection Id  Restore Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found in this workspace
    */
   404: unknown;
@@ -23943,6 +43175,12 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Schedule Api V1 Backups  Connection Id  Schedule Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -23982,6 +43220,12 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Schedule Api V1 Backups  Connection Id  Schedule Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24027,6 +43271,12 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Or Update Schedule Api V1 Backups  Connection Id  Schedule Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24071,6 +43321,12 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24114,6 +43370,12 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Backup Api V1 Backups  Connection Id   Backup Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24166,6 +43428,12 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24210,6 +43478,12 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Backup Health Api V1 Backups  Connection Id   Backup Id  Health Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24253,6 +43527,12 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Trigger Full Restore Drill Api V1 Backups  Connection Id   Backup Id  Health Drill Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24304,6 +43584,12 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
      */
     401: unknown;
     /**
+     * Response 403 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -24352,6 +43638,12 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24402,6 +43694,12 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
    */
   401: unknown;
   /**
+   * Response 403 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24451,6 +43749,12 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
      */
     401: unknown;
     /**
+     * Response 403 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -24487,6 +43791,12 @@ export type PersonalBillingAccountApiV1BillingBillingAccountGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Personal Billing Account Api V1 Billing Billing Account Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -24521,6 +43831,12 @@ export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Personal Billing Account Update Api V1 Billing Billing Account Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24560,6 +43876,12 @@ export type CheckoutApiV1BillingCheckoutPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Checkout Api V1 Billing Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24604,6 +43926,12 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Checkout Authorize Api V1 Billing Checkout  Checkout Intent Id  Authorize Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Checkout is not awaiting this authorization kind
    */
@@ -24653,6 +43981,12 @@ export type UserInvoicesApiV1BillingInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 User Invoices Api V1 Billing Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24695,6 +44029,12 @@ export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 User Invoice Api V1 Billing Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24734,6 +44074,12 @@ export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 User Invoice Pdf Api V1 Billing Invoices  Invoice Id  Pdf Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24775,6 +44121,12 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Limits Api V1 Billing Limits  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24814,6 +44166,12 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Billing Me Api V1 Billing Me  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24859,6 +44217,12 @@ export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Payment Instrument List Api V1 Billing Payment Instruments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -24900,9 +44264,11 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
    */
   401: unknown;
   /**
-   * Caller is not an interactive authenticated user.
+   * Response 403 Payment Instrument Create Api V1 Billing Payment Instruments Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Provider fingerprint belongs to another user, or idempotency key conflicts.
    */
@@ -24920,6 +44286,9 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
    */
   503: unknown;
 };
+
+export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostError =
+  PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors[keyof PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors];
 
 export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostResponses = {
   /**
@@ -24948,6 +44317,12 @@ export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDel
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Payment Instrument Delete Api V1 Billing Payment Instruments  Instrument Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -24988,6 +44363,12 @@ export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Payment Instrument Get Api V1 Billing Payment Instruments  Instrument Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25142,6 +44523,12 @@ export type CreateIntentApiV1BillingPurchaseIntentsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Intent Api V1 Billing Purchase Intents Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25181,6 +44568,12 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Read Intent Api V1 Billing Purchase Intents  Intent Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Purchase intent not found or not visible to caller
    */
@@ -25230,6 +44623,12 @@ export type RolloutControlsApiV1BillingRolloutControlsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Rollout Controls Api V1 Billing Rollout Controls Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25268,6 +44667,12 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Create Api V1 Billing Rollout Controls Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rollout control with this key and scope already exists
    */
@@ -25322,6 +44727,12 @@ export type RolloutControlApiV1BillingRolloutControlsKeyGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Rollout Control Api V1 Billing Rollout Controls  Key  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25374,6 +44785,12 @@ export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Update Api V1 Billing Rollout Controls  Key  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25431,6 +44848,12 @@ export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Audit Api V1 Billing Rollout Controls  Key  Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25512,6 +44935,12 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Workspace Slots Api V1 Billing Workspace Slots Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -25547,6 +44976,12 @@ export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Workspace Slot Checkout Api V1 Billing Workspace Slots Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25581,6 +45016,12 @@ export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Slot Ledger Api V1 Billing Workspace Slots Ledger Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -25619,6 +45060,12 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Ai Credits Api V1 Billing Workspace  Workspace Id  Ai Credits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25669,6 +45116,12 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
    */
   401: unknown;
   /**
+   * Response 403 Ai Credit Grants Api V1 Billing Workspace  Workspace Id  Ai Credits Grants Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25712,6 +45165,12 @@ export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChec
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Ai Refill Checkout Api V1 Billing Workspace  Workspace Id  Ai Credits Refills Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25767,6 +45226,12 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Ai Credit Usage Api V1 Billing Workspace  Workspace Id  Ai Credits Usage Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25806,6 +45271,12 @@ export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccoun
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Billing Account Api V1 Billing Workspace  Workspace Id  Billing Account Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -25851,6 +45322,12 @@ export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBilling
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Workspace Billing Account Update Api V1 Billing Workspace  Workspace Id  Billing Account Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -25902,6 +45379,12 @@ export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Invoices Api V1 Billing Workspace  Workspace Id  Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25948,6 +45431,12 @@ export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Invoice Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -25991,6 +45480,12 @@ export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Invoice Pdf Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Pdf Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26041,6 +45536,12 @@ export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Payments Api V1 Billing Workspace  Workspace Id  Payments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26087,6 +45588,12 @@ export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Payment Api V1 Billing Workspace  Workspace Id  Payments  Payment Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26131,6 +45638,12 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Intents Api V1 Billing Workspace  Workspace Id  Purchase Intents Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found or caller is not an owner/admin
    */
@@ -26178,6 +45691,12 @@ export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Subscription Api V1 Billing Workspace  Workspace Id  Subscription Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26222,6 +45741,12 @@ export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancel
    */
   401: unknown;
   /**
+   * Response 403 Subscription Cancel Api V1 Billing Workspace  Workspace Id  Subscription Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26265,6 +45790,12 @@ export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDow
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Subscription Downgrade Api V1 Billing Workspace  Workspace Id  Subscription Downgrade Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26314,6 +45845,12 @@ export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResume
    */
   401: unknown;
   /**
+   * Response 403 Subscription Resume Api V1 Billing Workspace  Workspace Id  Subscription Resume Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26357,6 +45894,12 @@ export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgra
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Subscription Upgrade Api V1 Billing Workspace  Workspace Id  Subscription Upgrade Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26402,6 +45945,12 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Connections Api V1 Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26441,6 +45990,12 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Connection Api V1 Connections Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26476,9 +46031,11 @@ export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
    */
   401: unknown;
   /**
-   * Share-link guests cannot read the workspace summary
+   * Response 403 Get Workspace Summary Api V1 Connections Summary Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -26514,6 +46071,12 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Test Connection Api V1 Connections Test Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26555,6 +46118,12 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Connection Api V1 Connections  Connection Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26594,6 +46163,12 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Connection Api V1 Connections  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26639,6 +46214,12 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Update Connection Api V1 Connections  Connection Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26683,6 +46264,12 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    */
   401: unknown;
   /**
+   * Response 403 Reonboard Connection Baseline Api V1 Connections  Connection Id  Baseline Reonboard Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26724,6 +46311,12 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
    */
   401: unknown;
   /**
+   * Response 403 Retry Connection Baseline Api V1 Connections  Connection Id  Baseline Retry Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26763,6 +46356,12 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26808,6 +46407,12 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
    */
   401: unknown;
   /**
+   * Response 403 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26847,6 +46452,12 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Connection Presence Heartbeat Api V1 Connections  Connection Id  Heartbeat Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26888,6 +46499,12 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Ping Connection Api V1 Connections  Connection Id  Ping Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -26927,6 +46544,12 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Refresh Connection Api V1 Connections  Connection Id  Refresh Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -26972,6 +46595,12 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
    */
   401: unknown;
   /**
+   * Response 403 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27011,6 +46640,12 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List All Extensions Api V1 Extensions  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -27056,6 +46691,12 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Enable Api V1 Extensions  Connection Id  Enable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27095,6 +46736,12 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Installed Api V1 Extensions  Connection Id  Installed Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -27156,6 +46803,12 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Disable Api V1 Extensions  Connection Id   Extension Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27202,6 +46855,12 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Extension Api V1 Extensions  Connection Id   Extension Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27241,9 +46900,11 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Promotion Environments Api V1 Migrations Environments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27288,9 +46949,11 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Promotion Environment Api V1 Migrations Environments Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27344,9 +47007,11 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Delete Promotion Environment Api V1 Migrations Environments  Environment Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27400,9 +47065,11 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Promotion Environment Api V1 Migrations Environments  Environment Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27456,9 +47123,11 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27512,9 +47181,11 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Apply Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27568,9 +47239,11 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Promotion Bundle Api V1 Migrations Promotion Runs  Promotion Run Id  Bundle Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27624,9 +47297,11 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Cancel Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27680,9 +47355,11 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Check Promotion Drift Api V1 Migrations Promotion Runs  Promotion Run Id  Drift Check Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27736,9 +47413,11 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Import Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Import Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27807,6 +47486,12 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Migrations Api V1 Migrations  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27853,6 +47538,12 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Migration Api V1 Migrations  Connection Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -27897,9 +47588,11 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Rollout Diagnostics Api V1 Migrations  Connection Id  Admin Diagnostics Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -27961,6 +47654,12 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -28006,6 +47705,12 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Apply Status Api V1 Migrations  Connection Id  Apply Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -28074,9 +47779,11 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Apply Windows Api V1 Migrations  Connection Id  Apply Windows Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28130,9 +47837,11 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28191,9 +47900,11 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Delete Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Delete
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -28252,9 +47963,11 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28344,9 +48057,11 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Approval Requests Api V1 Migrations  Connection Id  Approval Requests Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28396,6 +48111,12 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Pending Conflicts Api V1 Migrations  Connection Id  Conflicts Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -28439,6 +48160,12 @@ export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Adopt Live Drift Api V1 Migrations  Connection Id  Drift Adopt Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -28515,9 +48242,11 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Governance Events Api V1 Migrations  Connection Id  Events Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28571,9 +48300,11 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Verify Migration Governance Events Api V1 Migrations  Connection Id  Events Verify Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28633,9 +48364,11 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Update Migration Event Retention Api V1 Migrations  Connection Id  Events  Event Id  Retention Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -28721,9 +48454,11 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Force Audits Api V1 Migrations  Connection Id  Force Audits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28783,9 +48518,11 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Update Force Audit Retention Api V1 Migrations  Connection Id  Force Audits  Audit Id  Retention Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -28849,9 +48586,11 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28910,9 +48649,11 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Put Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -28997,9 +48738,11 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Notifications Api V1 Migrations  Connection Id  Notifications Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -29053,9 +48796,11 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Claim Migration Notifications Api V1 Migrations  Connection Id  Notifications Claim Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -29112,9 +48857,11 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Dispatch Migration Notifications Api V1 Migrations  Connection Id  Notifications Dispatch Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29175,9 +48922,11 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Cancel Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Cancel Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29202,9 +48951,44 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
 export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPostResponses =
   {
     /**
+     * Response Cancel Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Cancel Post
+     *
      * Successful Response
      */
-    200: NotificationOutboxResponse;
+    200:
+      | ({
+          notification_type: "approval_requested";
+        } & ApprovalRequestedNotification)
+      | ({
+          notification_type: "approval_completed" | "approval_rejected";
+        } & ApprovalStatusNotification)
+      | ({
+          notification_type: "approval_reminder";
+        } & ApprovalReminderNotification)
+      | ({
+          notification_type: "approval_comment";
+        } & ApprovalCommentNotification)
+      | ({
+          notification_type: "force_apply";
+        } & ForceApplyNotification)
+      | ({
+          notification_type: "blocked_apply";
+        } & BlockedApplyNotification)
+      | ({
+          notification_type: "failed_apply";
+        } & FailedApplyNotification)
+      | ({
+          notification_type: "promotion_status_changed";
+        } & PromotionStatusNotification)
+      | ({
+          notification_type: "external_drift_detected";
+        } & ExternalDriftNotification)
+      | ({
+          notification_type: "migration_series_created";
+        } & SeriesCreatedNotification)
+      | ({
+          notification_type: "legacy_unclassified";
+        } & LegacyNotification);
   };
 
 export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPostResponse =
@@ -29238,9 +49022,11 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Dead Letter Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Dead Letter Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29265,9 +49051,44 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
 export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPostResponses =
   {
     /**
+     * Response Dead Letter Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Dead Letter Post
+     *
      * Successful Response
      */
-    200: NotificationOutboxResponse;
+    200:
+      | ({
+          notification_type: "approval_requested";
+        } & ApprovalRequestedNotification)
+      | ({
+          notification_type: "approval_completed" | "approval_rejected";
+        } & ApprovalStatusNotification)
+      | ({
+          notification_type: "approval_reminder";
+        } & ApprovalReminderNotification)
+      | ({
+          notification_type: "approval_comment";
+        } & ApprovalCommentNotification)
+      | ({
+          notification_type: "force_apply";
+        } & ForceApplyNotification)
+      | ({
+          notification_type: "blocked_apply";
+        } & BlockedApplyNotification)
+      | ({
+          notification_type: "failed_apply";
+        } & FailedApplyNotification)
+      | ({
+          notification_type: "promotion_status_changed";
+        } & PromotionStatusNotification)
+      | ({
+          notification_type: "external_drift_detected";
+        } & ExternalDriftNotification)
+      | ({
+          notification_type: "migration_series_created";
+        } & SeriesCreatedNotification)
+      | ({
+          notification_type: "legacy_unclassified";
+        } & LegacyNotification);
   };
 
 export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPostResponse =
@@ -29301,9 +49122,11 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Mark Migration Notification Failed Api V1 Migrations  Connection Id  Notifications  Notification Id  Failed Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29328,9 +49151,44 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
 export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificationsNotificationIdFailedPostResponses =
   {
     /**
+     * Response Mark Migration Notification Failed Api V1 Migrations  Connection Id  Notifications  Notification Id  Failed Post
+     *
      * Successful Response
      */
-    200: NotificationOutboxResponse;
+    200:
+      | ({
+          notification_type: "approval_requested";
+        } & ApprovalRequestedNotification)
+      | ({
+          notification_type: "approval_completed" | "approval_rejected";
+        } & ApprovalStatusNotification)
+      | ({
+          notification_type: "approval_reminder";
+        } & ApprovalReminderNotification)
+      | ({
+          notification_type: "approval_comment";
+        } & ApprovalCommentNotification)
+      | ({
+          notification_type: "force_apply";
+        } & ForceApplyNotification)
+      | ({
+          notification_type: "blocked_apply";
+        } & BlockedApplyNotification)
+      | ({
+          notification_type: "failed_apply";
+        } & FailedApplyNotification)
+      | ({
+          notification_type: "promotion_status_changed";
+        } & PromotionStatusNotification)
+      | ({
+          notification_type: "external_drift_detected";
+        } & ExternalDriftNotification)
+      | ({
+          notification_type: "migration_series_created";
+        } & SeriesCreatedNotification)
+      | ({
+          notification_type: "legacy_unclassified";
+        } & LegacyNotification);
   };
 
 export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificationsNotificationIdFailedPostResponse =
@@ -29364,9 +49222,11 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Retry Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Retry Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29391,9 +49251,44 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
 export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostResponses =
   {
     /**
+     * Response Retry Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Retry Post
+     *
      * Successful Response
      */
-    200: NotificationOutboxResponse;
+    200:
+      | ({
+          notification_type: "approval_requested";
+        } & ApprovalRequestedNotification)
+      | ({
+          notification_type: "approval_completed" | "approval_rejected";
+        } & ApprovalStatusNotification)
+      | ({
+          notification_type: "approval_reminder";
+        } & ApprovalReminderNotification)
+      | ({
+          notification_type: "approval_comment";
+        } & ApprovalCommentNotification)
+      | ({
+          notification_type: "force_apply";
+        } & ForceApplyNotification)
+      | ({
+          notification_type: "blocked_apply";
+        } & BlockedApplyNotification)
+      | ({
+          notification_type: "failed_apply";
+        } & FailedApplyNotification)
+      | ({
+          notification_type: "promotion_status_changed";
+        } & PromotionStatusNotification)
+      | ({
+          notification_type: "external_drift_detected";
+        } & ExternalDriftNotification)
+      | ({
+          notification_type: "migration_series_created";
+        } & SeriesCreatedNotification)
+      | ({
+          notification_type: "legacy_unclassified";
+        } & LegacyNotification);
   };
 
 export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostResponse =
@@ -29427,9 +49322,11 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Mark Migration Notification Sent Api V1 Migrations  Connection Id  Notifications  Notification Id  Sent Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -29454,9 +49351,44 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponses =
   {
     /**
+     * Response Mark Migration Notification Sent Api V1 Migrations  Connection Id  Notifications  Notification Id  Sent Post
+     *
      * Successful Response
      */
-    200: NotificationOutboxResponse;
+    200:
+      | ({
+          notification_type: "approval_requested";
+        } & ApprovalRequestedNotification)
+      | ({
+          notification_type: "approval_completed" | "approval_rejected";
+        } & ApprovalStatusNotification)
+      | ({
+          notification_type: "approval_reminder";
+        } & ApprovalReminderNotification)
+      | ({
+          notification_type: "approval_comment";
+        } & ApprovalCommentNotification)
+      | ({
+          notification_type: "force_apply";
+        } & ForceApplyNotification)
+      | ({
+          notification_type: "blocked_apply";
+        } & BlockedApplyNotification)
+      | ({
+          notification_type: "failed_apply";
+        } & FailedApplyNotification)
+      | ({
+          notification_type: "promotion_status_changed";
+        } & PromotionStatusNotification)
+      | ({
+          notification_type: "external_drift_detected";
+        } & ExternalDriftNotification)
+      | ({
+          notification_type: "migration_series_created";
+        } & SeriesCreatedNotification)
+      | ({
+          notification_type: "legacy_unclassified";
+        } & LegacyNotification);
   };
 
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostResponse =
@@ -29483,6 +49415,12 @@ export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -29528,6 +49466,12 @@ export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError
    */
   401: unknown;
   /**
+   * Response 403 Plan Compensating Rewind Api V1 Migrations  Connection Id  Rewind Plan Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -29571,6 +49515,12 @@ export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Simulate Rewind Plan Api V1 Migrations  Connection Id  Rewind Plan Simulate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -29620,6 +49570,12 @@ export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrat
    */
   401: unknown;
   /**
+   * Response 403 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -29668,6 +49624,12 @@ export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrati
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Simulate Rollback To Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Simulate Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -29733,6 +49695,12 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Migration Series Api V1 Migrations  Connection Id  Series Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -29777,9 +49745,11 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Migration Series Api V1 Migrations  Connection Id  Series Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -29852,6 +49822,12 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Get Migration Series Tree Api V1 Migrations  Connection Id  Series Tree Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -29900,9 +49876,11 @@ export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Delete Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -29956,6 +49934,12 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Get Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -30004,9 +49988,11 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30069,9 +50055,11 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Activate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Activate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30133,9 +50121,11 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Archive Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Archive Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30196,9 +50186,11 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Restore Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Restore Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30256,6 +50248,12 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
    */
   401: unknown;
   /**
+   * Response 403 Simulate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Simulate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -30307,6 +50305,12 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
      */
     401: unknown;
     /**
+     * Response 403 Compare Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Compare  Target Series Id  Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -30356,9 +50360,11 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Merge Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30423,9 +50429,11 @@ export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeries
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Get Series Merge Conflicts Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Conflicts  Target Series Id  Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -30484,9 +50492,11 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Rebase Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Rebase Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -30541,6 +50551,12 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Validate Migration Api V1 Migrations  Connection Id  Validate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -30585,6 +50601,12 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -30628,6 +50650,12 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Migration Api V1 Migrations  Connection Id   Migration Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -30683,6 +50711,12 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -30740,9 +50774,11 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Cancel Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Cancel Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -30822,9 +50858,11 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 List Migration Approval Comments Api V1 Migrations  Connection Id   Migration Id  Approval Comments Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -30885,9 +50923,11 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Comment Api V1 Migrations  Connection Id   Migration Id  Approval Comments Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -30948,9 +50988,11 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Requests Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31011,9 +51053,11 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Review Api V1 Migrations  Connection Id   Migration Id  Approval Reviews Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31074,9 +51118,11 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Get Migration Approval Status Api V1 Migrations  Connection Id   Migration Id  Approval Status Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31140,9 +51186,11 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Conflict Diff Api V1 Migrations  Connection Id   Migration Id  Conflict Diff Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -31203,9 +51251,11 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31260,6 +51310,12 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Export Migration Api V1 Migrations  Connection Id   Migration Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -31307,6 +51363,12 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Resolve Conflict Api V1 Migrations  Connection Id   Migration Id  Resolve Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -31358,6 +51420,12 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostE
    */
   401: unknown;
   /**
+   * Response 403 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -31406,9 +51474,11 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Split Migration Api V1 Migrations  Connection Id   Migration Id  Split Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -31468,9 +51538,11 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Suggest Rename Resolution Api V1 Migrations  Connection Id   Migration Id  Suggest Rename Resolution Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31531,9 +51603,11 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Promotion Run Api V1 Migrations  Source Connection Id  Series  Series Id  Promotion Runs Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -31589,6 +51663,12 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Bloat Estimates Api V1 Monitoring  Connection Id  Bloat Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -31628,6 +51708,12 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Cache Stats Api V1 Monitoring  Connection Id  Cache Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -31669,6 +51755,12 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Checkpoint Stats Api V1 Monitoring  Connection Id  Checkpoints Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -31708,6 +51800,12 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Connection Stats Api V1 Monitoring  Connection Id  Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -31763,9 +51861,11 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
      */
     401: unknown;
     /**
-     * Plan too low, role below editor, or read-only connection (code READ_ONLY_CONNECTION)
+     * Response 403 Execute Finding Action Api V1 Monitoring  Connection Id  Findings  Metric  Actions Execute Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: unknown;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Connection, metric or action not found
      */
@@ -31826,6 +51926,12 @@ export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricAction
      */
     401: unknown;
     /**
+     * Response 403 Preview Finding Actions Api V1 Monitoring  Connection Id  Findings  Metric  Actions Preview Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -31872,6 +51978,12 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Health Report Api V1 Monitoring  Connection Id  Health Report Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -31916,6 +52028,12 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Snapshot History Api V1 Monitoring  Connection Id  History Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -31962,6 +52080,12 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Index Stats Api V1 Monitoring  Connection Id  Indexes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32002,6 +52126,12 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Active Locks Api V1 Monitoring  Connection Id  Locks Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32041,6 +52171,12 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Overview Api V1 Monitoring  Connection Id  Overview Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32091,6 +52227,12 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Slow Queries Api V1 Monitoring  Connection Id  Queries Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32140,6 +52282,12 @@ export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPos
    */
   401: unknown;
   /**
+   * Response 403 Get Index Recommendations Api V1 Monitoring  Connection Id  Recommendations Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32184,6 +52332,12 @@ export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPo
    */
   401: unknown;
   /**
+   * Response 403 Apply Recommendation Api V1 Monitoring  Connection Id  Recommendations Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32223,6 +52377,12 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Replication Lag Api V1 Monitoring  Connection Id  Replication Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32269,6 +52429,12 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Seq Scan Stats Api V1 Monitoring  Connection Id  Seq Scans Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32314,6 +52480,12 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Table Sizes Api V1 Monitoring  Connection Id  Tables Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32354,6 +52526,12 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Temp File Usage Api V1 Monitoring  Connection Id  Temp Files Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32393,6 +52571,12 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Long Running Txns Api V1 Monitoring  Connection Id  Transactions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32439,6 +52623,12 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Vacuum Health Api V1 Monitoring  Connection Id  Vacuum Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32478,6 +52668,12 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Xid Wraparound Api V1 Monitoring  Connection Id  Xid Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32539,6 +52735,12 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Notifications Api V1 Notifications Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32581,6 +52783,12 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Mark All Notifications Read Api V1 Notifications Read All Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32616,6 +52824,12 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Empty Notification Trash Api V1 Notifications Trash Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -32646,6 +52860,12 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Unread Count Api V1 Notifications Unread Count Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -32682,6 +52902,12 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Soft Delete User Notification Api V1 Notifications  Notification Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Notification not found
    */
@@ -32727,6 +52953,12 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
    */
   401: unknown;
   /**
+   * Response 403 Hard Delete User Notification Api V1 Notifications  Notification Id  Hard Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32771,6 +53003,12 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
    */
   401: unknown;
   /**
+   * Response 403 Toggle Notification Pin Api V1 Notifications  Notification Id  Pin Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32810,6 +53048,12 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Mark Notification Read Api V1 Notifications  Notification Id  Read Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32851,6 +53095,12 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
    */
   401: unknown;
   /**
+   * Response 403 Restore User Notification Api V1 Notifications  Notification Id  Restore Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32890,6 +53140,12 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Mark Notification Unread Api V1 Notifications  Notification Id  Unread Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -32935,6 +53191,12 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Cancel Query Api V1 Query  Connection Id  Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -32978,6 +53240,12 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Describe Result Columns Api V1 Query  Connection Id  Describe Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33023,9 +53291,11 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
    */
   401: unknown;
   /**
-   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   * Response 403 Execute Query Api V1 Query  Connection Id  Execute Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found in this workspace.
    */
@@ -33083,9 +53353,11 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
    */
   401: unknown;
   /**
-   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   * Response 403 Explain Query Api V1 Query  Connection Id  Explain Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found in this workspace.
    */
@@ -33143,6 +53415,12 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33182,6 +53460,12 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Clear History Api V1 Query  Connection Id  History Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33232,6 +53516,12 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get History Api V1 Query  Connection Id  History Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33271,6 +53561,12 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Saved Api V1 Query  Connection Id  Saved Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33316,6 +53612,12 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Save Query Api V1 Query  Connection Id  Saved Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33360,6 +53662,12 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Saved Query Api V1 Query  Connection Id  Saved  Query Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33403,6 +53711,12 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Stream Query Api V1 Query  Connection Id  Stream Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33451,7 +53765,7 @@ export type ListColumnTypesApiV1SchemaColumnTypesGetResponses = {
   /**
    * Successful Response
    */
-  200: ColumnTypeCatalogue;
+  200: ColumnTypeCatalog;
 };
 
 export type ListColumnTypesApiV1SchemaColumnTypesGetResponse =
@@ -33473,6 +53787,12 @@ export type RequestSchemaDiffApiV1SchemaDiffPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Request Schema Diff Api V1 Schema Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33513,6 +53833,12 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Diff Status Api V1 Schema Diff  Job Id  Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Job not found or expired
    */
@@ -33565,7 +53891,7 @@ export type ListIndexMethodsApiV1SchemaIndexMethodsGetResponses = {
   /**
    * Successful Response
    */
-  200: IndexMethodCatalogue;
+  200: IndexMethodCatalog;
 };
 
 export type ListIndexMethodsApiV1SchemaIndexMethodsGetResponse =
@@ -33625,6 +53951,12 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Full Snapshot Api V1 Schema  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33641,7 +53973,7 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetResponses = {
   /**
    * Successful Response
    */
-  200: SchemaSnapshot;
+  200: SchemaSnapshotOutput;
 };
 
 export type GetFullSnapshotApiV1SchemaConnectionIdGetResponse =
@@ -33669,6 +54001,12 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Access Matrix Api V1 Schema  Connection Id  Access Matrix Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33714,6 +54052,12 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors 
    */
   401: unknown;
   /**
+   * Response 403 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33757,6 +54101,12 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Drop Column Api V1 Schema  Connection Id  Columns Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33802,6 +54152,12 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Alter Column Api V1 Schema  Connection Id  Columns Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33845,6 +54201,12 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Column Api V1 Schema  Connection Id  Columns Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -33895,6 +54257,12 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Constraints Api V1 Schema  Connection Id  Constraints Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33939,6 +54307,12 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    */
   401: unknown;
   /**
+   * Response 403 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -33982,6 +54356,12 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34031,6 +54411,12 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    */
   401: unknown;
   /**
+   * Response 403 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34079,6 +54465,12 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    */
   401: unknown;
   /**
+   * Response 403 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34124,6 +54516,12 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34167,6 +54565,12 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34215,6 +54619,12 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34269,6 +54679,12 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetErro
    */
   401: unknown;
   /**
+   * Response 403 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34312,6 +54728,12 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Diff Live Schemas Api V1 Schema  Connection Id  Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34357,6 +54779,12 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
    */
   401: unknown;
   /**
+   * Response 403 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34401,6 +54829,12 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Diff Live Against Sql Api V1 Schema  Connection Id  Diff Against Sql Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34444,6 +54878,12 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Diff Migration Api V1 Schema  Connection Id  Diff Migration Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34490,6 +54930,12 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Enums Api V1 Schema  Connection Id  Enums Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34533,6 +54979,12 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Enum Api V1 Schema  Connection Id  Enums Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34582,6 +55034,12 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34630,6 +55088,12 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    */
   401: unknown;
   /**
+   * Response 403 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34677,6 +55141,12 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34731,6 +55201,12 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteEr
    */
   401: unknown;
   /**
+   * Response 403 Drop Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values  Value  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34776,6 +55252,12 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Export Schema Sql Api V1 Schema  Connection Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34819,6 +55301,12 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -34864,6 +55352,12 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Grant Privilege Api V1 Schema  Connection Id  Grants Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34908,6 +55402,12 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Migration History Diff Api V1 Schema  Connection Id  History Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -34951,6 +55451,12 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Index Api V1 Schema  Connection Id  Indexes Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35023,6 +55529,12 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35071,6 +55583,12 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    */
   401: unknown;
   /**
+   * Response 403 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35113,7 +55631,21 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetD
     /**
      * Object Type
      */
-    object_type?: string | null;
+    object_type?:
+      | "schema"
+      | "table"
+      | "column"
+      | "index"
+      | "foreign_key"
+      | "check_constraint"
+      | "unique_constraint"
+      | "primary_key"
+      | "rls_state"
+      | "policy"
+      | "enum_type"
+      | "extension"
+      | "migration"
+      | null;
     /**
      * Object Name
      */
@@ -35127,6 +55659,12 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Pending Changes For Object Api V1 Schema  Connection Id  Pending Changes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35176,6 +55714,12 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Projected Schema Api V1 Schema  Connection Id  Projected Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35234,6 +55778,12 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Schema Epochs Api V1 Schema  Connection Id  Schema Epochs Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35273,6 +55823,12 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Schemas Api V1 Schema  Connection Id  Schemas Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35319,6 +55875,12 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Sequences Api V1 Schema  Connection Id  Sequences Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35362,6 +55924,12 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Sequence Api V1 Schema  Connection Id  Sequences Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35411,6 +55979,12 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    */
   401: unknown;
   /**
+   * Response 403 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35459,6 +56033,12 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35513,6 +56093,12 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    */
   401: unknown;
   /**
+   * Response 403 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35557,6 +56143,12 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Capture Pre Edit Snapshot Api V1 Schema  Connection Id  Snapshot Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35603,6 +56195,12 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Tables Api V1 Schema  Connection Id  Tables Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35646,6 +56244,12 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Table Api V1 Schema  Connection Id  Tables Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -35726,6 +56330,12 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -35774,6 +56384,12 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Table Api V1 Schema  Connection Id  Tables  Table Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35826,6 +56442,12 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35881,6 +56503,12 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      */
     401: unknown;
     /**
+     * Response 403 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -35929,6 +56557,12 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -35993,6 +56627,12 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
    */
   401: unknown;
   /**
+   * Response 403 Export Table Structure Api V1 Schema  Connection Id  Tables  Table Name  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -36041,6 +56681,12 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Table Grants Api V1 Schema  Connection Id  Tables  Table Name  Grants Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -36091,6 +56737,12 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetEr
    */
   401: unknown;
   /**
+   * Response 403 List Table Policies Api V1 Schema  Connection Id  Tables  Table Name  Policies Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -36138,6 +56790,12 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -36195,6 +56853,12 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    */
   401: unknown;
   /**
+   * Response 403 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -36250,6 +56914,12 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -36308,6 +56978,12 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetE
    */
   401: unknown;
   /**
+   * Response 403 Get Projected Table Api V1 Schema  Connection Id  Tables  Table Name  Projected Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -36359,6 +57035,12 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
      */
     401: unknown;
     /**
+     * Response 403 List Referencing Foreign Keys Api V1 Schema  Connection Id  Tables  Table Name  Referencing Foreign Keys Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -36408,6 +57090,12 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    */
   401: unknown;
   /**
+   * Response 403 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -36455,6 +57143,12 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -36508,6 +57202,12 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    */
   401: unknown;
   /**
+   * Response 403 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -36559,6 +57259,12 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -36612,6 +57318,12 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    */
   401: unknown;
   /**
+   * Response 403 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -36664,9 +57376,11 @@ export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 List Access Requests Api V1 Support Access Requests Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -36707,9 +57421,11 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Request Access Api V1 Support Access Requests Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -36759,9 +57475,11 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Read Access Request Api V1 Support Access Requests  Grant Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found, or not yours
    */
@@ -36811,9 +57529,11 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Verify Access Code Api V1 Support Access Requests  Grant Id  Verify Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found
    */
@@ -36885,9 +57605,11 @@ export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 List Cases Api V1 Support Account Recovery Cases Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -36928,9 +57650,11 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the account cannot be recovered
+   * Response 403 Open Case Api V1 Support Account Recovery Cases Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -36976,9 +57700,11 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Get Case Api V1 Support Account Recovery Cases  Case Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37024,9 +57750,11 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Close Case Api V1 Support Account Recovery Cases  Case Id  Close Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37072,9 +57800,11 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 List Email Changes Api V1 Support Account Recovery Cases  Case Id  Email Changes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37124,9 +57854,11 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Request Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37180,9 +57912,11 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Read Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case or email change not found
    */
@@ -37235,9 +57969,11 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
      */
     401: unknown;
     /**
-     * A different superadmin must approve
+     * Response 403 Approve Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Approve Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: unknown;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Case not found
      */
@@ -37292,9 +58028,11 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Send Password Reset Api V1 Support Account Recovery Cases  Case Id  Password Reset Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37348,9 +58086,11 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Revoke Sessions Api V1 Support Account Recovery Cases  Case Id  Revoke Sessions Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37404,9 +58144,11 @@ export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerification
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Record Verification Api V1 Support Account Recovery Cases  Case Id  Verification Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -37832,6 +58574,12 @@ export type ListTablesApiV1TablesConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Tables Api V1 Tables  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -37871,6 +58619,12 @@ export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Display Columns Endpoint Api V1 Tables  Connection Id  Display Columns Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -37916,6 +58670,12 @@ export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -37959,6 +58719,12 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38007,6 +58773,12 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostErrors
    */
   401: unknown;
   /**
+   * Response 403 Complete Chunked Import Api V1 Tables  Connection Id  Import Complete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38050,6 +58822,12 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38095,6 +58873,12 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -38145,6 +58929,12 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
      */
     401: unknown;
     /**
+     * Response 403 Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -38192,6 +58982,12 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
    */
   401: unknown;
   /**
+   * Response 403 Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38233,6 +59029,12 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Sensitive Columns Endpoint Api V1 Tables  Connection Id  Sensitive Columns Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38277,6 +59079,12 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Sensitive Columns Api V1 Tables  Connection Id  Sensitive Columns Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38331,6 +59139,12 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Export Table Csv Api V1 Tables  Connection Id   Table Name  Export Csv Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38384,6 +59198,12 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 Export Table Json Api V1 Tables  Connection Id   Table Name  Export Json Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38435,6 +59255,12 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 List Row Locks Endpoint Api V1 Tables  Connection Id   Table Name  Locks Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38483,6 +59309,12 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38537,6 +59369,12 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
    */
   401: unknown;
   /**
+   * Response 403 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -38562,7 +59400,7 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchRespo
    * Successful Response
    */
   200: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -38600,6 +59438,12 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -38625,7 +59469,7 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostResponses =
    * Successful Response
    */
   201: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -38662,6 +59506,12 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38715,6 +59565,12 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -38775,6 +59631,12 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
    */
   401: unknown;
   /**
+   * Response 403 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38827,6 +59689,12 @@ export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockD
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38885,6 +59753,12 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
    */
   401: unknown;
   /**
+   * Response 403 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38937,6 +59811,12 @@ export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38995,6 +59875,12 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors
    */
   401: unknown;
   /**
+   * Response 403 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39047,6 +59933,12 @@ export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPo
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -39135,6 +60027,12 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
    */
   401: unknown;
   /**
+   * Response 403 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39196,6 +60094,12 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
    */
   401: unknown;
   /**
+   * Response 403 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -39221,7 +60125,7 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchRes
    * Successful Response
    */
   200: {
-    [key: string]: unknown;
+    [key: string]: JsonValue;
   };
 };
 
@@ -39262,6 +60166,12 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39324,6 +60234,12 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    */
   401: unknown;
   /**
+   * Response 403 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39380,6 +60296,12 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39442,6 +60364,12 @@ export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndo
    */
   401: unknown;
   /**
+   * Response 403 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -39497,6 +60425,12 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 Stream Table Endpoint Api V1 Tables  Connection Id   Table Name  Stream Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39536,6 +60470,12 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Accept Workspace Invite Api V1 Teams Invites  Token  Accept Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39629,9 +60569,11 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 List Workspaces Api V1 Teams Workspaces Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -39668,9 +60610,11 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Create Workspace Endpoint Api V1 Teams Workspaces Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39712,9 +60656,11 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Lookup Workspace By Slug Api V1 Teams Workspaces By Slug  Slug  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No workspace with this key that the caller belongs to
    */
@@ -39760,9 +60706,11 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Lookup Workspace By Subdomain Api V1 Teams Workspaces By Subdomain  Label  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No workspace with this subdomain that the caller belongs to
    */
@@ -39808,6 +60756,12 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
    */
   401: unknown;
   /**
+   * Response 403 Delete Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39852,9 +60806,11 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
    */
   401: unknown;
   /**
-   * Admin or owner role required
+   * Response 403 Rename Workspace Api V1 Teams Workspaces  Workspace Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -39904,6 +60860,12 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    */
   401: unknown;
   /**
+   * Response 403 Remove Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39949,6 +60911,12 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    */
   401: unknown;
   /**
+   * Response 403 Upload Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39988,6 +60956,12 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40032,6 +61006,12 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40078,6 +61058,12 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Invite Member Api V1 Teams Workspaces  Workspace Id  Invite Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40117,6 +61103,12 @@ export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Invites Api V1 Teams Workspaces  Workspace Id  Invites Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40162,9 +61154,11 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
    */
   401: unknown;
   /**
-   * Not an admin, or the invite's role is not below yours
+   * Response 403 Revoke Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invite not found, already accepted or already revoked
    */
@@ -40214,9 +61208,11 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
    */
   401: unknown;
   /**
-   * Not an admin, or the invite's role is not below yours
+   * Response 403 Resend Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Resend Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invite not found, already accepted or revoked
    */
@@ -40267,6 +61263,12 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErro
    */
   401: unknown;
   /**
+   * Response 403 Leave Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Leave Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40306,6 +61308,12 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Members Api V1 Teams Workspaces  Workspace Id  Members Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40350,6 +61358,12 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Workspace Member Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40400,6 +61414,12 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
    */
   401: unknown;
   /**
+   * Response 403 Update Member Role Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40440,6 +61460,12 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
    */
   401: unknown;
   /**
+   * Response 403 Resolve Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Resolve Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40479,6 +61505,12 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40525,6 +61557,12 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
      */
     401: unknown;
     /**
+     * Response 403 Update Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -40565,6 +61603,12 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Share Links Api V1 Teams Workspaces  Workspace Id  Share Links Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40610,6 +61654,12 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
    */
   401: unknown;
   /**
+   * Response 403 Create Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40653,6 +61703,12 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links  Token  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40755,6 +61811,12 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
    */
   401: unknown;
   /**
+   * Response 403 Update Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Subdomain Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40799,6 +61861,12 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
    */
   401: unknown;
   /**
+   * Response 403 Transfer Workspace Owner Api V1 Teams Workspaces  Workspace Id  Transfer Ownership Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40834,6 +61902,12 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Avatar Options Api V1 Users Avatar Options Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -40865,6 +61939,12 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Account Api V1 Users Me Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -40895,6 +61975,12 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Current User Profile Api V1 Users Me Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -40931,6 +62017,12 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Update User Profile Api V1 Users Me Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40966,6 +62058,12 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Api Keys Api V1 Users Me Api Keys Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -41000,6 +62098,12 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create User Api Key Api V1 Users Me Api Keys Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41041,6 +62145,12 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Revoke User Api Key Api V1 Users Me Api Keys  Key Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41075,6 +62185,12 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Custom Avatar Api V1 Users Me Avatar Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -41111,6 +62227,12 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Upload Custom Avatar Api V1 Users Me Avatar Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41146,6 +62268,12 @@ export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get My Onboarding Api V1 Users Me Onboarding Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -41176,6 +62304,12 @@ export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Complete My Onboarding Api V1 Users Me Onboarding Complete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -41216,6 +62350,12 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get User Preferences Api V1 Users Me Preferences Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -41250,6 +62390,12 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update User Preferences Api V1 Users Me Preferences Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41291,9 +62437,11 @@ export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = 
    */
   401: unknown;
   /**
-   * Owner or admin role required
+   * Response 403 List Support Access Api V1 Workspaces  Workspace Id  Support Access Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41339,9 +62487,11 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
    */
   401: unknown;
   /**
-   * Owner or admin role required
+   * Response 403 Revoke Support Access Api V1 Workspaces  Workspace Id  Support Access  Grant Id  Revoke Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found
    */

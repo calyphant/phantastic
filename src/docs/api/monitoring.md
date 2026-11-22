@@ -1134,7 +1134,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `trend` | array | Chart-ready: `t` (ISO timestamp), `score` (0-100), `status`. Use for sparkline/line charts |
+| `trend` | array | Chart-ready points `{t, score, status}`: `t` an ISO-8601 timestamp, `score` 0-100, `status` the same enum as `overall_status`. Use for sparkline/line charts |
 | `truncated` | boolean | True if more snapshots exist than the 200-row limit. Reduce `hours` for full resolution |
 | `count` | integer | Number of snapshots returned |
 
@@ -1203,6 +1203,7 @@ Display recommendations as cards sorted by `impact` (high > medium > low). Each 
 - Rate limited to 3 requests per minute.
 - Gathers slow queries, schema context, existing indexes, and unused indexes from the target database.
 - Sends context to AI provider (Claude) with a structured prompt. Maximum 8 recommendations.
+- Each returned item is the closed `{title (max 60), reason (max 200), impact, sql, table, affected_queries (1 to 5, each max 200)}`.
 - AI output is parsed as JSON and validated item-by-item (required `title`/`reason`/`impact`/`sql`/`table`/`affected_queries`, `impact` in high/medium/low, index-only SQL allowlist, single statement). Invalid items are dropped; invalid JSON returns empty array, does not error.
 - Provider failures return a generic message (backend details are logged server-side, never leaked).
 
@@ -1428,7 +1429,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 3. `requires_confirm` without `confirm: true` returns 409.
 4. Mutating kinds (`vacuum_table`, `vacuum_freeze`, `analyze_table`, `alter_table_autovacuum`, `alter_system`, `cancel_backend`) execute directly on the target with statement timeouts — they cannot go through the migration apply transaction (`VACUUM` and cancel are txn-incompatible). Non-concurrent index DDL continues to use the recommendations/apply migration pipeline.
 5. `CONCURRENTLY` index kinds (`create_index_concurrently`, `drop_index_concurrently`) run through the autocommit executor: exactly one allowlisted statement, 30-minute statement timeout, post-build validity check; the 10s monitoring guard is restored before verification. A `CREATE` that leaves an `INVALID` index returns `executed: true` with a warning in `result` (never reported as success); a build whose index is missing afterwards reports `verification.found: false` with a manual-check warning. Unqualified names fall back to `public` for existence checks. Partition-scoped index work stays manual/diagnose-only. Every execution is audit-logged with workspace, connection, metric, kind, and user (SQL excluded from logs).
-6. Best-effort verification re-check scoped to the metric is included in `verification` (never fails the request).
+6. Best-effort verification re-check scoped to the metric is included in `verification` (never fails the request). It is one closed object: each metric sets its own key (`worst_bloat_ratio_pct`, `open_txn_count`, `connections`, `checkpoints`, `worst_sequence_pct_used`, `mxid_percent_used`, `unindexed_fk_count`, `stale_table_count`, `lock_table_pct`, `max_partitions`) and the index executor sets `index`, `indisvalid`, `found` or `dropped`. Every other key is `null`.
 7. Re-execution with the same idempotency key is safe (direct kinds are idempotent by construction).
 
 ### Status Codes
@@ -1449,6 +1450,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-22 | Contract | No | `403`s carry codes: `WORKSPACE_CONTEXT_REQUIRED`, `SHARE_GUEST_FORBIDDEN`, `ENTITLEMENT_EXCEEDED` (Team and Business plan gates), `INSUFFICIENT_ROLE` (finding actions need editor), `INSUFFICIENT_PRIVILEGES` (database role). See [Coded 403s](./teams.md#coded-403s). |
 | 2026-10-06 | Fixed | No | Growth baseline is now a shared helper used by the live health-report endpoint and the background snapshot worker (stored snapshots carry the Database Growth finding; previously live-only). The 7-day staleness guard applies to the whole baseline snapshot, not just `total_bytes` (legacy gauge fallbacks no longer resurrect stale baselines). Exact-duplicate indexes flag the newer higher-oid index. FK diagnostic hints keep quoted identifiers intact for hyphenated/odd table names. |
 | 2026-10-06 | Added | No | Performance checks: health report gains 12 gauges (Multixact Usage, Worst Sequence Usage, Sequence Exhaustion Lead Time, Unused/Redundant Index Bytes, Invalid Index Count, Connection Churn, Unindexed Foreign Keys, Stale Stats Tables, Worst TOAST Dead Tuple Ratio, Lock Table Usage, Max Partitions Per Parent) plus a `counters` block for rate-based gauges; `xid` gains `mxid_*` + `mxid_tables`; `bloat` gains `toast[]`; `connections` gains `sessions_total` (null pre-14); `indexes` gains `is_valid`; 12 new preview/execute `metric` values; new direct-execute kinds `analyze_table`, `create_index_concurrently`, `drop_index_concurrently` (autocommit executor with validity check). Collectors run from a registry (22 total); slow scans cached hourly with age labels. All additive — no field removed or renamed. |
 | 2026-10-04 | Added | No | Finding actions: `GET .../findings/{metric}/actions/preview` (20/min) and `POST .../actions/execute` (10/min), Business-gated. Findings now include an `actions` array with risk/reversibility/confirm metadata; `sql_hint` identifiers are pre-filled. Empty radar categories score `0/unknown` (was `100/unknown`); Maintenance holds XID only (dead-tuple deduped). `queries`/`recommendations` validate `min_ms >= 0`, `limit 1-100`. AI recommendations are item-validated with generic 500s; `recommendations/apply` auto-derives `down_sql` and maps blocked/infra errors to 404/409/500. |

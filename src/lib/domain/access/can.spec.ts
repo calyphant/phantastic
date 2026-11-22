@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import {
+  baselineRequiredConnection,
+  readOnlyConnection,
+  readWriteConnection,
+} from "#lib/testing/api/fixtures/connections.ts";
+import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
+import { ACTIONS, ROLE_RANK, type Action, type ActionRule } from "./actions.ts";
+import { can, connectionAccess, type AccessContext } from "./can.ts";
+
+const writable = connectionAccess(readWriteConnection);
+const readOnly = connectionAccess(readOnlyConnection);
+const baseline = connectionAccess(baselineRequiredConnection);
+
+const actions = Object.entries(ACTIONS) as [Action, ActionRule][];
+const roles = Object.keys(workspaces) as (keyof typeof workspaces)[];
+
+/** The best case for the role: a writable, ready connection and no plan limit reached. */
+const as = (role: AccessContext["role"], extra: Partial<AccessContext> = {}): AccessContext => ({
+  role,
+  connection: writable,
+  ...extra,
+});
+
+const codeOf = (action: Action, ctx: AccessContext) => {
+  const access = can(action, ctx);
+  return access.allowed ? "allowed" : `${access.presentation}:${access.blocker.code}`;
+};
+
+describe("can, by role", () => {
+  for (const role of roles) {
+    it.each(actions)(`${role}: %s`, (action, rule) => {
+      const expected =
+        ROLE_RANK[workspaces[role].role] >= ROLE_RANK[rule.min]
+          ? "allowed"
+          : "hidden:role_required";
+      expect(codeOf(action, as(workspaces[role].role))).toBe(expected);
+    });
+  }
+
+  // Rows pinned to the area plans' Roles tables, so a wrong `min` in actions.ts fails here.
+  it.each([
+    ["members.invite", "editor", "hidden:role_required"],
+    ["members.invite", "admin", "allowed"],
+    ["workspace.delete", "admin", "hidden:role_required"],
+    ["workspace.delete", "owner", "allowed"],
+    ["schema.change", "viewer", "hidden:role_required"],
+    ["schema.change", "editor", "allowed"],
+    ["schema.security", "editor", "hidden:role_required"],
+    ["rows.write", "viewer", "hidden:role_required"],
+    ["rows.write", "editor", "allowed"],
+    ["migration.apply", "editor", "allowed"],
+    ["migration.admin", "editor", "hidden:role_required"],
+    ["migration.governance", "admin", "hidden:role_required"],
+    ["connections.create", "viewer", "allowed"],
+    ["connections.delete", "editor", "hidden:role_required"],
+    ["restore.rewind", "editor", "hidden:role_required"],
+    ["billing.manage", "editor", "hidden:role_required"],
+  ] as const)("%s as %s: %s", (action, role, expected) => {
+    expect(codeOf(action, as(role))).toBe(expected);
+  });
+
+  it("names the role that is needed", () => {
+    const access = can("members.invite", as("editor"));
+    expect(access.allowed).toBe(false);
+    if (!access.allowed) expect(access.blocker.label).toContain("Admin");
+  });
+});
+
+describe("can, share-link guest", () => {
+  it.each(actions)("%s", (action, rule) => {
+    const ctx = as(null, { guest: true });
+    expect(codeOf(action, ctx)).toBe(rule.guest ? "allowed" : "hidden:guest");
+  });
+
+  it("never lets a guest write, whatever role the context also carries", () => {
+    for (const [action, rule] of actions) {
+      if (rule.write) expect(can(action, as("owner", { guest: true })).allowed).toBe(false);
+    }
+  });
+});
+
+describe("can, impersonation", () => {
+  it.each(actions)("%s", (action, rule) => {
+    const ctx = as("owner", { impersonating: true });
+    expect(codeOf(action, ctx)).toBe(rule.write ? "disabled:impersonation_read_only" : "allowed");
+  });
+});
+
+describe("can, connection state", () => {
+  it.each(actions)("read-only connection: %s", (action, rule) => {
+    expect(codeOf(action, as("owner", { connection: readOnly }))).toBe(
+      rule.writableConnection ? "disabled:read_only_connection" : "allowed"
+    );
+  });
+
+  it.each(actions)("baseline_required: %s", (action, rule) => {
+    expect(codeOf(action, as("owner", { connection: baseline }))).toBe(
+      rule.baseline ? "disabled:baseline_required" : "allowed"
+    );
+  });
+
+  it.each(actions)("no connection known: %s", (action, rule) => {
+    expect(codeOf(action, as("owner", { connection: undefined }))).toBe(
+      rule.writableConnection || rule.baseline ? "disabled:connection_unknown" : "allowed"
+    );
+  });
+
+  it("treats a connection without a privilege report as read-only", () => {
+    const unreported = connectionAccess({
+      ...readWriteConnection,
+      capabilities: { ...readWriteConnection.capabilities, privileges: null },
+    });
+    expect(unreported.readOnly).toBe(true);
+    expect(codeOf("rows.write", as("owner", { connection: unreported }))).toBe(
+      "disabled:read_only_connection"
+    );
+  });
+
+  it("treats a connection the API sent without capabilities as read-only (task 94)", () => {
+    // The schema says `capabilities` is always there; a response that breaks that still fails closed.
+    const { capabilities: _dropped, ...rest } = readWriteConnection;
+    void _dropped;
+    const bare = connectionAccess(rest as unknown as typeof readWriteConnection);
+    expect(bare.readOnly).toBe(true);
+    expect(codeOf("rows.write", as("owner", { connection: bare }))).toBe(
+      "disabled:read_only_connection"
+    );
+  });
+
+  it("fails closed on a context whose read-only flag is unknown", () => {
+    const ctx = as("owner", { connection: { readOnly: undefined, lifecycle: "ready" } });
+    expect(codeOf("rows.write", ctx)).toBe("disabled:connection_unknown");
+  });
+});
+
+describe("can, plan limits", () => {
+  it.each(actions)("limit reached: %s", (action, rule) => {
+    const reached = new Set(rule.limit ? [rule.limit] : []);
+    expect(codeOf(action, as("owner", { limitsReached: reached }))).toBe(
+      rule.limit ? "disabled:plan_limit" : "allowed"
+    );
+  });
+
+  it("ignores a limit the action does not consume", () => {
+    expect(codeOf("rows.write", as("owner", { limitsReached: new Set(["connections"]) }))).toBe(
+      "allowed"
+    );
+  });
+});
+
+describe("can, unknown role", () => {
+  for (const role of [undefined, null, "billing", "", "constructor", "__proto__"]) {
+    it.each(actions)(`${JSON.stringify(role)}: %s`, (action, rule) => {
+      const open = !rule.write && rule.min === "viewer";
+      expect(codeOf(action, as(role))).toBe(open ? "allowed" : "disabled:role_unknown");
+    });
+  }
+});
+
+describe("can, precedence", () => {
+  it("reports the role before the connection, so a viewer is not told to fix the connection", () => {
+    expect(codeOf("rows.write", as("viewer", { connection: readOnly }))).toBe(
+      "hidden:role_required"
+    );
+  });
+
+  it("reports impersonation before the role", () => {
+    expect(codeOf("workspace.delete", as("viewer", { impersonating: true }))).toBe(
+      "disabled:impersonation_read_only"
+    );
+  });
+});

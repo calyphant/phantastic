@@ -25,12 +25,38 @@ export const REFRESH_REQUIRED = "token_refresh_required";
  */
 export const GUEST_SESSION_ENDED = "guest_session_ended";
 
+/**
+ * The code our proxy answers with when a staff member's view as another user has ended (the token
+ * ran out or was refused). The page still shows that user, so the browser reloads its data; the
+ * staff session itself is untouched.
+ */
+export const IMPERSONATION_ENDED = "impersonation_ended";
+
+/** The code our proxy answers with for a workspace call while viewing as another user (403). */
+export const IMPERSONATION_NO_WORKSPACE = "impersonation_no_workspace";
+
+/**
+ * The backend's code for a support session that is over (support.md). Our proxy answers with it
+ * too when no support session is held, so the support screens handle one code.
+ */
+export const SUPPORT_SESSION_ENDED = "SUPPORT_SESSION_ENDED";
+
+/**
+ * The backend's code for a request refused on the caller's workspace role (teams.md, "Coded
+ * 403s"). Every domain sends it, so a refusal can mean the role changed since the page loaded.
+ */
+export const INSUFFICIENT_ROLE = "INSUFFICIENT_ROLE";
+
 const isCode = async (response: Response, code: string): Promise<boolean> =>
   response.status === 401 && (await codeOf(response)) === code;
 
 export interface ProxyFetchHooks {
   /** The session is gone: drop account state, caches and timers. */
   onEnd: () => void;
+  /** The view as another user ended: reload what the page shows, as the staff member. */
+  onImpersonationEnd: () => void;
+  /** A workspace call was refused on role: the role the page holds may be out of date. */
+  onRoleRefused: (workspaceId: string) => void;
   /** Whether the browser knows the scope's token is good for a while yet. */
   isFresh: (scope: Scope) => boolean;
   /** Refresh the scope's token, one caller at a time across tabs. Resolves with our endpoint's response. */
@@ -59,6 +85,14 @@ export function createProxyFetch(hooks: ProxyFetchHooks) {
       response = refreshed.ok ? await fetch(again) : refreshed;
     }
     if (await isCode(response, SESSION_ENDED)) hooks.onEnd();
+    else if (await isCode(response, IMPERSONATION_ENDED)) hooks.onImpersonationEnd();
+    else if (
+      response.status === 403 &&
+      scope.kind === "workspace" &&
+      (await codeOf(response)) === INSUFFICIENT_ROLE
+    ) {
+      hooks.onRoleRefused(scope.workspaceId);
+    }
     return response;
   };
 }

@@ -44,6 +44,7 @@ Every error response is the standard envelope `{"error": message, "code": code, 
 
 | Code | HTTP | When |
 | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below the route's minimum. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `STALE_SCHEMA` | 409 | Client's schema epoch is behind the current epoch. Row write blocked until client refreshes. |
 | `IMPORT_SCHEMA_NOT_READY` | 409 | Import chunks submitted before required schema migrations are applied. |
 | `INVALID_VALUE` | 400 | A written value does not fit its column type. See [Value encoding](#value-encoding). |
@@ -248,8 +249,8 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `filters` | array of objects | No | Each must have `column` (alphanumeric), `operator`, `value`. | See operators below. |
-| `sort` | array of objects | No | Each must have `column` (alphanumeric), `direction` (`asc`/`desc`). | Applied in order. |
+| `filters` | array of objects | No | Each is `{column, operator, value}`: `column` alphanumeric, `operator` one of the list below (any other is a `422`), `value` any JSON value and omitted for `is_null` and `is_not_null`. No other key is accepted. | See operators below. |
+| `sort` | array of objects | No | Each is `{column, direction}`: `column` alphanumeric, `direction` `asc` (default) or `desc`. No other key is accepted. | Applied in order. |
 | `limit` | integer | No | 1-1000 | Default 100. |
 | `offset` | integer | No | >= 0 | Default 0. |
 | `columns` | array of strings | No | Each must match `^[a-zA-Z0-9_]+$`. | `null` = `SELECT *`. |
@@ -934,7 +935,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Reads the most recent `table_row.update` audit log entry for this row.
+- Reads the most recent `table_row.update` audit log entry for this row, scoped to the caller's workspace and this connection.
 - Re-applies the `before` snapshot as a blind UPDATE (no row_version check).
 - Leaves out the key columns, identity `GENERATED ALWAYS` columns and generated columns (stored or virtual): PostgreSQL computes those, and a generated column is recomputed from the restored values. Identity `BY DEFAULT` and serial columns are restored.
 - Audit snapshots store values in the write form of [Value encoding](#value-encoding) (bytea as base64, numeric as an exact decimal string), so they restore unchanged.
@@ -1481,7 +1482,7 @@ Body: `application/json`
   "chunk_size_limit": 5000,
   "status": "schema_changes_required",
   "message": "Target table is missing. Provide column_definitions...",
-  "required_schema_changes": [{"kind": "create_table", "label": "...", "blocking": true}],
+  "required_schema_changes": [{"kind": "create_table", "label": "...", "sql": ["..."], "affected_objects": [{"type": "table", "schema_name": "public", "table_name": "users", "name": "users", "operation": "create"}], "can_register": true, "blocking": true, "missing_column_definitions": [], "registration": {"status": "pending", "applied": false, "...": "the SchemaChangeResult the registration returned"}}],
   "optional_schema_changes": []
 }
 ```
@@ -2270,6 +2271,8 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
+| 2026-11-22 | Contract | No | Import session mismatches return `403` `IMPORT_SESSION_MISMATCH` instead of a bare message. See [Coded 403s](./teams.md#coded-403s). |
+| 2026-11-22 | Contract | No | Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals). |
 | 2026-11-20 | Fixed | No | The import row cap is metered per workspace, connection and table over one hour instead of per session, so a new or expired session no longer resets it. A `402` now means the cap for that table is used up across sessions. |
 | 2026-11-20 | Fixed | No | `POST /import/complete` on an expired session, and `POST /import/init`, now free concurrency slots held by expired sessions; before, the slot stayed taken until its 1-hour expiry. |
 | 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |

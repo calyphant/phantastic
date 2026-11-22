@@ -146,7 +146,7 @@ Status: `200`
   "is_active": true,
   "is_verified": true,
   "is_superadmin": false,
-  "preferences": {},
+  "preferences": { "theme": "system", "default_schema": "public", "query_limit": 1000, "auto_save_queries": true, "show_row_counts": true, "notifications": { "email": true, "in_app": true, "security_alerts": true, "team_activity": true, "schema_migrations": true, "backup_alerts": true, "billing_alerts": true, "platform_updates": true } },
   "workspace_memberships": [
     {
       "workspace_id": "uuid",
@@ -162,7 +162,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | UUID string | Stable user identifier. |
-| `preferences` | object | User-level preferences dict. May be empty. |
+| `preferences` | object | The user's preferences in the same closed shape as `GET /users/me/preferences`, complete with defaults. Internal flags kept in the stored document (such as the temporary-user expiry) are not returned. |
 | `workspace_memberships` | array | Every workspace the user belongs to. Each entry has `workspace_id`, `name`, `role` (the user's role in that workspace), and `billing_tier` (that workspace's current subscription tier). Empty array if the user belongs to no workspaces. |
 
 ### Backend behavior
@@ -568,7 +568,7 @@ Status: `200`
     {
       "id": "uuid",
       "name": "prod-db",
-      "type": "postgres",
+      "cloud_provider": "neon",
       "workspace_id": "uuid"
     }
   ],
@@ -588,13 +588,14 @@ Status: `200`
       "invoice_id": "uuid",
       "amount_minor": 4900,
       "currency": "USD",
-      "status": "succeeded",
+      "status": "successful",
       "provider": "flutterwave"
     }
   ],
   "backups": [
     {
       "id": "uuid",
+      "workspace_id": "uuid",
       "status": "completed",
       "created_at": "2025-06-01T00:00:00Z"
     }
@@ -603,6 +604,7 @@ Status: `200`
     {
       "id": "uuid",
       "kind": "admin_diagnostic_success",
+      "title": "Diagnostic finished",
       "created_at": "2025-06-01T00:00:00Z"
     }
   ],
@@ -620,16 +622,16 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `workspaces` | array | Owned workspaces include `name` and `tier` (sourced from that workspace's `billing_tier`). Non-owned memberships include `role` only (no `name`/`tier`). |
+| `workspaces` | array | Owned workspaces include `name` and `tier` (sourced from that workspace's `billing_tier`). Non-owned memberships have `name` and `tier` as `null`. Every key is always present. |
 | `invoices` | array | All invoices for workspaces owned or membered by this user (via `Invoice.workspace_id`). |
 | `payments` | array | All payments linked to those invoices (`BillingPayment.invoice_id`). |
-| `backups` | array | Up to 500 `BackupRecord` rows where `created_by_user_id == user_id` (or workspace-owned). |
+| `backups` | array | Up to 500 `BackupRecord` rows of the workspaces above. |
 | `notifications` | array | Up to 500 `Notification` rows for the user. |
 | `audit_logs_truncated` | boolean | `true` if the user has more than 1000 audit log entries — only the first 1000 are returned. |
 
 ### Backend behavior
 
-- Includes `invoices`/`payments`/`backups`/`notifications` sections beyond workspaces/connections (previously audit-only). Each billing/backups/notifications section is capped at 500 rows; failures in a section are logged as warnings and that section returns `[]` rather than failing the whole export.
+- Includes `invoices`/`payments`/`backups`/`notifications` sections beyond workspaces/connections. The response contract now declares them (it used to drop them, so they never reached the caller). Each billing/backups/notifications section is capped at 500 rows; a database failure in a section is logged as a warning and that section returns `[]` rather than failing the whole export. Connections carry `cloud_provider` (the old `type` key never existed on the record, so any export with a connection failed with `500`).
 - Written to the audit log as `admin.user_data_exported`.
 - Audit log export is capped at 1000 entries (`audit_logs_truncated` signals truncation).
 
@@ -1358,7 +1360,7 @@ Status: `200`
     {
       "id": "uuid",
       "name": "prod-db",
-      "type": "postgres"
+      "cloud_provider": "neon"
     }
   ],
   "invoices": [
@@ -1377,7 +1379,7 @@ Status: `200`
       "invoice_id": "uuid",
       "amount_minor": 4900,
       "currency": "USD",
-      "status": "succeeded",
+      "status": "successful",
       "provider": "flutterwave"
     }
   ],
@@ -1392,6 +1394,7 @@ Status: `200`
     {
       "id": "uuid",
       "kind": "backup_completed",
+      "title": "Backup completed",
       "created_at": "2025-06-01T00:00:00Z"
     }
   ],
@@ -2194,7 +2197,7 @@ Status: `200`
       "workspace_id": "uuid",
       "amount_cents": 4900,
       "currency": "USD",
-      "status": "succeeded",
+      "status": "successful",
       "provider": "flutterwave",
       "created_at": "2025-06-01T00:00:00Z"
     }
@@ -2243,7 +2246,7 @@ Status: `200`
   "invoice_id": "uuid",
   "amount_cents": 4900,
   "currency": "USD",
-  "status": "succeeded",
+  "status": "successful",
   "provider": "flutterwave",
   "created_at": "2025-06-01T00:00:00Z"
 }
@@ -2367,12 +2370,13 @@ Status: `200`
   "logs": [
     {
       "id": "uuid",
-      "user_id": "uuid",
+      "actor_id": "uuid",
       "workspace_id": "uuid",
       "action": "admin.user_banned",
       "resource_type": "user",
       "resource_id": "uuid",
       "diff": {},
+      "meta": {},
       "ip_address": "1.2.3.4",
       "created_at": "2025-06-30T10:00:00Z"
     }
@@ -2380,12 +2384,15 @@ Status: `200`
 }
 ```
 
+`logs` is the same discriminated union on `action` as `GET /api/v1/audit` (see `audit.md` for every action's `diff` and `meta`). It differs in one way: here `ip_address` is filled in.
+
 | Field | Type | Notes |
 | --- | --- | --- |
-| `user_id` | UUID string \| null | null for system-generated entries. |
-| `workspace_id` | UUID string \| null | null if action is not workspace-scoped. |
-| `diff` | object | Action-specific change record. Structure varies by action. |
+| `actor_id` | UUID \| null | null for system-generated entries. Was `user_id`. |
+| `workspace_id` | UUID \| null | null if action is not workspace-scoped. |
+| `diff`, `meta` | object | Closed, per action. `meta` is new here: this endpoint used to omit it. |
 | `ip_address` | string \| null | null if not captured. |
+| `action` | string | An action from the list, or `legacy_unclassified` with `recorded_action` for a row the contract does not classify. |
 
 ### Status Codes
 
@@ -3103,7 +3110,7 @@ Status: `201`
 
 ## POST /extensions/recalculate
 
-Recalculate the extension catalogue.
+Recalculate the extension catalog.
 
 ### Frontend intent
 
@@ -3119,7 +3126,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_refresh_external` | boolean | No | Default false | When true, re-fetches all catalogue entries from external providers (capped at 50) |
+| `force_refresh_external` | boolean | No | Default false | When true, re-fetches all catalog entries from external providers (capped at 50) |
 
 ```json
 {
@@ -3145,13 +3152,13 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `seeded_now` | integer | Number of new entries seeded in this run. |
-| `total_entries` | integer | Total entries in the catalogue after the operation. |
+| `total_entries` | integer | Total entries in the catalog after the operation. |
 | `refreshed` | integer | Number of entries refreshed from external providers (0 if `force_refresh_external` is false). |
-| `refresh_capped_at` | integer \| null | `50` if the refresh was capped due to catalogue size. `null` otherwise. |
+| `refresh_capped_at` | integer \| null | `50` if the refresh was capped due to catalog size. `null` otherwise. |
 
 ### Backend behavior
 
-- Always re-seeds the catalogue from internal definitions (idempotent `ON CONFLICT DO NOTHING` — concurrent seeds do not race).
+- Always re-seeds the catalog from internal definitions (idempotent `ON CONFLICT DO NOTHING` — concurrent seeds do not race).
 - External refresh is capped at 50 entries per run and now executes **in parallel with `Semaphore(5)` + `gather(return_exceptions=True)`** (previously serial, held DB session up to 250s). Refresh count counts only successful fetches.
 - Written to the audit log as `admin.extensions.recalculate`.
 
@@ -3167,6 +3174,11 @@ Status: `200`
 
 ## Changelog
 
+
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- `403` for non-superadmins now carries `SUPERADMIN_REQUIRED`. See [Coded 403s](./teams.md#coded-403s).
 
 ### 2026-11-20 NON-BREAKING
 
@@ -3218,9 +3230,14 @@ Status: `200`
 - Impersonation TTL is `IMPERSONATION_TOKEN_EXPIRE_MINUTES=15` from `core/config.py` (was `min(JWT_ACCESS_TOKEN_EXPIRE_MINUTES,15)`).
 - GDPR exports `GET /admin/users/{id}/export` and `GET /admin/workspaces/{id}/export` now include `invoices`/`payments`/`backups`/`notifications` (previously audit-only).
 - `POST /admin/extensions/recalculate` external refresh is parallel (`Semaphore(5)`) not serial.
-- Catalogue `is_stale` now handles naive `last_verified_at`; `increment_install_count` is atomic `UPDATE … +1`; `enrich_extension` validates `^[\w\-]+$` and no longer fabricates `pgxn.org/dist/{slug}/`.
+- Catalog `is_stale` now handles naive `last_verified_at`; `increment_install_count` is atomic `UPDATE … +1`; `enrich_extension` validates `^[\w\-]+$` and no longer fabricates `pgxn.org/dist/{slug}/`.
 
 ### 2026-07-01 NON-BREAKING
 
 **Added**
 - Initial documentation for the Admin domain. Covers all 38 routes across user management, workspace management, billing, connections, migrations, feature flags, rate limits, diagnostics, and system settings.
+
+
+## Diagnostic check results
+
+`GET /admin/diagnostics` and `GET /admin/diagnostics/{check_id}` return checks as a union on `check_id` (`database_connectivity`, `redis_connectivity`, `pg_dump_runtime`). Each member has its own closed `details` object, and every key in it is `null` when the check did not get that far. `database_connectivity`: `probe`, `result`, `error`. `redis_connectivity`: `ping`, `error`. `pg_dump_runtime`: `path`, `host`, `skipped`, `return_code`, `stderr`, `stream_discarded`, `error`. A check that crashes is reported as `status: "error"` with `details.error` set.

@@ -344,7 +344,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /internal/sync/prune-notification-outbox`                   | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/reap-zombie-mutations`                       | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/reconcile-storage-quotas`                    | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/refresh-extension-catalogue`                 | none    | Not used | worker-facing, not in the generated client |
+| `POST /internal/sync/refresh-extension-catalog`                   | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/renew-due-subscriptions`                     | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/scan-connection-drift`                       | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/weekly-backup-health-checks`                 | none    | Not used | worker-facing, not in the generated client |

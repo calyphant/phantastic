@@ -43,8 +43,27 @@ Only add an entry for a bug whose root cause was non-obvious from reading the
 code once, or that appeared more than once in the same session. Routine typos
 and one-off mistakes don't belong here — they add noise to future greps.
 
+## Keeping entries current
+
+An entry is a record of the best known fix, not of the first one. Moderate it:
+
+- When you find a better fix for a catalogued problem (a root-cause fix where the
+  entry has a per-call workaround, a guard or test where it has a habit, a
+  simpler mechanism), rewrite that entry's **Fix** with it in the same change,
+  and say in one line why the old fix fell short. Do not add a second entry for
+  the same cause, and do not leave the old fix standing beside the new one.
+- When an entry is wrong or stale (paths, components or values that no longer
+  exist, a library behaviour that changed), correct it, or delete it with the
+  reason in the commit if the problem can no longer happen. Update its line in
+  this index to match.
+- When applying an entry, check its fix against the code as it is now before
+  copying it. If it no longer fits, that is the moment to update it.
+- Every file here is listed below and every listed file exists;
+  `src/lib/testing/solution-archive.spec.ts` checks both.
+
 ## Entries
 
+- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click or hover on a server-rendered control opens nothing and the next step times out → it landed before hydration; retry the gesture inside `expect(...).toPass()` until its result shows.
 - [svelte5-effect-self-reference-loop.md](svelte5-effect-self-reference-loop.md) — an `$effect` reads a piece of state, writes it back (even via an untracked call), and loops forever; freezes the tab, no console error until Svelte's depth guard fires.
 - [unguarded-abort-signal-plumbing.md](unguarded-abort-signal-plumbing.md) — a mutation modal's `AbortSignal` is threaded through the UI state machine but silently dropped at the API-client call, so "cancel" doesn't cancel anything and the UI compensates by locking the user in instead.
 - [raw-timestamp-rendered-without-formatting.md](raw-timestamp-rendered-without-formatting.md) — a raw ISO timestamp gets interpolated straight into UI text because there's no shared date-formatting utility to reach for instead.
@@ -55,8 +74,9 @@ and one-off mistakes don't belong here — they add noise to future greps.
 - [svelte5-rune-shadowed-by-local-state-binding.md](svelte5-rune-shadowed-by-local-state-binding.md) — `svelte-check` reports "Cannot use 'state' as a store" on `$state(...)` lines because a local binding named `state` makes the rune parse as a `$`-prefixed store subscription; rename the binding, never name locals `state`/`derived`/`effect`/`props` next to runes.
 - [modal-close-aborts-embedded-async-flight.md](modal-close-aborts-embedded-async-flight.md) — an inner modal's dismiss guards hold yet the UI still vanishes mid-run, because the outer dialog's single `onclose` unmounts the panel and aborts the flight; plumb running state outward and guard the outer funnel.
 - [sticky-headers-see-through-gaps-and-collision.md](sticky-headers-see-through-gaps-and-collision.md) — rows scroll visibly through gaps above stuck headers and column-head rows collide with section bars; fix with fixed-height bars from one CSS var, exact thead offsets, and full-bleed opaque bars covering the container padding strips.
-- [portal-menu-invisible-behind-overlay.md](portal-menu-invisible-behind-overlay.md) — a dropdown trigger works and clicks register but no menu visibly appears, because the portaled menu renders at z-50 under the drawer (500) / modal backdrop (400); override the content z above the top overlay.
+- [portal-menu-invisible-behind-overlay.md](portal-menu-invisible-behind-overlay.md): a dropdown opens but no menu appears, or a sticky header covers an open drawer or sheet, because shadcn primitives ship a raw `z-50` beside the app's `--z-*` scale; the primitives take their layer from the scale and `z-layers.spec.ts` refuses raw layers.
 - [native-datetime-clear-reselect-desync.md](native-datetime-clear-reselect-desync.md) — a controlled date/time/datetime-local input cleared to NULL can't be reselected, because one-way value binding desyncs from the DOM property; replace with an explicit selection-state component where every picker gesture commits a fresh value.
+- [proxy-decoded-path-resolves-past-allowlist.md](proxy-decoded-path-resolves-past-allowlist.md): a proxied path passes the allowlist yet reaches `auth/` or `internal/`, because SvelteKit decodes the param and `fetch` reads `\` and `%2e%2e` as separators and dot segments; encode each segment after checking (`upstreamPath`).
 - [auth-retry-refreshes-wrong-token-scope.md](auth-retry-refreshes-wrong-token-scope.md) — a persistent 401 that survives refresh but heals on workspace re-entry, because the auth-failure handler refreshes the account token while the failing request needs the workspace token, and the retry re-reads the stale cookie instead of using the minted token.
 
 - [api-network-error-is-not-always-a-lost-connection.md](api-network-error-is-not-always-a-lost-connection.md): Sentry shows `network_error` or `Failed to fetch` with the user online → the browser reports a CORS rejection the same way: a preview origin the backend does not list, or a backend 500 that carries no CORS headers.
@@ -72,3 +92,7 @@ and one-off mistakes don't belong here — they add noise to future greps.
 - [svelte-number-input-binding-type-coercion.md](svelte-number-input-binding-type-coercion.md): typing in a number input crashes the page → `bind:value` coerces to a number or null, so `.trim()` throws inside `$derived`.
 - [svelte5-competing-effects-revert-bindable-state.md](svelte5-competing-effects-revert-bindable-state.md): clicks revert immediately → two effects sync a local `$state` and a `$bindable` prop and the first snaps state back.
 - [sveltekit-3-handle-error-input-shape.md](sveltekit-3-handle-error-input-shape.md): a client `handleError` cannot read `status` and every 404 reaches Sentry → SvelteKit 3 passes `{ kind, error, event }`.
+- [package-sideeffects-drop-build-output-imports.md](package-sideeffects-drop-build-output-imports.md): Wrangler warns `ignored-bare-import` → the app's `sideEffects` list also covers `.svelte-kit` output, so esbuild drops chunk imports from the worker; list `.svelte-kit/**`.
+- [bits-child-snippet-props-spread-overrides-handler.md](bits-child-snippet-props-spread-overrides-handler.md): a handler inside a bits-ui `child` snippet never runs → `{...props}` written after it replaces it; spread first.
+- [hidden-tooltip-swallows-escape.md](hidden-tooltip-swallows-escape.md): Escape does nothing the first time in a drawer or dialog → a tooltip mounted with `hidden` still opens on focus and takes the key; mount it only while it can show.
+- [share-preview-shows-theme-script.md](share-preview-shows-theme-script.md): A link preview shows JavaScript instead of the page's words → no Open Graph tags, so the scraper read the inline theme script first; render `SiteMeta` and keep head scripts after it.

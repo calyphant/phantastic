@@ -24,7 +24,8 @@
   /* Text */
   --text-primary: #1a1d23;
   --text-secondary: #5b6472;
-  --text-muted: #8a93a3;
+  /* Muted still holds 4.5:1 on every surface, subtle included (WCAG 1.4.3). */
+  --text-muted: #646b78;
   --text-inverse: #ffffff;
 
   /* Brand */
@@ -32,6 +33,12 @@
   --brand-hover: #3d6eff;
   --brand-subtle: #4f7cff1a;
   --brand-border: #4f7cff4d;
+  /* Brand that holds 4.5:1 under inverse text and as text on a surface, for primary buttons and
+     links; `--brand` alone is 3.7:1 on white. */
+  --brand-strong: #2f5fe8;
+  /* Hover for `--brand-strong` fills: darker, so inverse text gains contrast. A translucent fill
+     (`bg-primary/80`) lightens it over the page instead, to 3.7:1. */
+  --brand-strong-hover: #2552d6;
 
   /* State */
   --success: #22c55e;
@@ -40,6 +47,10 @@
   --error: #ef4444;
   --error-subtle: #ef444426;
   --error-border: #ef444440;
+  /* Red that holds 4.5:1 as text on a surface and under inverse text, for danger actions and
+     error copy; `--error` alone is 3.8:1 on white. */
+  --error-strong: #dc2626;
+  --error-strong-hover: #b91c1c;
   --warning: #f59e0b;
   --warning-subtle: #f59e0b26;
   --warning-border: #f59e0b40;
@@ -71,13 +82,16 @@
   --duration-base: 200ms;
   --duration-slow: 300ms;
 
-  /* Layering scale shared by every overlay, so a menu opened inside a drawer sits above it (C25). */
+  /* Layering scale shared by every overlay, so a menu opened inside a drawer sits above it (C25).
+     The overlay primitives in src/lib/components/ui take their layer from here, never a raw
+     number (guarded by z-layers.spec.ts). A dropdown is portaled to <body> and may open from a
+     modal, so it sits above modals; only one is open at a time, so it never covers a later one. */
   --z-base: 0;
   --z-raised: 10;
-  --z-dropdown: 100;
   --z-sticky: 200;
   --z-overlay: 300;
   --z-modal: 400;
+  --z-dropdown: 450;
   --z-toast: 500;
   --z-tooltip: 600;
 
@@ -89,16 +103,18 @@
   --card-foreground: var(--text-primary);
   --popover: var(--surface);
   --popover-foreground: var(--text-primary);
-  --primary: var(--brand);
+  --primary: var(--brand-strong);
   --primary-foreground: var(--text-inverse);
+  --primary-hover: var(--brand-strong-hover);
   --secondary: var(--surface-subtle);
   --secondary-foreground: var(--text-primary);
   --muted: var(--surface-subtle);
   --muted-foreground: var(--text-muted);
   --accent: var(--brand-subtle);
-  --accent-foreground: var(--brand);
-  --destructive: var(--error);
+  --accent-foreground: var(--brand-strong);
+  --destructive: var(--error-strong);
   --destructive-foreground: var(--text-inverse);
+  --destructive-hover: var(--error-strong-hover);
   --input: var(--border);
   --ring: var(--brand);
   --chart-1: var(--brand);
@@ -108,7 +124,7 @@
   --chart-5: var(--pulse);
   --sidebar: var(--surface);
   --sidebar-foreground: var(--text-primary);
-  --sidebar-primary: var(--brand);
+  --sidebar-primary: var(--brand-strong);
   --sidebar-primary-foreground: var(--text-inverse);
   --sidebar-accent: var(--surface-subtle);
   --sidebar-accent-foreground: var(--text-primary);
@@ -125,16 +141,20 @@
 
   --text-primary: #e6eaf0;
   --text-secondary: #a3acb8;
-  --text-muted: #6b7280;
+  --text-muted: #8a93a3;
   --text-inverse: #0b0f14;
 
   --brand: #5b8cff;
   --brand-hover: #4f7cff;
   --brand-subtle: #5b8cff18;
   --brand-border: #5b8cff4d;
+  --brand-strong: #5b8cff;
+  --brand-strong-hover: #7da3ff;
 
   --error: #f87171;
   --error-border: #f8717140;
+  --error-strong: #f87171;
+  --error-strong-hover: #fca5a5;
   --warning: #fbbf24;
   --warning-border: #fbbf2440;
   --info: #60a5fa;
@@ -218,6 +238,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -226,6 +247,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
@@ -262,6 +284,43 @@
 
   body {
     @apply min-h-dvh bg-background text-foreground antialiased;
+  }
+
+  /* Scroll reveal (`#lib/features/site/reveal.ts`). Only the attachment sets "pending", in the
+     browser, so the server-rendered page is whole without it. */
+  [data-reveal] {
+    transition:
+      opacity 0.6s var(--ease-out),
+      transform 0.6s var(--ease-out);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+
+  [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  /* Motion inside a revealed block: bars grow from their start and rows arrive one after another.
+     Like the reveal itself, nothing is held back unless the attachment marked the block pending. */
+  .site-grow {
+    transform-origin: left;
+    transition: transform 1s var(--ease-out) 0.25s;
+  }
+
+  [data-reveal="pending"] .site-grow {
+    transform: scaleX(0);
+  }
+
+  .site-stagger > * {
+    transition:
+      opacity 0.5s var(--ease-out),
+      transform 0.5s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 70ms + 200ms);
+  }
+
+  [data-reveal="pending"] .site-stagger > * {
+    opacity: 0;
+    transform: translateY(6px);
   }
 
   ::selection {

@@ -1,0 +1,66 @@
+<script lang="ts" module>
+  export interface Crumb {
+    label: string;
+    /** Omitted for the page on screen, and for a level whose page does not exist yet. */
+    href?: string | null;
+  }
+</script>
+
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
+  import * as Breadcrumb from "#lib/components/ui/breadcrumb/index.ts";
+  import * as Sidebar from "#lib/components/ui/sidebar/index.ts";
+  import { m } from "#paraglide/messages.js";
+  import AccountMenu from "./AccountMenu.svelte";
+
+  // The bar over every signed-in page (F1): the sidebar toggle (the drawer on narrow screens),
+  // where you are, the switchers for the level, the language, and the account menu. On a phone
+  // only the last crumb shows, so the bar never scrolls sideways.
+
+  let {
+    crumbs,
+    switchers,
+    account,
+  }: {
+    crumbs: Crumb[];
+    switchers?: Snippet;
+    /** The signed-in person; `null` for a share-link guest, who has no account to show. */
+    account: { name: string; email: string; staff: boolean } | null;
+  } = $props();
+</script>
+
+<header
+  class="sticky top-0 z-(--z-sticky) flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3"
+>
+  <Sidebar.Trigger class="-ml-1" />
+  <span aria-hidden="true" class="mr-1 h-4 w-px shrink-0 bg-border"></span>
+  <Breadcrumb.Root class="min-w-0 flex-1">
+    <Breadcrumb.List class="flex-nowrap">
+      {#each crumbs as crumb, index (index)}
+        {@const last = index === crumbs.length - 1}
+        <Breadcrumb.Item class={last ? "min-w-0" : "hidden md:inline-flex"}>
+          {#if last || !crumb.href}
+            <Breadcrumb.Page class="truncate">{crumb.label}</Breadcrumb.Page>
+          {:else}
+            <Breadcrumb.Link href={crumb.href} class="truncate">{crumb.label}</Breadcrumb.Link>
+          {/if}
+        </Breadcrumb.Item>
+        {#if !last}
+          <Breadcrumb.Separator class="hidden md:inline-flex" />
+        {/if}
+      {/each}
+    </Breadcrumb.List>
+  </Breadcrumb.Root>
+  {#if switchers}
+    <div class="hidden items-center gap-1 sm:flex">{@render switchers()}</div>
+  {/if}
+  <LocaleSwitcher />
+  {#if account}
+    <AccountMenu name={account.name} email={account.email} staff={account.staff} />
+  {:else}
+    <span class="rounded-md border px-2 py-0.5 text-xs text-muted-foreground">
+      {m.shell_guest()}
+    </span>
+  {/if}
+</header>

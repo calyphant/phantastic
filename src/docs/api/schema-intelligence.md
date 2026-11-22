@@ -27,7 +27,7 @@ All diff responses share a common `changes` array. Each change has a `kind` valu
 
 `table_added`, `table_dropped`, `column_added`, `column_dropped`, `column_modified`, `column_type_changed`, `column_renamed`, `index_added`, `index_dropped`, `constraint_added`, `constraint_modified`, `constraint_dropped`, `extension_added`, `extension_dropped`, `enum_added`, `enum_modified`, `enum_dropped`, `sequence_added`, `sequence_dropped`, `foreign_key_added`, `foreign_key_dropped`, `foreign_key_modified`
 
-`POST /{connection_id}/auto-migrate`'s `changes` array (see below) is produced by a separate structural-diff engine and can additionally emit: `vector_dimension_changed`, `column_not_null_added`, `column_not_null_dropped`, `column_default_changed`, `primary_key_changed`, `index_modified`, `enum_value_added`, `enum_value_removed`. Treat unrecognized `kind` values as a generic change rather than erroring — this set may grow.
+`POST /{connection_id}/auto-migrate`'s `changes` array (see below) is produced by a separate structural-diff engine and can additionally emit: `vector_dimension_changed`, `column_not_null_added`, `column_not_null_dropped`, `column_default_changed`, `primary_key_changed`, `index_modified`, `enum_value_added`, `enum_value_removed`. `kind` is a closed enum in the OpenAPI schema; a new value is a schema change and ships with a new generated client.
 
 ### Error Codes
 
@@ -114,7 +114,7 @@ Status: `200`
 | --- | --- | --- |
 | `source_label` | string | Echo of the source label. |
 | `target_label` | string | Echo of the target label. |
-| `changes` | array | List of structured change objects. Each has `kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, and `sql`. |
+| `changes` | array | List of change objects, one closed shape on every diff route (live, history, auto-migrate, backup diff, diff jobs): `kind`, `object_type` (`table`, `column`, `index`, `constraint`, `foreign_key`, `primary_key`, `extension`, `enum`, `sequence`, `schema`, derived from `kind` when a route does not set it), `object_name`, `table_name`, `detail`, `is_destructive`, `sql` (live diff only), and `migration_version`, `migration_order_index`, `migration_label` (history diffs only). Absent values are `null`. |
 | `sql` | string | Combined SQL to apply all changes. |
 | `has_destructive_changes` | boolean | True if any change drops data (table drop, column drop, type narrowing). |
 | `summary` | string | Human-readable one-line summary. |
@@ -348,7 +348,7 @@ Call this route when the user clicks "Save as Migration" after reviewing a diff 
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Requires workspace role **editor** or above (an API key needs `write` scope), the same as creating a migration in the migrations domain. Share-link guests and lower roles get `403` `INSUFFICIENT_ROLE`; see [Role refusals](./teams.md#role-refusals).
 
 ### Request
 
@@ -359,14 +359,12 @@ Body: `application/json`
 | `label` | string | Yes | 1-255 characters | Human-readable label for the migration. |
 | `up_sql` | string | Yes | 1-250,000 characters | The forward migration SQL. |
 | `down_sql` | string or null | No | Max 250,000 characters | The rollback SQL. Null if no rollback is available. |
-| `diff_source` | string | No | 1-64 characters | Accepted but currently ignored (reserved origin tag). `generated_by` in the response is always `"diff"`. Defaults to `"schema_diff"`. |
 
 ```json
 {
   "label": "Add users table",
   "up_sql": "CREATE TABLE public.users (id uuid PRIMARY KEY, email text NOT NULL);",
-  "down_sql": "DROP TABLE IF EXISTS public.users;",
-  "diff_source": "schema_diff"
+  "down_sql": "DROP TABLE IF EXISTS public.users;"
 }
 ```
 
@@ -400,7 +398,7 @@ Status: `201`
 | `conflict_report` | object or null | Details about the conflict, if any. |
 | `parent_id` | UUID or null | Parent migration ID if this is a dependent migration. |
 | `series_id` | UUID or null | Series ID if this belongs to a migration series. |
-| `parser_fallback_objects` | array | List of SQL objects that could not be fully parsed. Empty when parsing succeeds completely. |
+| `parser_fallback_objects` | array | Objects the SQL touches, each `{type, schema_name, table_name, name, operation}`, with the same vocabulary as the AI migration route. |
 
 ### Backend behavior
 
@@ -639,7 +637,7 @@ Status: `200`
 | `indexes` | array | List of indexes. Each has `name`, `columns`, `unique`, `method`, `partial`, and `predicate`. |
 | `foreign_keys` | array | List of foreign keys. Each has `name`, `columns`, `referred_schema`, `referred_table`, `referred_columns`, `on_delete`, and `on_update`. |
 | `check_constraints` | array | List of check constraints. Each has `name` and `sqltext`. |
-| `unique_constraints` | array | List of unique constraints. |
+| `unique_constraints` | array | List of unique constraints. Each has `name` and `columns`. |
 
 ### Backend behavior
 
@@ -766,7 +764,7 @@ Call this route after the user finishes visual edits in the schema editor and cl
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Requires workspace role **editor** or above (an API key needs `write` scope), the same as creating a migration in the migrations domain. Share-link guests and lower roles get `403` `INSUFFICIENT_ROLE`; see [Role refusals](./teams.md#role-refusals).
 
 ### Request
 
@@ -987,6 +985,12 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 
 ## Changelog
 
+### 2026-11-22
+
+**Fixed**
+- `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s).
+- `POST /{connection_id}/diff-migration` and `POST /{connection_id}/auto-migrate` now require editor role or above. Before, any workspace member, viewers and share-link guests included, could create migration records through them. Refusals are `403` `INSUFFICIENT_ROLE`.
+
 ### 2026-11-19
 
 **Changed**
@@ -1000,7 +1004,7 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 - Top-level Error Codes table invented a `code`/`field`/`meta` envelope the backend never emits (plain-string `detail` only) and claimed snapshot 503s on Redis outage — it degrades to `200` with `redis_available: false`. Table rewritten status-first.
 - `POST /{connection_id}/auto-migrate`: documented HTTP `404` the handler cannot produce (no connection lookup on that path). Replaced with the real `422` for a missing body field.
 - `POST /{connection_id}/history-diff`: `migration_count` and `from_version`/`to_version` are resolved values only in structural mode; semantic mode returns the diff-change count and echoes request input. Field notes qualified per branch.
-- `POST /{connection_id}/diff-migration`: `diff_source` is accepted but silently ignored (`generated_by` is always `"diff"`). Noted as reserved.
+- `POST /{connection_id}/diff-migration`: the `diff_source` request field was never read and has been removed. `generated_by` in the response is always `"diff"`.
 - `POST /{connection_id}/diff-against-calyph`: file check is any `.gz` upload, not strictly `.calyph.gz`. Note relaxed to match.
 
 **Frontend Migration**

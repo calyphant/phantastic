@@ -13,10 +13,19 @@ export default defineConfig({
       ? { executablePath: process.env.PW_CHROMIUM_PATH }
       : {},
   },
-  webServer: {
-    command: "pnpm build && pnpm preview",
-    port: 4173,
-    timeout: 300_000,
-    reuseExistingServer: !process.env.CI,
-  },
+  // The mocked backend first, then the production build pointed at it (task 79). The build bakes
+  // `VITE_API_URL` in, so the app's server code calls the mock from its own process.
+  webServer: [
+    {
+      command: "pnpm exec tsx e2e/mock-api/server.ts",
+      port: 4174,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: "VITE_API_URL=http://localhost:4174 pnpm build && pnpm preview",
+      port: 4173,
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

@@ -43,7 +43,7 @@ Desktop first, usable on phone, efficient on tablet, as decided. Navigation is C
 | Public     | `src/routes/(public)/+layout`                         | None: login, register, verification, reset, invite, share, the recovery email pages                                                                                                                                                                                       |
 
 - **Rail**: the sidebar collapses to an icon rail (state per viewer in `localStorage`, read in try/catch). Below the tablet breakpoint it becomes a drawer opened from the header.
-- **Header**: breadcrumb (workspace, connection, section, object), workspace switcher, connection switcher inside a connection, notifications bell, account menu (theme, sign out, Admin link when `is_superadmin`).
+- **Header**: breadcrumb (workspace, connection, section, object), workspace switcher, connection switcher inside a connection, notifications bell (added with the inbox in task 1.5, so it never ships without a page behind it), account menu (theme, sign out, Admin link when `is_superadmin`).
 - **Banner region**: one stacked region under the header, ordered by severity, each banner dismissible only when its cause allows it. Sources: impersonation ("Viewing as", read-only), support session active (workspace owners and admins), staff support session (admin), read-only connection, baseline required, drift detected, pending changes, plan limit reached, offline or socket reconnecting.
 - **Slide-in panel**: a docked, pushing panel on the right for row edit, structure, AI, details. On phone it becomes a bottom sheet. One panel at a time per page; opening another asks when the first has unsaved changes.
 - **AI panel**: one panel on every connection page, as decided, opened from the header and kept across navigation inside the connection.
@@ -58,7 +58,7 @@ Desktop first, usable on phone, efficient on tablet, as decided. Navigation is C
 - **Output**: `can(action, context)` returns `{ allowed: true }` or a blocker `{ code, label, message? }` (A8). A control is hidden when the viewer can never do it (guest, viewer), and shown disabled with the blocker's label when the reason is temporary (read-only connection, baseline, plan limit).
 - **Actions** are named once in a table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, ...) with the minimum role and the conditions from each area plan's Roles table.
 - **Unknown fails closed**: a missing role or capability blocks writes.
-- **Freshness**: a `403` whose detail says the role changed refetches the session's role and the connection.
+- **Freshness**: a workspace call refused with `403 INSUFFICIENT_ROLE`, or the socket's `member_role_changed` for the viewer, refetches the session's role and the connection (`features/access/freshness.ts`). The refusal's own message names the roles it needs from `allowed_roles`, which may have gaps, so it is read as a set and never as a rank.
 
 ## F3. Data layer
 
@@ -92,11 +92,13 @@ One adapter, `src/lib/features/errors`, turns an `ApiError` into what the user s
 `src/lib/features/realtime/socket.svelte.ts`, one per open workspace (C18).
 
 - **Connect**: on workspace entry, after `refreshSession(workspace(id))`, to `/api/ws/[workspaceId]`. One instance per workspace across the layout; a second subscriber reuses it.
-- **Reconnect**: backoff with jitter (1, 2, 4, 8, then 30 seconds cap); refresh before each attempt after a failed handshake. Close codes follow `sse-pubsub-websocket.md`: 4003 ends the session, 4009 refreshes then reconnects, 1008 stops and reports.
-- **Dispatch**: frames are parsed and narrowed by `type` (and `event` for governance events) into typed handlers. Unknown types are ignored and counted.
+- **Reconnect**: close codes follow the Reconnection Strategy in `sse-pubsub-websocket.md` and `x-websocket.close_codes` in `openapi.json`. `4001`, `4003` and `1009` stop and never reconnect (`4003` ends the workspace session; `4001` and `1009` are client bugs and are reported). `4009` (connection cap) and `1008` (rate limit or too many invalid frames) back off 5, 10, 20, then 30 seconds. Any other close backs off 1, 2, 4, 8, then 30 seconds. Every wait has jitter, and every reconnect refreshes the workspace token first, so the bridge never reuses a token that expired during the wait.
+- **Frames**: the types are generated from `openapi.json` (`WorkspaceServerMessage`, `WorkspaceEvent`, `WorkspaceClientFrame`, kept by the generator's `orphans` filter) and parsed with the generated `zWorkspaceServerMessage`, which drops unknown fields. A frame whose `event` is unknown does not fail: it counts, and the workspace's live keys are refetched, as the doc asks, so a newer server never breaks the console. No frame shape is written by hand (C2).
+- **Heartbeat**: a server `{"type": "ping"}` is answered with `{"type": "pong"}`. The client sends nothing else. A `{"type": "error", "code": "invalid_frame"}` is reported, because it means the console sent a bad frame.
+- **Dispatch**: domain events are narrowed on `event`. Governance events have their own `event` names (for example `migration_approval_approved`) and also carry `type: "governance_event"`.
 - **Scope filter**: every handler checks `workspace_id` and, where present, `connection_id` against the page it serves.
-- **Invalidation map**: event to query keys, debounced at least 250 ms per key. Examples: `schema_changed` to the schema list or table; `migration_*` to the timeline, apply status and board summary; `backup_progress` to the backup list and board summary; `connection_lifecycle_changed` to the connection, list and board summary; `workspace_updated` to the workspace.
-- **Kill events**: `workspace_deleted`, `member_left` (this user) and `share_link_revoked` close the socket, clear the workspace session and go to `/workspaces` with a notice.
+- **Invalidation map**: event to query keys, debounced at least 250 ms per key (the doc's Hydration Debounce Mandate; the server's own collapse of frames with the same `event` and `entity_id` does not replace it). Examples: `schema_changed` to the schema list or table; `migration_*` to the timeline, apply status and board summary; `backup_progress` to the backup list and board summary; `connection_lifecycle_changed` to the connection, list and board summary; `workspace_updated` to the workspace.
+- **Kill events**: `workspace_deleted`, `member_left` (`entity_id` is this user) and `share_link_revoked` arrive just before the server closes with `4003`. They close the socket, clear the workspace session and go to `/workspaces` with a notice.
 - **Toasts**: `ui_toast` goes to the toast region.
 - **Status**: connected, reconnecting (banner after 5 seconds), stopped. Pages with a fallback refresh speed it up while the socket is down.
 - **Teardown**: closed on leaving the workspace and on page unload; SSR-safe (C19).
@@ -105,7 +107,9 @@ One adapter, `src/lib/features/errors`, turns an `ApiError` into what the user s
 
 `src/lib/api/sse.ts` reads `text/event-stream` from a `fetch` through the proxy (query "Run all rows", AI chat).
 
-- Parses `event:` and `data:` lines, yields typed events, and surfaces an `error` event that arrives after HTTP 200 as a failure, not a success.
+- The wire format is in `sse-pubsub-websocket.md`, SSE Shared Conventions: each event is a `data:` line holding a JSON object with a `type` (`chunk`, `done`, `error`, and per-endpoint types such as `meta`), and lines starting with `:` are comments (the heartbeat, and the 4 KB padding on the first event) that are skipped.
+- It yields `{ type, data }`. `openapi.json` does not publish the stream event schemas, so the reader leaves `data` as `unknown`, and each stream's own area narrows it when that area is built. This is recorded in [backend-questions.md](./backend-questions.md).
+- A `type: "error"` event after HTTP 200 is a failure, not a success. A stream that ends without `done` or `error` is torn.
 - Takes an `AbortSignal`; aborting closes the reader and the stream (C15). Callers abort on page leave and tab close.
 - No automatic reconnect: a broken stream is shown as broken with Retry.
 
@@ -119,20 +123,22 @@ One adapter, `src/lib/features/errors`, turns an `ApiError` into what the user s
 
 ## F8. Shared flows and dialogs
 
-| Piece                | Where                              | Used by                                                                                                                  |
-| -------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Schema-change flow   | `src/lib/features/schema-change`   | Schema editors, Structure panel, column menu, extensions, import, AI, monitoring, restore (see [schema.md](./schema.md)) |
-| Confirm-token dialog | `src/lib/features/confirm`         | Query `execute` and `explain` (409 `CONFIRMATION_REQUIRED`), schema changes (`requires_confirmation`)                    |
-| Typed confirmation   | `src/lib/components/typed-confirm` | Deletes, drops, transfers, refunds, approvals: the user types the name shown                                             |
-| Destructive confirm  | `src/lib/components/confirm`       | Every irreversible action: names the target and the consequence                                                          |
-| Risk view            | `src/lib/features/risk`            | `risk_level`, `risk_reasons`, SQL preview in a read-only editor; unknown risk shown as risky (C48)                       |
-| Plan limit prompt    | `src/lib/features/billing/limit`   | Any `402` or plan refusal: the limit, current use, and a link to plans                                                   |
+| Piece                | Where                                                                                                                                             | Used by                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Schema-change flow   | `src/lib/domain/schema-change` (the pure state machine and the offered modes) and `src/lib/features/schema-change` (the view model and the panel) | Schema editors, Structure panel, column menu, extensions, import, AI, monitoring, restore (see [schema.md](./schema.md)) |
+| Confirm-token dialog | `src/lib/features/confirm`                                                                                                                        | Query `execute` and `explain` (409 `CONFIRMATION_REQUIRED`), schema changes (`requires_confirmation`)                    |
+| Typed confirmation   | `src/lib/components/typed-confirm`                                                                                                                | Deletes, drops, transfers, refunds, approvals: the user types the name shown                                             |
+| Destructive confirm  | `src/lib/components/confirm`                                                                                                                      | Every irreversible action: names the target and the consequence                                                          |
+| Risk view            | `src/lib/features/risk`                                                                                                                           | `risk_level`, `risk_reasons`, SQL preview in a read-only editor; unknown risk shown as risky (C48)                       |
+| Plan limit prompt    | `src/lib/features/billing/limit`                                                                                                                  | Any `402` or plan refusal: the limit, current use, and a link to plans                                                   |
+
+A schema-change confirmation token comes only from a submit: `SchemaChangeApplyResponse` has no `confirm_token` field, and the token arrives in the `CONFIRMATION_CHALLENGE` entry of `warnings` (a union narrowed on `code`) with `expires_in_seconds`, counted from when the answer arrived. A preview's `confirm_token` never authorises an apply and is ignored ([schema.md](./schema.md)). Query confirmation keeps its own shape: `409 CONFIRMATION_REQUIRED` with the token in `detail` ([query-and-ai.md](./query-and-ai.md)).
 
 Confirmation tokens live only in the dialog's state, are dropped when the input changes or the dialog closes, and are never stored, logged or put in a URL (C8, C41).
 
 ## F9. Forms and validation
 
-- superforms with formsnap over the shadcn form primitives; validation in the browser mirrors the schema's constraints (length, pattern, enum) from the generated types, and the backend's `422` is the final word.
+- superforms with formsnap over the shadcn form primitives. Validation in the browser uses the generated zod schemas (`src/lib/api/generated/zod.gen.ts`, re-exported through `#lib/api/index.ts`), so lengths, patterns and enums come from `openapi.json` and are never restated by hand. The backend's `422` is the final word.
 - Field editors for Postgres values (date and time with a calendar, intervals, enums as selects, foreign keys as a searchable picker using display columns, JSON with a code editor, arrays, ranges) live in `src/lib/features/values` and are shared by the row panel, import mapping and query parameters (see [spreadsheet.md](./spreadsheet.md)).
 - Drafts that matter (row edits, SQL, migration bodies) survive navigation inside the session; leaving with unsaved changes asks first.
 
@@ -147,17 +153,17 @@ Primitives still to add through shadcn: sheet (slide-in and bottom sheet), popov
 
 Composite components in `src/lib/components`:
 
-| Component                              | Purpose                                                                                  |
-| -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `AsyncView`                            | Loading, empty, success, warning, blocked and error for any query (C24)                  |
-| `DataTable`                            | Virtualised table with sort, filter, selection and keyboard navigation (C28)             |
-| `StatusBadge`                          | Connection, migration, backup and job states with icon and text, never colour only (C29) |
-| `RiskBadge`                            | `risk_level` with reasons on hover                                                       |
-| `Countdown`                            | Time left to an expiry (tokens, sessions, holds), from the server's timestamp            |
-| `CodeView`, `SqlEditor`                | CodeMirror read-only view and the SQL editor with schema completion                      |
-| `CopySecret`                           | Masked value with copy; never logged                                                     |
-| `EmptyState`, `ErrorState`, `NotFound` | Consistent copy and next action                                                          |
-| `Unknown`                              | The "Unknown" cell for facts the backend could not read (C43)                            |
+| Component                              | Purpose                                                                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AsyncView`                            | Loading, empty, success, warning, blocked and error for any query (C24)                                                                                             |
+| `DataTable`                            | Virtualised table with sort, filter, selection and keyboard navigation (C28)                                                                                        |
+| `StatusBadge`                          | Connection, migration, backup and job states with icon and text, never colour only (C29)                                                                            |
+| `RiskBadge`                            | `risk_level` with reasons on hover                                                                                                                                  |
+| `Countdown`                            | Time left to an expiry (tokens, sessions, holds), from the server's timestamp or from a duration such as `expires_in_seconds`, counted from when the answer arrived |
+| `CodeView`, `SqlEditor`                | CodeMirror read-only view and the SQL editor with schema completion                                                                                                 |
+| `CopySecret`                           | Masked value with copy; never logged                                                                                                                                |
+| `EmptyState`, `ErrorState`, `NotFound` | Consistent copy and next action                                                                                                                                     |
+| `Unknown`                              | The "Unknown" cell for facts the backend could not read (C43)                                                                                                       |
 
 ## F12. Server routes and the proxy
 

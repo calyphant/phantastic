@@ -146,7 +146,7 @@ recovery_required   -> aborted
 | --- | --- | --- |
 | `400` | 400 | Invalid format, invalid cron, malformed label, invalid restore strategy, no stored file, requested part exceeds part count, expired or invalid `restore_session_id`, user has no workspace |
 | `402` | 402 | Storage quota exceeded (managed pool), egress quota exceeded, managed backup count exceeded |
-| `403` | 403 | Insufficient workspace role, scheduling not available on plan, or a `RestoreSession` entitlement ceiling was hit (see **Restore Session Error Codes**) |
+| `403` | 403 | Insufficient workspace role (`code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals)), scheduling not available on plan (`ENTITLEMENT_EXCEEDED`), or a `RestoreSession` entitlement ceiling was hit (see **Restore Session Error Codes**) |
 | `404` | 404 | Connection, backup, schedule, restore job, or restore session not found in workspace |
 | `409` | 409 | Backup or restore already in progress for this connection, `RestoreSession` state/lock/fingerprint conflict (see **Restore Session Error Codes**), or backup admission refused — physical ceiling or self-imposed external cap (see **Backup Admission Payload**) |
 | `413` | 413 | `POST /import` file exceeds 5 MiB |
@@ -609,7 +609,7 @@ Status: `201 Created`
 | --- | --- | --- |
 | `id` | UUID string | The `restore_session_id` used by every other route below |
 | `state` | string | Always `"proposed"` on creation — see **Restore Session States** |
-| `choices` | object | Empty until `POST .../start`; then holds `selected_tables`, `reconciliation`, `per_row_overrides` |
+| `choices` | object | Always `selected_tables` (string[] or null), `reconciliation` (`defaults`, `casts`, `renames`, each empty until supplied) and `per_row_overrides`. All empty until `POST .../start` |
 | `completed_at` | string or null | Set only once the session reaches a terminal state |
 
 ### Backend behavior
@@ -757,14 +757,14 @@ Body: `application/json`
 | `selected_tables` | string[] | `handpick` only | Max 100 entries | Required and non-empty for `handpick`; rejected on any other strategy |
 | `reconciliation` | object | Conditional | See below | Required whenever the proposal has an operation with a non-empty `requires_input`. Ignored for `rewind_then_restore`. |
 
-`reconciliation` is keyed by bucket, each mapping `"{table}.{column_or_target_name}"` to a value:
+`reconciliation` is keyed by bucket, each mapping `"{table}.{column_or_target_name}"` to a value. `defaults` values are any JSON value, inserted as given, not as SQL. `casts` and `renames` values are strings. Any other bucket name is a `422`:
 
 ```json
 {
   "conflict_strategy": "overwrite",
   "selected_tables": ["users", "orders"],
   "reconciliation": {
-    "defaults": { "users.phone": "'unknown'" },
+    "defaults": { "users.phone": "unknown" },
     "casts": { "orders.total": "numeric(12,2)" },
     "renames": {}
   }
@@ -1042,10 +1042,23 @@ Status: `200`
 | --- | --- | --- |
 | `schema_delta` | object | Same `RestoreSchemaDelta` shape as `restore-proposal`; here it diffs the *target* backup's schema against the *simulated post-rewind* schema, not the current live schema |
 | `rewind_hops` | integer | Number of migrations the compensating plan reverses |
+| `data_loss_estimate.reason` / `snapshot_required_hops` | string / integer | Why the estimate is schema-only, and how many reversed hops need a snapshot |
 | `data_loss_estimate.risk` | enum | `"none"` or `"lossy"` — `"lossy"` whenever any reversed hop is `snapshot_required` |
 | `data_loss_estimate.estimated_rows_at_risk` | null | Always `null` today. Row-level estimation is not implemented — do not render a numeric estimate from this field |
 | `projection_complete` | boolean | `false` if the schema projection could not fully resolve every hop (e.g. an unrecognized SQL construct in a `down_sql`) |
 | `reason_codes` | string[] | Machine-readable reasons for an incomplete projection. Render as supporting detail, not as a blocking error |
+
+**Operation targets.** `target` is closed per operation and never a free object:
+
+| `op` | `target` |
+| --- | --- |
+| `add_table` | `{live: table}` |
+| `drop_table` | `{backup: table}` |
+| `add_column`, `drop_column` | `{column: column}` |
+| `change_type` | `{column, backup_type, live_type}` when the type differs, otherwise `{column, backup_nullable, live_nullable, backup_default, live_default}` |
+| `add_constraint`, `drop_constraint` | `{attribute, backup, live}`; `attribute` is `primary_key` (string lists), `indexes`, `foreign_keys` or `check_constraints` (lists of that item) |
+
+A `table` is the sealed schema block's table: `schema`, `kind`, `primary_key`, `columns` (`name`, `data_type`, `nullable`, `default`, `is_primary_key`, `is_array`, `element_type`, `comment`), `indexes`, `foreign_keys`, `unique_constraints`, `check_constraints`, `rls`, `policies`, `grants`, `row_count_estimate`. Every key is always present. A backup sealed before a key existed reads it as its default (`[]`, `false` or `null`).
 
 ### Backend behavior
 
@@ -1431,6 +1444,7 @@ Poll `GET /restore/{job_id}/status`. When Phase 1 completes:
   "job_id": "uuid",
   "status": "COMPLETED",
   "result": {
+    "kind": "preflight",
     "phase": 1,
     "restore_session_id": "uuid",
     "has_conflicts": true,
@@ -1456,7 +1470,7 @@ Poll `GET /restore/{job_id}/status`. When Phase 1 completes:
 | --- | --- | --- |
 | `restore_session_id` | string | Required for Phase 2. Expires in 30 minutes |
 | `has_conflicts` | boolean | If false, user can proceed immediately |
-| `conflict_report` | object | Per-table conflict counts. `conflicting_pks` capped at 100 per table |
+| `conflict_report` | object | Per table: `new_rows`, `conflicting_count`, `conflicting_pks` (capped at 100) and `note`, set only when the scan could not run for the table (no primary key) |
 
 ### Polling result — Phase 2
 
@@ -1467,6 +1481,7 @@ Poll `GET /restore/{job_id}/status`. When Phase 2 completes:
   "job_id": "uuid",
   "status": "COMPLETED",
   "result": {
+    "kind": "restored",
     "phase": 2,
     "strategy": "overwrite",
     "restored_tables": ["users", "orders", "products"],
@@ -1486,6 +1501,22 @@ Poll `GET /restore/{job_id}/status`. When Phase 2 completes:
 | `skipped_rows` | object | Per-table count of rows skipped by strategy |
 | `restore_migration_id` | string or null | Informational migration record ID. Null if creation failed |
 | `audit_warning` | boolean | True if restore succeeded but migration record creation failed. Dead letter written |
+| `rewind_hops`, `rewind_series_id` | integer or null, string or null | Set only by a `rewind_then_restore` session |
+
+A `format: "sql"` backup completes with a third result, and `result.kind` tells the three apart:
+
+```json
+{
+  "kind": "sql_restored",
+  "format": "sql",
+  "success": true,
+  "error_count": 0,
+  "errors": [],
+  "message": "SQL restore completed."
+}
+```
+
+`errors` holds at most 50 lines psql reported.
 
 ### Backend behavior
 
@@ -1546,8 +1577,8 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `status` | string | `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED` |
-| `result` | object or null | Phase 1 conflict report or Phase 2 execution summary |
+| `status` | enum | `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED` |
+| `result` | object or null | Discriminated on `kind`: `preflight` (Phase 1 conflict report), `restored` (Phase 2 summary) or `sql_restored`. Null until `COMPLETED` |
 | `error` | string or null | Error message on failure |
 
 ### Backend behavior
@@ -2315,7 +2346,7 @@ Status: `200`
 | `checks[]` | array | Newest-first, capped at 20 rows. |
 | `checks[].kind` | enum | `lite` or `full_drill`. |
 | `checks[].outcome` | enum | See below for the enum's values per kind. |
-| `checks[].details` | object | Kind-specific. `lite` may carry `{missing_part: int, total_parts: int}` on `unreachable`, or `{recorded_size_bytes, actual_size_bytes}` on `size_mismatch`, or `{reason: "hmac mismatch" \| "header missing or unsigned"}` on `header_invalid`. `full_drill` may carry `{return_code, stderr}` on `restore_failed` or `{error}` on infra failures. |
+| `checks[].details` | object | Closed per `outcome` (the list is a union on `outcome`). `present_verified` and `restore_succeeded`: `{}`. `unreachable`: `{error, missing_part, total_parts}` (the last two `null` when the failure was not about one part). `size_mismatch`: `{recorded_size_bytes, actual_size_bytes}`. `header_invalid`: `{reason: "hmac mismatch" \| "header missing or unsigned"}`. `restore_failed`: `{error, return_code, stderr}` (each `null` when not recorded). A stored row that fits none of these comes back with `outcome: "legacy_unclassified"`, `recorded_outcome` (what was stored) and the stored `details` untouched. |
 | `checks[].caveat` | string \| null | Present and non-null only for `lite`. **The frontend must render this caveat whenever it shows a green badge derived from a `lite` outcome.** |
 | `drill_supported` | bool | `true` iff `record.format == "sql"`. |
 | `drill_reason` | string \| null | Human-readable reason `drill_supported` is `false` (only populated for `.calyph` backups today). |
@@ -2527,6 +2558,12 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 
 ## Changelog
 
+
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- Every other `403` carries a code: `ENTITLEMENT_EXCEEDED` (scheduling), `WORKSPACE_CONTEXT_REQUIRED` (no workspace), and the read-only restore refusal is now `READ_ONLY_CONNECTION` (was `CONNECTION_READ_ONLY`; **breaking** for clients matching the old code). See [Coded 403s](./teams.md#coded-403s).
+- Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals).
 
 ### 2026-11-19 NON-BREAKING
 

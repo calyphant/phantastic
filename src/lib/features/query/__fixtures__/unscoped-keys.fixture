@@ -1,0 +1,9 @@
+// Read by keys.guard.spec.ts as text, never imported or compiled. Every key below except the first
+// two is one the guard must refuse.
+createQuery(() => ({ queryKey: scopedKey(scope, "schema", "tables"), queryFn }));
+createQuery(() => ({ queryKey: schemaKeys.tables(scope), queryFn }));
+createQuery(() => ({ queryKey: ["x"], queryFn }));
+queryClient.invalidateQueries({ queryKey: ["tables"] });
+queryClient.setQueryData(["x"], value);
+queryClient.getQueryData(["x"]);
+queryClient.getQueryState(someKey);
