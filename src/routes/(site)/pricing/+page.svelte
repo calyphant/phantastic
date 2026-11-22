@@ -1,13 +1,18 @@
 <script lang="ts">
   import CheckIcon from "@lucide/svelte/icons/check";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import MinusIcon from "@lucide/svelte/icons/minus";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import { SIGN_UP } from "#lib/features/site/domains.ts";
   import {
+    COMPARISON,
     CURRENCIES,
+    formatAmount,
     formatPrice,
     SITE_PLANS,
+    type Cell,
     type Currency,
     type SitePlan,
   } from "#lib/features/site/pricing.ts";
@@ -17,12 +22,26 @@
   import { getLocale } from "#paraglide/runtime.js";
 
   // The price list as the site publishes it (`#lib/features/site/pricing.ts`): one card per plan,
-  // each saying what it adds to the plan below it.
+  // each saying what it adds to the plan below it, then every limit side by side. The comparison
+  // sits in a native `<details>`: it is in the page (and its HTML) from the start, but a reader
+  // opens it when they want it, and it works before any script has run.
   const CONTACT = "hello@calyphant.com";
   const locale = getLocale();
   const signUp = pageExists(SIGN_UP) ? pathOf(SIGN_UP, {}) : null;
 
   let currency = $state<Currency>("USD");
+
+  /** The figure a card leads with and the comparison's header repeats. */
+  function shortPrice(plan: SitePlan): string {
+    switch (plan.price.kind) {
+      case "free":
+        return m.pricing_free();
+      case "monthly":
+        return formatPrice(plan.price.amount[currency], currency, locale);
+      case "sales":
+        return m.pricing_from({ price: formatPrice(plan.price.from[currency], currency, locale) });
+    }
+  }
 
   const nameOf = (code: SitePlan["builds"]) =>
     SITE_PLANS.find((plan) => plan.code === code)?.name() ?? "";
@@ -31,17 +50,27 @@
 <SiteMeta title={m.pricing_title()} description={m.pricing_description()} />
 
 {#snippet price(plan: SitePlan)}
-  {#if plan.price === null}
-    <p class="text-[36px] leading-none font-medium tracking-[-0.03em]">{m.pricing_free()}</p>
-    <p class="mt-2 text-[13px] text-text-secondary">&nbsp;</p>
-  {:else if plan.price === "contact"}
-    <p class="text-[36px] leading-none font-medium tracking-[-0.03em]">{m.pricing_contact()}</p>
-    <p class="mt-2 text-[13px] text-text-secondary">{m.pricing_contact_body()}</p>
+  <p class="text-[36px] leading-none font-medium tracking-[-0.03em] tabular-nums">
+    {shortPrice(plan)}
+  </p>
+  <p class="mt-2 text-[13px] text-text-secondary">
+    {#if plan.price.kind === "monthly"}{m.pricing_per_month()}
+    {:else if plan.price.kind === "sales"}{m.pricing_contact_body()}
+    {:else}&nbsp;{/if}
+  </p>
+{/snippet}
+
+{#snippet cell(value: Cell)}
+  {#if value === true}
+    <CheckIcon class="mx-auto size-4" aria-hidden="true" />
+    <span class="sr-only">{m.pricing_included()}</span>
+  {:else if value === false}
+    <MinusIcon class="mx-auto size-4 text-text-secondary" aria-hidden="true" />
+    <span class="sr-only">{m.pricing_not_included()}</span>
+  {:else if typeof value === "function"}
+    {value()}
   {:else}
-    <p class="text-[36px] leading-none font-medium tracking-[-0.03em] tabular-nums">
-      {formatPrice(plan.price[currency], currency, locale)}
-    </p>
-    <p class="mt-2 text-[13px] text-text-secondary">{m.pricing_per_month()}</p>
+    <span class="tabular-nums">{formatAmount(value, locale)}</span>
   {/if}
 {/snippet}
 
@@ -84,7 +113,7 @@
         <p class="mt-1 min-h-10 text-[13px] text-text-secondary">{plan.audience()}</p>
         <div class="mt-8">{@render price(plan)}</div>
         <div class="mt-8 min-h-8">
-          {#if plan.price === "contact"}
+          {#if plan.price.kind === "sales"}
             <Button href="mailto:{CONTACT}" variant="outline" class="w-full rounded-full"
               >{m.pricing_contact_action()}</Button
             >
@@ -118,6 +147,63 @@
     {m.pricing_billed()}
     {m.pricing_upgrade_note()}
   </p>
+</section>
+
+<section class="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
+  <details class="group rounded-xl border bg-surface">
+    <summary
+      class="flex cursor-pointer list-none items-center gap-4 rounded-xl px-6 py-5 outline-none select-none hover:bg-surface-subtle focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+    >
+      <span>
+        <span class="block text-[17px] font-medium">{m.pricing_compare_toggle()}</span>
+        <span class="mt-0.5 block text-[13px] text-text-secondary">{m.pricing_compare_hint()}</span>
+      </span>
+      <ChevronDownIcon
+        class="ml-auto size-5 text-text-secondary transition-transform group-open:rotate-180"
+        aria-hidden="true"
+      />
+    </summary>
+    <div class="overflow-x-auto border-t px-6 pb-6">
+      <table class="w-full min-w-[680px] border-collapse text-[13px]">
+        <thead>
+          <tr class="border-b">
+            <th scope="col" class="w-[34%] py-4 text-left font-normal text-text-secondary">
+              {m.pricing_compare_feature()}
+            </th>
+            {#each SITE_PLANS as plan (plan.code)}
+              <th scope="col" class="px-2 py-4 text-center font-medium">
+                {plan.name()}
+                <span class="block text-[12px] font-normal text-text-secondary tabular-nums"
+                  >{shortPrice(plan)}</span
+                >
+              </th>
+            {/each}
+          </tr>
+        </thead>
+        {#each COMPARISON as group (group.id)}
+          <tbody>
+            <tr>
+              <th
+                scope="colgroup"
+                colspan={SITE_PLANS.length + 1}
+                class="pt-8 pb-2 text-left text-[12px] font-medium tracking-wide text-text-secondary"
+              >
+                {group.title()}
+              </th>
+            </tr>
+            {#each group.rows as row (row.id)}
+              <tr class="border-t">
+                <th scope="row" class="py-3 pr-4 text-left font-normal">{row.label()}</th>
+                {#each row.cells as value, at (at)}
+                  <td class="px-2 py-3 text-center">{@render cell(value)}</td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
+      </table>
+    </div>
+  </details>
 </section>
 
 <section class="mt-24 border-t sm:mt-32">

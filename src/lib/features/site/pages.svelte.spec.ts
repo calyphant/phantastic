@@ -12,7 +12,7 @@ import PrivacyPage from "../../../routes/(site)/privacy/+page.svelte";
 import TermsPage from "../../../routes/(site)/terms/+page.svelte";
 import { findDomain, PRODUCT_DOMAINS, SITE_DOMAINS } from "./domains.ts";
 import { PRIVACY, TERMS } from "./legal/legal.ts";
-import { SITE_PLANS } from "./pricing.ts";
+import { COMPARISON, SITE_PLANS } from "./pricing.ts";
 import ProductMenu from "./ProductMenu.svelte";
 import SiteHeader from "./SiteHeader.svelte";
 import { VISUALS } from "./visuals/index.ts";
@@ -185,13 +185,14 @@ describe("pricing page", () => {
       .all()
       .map((heading) => heading.element().textContent?.trim());
     expect(names).toEqual(SITE_PLANS.map((plan) => plan.name()));
-    await expect.element(page.getByText("$29", { exact: true }).first()).toBeVisible();
-    await expect.element(page.getByText("$79", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByText("$39", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByText("$149", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByText("From $499", { exact: true }).first()).toBeVisible();
 
     await page.getByRole("radio", { name: "NGN" }).click();
-    await expect.element(page.getByText("₦34,800", { exact: true }).first()).toBeVisible();
-    await expect.element(page.getByText("₦94,800", { exact: true }).first()).toBeVisible();
-    expect(page.getByText("$29", { exact: true }).all()).toHaveLength(0);
+    await expect.element(page.getByText("₦46,800", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByText("₦178,800", { exact: true }).first()).toBeVisible();
+    expect(page.getByText("$39", { exact: true }).all()).toHaveLength(0);
   });
 
   it("says what each plan adds to the one before it", async () => {
@@ -201,12 +202,31 @@ describe("pricing page", () => {
         await expect.element(page.getByText(highlight(), { exact: true })).toBeInTheDocument();
       }
     }
-    expect(page.getByRole("table").all()).toHaveLength(0);
+  });
+
+  it("keeps the full comparison folded away until the reader opens it", async () => {
+    const { container } = render(PricingPage);
+    // In the page from the start, so crawlers and find-in-page reach it, but not shown.
+    const folded = container.querySelector("table");
+    expect(folded).not.toBeNull();
+    expect(folded?.checkVisibility()).toBe(false);
+
+    await page.getByText(m.pricing_compare_toggle()).click();
+    const table = page.getByRole("table");
+    await expect.element(table).toBeVisible();
+    for (const row of COMPARISON.flatMap((group) => group.rows)) {
+      await expect
+        .element(table.getByRole("rowheader", { name: row.label(), exact: true }))
+        .toBeVisible();
+    }
+    expect(table.getByText(m.pricing_included()).all().length).toBeGreaterThan(0);
+    expect(table.getByText(m.pricing_not_included()).all().length).toBeGreaterThan(0);
   });
 
   it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {
     if (mode === "dark") document.documentElement.classList.add("dark");
     const { container } = render(PricingPage);
+    container.querySelector("details")?.setAttribute("open", "");
     await expectNoAxeViolations(container);
   });
 });

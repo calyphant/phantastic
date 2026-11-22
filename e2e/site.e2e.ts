@@ -59,10 +59,12 @@ test("the pricing page carries its prices in the server's HTML", async ({ reques
     "Team",
     "Business",
     "Enterprise",
-    "$29",
-    "$79",
-    "Talk to us",
-    "Restore drills every 14 days",
+    "$39",
+    "$149",
+    "From $499",
+    // The comparison is folded away, but its rows are in the HTML from the start.
+    "Compare every limit",
+    "Emergency force-rewind",
   ]) {
     expect(html, text).toContain(text);
   }
