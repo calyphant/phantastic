@@ -31,7 +31,8 @@
     "api:generate": "openapi-ts",
     "api:check": "openapi-ts && git diff --exit-code -- src/lib/api/generated",
     "knip": "knip",
-    "routes:check": "node scripts/check-route-ledger.mjs"
+    "routes:check": "node scripts/check-route-ledger.mjs",
+    "og:render": "node scripts/render-og.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

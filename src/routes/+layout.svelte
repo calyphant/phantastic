@@ -40,10 +40,14 @@
   <link rel="icon" href={faviconDark} sizes="any" media="(prefers-color-scheme: dark)" />
 </svelte:head>
 
-<ModeWatcher />
 <Toaster />
 
 <!-- Each area brings its own frame: the public pages a bare one, signed-in areas the shell. -->
 <QueryClientProvider client={queryClient}>
   {@render children()}
 </QueryClientProvider>
+
+<!-- Last, so its inline theme script lands in the head after each page's title, description
+     and share tags. It still runs before the body paints, so there is no flash of the wrong
+     theme; but a crawler reading the head in order meets the page's words first. -->
+<ModeWatcher />

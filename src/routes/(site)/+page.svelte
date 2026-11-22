@@ -14,6 +14,7 @@
   import KeepingMock from "#lib/features/site/mocks/KeepingMock.svelte";
   import StructureMock from "#lib/features/site/mocks/StructureMock.svelte";
   import { reveal } from "#lib/features/site/reveal.ts";
+  import SiteMeta from "#lib/features/site/SiteMeta.svelte";
   import { m } from "#paraglide/messages.js";
 
   // A domain's "more" link and the sign-in calls appear once their pages exist (F1, no 404s).
@@ -76,10 +77,7 @@
   ];
 </script>
 
-<svelte:head>
-  <title>{m.home_title()}</title>
-  <meta name="description" content={m.home_description()} />
-</svelte:head>
+<SiteMeta title={m.home_title()} description={m.home_description()} />
 
 <!-- Hero: the promise on the left, then the console itself. -->
 <section class="relative overflow-hidden">
