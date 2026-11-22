@@ -8,7 +8,9 @@ pre-commit:
       stage_fixed: true
     lint:
       glob: "*.{js,ts,svelte}"
-      run: pnpm exec eslint {staged_files}
+      # Staged files include ones ESLint ignores on purpose (the generated client), and naming an
+      # ignored file is itself a warning. Warnings fail here as in `pnpm lint` (C50).
+      run: pnpm exec eslint --no-warn-ignored --max-warnings 0 {staged_files}
 
 commit-msg:
   commands:
