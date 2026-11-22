@@ -9,16 +9,17 @@
   },
   "sideEffects": [
     "**/*.css",
-    "src/paraglide/**"
+    "src/paraglide/**",
+    ".svelte-kit/**"
   ],
   "scripts": {
     "dev": "vite dev",
     "build": "wrangler types --check && vite build",
     "preview": "wrangler pages dev .svelte-kit/cloudflare --port 4173",
     "prepare": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && svelte-kit sync && lefthook install || echo ''",
-    "check": "wrangler types --check && paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check": "wrangler types --check && paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "lint": "prettier --check . && eslint .",
+    "lint": "prettier --check . && eslint --max-warnings 0 .",
     "format": "prettier --write .",
     "test:unit": "vitest",
     "test": "vitest --run && playwright test",

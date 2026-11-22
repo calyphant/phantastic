@@ -241,6 +241,10 @@ where they are applied; this list must change with them.
 - **C47.** Failures stay observable: an error that the UI swallows is reported (Sentry, scrubbed per
   C9) and shown with a way to retry or escalate. Fire-and-forget calls are tracked so their
   failures are not lost.
+- **C50.** A warning is a defect, not noise. A cracked wheel that still turns is still cracked: the
+  build passing does not mean it is right. Every warning from the compiler, linter, bundler, test
+  runner or browser console is fixed at its cause or, when it truly is outside the code, suppressed
+  at one named place with the reason. "It still works" is never the reason.
 
 ---
 

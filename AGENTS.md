@@ -20,7 +20,7 @@ Trade-offs are settled by the decision order: user data and database integrity, 
 - `pnpm build` / `pnpm preview`: production build and local Pages preview
 - `pnpm check:i18n` / `pnpm lint:i18n`: Paraglide message checks
 
-Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task.
+Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task. Both fail on any warning, and a warning from any other tool (bundler, Wrangler, test runner, browser console) is fixed too, not skipped (C50).
 
 ## Conventions
 
