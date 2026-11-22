@@ -1,5 +1,8 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import XIcon from "@lucide/svelte/icons/x";
+  import * as Accordion from "#lib/components/ui/accordion/index.ts";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
@@ -43,6 +46,34 @@
     { kind: "reverse", title: m.home_fig_reverse_title, body: m.home_fig_reverse_body },
     { kind: "private", title: m.home_fig_private_title, body: m.home_fig_private_body },
   ] as const;
+
+  const PROBLEMS = [
+    m.home_problem_1,
+    m.home_problem_2,
+    m.home_problem_3,
+    m.home_problem_4,
+    m.home_problem_5,
+  ];
+  const FIXES = [m.home_fix_1, m.home_fix_2, m.home_fix_3, m.home_fix_4, m.home_fix_5];
+
+  const STEPS = [
+    {
+      title: m.home_step_1_title,
+      body: m.home_step_1_body,
+      example: "postgresql://user:pass@db.neon.tech/app",
+    },
+    { title: m.home_step_2_title, body: m.home_step_2_body, example: null },
+    { title: m.home_step_3_title, body: m.home_step_3_body, example: null },
+  ];
+
+  const FAQ = [
+    { id: "postgres", q: m.home_faq_postgres_q, a: m.home_faq_postgres_a },
+    { id: "safe", q: m.home_faq_safe_q, a: m.home_faq_safe_a },
+    { id: "hosts", q: m.home_faq_hosts_q, a: m.home_faq_hosts_a },
+    { id: "limits", q: m.home_faq_limits_q, a: m.home_faq_limits_a },
+    { id: "card", q: m.home_faq_card_q, a: m.home_faq_card_a },
+    { id: "install", q: m.home_faq_install_q, a: m.home_faq_install_a },
+  ];
 </script>
 
 <svelte:head>
@@ -141,6 +172,44 @@
   </div>
 </section>
 
+<!-- Before and after: the week without a system, then the same week with one. -->
+<section class="border-t">
+  <div class="mx-auto grid max-w-6xl gap-16 px-4 py-24 sm:px-6 sm:py-32 md:grid-cols-2">
+    <div {@attach reveal()}>
+      <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+        {m.home_problem_eyebrow()}
+      </p>
+      <h2 class="mt-4 text-[28px] leading-[1.1] font-medium tracking-[-0.025em] sm:text-[32px]">
+        {m.home_problem_heading()}
+      </h2>
+      <ul class="site-stagger mt-10 space-y-5">
+        {#each PROBLEMS as problem, index (index)}
+          <li class="flex gap-3 text-[15px] text-text-secondary" style:--i={index}>
+            <XIcon class="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+            {problem()}
+          </li>
+        {/each}
+      </ul>
+    </div>
+    <div {@attach reveal(120)}>
+      <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+        {m.home_fix_eyebrow()}
+      </p>
+      <h2 class="mt-4 text-[28px] leading-[1.1] font-medium tracking-[-0.025em] sm:text-[32px]">
+        {m.home_fix_heading()}
+      </h2>
+      <ul class="site-stagger mt-10 space-y-5">
+        {#each FIXES as fix, index (index)}
+          <li class="flex gap-3 text-[15px]" style:--i={index}>
+            <CheckIcon class="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+            {fix()}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  </div>
+</section>
+
 <!-- The product, two domains to a chapter, in the agreed sequence. -->
 {#each SITE_CHAPTERS as chapter (chapter.id)}
   {@const Mock = MOCKS[chapter.id]}
@@ -195,6 +264,42 @@
   </section>
 {/each}
 
+<!-- Three steps from nothing to working. -->
+<section class="border-t">
+  <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32">
+    <div class="grid gap-6 md:grid-cols-2 md:gap-16" {@attach reveal()}>
+      <div>
+        <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+          {m.home_steps_eyebrow()}
+        </p>
+        <h2
+          class="mt-4 max-w-md text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]"
+        >
+          {m.home_steps_heading()}
+        </h2>
+      </div>
+    </div>
+    <ol class="site-stagger mt-16 grid gap-4 md:grid-cols-3" {@attach reveal(80)}>
+      {#each STEPS as step, index (index)}
+        <li class="flex flex-col rounded-xl border bg-surface p-6" style:--i={index * 2}>
+          <span
+            class="grid size-7 place-items-center rounded-full border font-mono text-[12px] text-text-secondary"
+            >{index + 1}</span
+          >
+          <h3 class="mt-6 text-[15px] font-medium">{step.title()}</h3>
+          <p class="mt-2 text-[13px] leading-relaxed text-text-secondary">{step.body()}</p>
+          {#if step.example}
+            <code
+              class="mt-5 block truncate rounded-md border bg-surface-subtle px-3 py-2 font-mono text-[12px]"
+              >{step.example}</code
+            >
+          {/if}
+        </li>
+      {/each}
+    </ol>
+  </div>
+</section>
+
 <!-- Security runs through every chapter, so it closes the tour rather than joining it. -->
 <section id="security" class="scroll-mt-16 border-t">
   <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32">
@@ -220,6 +325,34 @@
         </li>
       {/each}
     </ul>
+  </div>
+</section>
+
+<!-- The questions people ask before they connect anything. -->
+<section id="faq" class="scroll-mt-16 border-t">
+  <div
+    class="mx-auto grid max-w-6xl gap-10 px-4 py-24 sm:px-6 sm:py-32 md:grid-cols-[1fr_1.4fr] md:gap-16"
+  >
+    <h2
+      class="max-w-sm text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]"
+      {@attach reveal()}
+    >
+      {m.home_faq_heading()}
+    </h2>
+    <div {@attach reveal(80)}>
+      <Accordion.Root type="single" class="border-t">
+        {#each FAQ as item (item.id)}
+          <Accordion.Item value={item.id} class="border-b">
+            <Accordion.Trigger class="py-5 text-[15px] font-medium hover:no-underline">
+              {item.q()}
+            </Accordion.Trigger>
+            <Accordion.Content class="pb-5 text-[14px] leading-relaxed text-text-secondary">
+              {item.a()}
+            </Accordion.Content>
+          </Accordion.Item>
+        {/each}
+      </Accordion.Root>
+    </div>
   </div>
 </section>
 

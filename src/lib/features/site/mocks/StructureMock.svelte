@@ -23,9 +23,9 @@
       <span class="font-medium">orders</span>
       <span class="text-muted-foreground">{m.home_mock_columns()}</span>
     </div>
-    <ul class="divide-y">
-      {#each columns as column (column.name)}
-        <li class="flex items-center gap-3 px-4 py-2.5">
+    <ul class="site-stagger divide-y">
+      {#each columns as column, index (column.name)}
+        <li class="flex items-center gap-3 px-4 py-2.5" style:--i={index}>
           <span class="w-4 text-dv-column">
             {#if column.key === "pk"}<KeyRoundIcon class="size-3.5" />{/if}
             {#if column.key === "fk"}<LinkIcon class="size-3.5" />{/if}
@@ -34,7 +34,10 @@
           <span class="ml-auto font-mono text-[12px] text-text-secondary">{column.type}</span>
         </li>
       {/each}
-      <li class="flex items-center gap-3 border-l-2 border-l-warning bg-warning-subtle px-4 py-2.5">
+      <li
+        style:--i={columns.length}
+        class="flex items-center gap-3 border-l-2 border-l-warning bg-warning-subtle px-4 py-2.5"
+      >
         <ClockIcon class="size-3.5 text-warning" />
         <span>{m.home_mock_pending()}</span>
       </li>

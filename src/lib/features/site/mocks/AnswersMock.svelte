@@ -2,7 +2,7 @@
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
   import { m } from "#paraglide/messages.js";
-  import { count } from "./format.ts";
+  import CountUp from "../CountUp.svelte";
   import MockFrame from "./MockFrame.svelte";
 
   // AI and query together: a question in plain words becomes SQL to review, and its results
@@ -40,7 +40,7 @@
     <div class="min-w-0 p-4">
       <div class="flex items-center gap-2">
         <LoaderCircleIcon class="size-3.5 animate-spin text-info motion-reduce:animate-none" />
-        <span>{m.home_mock_streaming({ count: count(1284) })}</span>
+        <CountUp value={1284} render={(formatted) => m.home_mock_streaming({ count: formatted })} />
         <span class="ml-auto rounded-md border px-2 py-1 text-xs font-medium"
           >{m.home_mock_cancel()}</span
         >
@@ -53,9 +53,9 @@
             <th class="px-3 py-2 font-normal">created_at</th>
           </tr>
         </thead>
-        <tbody class="divide-y">
-          {#each results as row (row[0])}
-            <tr>
+        <tbody class="site-stagger divide-y">
+          {#each results as row, index (row[0])}
+            <tr style:--i={index * 3}>
               {#each row as cell, index (index)}
                 <td class="px-3 py-2">{cell}</td>
               {/each}

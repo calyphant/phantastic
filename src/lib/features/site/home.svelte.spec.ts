@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
+import { m } from "#paraglide/messages.js";
 import Home from "../../../routes/(site)/+page.svelte";
 import { SITE_CHAPTERS, SITE_DOMAINS } from "./domains.ts";
+import CountUp from "./CountUp.svelte";
 import { reveal } from "./reveal.ts";
 
 afterEach(() => {
@@ -31,6 +33,18 @@ describe("home page", () => {
     // but its own sections.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["#security"]);
+  });
+
+  it("opens one answer at a time in the questions", async () => {
+    render(Home);
+    const safe = page.getByRole("button", { name: m.home_faq_safe_q() });
+    const card = page.getByRole("button", { name: m.home_faq_card_q() });
+    await safe.click();
+    await expect.element(safe).toHaveAttribute("aria-expanded", "true");
+    await expect.element(page.getByText(m.home_faq_safe_a())).toBeVisible();
+    await card.click();
+    await expect.element(card).toHaveAttribute("aria-expanded", "true");
+    await expect.element(safe).toHaveAttribute("aria-expanded", "false");
   });
 
   it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {
@@ -67,5 +81,22 @@ describe("reveal", () => {
     reveal()(node);
     expect(node.dataset.reveal).toBeUndefined();
     node.remove();
+  });
+});
+
+describe("CountUp", () => {
+  it("renders the final number when the reader asked for reduced motion", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    render(CountUp, { value: 1284, render: (formatted: string) => `${formatted} rows` });
+    await expect.element(page.getByText("1,284 rows")).toBeVisible();
+  });
+
+  it("counts up to the final number once it is in view", async () => {
+    render(CountUp, {
+      value: 50,
+      durationMs: 200,
+      render: (formatted: string) => `${formatted} rows`,
+    });
+    await expect.element(page.getByText("50 rows")).toBeVisible();
   });
 });

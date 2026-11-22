@@ -100,7 +100,7 @@
                   {row.email}
                   {#if row.id === 2}
                     <span
-                      class="absolute -top-5 left-0 rounded bg-dv-relation px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-black"
+                      class="absolute -top-5 left-0 rounded bg-dv-relation px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-black motion-safe:animate-pulse"
                       >{m.home_mock_editing({ name: "Kelechi" })}</span
                     >
                   {/if}

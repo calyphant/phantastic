@@ -12,7 +12,7 @@
   <div class="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-[2fr_1fr_1fr] sm:px-6">
     <div>
       <a href={home} class="inline-flex items-center gap-2 font-semibold tracking-tight">
-        <Logo class="size-5" />{m.app_name()}
+        <Logo class="h-[22px] w-5" />{m.app_name()}
       </a>
       <p class="mt-3 max-w-xs text-[13px] text-text-secondary">{m.site_footer_tagline()}</p>
     </div>

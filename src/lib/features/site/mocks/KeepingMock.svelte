@@ -25,9 +25,9 @@
         <HardDriveIcon class="size-3" />{m.home_mock_your_bucket()}
       </span>
     </div>
-    <ul class="divide-y">
-      {#each backups as backup (backup.when)}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
+    <ul class="site-stagger divide-y">
+      {#each backups as backup, index (backup.when)}
+        <li style:--i={index} class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
           <span>{backup.when()}</span>
           <span class="font-mono text-[12px] text-text-secondary">{gigabytes(backup.size)}</span>
           <span class="ml-auto flex items-center gap-2">

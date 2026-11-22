@@ -300,6 +300,29 @@
     transform: translateY(12px);
   }
 
+  /* Motion inside a revealed block: bars grow from their start and rows arrive one after another.
+     Like the reveal itself, nothing is held back unless the attachment marked the block pending. */
+  .site-grow {
+    transform-origin: left;
+    transition: transform 1s var(--ease-out) 0.25s;
+  }
+
+  [data-reveal="pending"] .site-grow {
+    transform: scaleX(0);
+  }
+
+  .site-stagger > * {
+    transition:
+      opacity 0.5s var(--ease-out),
+      transform 0.5s var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 70ms + 200ms);
+  }
+
+  [data-reveal="pending"] .site-stagger > * {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
   ::selection {
     background: var(--brand-subtle);
     color: var(--text-primary);

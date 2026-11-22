@@ -17,7 +17,7 @@
 <header class="sticky top-0 z-(--z-sticky) border-b bg-background">
   <div class="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
     <a href={home} class="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-      <Logo class="size-5" />
+      <Logo class="h-[22px] w-5" />
       {m.app_name()}
     </a>
     <nav

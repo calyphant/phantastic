@@ -31,9 +31,9 @@
         <GitBranchIcon class="size-3" />main
       </span>
     </div>
-    <ol class="divide-y">
+    <ol class="site-stagger divide-y">
       {#each migrations as migration, index (migration.version)}
-        <li class="flex items-center gap-3 px-4 py-3">
+        <li class="flex items-center gap-3 px-4 py-3" style:--i={index}>
           <span class="relative grid w-3 justify-items-center">
             <span
               class={[
@@ -68,7 +68,9 @@
           <span class="text-text-secondary">{category.label()}</span>
           <span class="font-mono text-[12px] tabular-nums">{category.value}</span>
           <span class="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
-            <span class="block h-full rounded-full bg-primary" style:width="{category.value}%"
+            <span
+              class="site-grow block h-full rounded-full bg-primary"
+              style:width="{category.value}%"
             ></span>
           </span>
         </li>
