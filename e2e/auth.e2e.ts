@@ -1,11 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures/session.ts";
 import { PASSWORD } from "./mock-api/handlers.ts";
 
 // The public auth pages in a real browser, against the mocked API (F15).
 
 const GOOD = "good" + "x".repeat(30);
 const SPENT = "spent" + "x".repeat(30);
+
+// The mock keeps what earlier specs wrote; every test here starts from the fixtures.
+test.beforeEach(async ({ request }) => {
+  expect((await request.post("http://localhost:4174/__mock/reset")).status()).toBe(204);
+});
 
 async function noAxeViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -62,6 +68,21 @@ test.describe("sign in", () => {
     expect((await page.context().cookies()).some((c) => c.name === "caly_account_access")).toBe(
       true
     );
+  });
+
+  test("signs in without the page's script, keeping next", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/login?next=%2Faccount%2Fprofile");
+    await page.fill("#f-email", "ada@example.com");
+    await page.fill("#pw-password", "wrong-password-1");
+    await page.click("button[type=submit]");
+    await expect(page.getByRole("alert")).toHaveText("Invalid email or password.");
+    await expect(page.locator("#f-email")).toHaveValue("ada@example.com");
+    await page.fill("#pw-password", PASSWORD);
+    await page.click("button[type=submit]");
+    await page.waitForURL("**/account/profile");
+    await context.close();
   });
 
   test("a next that points off the site is ignored", async ({ page }) => {
@@ -199,7 +220,8 @@ test.describe("verify email", () => {
     await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
     expect(calls).toBe(0);
     await page.getByRole("button", { name: "Verify my email" }).click();
-    await page.waitForURL("**/workspaces");
+    // A new account has not finished its first run, so the account guard sends it to /welcome.
+    await page.waitForURL("**/welcome");
     // The verify answer is scoped to a workspace; the session must hold an account token.
     const response = await page.request.get("/api/v1/users/me");
     expect(response.status()).toBe(200);

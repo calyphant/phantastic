@@ -27,7 +27,12 @@ const VIEWED = token();
 const SUPPORT = token({ type: "support" });
 const WS_TOKEN = token({ workspace_id: WS });
 
-async function proxy(path: string, cookies: Record<string, string>, workspaceId?: string) {
+async function proxy(
+  path: string,
+  cookies: Record<string, string>,
+  workspaceId?: string,
+  answer: () => Response = () => new Response("{}", { status: 200 })
+) {
   const jar = new Map(Object.entries(cookies));
   const fake = {
     get: (name: string) => jar.get(name),
@@ -41,7 +46,7 @@ async function proxy(path: string, cookies: Record<string, string>, workspaceId?
     const outgoing = new Request(input, init);
     sent.push(outgoing.headers.get("authorization"));
     urls.push(new URL(outgoing.url).pathname);
-    return new Response("{}", { status: 200 });
+    return answer();
   }) as unknown as typeof fetch;
   const url = new URL(`${ORIGIN}/api/v1/${path}`);
   const headers = new Headers();
@@ -140,4 +145,17 @@ describe("/api/v1 proxy: the path that goes upstream (task 83)", () => {
       expect(urls).toEqual([]);
     }
   );
+});
+
+describe("/api/v1 proxy: response headers (task 4)", () => {
+  it("passes the notification paging headers and still drops set-cookie", async () => {
+    const { response } = await proxy("notifications", staffOnly, undefined, () => {
+      const headers = new Headers({ "x-total-count": "120", "x-has-more": "true" });
+      headers.append("set-cookie", "upstream=1");
+      return new Response("[]", { status: 200, headers });
+    });
+    expect(response.headers.get("x-total-count")).toBe("120");
+    expect(response.headers.get("x-has-more")).toBe("true");
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
 });

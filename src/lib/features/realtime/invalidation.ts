@@ -1,17 +1,23 @@
 import type { QueryClient } from "@tanstack/svelte-query";
-import { workspace, type Scope, type WorkspaceEventName } from "#lib/api/index.ts";
+import { ACCOUNT, workspace, type Scope, type WorkspaceEventName } from "#lib/api/index.ts";
 import { areaKey, type Area } from "#lib/features/query/keys.ts";
 
 // Which cached data each socket event makes stale (F5, "Invalidation map"). Pages never
 // invalidate on a socket event by hand: they subscribe for their own state, and the cache is
 // refreshed from here, debounced per key (the doc's Hydration Debounce Mandate).
 
-/** An area, or one resource of it. */
-type Target = Area | readonly [Area, string];
+/** An area or one resource of it in the workspace, or the person's own notifications. */
+type Target = Area | readonly [Area, string] | typeof NOTIFICATIONS;
+
+/**
+ * The notification badge and inbox are account data (task 41): an event that may have put a
+ * notification in the person's inbox refreshes them, under the account scope, not the workspace.
+ */
+const NOTIFICATIONS = { account: "notifications" } as const;
 
 const BOARD: Target = ["workspace", "board"];
-const MIGRATION_APPLY: readonly Target[] = ["migrations", "schema", "tables", BOARD];
-const GOVERNANCE: readonly Target[] = ["migrations"];
+const MIGRATION_APPLY: readonly Target[] = ["migrations", "schema", "tables", BOARD, NOTIFICATIONS];
+const GOVERNANCE: readonly Target[] = ["migrations", NOTIFICATIONS];
 
 /**
  * Typed over every generated event name, so an event added to the schema fails `pnpm check`
@@ -33,7 +39,7 @@ const MAP = {
     ["workspace", "detail"],
     ["workspace", "list"],
   ],
-  ui_toast: [],
+  ui_toast: [NOTIFICATIONS],
   schema_changed: ["schema", "tables"],
   migration_applied: MIGRATION_APPLY,
   migration_failed: MIGRATION_APPLY,
@@ -43,7 +49,7 @@ const MAP = {
   policy_metadata_refresh_required: ["schema"],
   connection_capabilities_changed: ["connections", "extensions"],
   connection_lifecycle_changed: ["connections", BOARD],
-  backup_progress: ["backups", BOARD],
+  backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
   row_lock_claimed: [["tables", "locks"]],
@@ -112,8 +118,8 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
 
   type Parts = Parameters<typeof areaKey> extends [Scope, ...infer Rest] ? Rest : never;
 
-  function schedule(parts: Parts) {
-    const id = JSON.stringify(parts);
+  function schedule(parts: Parts, keyScope: Scope = scope) {
+    const id = JSON.stringify([keyScope === scope ? "ws" : "account", ...parts]);
     const previous = pending.get(id);
     if (previous) clearTimeout(previous);
     pending.set(
@@ -121,7 +127,7 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
       setTimeout(() => {
         pending.delete(id);
         // Active queries refetch; inactive ones are marked stale and refetch when next used.
-        void queryClient.invalidateQueries({ queryKey: areaKey(scope, ...parts) });
+        void queryClient.invalidateQueries({ queryKey: areaKey(keyScope, ...parts) });
       }, DEBOUNCE_MS)
     );
   }
@@ -129,7 +135,9 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
   return {
     event(name) {
       for (const target of MAP[name] as readonly Target[]) {
-        schedule(typeof target === "string" ? [target] : [...target]);
+        if (typeof target === "string") schedule([target]);
+        else if ("account" in target) schedule([target.account], ACCOUNT);
+        else schedule([...target]);
       }
     },
     everything() {

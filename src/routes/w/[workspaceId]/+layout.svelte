@@ -113,7 +113,12 @@
   {sections}
   {crumbs}
   account={data.user
-    ? { name: data.user.full_name, email: data.user.email, staff: Boolean(data.user.is_superadmin) }
+    ? {
+        name: data.user.full_name,
+        email: data.user.email,
+        staff: Boolean(data.user.is_superadmin),
+        self: !data.impersonating,
+      }
     : null}
 >
   {#snippet sidebarHeader()}

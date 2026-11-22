@@ -30,6 +30,11 @@ export interface ActionRule {
   baseline?: true;
   /** Consumes this plan limit; refused once the caller reports it reached. */
   limit?: PlanLimitKey;
+  /**
+   * The person's own account, not a workspace: no role applies. An account session may do it;
+   * a guest and an impersonation (when it writes) may not (D7).
+   */
+  account?: true;
 }
 
 const read = (min: WorkspaceRole, extra: Partial<ActionRule> = {}): ActionRule => ({
@@ -42,6 +47,8 @@ const write = (min: WorkspaceRole, extra: Partial<ActionRule> = {}): ActionRule 
   write: true,
   ...extra,
 });
+/** An account action. `min` is unused for these; viewer keeps the rule's type whole. */
+const own = (write: boolean): ActionRule => ({ min: "viewer", write, account: true });
 
 export const ACTIONS = {
   // plan/rebuild/workspace.md, "Roles"
@@ -112,6 +119,16 @@ export const ACTIONS = {
 
   // plan/rebuild/billing.md (workspace billing is owner and admin; the API answers 404 to others)
   "billing.manage": write("admin"),
+
+  // plan/rebuild/account.md, "Profile", "Security", "Preferences", "API keys" and "Delete account";
+  // impersonation is read-only there (F2, D7)
+  "account.profile": own(true),
+  "account.security": own(true),
+  "account.preferences": own(true),
+  "account.api_keys": own(true),
+  "account.delete": own(true),
+  // plan/rebuild/account.md, "Notifications" (read, pin, archive and delete are the person's own)
+  "notifications.write": own(true),
 } as const satisfies Record<string, ActionRule>;
 
 export type Action = keyof typeof ACTIONS;

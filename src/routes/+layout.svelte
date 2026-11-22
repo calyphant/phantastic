@@ -22,6 +22,12 @@
   // Browser only (C19); the returned teardown removes the listener.
   onMount(keepSessionFresh);
 
+  // Marks the page as interactive, so a test (or a script) knows the forms are wired up and not
+  // about to be sent the old-fashioned way.
+  onMount(() => {
+    document.documentElement.dataset.hydrated = "";
+  });
+
   // A staff member's view as another user ended mid-page: reload, so the server answers as them
   // and nothing on screen keeps showing the other user's data.
   onMount(() => onImpersonationEnded(() => void invalidateAll()));

@@ -25,7 +25,14 @@ export const load: LayoutServerLoad = async ({ locals, params, url, cookies, dep
   if (access === null) unavailable();
   if (access === "guest") {
     // A guest holds no account, so there is no user, workspace list or role to read.
-    return { workspaceId: params.workspaceId, access, user: null, name: null, role: null };
+    return {
+      workspaceId: params.workspaceId,
+      access,
+      user: null,
+      name: null,
+      role: null,
+      impersonating: false,
+    };
   }
   // The role decides what the shell offers (F2); the backend still checks every call (C7). The
   // list is the only read that carries it, and a failure leaves the role unknown, which fails
@@ -41,5 +48,7 @@ export const load: LayoutServerLoad = async ({ locals, params, url, cookies, dep
     user,
     name: summary?.name ?? null,
     role: summary?.role ?? null,
+    // A staff member viewing as this person reads only (D7); the bell then offers no actions.
+    impersonating: locals.session.impersonation() !== null,
   };
 };

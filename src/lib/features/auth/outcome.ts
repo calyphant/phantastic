@@ -19,7 +19,12 @@ export type AuthOutcome =
   | { kind: "failed" };
 
 /** What an action returns to its page in the superforms `message`. */
-export type FormMessage = { kind: "sent" } | { kind: "done" } | AuthOutcome;
+export type FormMessage =
+  | { kind: "sent" }
+  | { kind: "done" }
+  /** A staff member viewing as this person tried a write; nothing was sent (D7). */
+  | { kind: "read-only" }
+  | AuthOutcome;
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -67,6 +72,8 @@ export function outcomeText(outcome: FormMessage): string | null {
       return m.auth_out_fix_fields();
     case "failed":
       return m.auth_out_failed();
+    case "read-only":
+      return m.access_impersonation();
     default:
       return null;
   }

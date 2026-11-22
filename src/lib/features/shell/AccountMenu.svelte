@@ -1,9 +1,10 @@
 <script lang="ts">
   import LogOutIcon from "@lucide/svelte/icons/log-out";
   import ShieldIcon from "@lucide/svelte/icons/shield";
-  import { resetMode, setMode, userPrefersMode } from "mode-watcher";
+  import { userPrefersMode } from "mode-watcher";
   import { goto } from "$app/navigation";
   import { signOut } from "#lib/api/index.ts";
+  import { chooseTheme as pickTheme } from "#lib/features/account/theme.svelte.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
@@ -16,11 +17,14 @@
     name,
     email,
     staff,
+    savesTheme = false,
   }: {
     name: string;
     email: string;
     /** A superadmin, who gets the way into the staff console. */
     staff: boolean;
+    /** The theme choice is also written to the person's preference (not while viewing as them). */
+    savesTheme?: boolean;
   } = $props();
 
   const initials = $derived(
@@ -48,8 +52,9 @@
   }
 
   function chooseTheme(value: string) {
-    if (value === "system") resetMode();
-    else if (value === "light" || value === "dark") setMode(value);
+    if (value === "system" || value === "light" || value === "dark") {
+      void pickTheme(value, savesTheme);
+    }
   }
 </script>
 

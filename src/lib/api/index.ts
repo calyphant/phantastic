@@ -13,12 +13,16 @@ export {
 // Request-body schemas for forms (decision D4), added as each form is built.
 export {
   zAccessRequestBody,
+  zChangePasswordRequest,
+  zCreateWorkspaceRequest,
   zEmailChangeConfirmRequest,
+  zEmailChangeRequest,
   zLoginRequest,
   zPasswordResetConfirm,
   zPasswordResetRequest,
   zRegisterRequest,
   zResendVerificationRequest,
+  zUpdateProfileRequest,
   zVerifyEmailRequest,
 } from "./generated/zod.gen";
 export { apiBase } from "./config";
@@ -61,7 +65,16 @@ export {
 export * from "./auth";
 export * from "./staff";
 export { getConnection, listConnections, type ConnectionPage } from "./connections";
-export { listWorkspaces, type WorkspaceSummary } from "./teams";
+export {
+  createWorkspace,
+  listWorkspaces,
+  type CreateWorkspaceRequest,
+  type WorkspaceCreatedResponse,
+  type WorkspaceSummary,
+} from "./teams";
+export { getWorkspaceSlots, type WorkspaceSlotBalanceResponse } from "./billing";
+export * from "./users";
+export * from "./notifications";
 export type {
   InsufficientRoleDetail,
   ApplyMode,
@@ -75,6 +88,7 @@ export type {
   GovernancePolicyResponse,
   MessageWarning,
   MigrationResponse,
+  PlanCode,
   PlanLimits,
   RestoreJobResponse,
   RestoreSessionState,

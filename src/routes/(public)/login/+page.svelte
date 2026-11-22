@@ -16,12 +16,16 @@
   import { localizeHref } from "#paraglide/runtime.js";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form: sent }: PageProps = $props();
 
-  let outcome = $state<AuthOutcome | null>(null);
+  // A form sent before the script loaded comes back here from the `login` action with its outcome.
+  // svelte-ignore state_referenced_locally
+  let outcome = $state<AuthOutcome | null>(sent?.outcome ?? null);
+  // svelte-ignore state_referenced_locally
+  const initial = { ...defaults(loginSchema.server).data, email: sent?.email ?? "" };
 
   // One flight at a time, and one message for every credential failure (C11).
-  const { form, errors, enhance, submitting } = superForm(defaults(loginSchema.server), {
+  const { form, errors, enhance, submitting } = superForm(defaults(initial, loginSchema.server), {
     SPA: true,
     validators: loginSchema.client,
     resetForm: false,
@@ -43,6 +47,11 @@
     },
   });
 
+  // Sent before the script loads, the form must keep `next`; `?/login` alone would drop it.
+  const loginAction = $derived(
+    data.next ? `?/login&next=${encodeURIComponent(data.next)}` : "?/login"
+  );
+
   const emailError = $derived($errors.email ? emailMessage($form.email) : null);
   const passwordError = $derived($errors.password ? currentPasswordMessage($form.password) : null);
   const text = $derived(outcome ? outcomeText(outcome) : null);
@@ -51,7 +60,7 @@
 <SiteMeta title={pageTitle(m.auth_title_login())} description={m.auth_desc()} />
 
 <AuthShell title={m.auth_login_title()} lead={m.auth_login_lead()}>
-  <form method="POST" use:enhance novalidate class="flex flex-col gap-5">
+  <form method="POST" action={loginAction} use:enhance novalidate class="flex flex-col gap-5">
     {#if outcome?.kind === "pending-verification"}
       <FormNotice tone="error">
         <p class="font-medium">{m.auth_login_verify_title()}</p>

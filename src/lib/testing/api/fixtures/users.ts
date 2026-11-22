@@ -36,3 +36,12 @@ export const onboardingIncomplete: UserResponse = {
   onboarded_at: null,
   onboarding_completed_at: null,
 };
+
+/** Owns one workspace and has one slot in total, so no slot is left for a new workspace. */
+export const slotless: UserResponse = {
+  ...signedInUser,
+  id: "44444444-4444-4444-8444-444444444444",
+  email: "full@example.com",
+  full_name: "Full Slots",
+  workspace_slots_total: 1,
+};

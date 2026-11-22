@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { createQuery } from "@tanstack/svelte-query";
   import { page } from "$app/state";
+  import { preferencesQuery } from "#lib/features/account/queries.ts";
+  import { applyTheme } from "#lib/features/account/theme.svelte.ts";
   import AppShell from "#lib/features/shell/AppShell.svelte";
   import ImpersonationBanner from "#lib/features/shell/ImpersonationBanner.svelte";
   import { navFor } from "#lib/features/shell/nav.ts";
@@ -16,6 +19,17 @@
     navFor("account", { params: {}, access: null, current: page.route.id })
   );
   const here = $derived(sections.flatMap((s) => s.items).find((item) => item.current));
+
+  // The person's theme preference wins over a choice stored on this device (task 35). Queries
+  // run only in the browser, so the server render keeps the device's own theme script.
+  const prefs = createQuery(() => preferencesQuery());
+  let appliedTheme: string | null = null;
+  $effect(() => {
+    const theme = prefs.data?.theme;
+    if (!theme || theme === appliedTheme) return;
+    appliedTheme = theme;
+    applyTheme(theme);
+  });
 </script>
 
 <svelte:head>
@@ -30,6 +44,7 @@
     email: data.user.email,
     // The staff console is the staff member's own; while viewing as someone, this is them.
     staff: Boolean(data.user.is_superadmin) && data.impersonation === null,
+    self: data.impersonation === null,
   }}
 >
   {#snippet sidebarHeader()}

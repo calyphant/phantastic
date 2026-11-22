@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
   import { ACCOUNT, browserClient, listWorkspaces } from "#lib/api/index.ts";
-  import { scopedKey } from "#lib/features/query/keys.ts";
+  import { workspacesKeys } from "#lib/features/workspaces/keys.ts";
   import { m } from "#paraglide/messages.js";
   import { pathOf } from "./routes.ts";
   import Switcher from "./Switcher.svelte";
@@ -13,7 +13,7 @@
 
   let open = $state(false);
   const list = createQuery(() => ({
-    queryKey: scopedKey(ACCOUNT, "workspace", "list"),
+    queryKey: workspacesKeys.list(),
     queryFn: ({ signal }) => listWorkspaces(browserClient(ACCOUNT), signal),
     enabled: open,
   }));
