@@ -119,6 +119,7 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 | governance events | `type: "governance_event"`, `event` (one of 42 governance event names, for example `migration_approval_approved`), `event_id`, `connection_id`, `migration_id`, `actor_id`, `data` | Approvals, apply windows, policy changes, series and promotion operations, conflicts, and external drift. `entity_id` is `event_id`. `data` is a closed, per-event model of ids, enums, counts and booleans (see the schema named after the event). Free text, names and SQL are never broadcast: read the governance event with `event_id` for its audited payload. |
 | `ui_toast` | `entity_id` (the user), `meta`: `title`, `body`, `kind`, `priority` | An in-app notification for a user in this workspace. Account-level notifications have no workspace and are not sent. |
 | `member_joined` | `entity_id`, `role` (`owner`, `admin`, `editor` or `viewer`) | A member joined. |
+| `member_role_changed` | `entity_id` (the user id), `role` (the new role) | A member's role changed (`PATCH /teams/workspaces/{id}/members/{user_id}`), or ownership moved (one event for each of the two members). Sent after the commit. The change also revokes every member's workspace access token, so refresh it before the next REST call. |
 | `connection_lifecycle_changed` | `entity_id` and `connection_id` (the connection), `status` (`active`, `sleeping`, `unreachable` or `degraded`), `lifecycle_state` (`ready` or `baseline_required`), `emitted_at` | A connection's `status` or `lifecycle_state` changed and the change committed: keep-alive and ping results, baseline attempts and reonboarding. Sent only on a real change, never on creation or a rollback. Both fields always carry the current values. Refetch the connection; do not trust the frame as the full record. |
 | `backup_progress` | `entity_id` and `backup_id`, `connection_id`, `status` (`pending`, `running`, `completed` or `failed`), `emitted_at` | A backup was created or moved to a new state. Error text is not included; read the backup for it. |
 | `restore_session_progress` | `entity_id` and `restore_session_id`, `connection_id`, `state` (any `RestoreSession` state, from `proposed` to `committed`, `aborted` or `recovery_required`), `emitted_at` | A restore session was created or moved to a new state, after the change committed. A rolled-back change sends nothing. Refetch `GET /backups/restore-sessions/{id}` for detail and failure fields. |
@@ -474,6 +475,12 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-11-22
+
+#### Added
+
+- `member_role_changed` (`entity_id`, `role`), sent when a member's role changes or ownership moves.
 
 ### 2026-11-19
 

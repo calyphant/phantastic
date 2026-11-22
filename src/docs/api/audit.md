@@ -24,7 +24,9 @@ All routes require `Authorization: Bearer <access_token>`. The caller must have 
 
 | Code | HTTP | Description |
 | --- | --- | --- |
-| `FORBIDDEN` | 403 | Workspace context is missing or caller lacks owner/admin role. |
+| `INSUFFICIENT_ROLE` | 403 | Caller lacks owner or admin role. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The credential has no workspace. |
+| `SHARE_GUEST_FORBIDDEN` | 403 | A share-link guest called the audit log. |
 | `UNAUTHORIZED` | 401 | Authentication token is missing, expired, or invalid. |
 
 ---
@@ -185,3 +187,9 @@ New writes never produce this. A producer hands over a typed payload for a liste
 | `200` | Audit log entries retrieved successfully. |
 | `401` | Missing or invalid authentication token. |
 | `403` | User lacks owner or admin permissions in the workspace. |
+
+## Changelog
+
+| Date | Type | Breaking | Summary |
+| --- | --- | --- | --- |
+| 2026-11-22 | Contract | No | `403`s carry codes: `INSUFFICIENT_ROLE`, `WORKSPACE_CONTEXT_REQUIRED`, `SHARE_GUEST_FORBIDDEN`. They documented `FORBIDDEN` but returned a bare message. See [Coded 403s](./teams.md#coded-403s). |

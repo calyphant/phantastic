@@ -1203,6 +1203,11 @@ Status: `200`
 ## Changelog
 
 
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- `403`s carry codes: `WORKSPACE_CONTEXT_REQUIRED`, `CONNECTION_NOT_IN_WORKSPACE`. See [Coded 403s](./teams.md#coded-403s).
+
 ### 2026-11-19 NON-BREAKING
 
 **Changed**

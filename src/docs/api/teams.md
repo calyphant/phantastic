@@ -26,14 +26,89 @@ Most routes require `Authorization: Bearer <token>`. Route sections state whethe
 
 ### Error Codes
 
-Teams does not currently expose a stable domain-level application error-code enum. The frontend must branch on HTTP status plus the route-specific FastAPI `detail` value documented in each route section.
+Teams does not currently expose a stable domain-level application error-code enum, with one exception: every refusal based on the caller's workspace role returns `code: "INSUFFICIENT_ROLE"` (see [Role refusals](#role-refusals)). For other failures the frontend must branch on HTTP status plus the route-specific FastAPI `detail` value documented in each route section.
 
 | Shape | HTTP | When |
 | --- | --- | --- |
 | Validation `detail[]` | `422` | Path, header, or JSON body validation failed before route logic ran. Examples include invalid UUID path parameters, over-length headers, invalid role enum values, invalid email shape, or body fields outside documented bounds. |
-| String `detail` | `400`, `401`, `403`, `404`, `409`, `429`, `503` | Most route failures, including wrong credential scope, missing/invalid tokens, insufficient role, inactive workspace, exhausted share link, member-limit enforcement, subdomain conflict, rate limits, or temporary dependency failure. See each route for exact strings. |
+| `INSUFFICIENT_ROLE` | `403` | The caller's workspace role is too low, the caller is not a member, or a share-link guest tried something above viewer. See [Role refusals](#role-refusals). |
+| Coded `403` | `403` | Every other `403`. See [Coded 403s](#coded-403s). |
+| String `detail` | `400`, `401`, `404`, `409`, `429`, `503` | Most route failures, including wrong credential scope, missing/invalid tokens, inactive workspace, exhausted share link, member-limit enforcement, subdomain conflict, rate limits, or temporary dependency failure. See each route for exact strings. |
 | No body | `204` | Successful delete/leave/revoke operations that intentionally return no JSON body. |
 | WebSocket close code | `4001`, `4003`, `1008` | WebSocket handshake or lifecycle failures. The WebSocket route section documents reconnect behavior for each close code. |
+
+### Role refusals
+
+Every route in teams, connections, schema, tables, backups and migrations that refuses a request because of the caller's workspace role answers with the same body:
+
+```json
+{
+  "error": "Requires editor role.",
+  "code": "INSUFFICIENT_ROLE",
+  "detail": {
+    "code": "INSUFFICIENT_ROLE",
+    "message": "Requires editor role.",
+    "required_role": "editor",
+    "current_role": "viewer",
+    "allowed_roles": ["owner", "admin", "editor"]
+  },
+  "request_id": "6c1f..."
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `code` | Always `INSUFFICIENT_ROLE`. Branch on this, not on the message, to tell a role refusal apart from other `403`s such as plan limits (`ENTITLEMENT_EXCEEDED`), read-only connections (`READ_ONLY_CONNECTION`), API key scope (`API_KEY_SCOPE_INSUFFICIENT`) or impersonation (`IMPERSONATION_READ_ONLY`). |
+| `detail.required_role` | Lowest role that may perform the action: `owner`, `admin`, `editor` or `viewer`. For actions on another member or invite it is the lowest role that outranks that member or role. `null` when no role may do it, such as managing an owner. |
+| `detail.current_role` | The caller's role in this workspace, or `null` when the caller holds no access to this area. Share-link guests report `viewer`, except in backups: guests cannot use backups at all, even routes that need only `viewer`, so there they report `null` with the message "Share-link guests cannot use backups." |
+| `detail.allowed_roles` | Every role that may perform the action, highest first; empty when none may. For most routes it is `required_role` and every role above it. A governance policy may allow a set with gaps (migration force-apply can allow `owner` and `editor` but not `admin`), so to decide whether a role can act, check membership in this list rather than comparing ranks with `required_role`. |
+
+The body is published in `openapi.json` as `InsufficientRoleErrorResponse` (with `InsufficientRoleDetail`), declared as the `403` response of every route that can refuse on role, so generated clients get the typed fields. Every field is required; the two roles are the `owner | admin | editor | viewer` enum or `null`. Other `403` causes on the same route keep the same envelope with their own `code`, so narrow on `code === "INSUFFICIENT_ROLE"` before reading the roles. Migrations routes return the same body.
+
+### Coded 403s
+
+Every `403` the API returns carries a `code`, in every domain. A role refusal is `INSUFFICIENT_ROLE` (above); every other cause uses this body:
+
+```json
+{
+  "error": "Table limit reached (20). Upgrade your plan to create more.",
+  "code": "ENTITLEMENT_EXCEEDED",
+  "detail": {
+    "code": "ENTITLEMENT_EXCEEDED",
+    "message": "Table limit reached (20). Upgrade your plan to create more."
+  },
+  "request_id": "6c1f..."
+}
+```
+
+It is published in `openapi.json` as `ForbiddenErrorResponse` (with `ForbiddenDetail` and the closed `ForbiddenCode` enum). Every authenticated route, and `POST /auth/login` and `POST /auth/refresh`, declares its `403` as `InsufficientRoleErrorResponse | ForbiddenErrorResponse`: narrow on `code`. Show `detail.message` to the user; branch only on `code`.
+
+| Code | When |
+| --- | --- |
+| `ENTITLEMENT_EXCEEDED` | A plan limit: workspace slots (`POST /teams/workspaces`), subdomains below Team tier, the member limit when inviting, 24/7 keep-alive on the free tier (connection create and update), the table limit (schema create table), backup scheduling, and the backup restore and rewind ceilings. |
+| `SHARE_GUEST_FORBIDDEN` | A share-link guest called a route guests cannot use and that has no role check: test, create, ping or refresh a connection; the workspace summary; leaving a workspace; account operations; change password, change email, logout. |
+| `WORKSPACE_SCOPE_MISMATCH` | The token or API key is scoped to a different workspace than the one in the path. |
+| `ACCOUNT_TOKEN_REQUIRED` | An account-level route (list or create workspaces, accept an invite) was called with an API key or a workspace-scoped token. Use the account access token. |
+| `WORKSPACE_CONTEXT_REQUIRED` | The route needs a workspace-scoped credential and the caller has none. |
+| `IMPORT_SESSION_MISMATCH` | A table import chunk or completion named a session that belongs to another import. |
+| `RESOURCE_SCOPE_VIOLATION` | A migration record outside the requested connection or workspace was found. A server-side invariant; report it. |
+| `READ_ONLY_CONNECTION` | The connected database role is read-only. `detail` may add `hint` and the database role. |
+| `INSUFFICIENT_PRIVILEGES` | The database role lacks the DDL privilege the operation needs. |
+| `API_KEY_SCOPE_INSUFFICIENT` | The API key's scope (`read`, `write`, `admin`) is below what the route needs. |
+| `IMPERSONATION_READ_ONLY` | An admin impersonation session tried a write. |
+| `SUBDOMAIN_LOCKED` | The workspace already has a subdomain. |
+| `ACCOUNT_NOT_VERIFIED` | Login, or any route called with an API key, by an account that is not verified. Login adds `requires_verification: true`. |
+| `ACCOUNT_PENDING_VERIFICATION` | Login to a registration still pending email verification. Adds `requires_verification: true`. |
+| `ACCOUNT_INACTIVE` | Login to a deactivated account. |
+| `ACCOUNT_RESTRICTED` | The account is flagged, so a feature is turned off for it (AI query explanations). |
+| `SUPERADMIN_REQUIRED` | An admin or support staff route was called by someone who is not a superadmin in a signed-in session. |
+| `CONNECTION_NOT_IN_WORKSPACE` | An AI route named a connection the active workspace does not own. |
+| `QUERY_NOT_OWNED` | Cancelling a query someone else started. |
+| `CANNOT_RECOVER_SUPERADMIN`, `SELF_RECOVERY`, `SELF_APPROVAL`, `CODE_INVALID` | Support refusals: recovering a superadmin account, opening or approving your own recovery, and a wrong support access code (`429` `TOO_MANY_ATTEMPTS` once attempts run out). |
+| `payment_instrument_access_denied`, `operator_required`, `billing_account_inactive` | Billing refusals. Billing keeps its published lowercase codes, and its `detail` adds `meta`; see `billing.md`. |
+| `FORBIDDEN` | Fallback for a refusal with no specific code. None is raised today. |
+
+`tests/test_coded_403s.py` fails if any `403` in `domains/` or `core/` is raised without a code, uses a code missing from `ForbiddenCode`, or if an authenticated route does not declare the typed `403`. To find error responses that still return a bare message, run `python scripts/find_uncoded_http_errors.py`. It reads `HTTPException` and `JSONResponse` calls in `domains/`, `core/`, `shared/`, `workers/` and `main.py`, follows a status or body held in a local variable to its assignment, checks both branches of `a if c else b`, and reads bodies built by helpers in the same file. Pass `--status 403` or `--status 403,409` to narrow it and paths to scope it. A body that comes from a parameter, another module, a `.model_dump()` or a `{**spread}` cannot be read statically: `--include-unknown` lists those for a person to check. It exits 1 when it finds any, and `tests/test_coded_403s.py` runs it over the codebase for `403`.
 
 ---
 
@@ -1456,7 +1531,8 @@ Change an active workspace member's role. This is a privileged membership mutati
 - Allows an actor to manage only members with a strictly lower role.
 - Allows assigning only roles strictly lower than the actor's current role.
 - Does not transfer ownership; owner assignment remains blocked here because an owner cannot assign an equal `owner` role through this route.
-- Bumps the workspace auth version and commits when the role changes, so existing workspace tokens can be revoked/invalidated by shared auth-state validation.
+- Bumps the workspace auth version and commits when the role changes. Every workspace-scoped access token issued before the change, for every member, then fails with `401` `"Workspace token has been revoked."`; call `POST /refresh` with the `workspace_id` to get a new one. Roles are never carried in the token: each request reads the current role, so the new role applies to the next request.
+- After the commit, broadcasts `member_role_changed` with `entity_id` set to `target_user_id` and `role` set to the new role. Open sockets stay connected, so this is how other tabs and the affected member learn about the change.
 
 ### Request
 
@@ -1648,6 +1724,7 @@ Path parameters:
 - Promotes `target_user_id` membership row to `owner`.
 - Bumps workspace auth version so stale workspace-scoped credentials are invalidated.
 - Self-transfer (target is already the owner) succeeds with no net role change but still bumps the auth version.
+- After the commit, broadcasts `member_role_changed` for the new owner (`role: "owner"`) and for the previous owner (`role: "admin"`). A self-transfer sends only the first.
 - Does not activate inactive workspaces. If the workspace is inactive, activate/restore it first, then retry the ownership transfer.
 
 ### Status Codes
@@ -2341,7 +2418,7 @@ Workspace events are the typed `WorkspaceEvent` models published in `openapi.jso
 | `workspace_id` | UUID string | Workspace whose stream emitted the event. |
 | `entity_id` | string | Identifier of the thing that changed, 1 to 64 chars. Never null. |
 | `emitted_at` | datetime | When the server built the frame. |
-| Event-specific fields | typed | Each event has its own fixed fields; `member_joined` carries `role`. Unknown fields are not sent. |
+| Event-specific fields | typed | Each event has its own fixed fields; `member_joined` and `member_role_changed` carry `role`. Unknown fields are not sent. |
 
 **Rate Limiting / Backpressure**
 
@@ -2384,6 +2461,11 @@ Some events close affected sockets instead of only delivering a message:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-22 | Contract | No | Coded `403`s extended to every domain: admin, AI, audit, extensions, monitoring, query, support, users and billing, with the typed `403` declared on every authenticated route. |
+| 2026-11-22 | Contract | No | Every other `403` now carries a `code` too, published as `ForbiddenErrorResponse` with the closed `ForbiddenCode` enum; see [Coded 403s](#coded-403s). Messages are unchanged. |
+| 2026-11-22 | Contract | No | Role refusals carry `detail.allowed_roles`. Migration force-apply refusals moved from `409` to this `403` body. |
+| 2026-11-22 | Contract | No | The role refusal body is published in `openapi.json` as `InsufficientRoleErrorResponse` on the `403` of every route that can refuse on role, in teams, connections, tables, schema, backups and migrations. Migrations refusals now carry `code` and `message` in `detail` too, and migration branch refusals carry the two roles. |
+| 2026-11-22 | Contract | No | Role refusals now return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` (see [Role refusals](#role-refusals)); the message is unchanged in `error`. Role changes and ownership transfers broadcast `member_role_changed`. |
 | 2026-11-19 | Contract | Yes | `PATCH /workspaces/{id}/subdomain` is refused with `403 SUBDOMAIN_LOCKED` once the workspace has a subdomain. Owners can set it once; support changes it afterwards. |
 | 2026-11-19 | Added | No | `GET /workspaces/by-subdomain/{label}` resolves the subdomain a browser is on to its workspace, for members only, with one `404` for every miss. Documents the wildcard DNS record the frontend host needs. |
 | 2026-11-19 | Contract | No | Reserved subdomain labels (`www`, `api`, `admin`, `login`, `status`, `calyphant` and others) are refused on `PATCH .../subdomain` with `422` and skipped by auto-allocation. |

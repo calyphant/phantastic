@@ -121,8 +121,8 @@ Every statement is parsed and put in one class. In a script of several statement
 
 Checks run in this order, before anything touches the database. Each failure is an error response, not a `200` with `error`:
 
-1. Not owner, admin or editor, or missing write scope: `403 QUERY_WRITE_FORBIDDEN`.
-2. Connection missing: `404`. Connection role is read-only: `403 CONNECTION_READ_ONLY`.
+1. Not owner, admin or editor (share-link guests included): `403 INSUFFICIENT_ROLE` with `required_role: "editor"`; see [Role refusals](./teams.md#role-refusals). Missing write scope: `403 API_KEY_SCOPE_INSUFFICIENT`.
+2. Connection missing: `404`. Connection role is read-only: `403 READ_ONLY_CONNECTION`.
 3. A `ddl` statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
 4. Confirmation (below).
 
@@ -180,7 +180,7 @@ Every non-read statement that gets past these checks is written to the audit log
 | Code | When |
 | --- | --- |
 | `200 OK` | Query executed (check `error` field for success vs failure). |
-| `403 Forbidden` | No workspace context, user validation failed, `QUERY_WRITE_FORBIDDEN`, or `CONNECTION_READ_ONLY`. |
+| `403 Forbidden` | `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE` (user validation failed), `INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT` or `READ_ONLY_CONNECTION`. |
 | `404 Not Found` | Connection not found in this workspace. |
 | `409 Conflict` | `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID` (the token is in `detail.confirm_token`), or `APPLY_LOCK_CONTENTION`. |
 | `422 Unprocessable Entity` | Request body validation failed. |
@@ -917,6 +917,12 @@ Status: `204 No Content` — empty body.
 
 ## Changelog
 
+
+### 2026-11-22 BREAKING
+
+**Changed**
+- Write statements refused on role now return `INSUFFICIENT_ROLE` with `required_role`, `current_role` and `allowed_roles` (was `QUERY_WRITE_FORBIDDEN`), like every other role refusal; share-link guests get the same instead of a bare message. Other `403`s carry codes: `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE`, `WORKSPACE_SCOPE_MISMATCH` (share link for another workspace), `INSUFFICIENT_ROLE` (not a member), `QUERY_NOT_OWNED` (cancel), `ACCOUNT_RESTRICTED` (AI explain). See [Coded 403s](./teams.md#coded-403s).
+- The read-only connection refusal code is now `READ_ONLY_CONNECTION` (was `CONNECTION_READ_ONLY`), the spelling every other domain uses.
 
 ### 2026-11-19 NON-BREAKING
 

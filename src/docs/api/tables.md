@@ -44,6 +44,7 @@ Every error response is the standard envelope `{"error": message, "code": code, 
 
 | Code | HTTP | When |
 | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below the route's minimum. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `STALE_SCHEMA` | 409 | Client's schema epoch is behind the current epoch. Row write blocked until client refreshes. |
 | `IMPORT_SCHEMA_NOT_READY` | 409 | Import chunks submitted before required schema migrations are applied. |
 | `INVALID_VALUE` | 400 | A written value does not fit its column type. See [Value encoding](#value-encoding). |
@@ -2270,6 +2271,8 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
+| 2026-11-22 | Contract | No | Import session mismatches return `403` `IMPORT_SESSION_MISMATCH` instead of a bare message. See [Coded 403s](./teams.md#coded-403s). |
+| 2026-11-22 | Contract | No | Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals). |
 | 2026-11-20 | Fixed | No | The import row cap is metered per workspace, connection and table over one hour instead of per session, so a new or expired session no longer resets it. A `402` now means the cap for that table is used up across sessions. |
 | 2026-11-20 | Fixed | No | `POST /import/complete` on an expired session, and `POST /import/init`, now free concurrency slots held by expired sessions; before, the slot stayed taken until its 1-hour expiry. |
 | 2026-11-19 | Contract | No | Remaining list, row page, lock, delete, bulk update, undo, epoch, primary key, import and column-setting routes declare response schemas; stream and CSV export declare their content types. Wire shapes unchanged. |

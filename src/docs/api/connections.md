@@ -40,6 +40,8 @@ All routes require `Authorization: Bearer <access_token>`. Share-link guest toke
 | `POST /{id}/ca-bundle` | Owner | Blocked |
 | `DELETE /{id}/ca-bundle` | Owner | Blocked |
 
+Role refusals in the table above return `403` with `code: "INSUFFICIENT_ROLE"` and `required_role` / `current_role` in `detail`; see [Role refusals](./teams.md#role-refusals).
+
 ### Connection Lifecycle
 
 Connections follow a two-state lifecycle controlled by the `lifecycle_state` field:
@@ -248,7 +250,13 @@ Every path's certificates are added to the system trust store used by every `ver
 
 ```json
 {
-  "detail": "Share guests cannot test connections."
+  "error": "Share guests cannot test connections.",
+  "code": "SHARE_GUEST_FORBIDDEN",
+  "detail": {
+    "code": "SHARE_GUEST_FORBIDDEN",
+    "message": "Share guests cannot test connections."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1391,6 +1399,12 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 
 ## Changelog
 
+
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- Every other `403` carries a code: `SHARE_GUEST_FORBIDDEN` (test, create, ping, refresh, workspace summary), `ENTITLEMENT_EXCEEDED` (24/7 keep-alive on the free tier), `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s).
+- Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals).
 
 ### 2026-11-19 NON-BREAKING
 

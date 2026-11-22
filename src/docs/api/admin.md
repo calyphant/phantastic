@@ -3175,6 +3175,11 @@ Status: `200`
 ## Changelog
 
 
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- `403` for non-superadmins now carries `SUPERADMIN_REQUIRED`. See [Coded 403s](./teams.md#coded-403s).
+
 ### 2026-11-20 NON-BREAKING
 
 **Added**

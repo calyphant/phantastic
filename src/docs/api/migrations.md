@@ -109,7 +109,7 @@ FastAPI rejects malformed UUID path parameters, invalid query values, and invali
 
 | Code | HTTP | When |
 | --- | --- | --- |
-| `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. |
+| `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. `detail` is `InsufficientRoleDetail` (`code`, `message`, `required_role`, `current_role`), the same body as every other domain; see [Role refusals](./teams.md#role-refusals). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database connection role lacks DDL privileges. |
 | `APPLY_LOCK_CONTENTION` | 409 | Another migration operation is in progress for this connection. |
 | `CONNECTION_NOT_FOUND` | 404 | Connection not found in this workspace. |
@@ -681,7 +681,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. |
+| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. The caller's role must be in the policy's `force_apply_allowed_roles` (default `owner`, `admin`), checked before any work: otherwise `403` `INSUFFICIENT_ROLE` with `allowed_roles` set to that list; see [Role refusals](./teams.md#role-refusals). |
 | `force_reason` | string or null | Conditional | 1–2000 chars, required when `force_apply=true` | Stored in audit history. |
 | `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
@@ -1380,7 +1380,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. |
+| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. Same role check as single apply: `403` `INSUFFICIENT_ROLE` when the caller's role is not in `force_apply_allowed_roles`. |
 | `force_reason` | string or null | Conditional | 1–2000 chars | Required when `force_apply=true`. |
 | `confirmed` | boolean | No | Default: `false` | Required when any pending migration is destructive. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed`. |
@@ -3965,10 +3965,15 @@ Errors use the governance error envelope:
 
 ```json
 {
+  "error": "Requires viewer role.",
+  "code": "INSUFFICIENT_ROLE",
   "detail": {
     "code": "INSUFFICIENT_ROLE",
-    "message": "Requires viewer role."
-  }
+    "message": "Requires viewer role.",
+    "required_role": "viewer",
+    "current_role": null
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -4585,7 +4590,7 @@ Body: `application/json`
 | `current_target_schema_epoch` | integer | No | -- | Optimistic concurrency: the schema epoch the frontend last saw on the target. |
 | `current_target_schema_checksum` | string | No | 1-128 characters | Optimistic concurrency: the schema checksum the frontend last saw. |
 | `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name. |
-| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. |
+| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. The caller's role must be in the target connection's `force_apply_allowed_roles`, or the request gets `403` `INSUFFICIENT_ROLE`. |
 | `force_reason` | string | No | 1-2000 characters. Required when `force_apply=true`. | Stored in audit history. |
 | `confirmed` | boolean | No | Defaults to `false` | Required for destructive or security-sensitive promotions. |
 | `confirm_token` | string | No | 8-512 characters | Required for destructive or security-sensitive promotions. |
@@ -6485,6 +6490,12 @@ Status: `200`
 ## Changelog
 
 
+
+### 2026-11-22 BREAKING
+
+**Changed**
+- Every non-role `403` carries a code: `WORKSPACE_CONTEXT_REQUIRED`, `RESOURCE_SCOPE_VIOLATION`. See [Coded 403s](./teams.md#coded-403s).
+- A force-apply by a role outside `force_apply_allowed_roles` is now refused with `403` `INSUFFICIENT_ROLE` before any work, on `POST /{connection_id}/{migration_id}/apply`, `POST /{connection_id}/apply-all` and `POST /promotion-runs/{id}/apply`. It was `409` with no role fields. `detail.allowed_roles` carries the policy's list.
 
 ### 2026-11-19 NON-BREAKING
 

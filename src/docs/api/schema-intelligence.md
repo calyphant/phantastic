@@ -348,7 +348,7 @@ Call this route when the user clicks "Save as Migration" after reviewing a diff 
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Requires workspace role **editor** or above (an API key needs `write` scope), the same as creating a migration in the migrations domain. Share-link guests and lower roles get `403` `INSUFFICIENT_ROLE`; see [Role refusals](./teams.md#role-refusals).
 
 ### Request
 
@@ -764,7 +764,7 @@ Call this route after the user finishes visual edits in the schema editor and cl
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Requires workspace role **editor** or above (an API key needs `write` scope), the same as creating a migration in the migrations domain. Share-link guests and lower roles get `403` `INSUFFICIENT_ROLE`; see [Role refusals](./teams.md#role-refusals).
 
 ### Request
 
@@ -984,6 +984,12 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 ---
 
 ## Changelog
+
+### 2026-11-22
+
+**Fixed**
+- `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s).
+- `POST /{connection_id}/diff-migration` and `POST /{connection_id}/auto-migrate` now require editor role or above. Before, any workspace member, viewers and share-link guests included, could create migration records through them. Refusals are `403` `INSUFFICIENT_ROLE`.
 
 ### 2026-11-19
 

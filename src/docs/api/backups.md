@@ -146,7 +146,7 @@ recovery_required   -> aborted
 | --- | --- | --- |
 | `400` | 400 | Invalid format, invalid cron, malformed label, invalid restore strategy, no stored file, requested part exceeds part count, expired or invalid `restore_session_id`, user has no workspace |
 | `402` | 402 | Storage quota exceeded (managed pool), egress quota exceeded, managed backup count exceeded |
-| `403` | 403 | Insufficient workspace role, scheduling not available on plan, or a `RestoreSession` entitlement ceiling was hit (see **Restore Session Error Codes**) |
+| `403` | 403 | Insufficient workspace role (`code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals)), scheduling not available on plan (`ENTITLEMENT_EXCEEDED`), or a `RestoreSession` entitlement ceiling was hit (see **Restore Session Error Codes**) |
 | `404` | 404 | Connection, backup, schedule, restore job, or restore session not found in workspace |
 | `409` | 409 | Backup or restore already in progress for this connection, `RestoreSession` state/lock/fingerprint conflict (see **Restore Session Error Codes**), or backup admission refused — physical ceiling or self-imposed external cap (see **Backup Admission Payload**) |
 | `413` | 413 | `POST /import` file exceeds 5 MiB |
@@ -2558,6 +2558,12 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 
 ## Changelog
 
+
+### 2026-11-22 NON-BREAKING
+
+**Changed**
+- Every other `403` carries a code: `ENTITLEMENT_EXCEEDED` (scheduling), `WORKSPACE_CONTEXT_REQUIRED` (no workspace), and the read-only restore refusal is now `READ_ONLY_CONNECTION` (was `CONNECTION_READ_ONLY`; **breaking** for clients matching the old code). See [Coded 403s](./teams.md#coded-403s).
+- Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals).
 
 ### 2026-11-19 NON-BREAKING
 

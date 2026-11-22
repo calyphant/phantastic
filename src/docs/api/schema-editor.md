@@ -155,6 +155,7 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 
 | Code | HTTP Status | Meaning |
 | --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below editor. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `READ_ONLY_CONNECTION` | 403 | Connection role lacks write privileges. |
 | `MIGRATION_REGISTRATION_REQUIRED` | 409 | Direct mutation blocked; must route through migration registry. |
 | `STALE_SCHEMA` | 409 | Client schema epoch is stale relative to the server epoch. |
@@ -4430,6 +4431,12 @@ Status: `200`
 | `404` | Connection not found in workspace. |
 
 ## Changelog
+
+### 2026-11-22
+
+**Changed**
+- The table-limit `403` carries `ENTITLEMENT_EXCEEDED`. See [Coded 403s](./teams.md#coded-403s).
+- Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals).
 
 ### 2026-11-19
 
