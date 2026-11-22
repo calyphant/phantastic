@@ -113,3 +113,28 @@ describe("pageTitle", () => {
     expect(pageTitle()).toBe("Calyphant");
   });
 });
+
+describe("Phase 1 account pages (task 50)", () => {
+  // The route tree as built: no injected page set, so this fails if a Phase 1 page goes missing.
+  const shown = navFor("account", { params: {}, access: null, current: null }).flatMap((s) =>
+    s.items.map((i) => i.id)
+  );
+
+  it("shows every Phase 1 entry of the account sidebar", () => {
+    for (const id of [
+      "workspaces",
+      "notifications",
+      "profile",
+      "security",
+      "preferences",
+      "api-keys",
+    ]) {
+      expect(shown, id).toContain(id);
+    }
+  });
+
+  it("keeps billing hidden until its page exists", () => {
+    expect(pageExists("/(account)/account/billing")).toBe(false);
+    expect(shown).not.toContain("billing");
+  });
+});

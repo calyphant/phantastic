@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/session.ts";
-import { PASSWORD } from "./mock-api/handlers.ts";
+import { PASSWORD, PENDING_EMAIL } from "./mock-api/handlers.ts";
 
 // The public auth pages in a real browser, against the mocked API (F15).
 
@@ -50,7 +50,7 @@ test.describe("sign in", () => {
 
   test("an unverified account is offered the link again", async ({ page }) => {
     await page.goto("/login");
-    await page.fill("#f-email", "pending@example.com");
+    await page.fill("#f-email", PENDING_EMAIL);
     await page.fill("#pw-password", PASSWORD);
     await page.click("button[type=submit]");
     await expect(page.getByText("Verify your email first")).toBeVisible();
@@ -257,5 +257,20 @@ test.describe("confirm a new email", () => {
     await page.goto(`/change-email/confirm?token=${SPENT}`);
     await page.getByRole("button", { name: "Confirm email change" }).click();
     await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
+  });
+});
+
+test.describe("one-time links (task 17, D3)", () => {
+  test("the three token pages send no referrer, and other pages keep the default", async ({
+    request,
+  }) => {
+    for (const path of ["/verify-email", "/reset-password", "/change-email/confirm"]) {
+      const response = await request.get(`${path}?token=${GOOD}`);
+      expect(response.headers()["referrer-policy"], path).toBe("no-referrer");
+    }
+    for (const path of ["/login", "/register", "/forgot-password"]) {
+      const response = await request.get(path);
+      expect(response.headers()["referrer-policy"], path).not.toBe("no-referrer");
+    }
   });
 });

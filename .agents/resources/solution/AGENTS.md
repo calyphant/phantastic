@@ -63,7 +63,7 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 
 ## Entries
 
-- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click or hover on a server-rendered control opens nothing and the next step times out → it landed before hydration; retry the gesture inside `expect(...).toPass()` until its result shows.
+- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click, hover or form submit on a server-rendered page does nothing or posts natively → it landed before hydration; the `page` fixture waits for `html[data-hydrated]`, and a script-handled form also gets a server action.
 - [svelte5-effect-self-reference-loop.md](svelte5-effect-self-reference-loop.md) — an `$effect` reads a piece of state, writes it back (even via an untracked call), and loops forever; freezes the tab, no console error until Svelte's depth guard fires.
 - [unguarded-abort-signal-plumbing.md](unguarded-abort-signal-plumbing.md) — a mutation modal's `AbortSignal` is threaded through the UI state machine but silently dropped at the API-client call, so "cancel" doesn't cancel anything and the UI compensates by locking the user in instead.
 - [raw-timestamp-rendered-without-formatting.md](raw-timestamp-rendered-without-formatting.md) — a raw ISO timestamp gets interpolated straight into UI text because there's no shared date-formatting utility to reach for instead.
@@ -96,3 +96,5 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 - [bits-child-snippet-props-spread-overrides-handler.md](bits-child-snippet-props-spread-overrides-handler.md): a handler inside a bits-ui `child` snippet never runs → `{...props}` written after it replaces it; spread first.
 - [hidden-tooltip-swallows-escape.md](hidden-tooltip-swallows-escape.md): Escape does nothing the first time in a drawer or dialog → a tooltip mounted with `hidden` still opens on focus and takes the key; mount it only while it can show.
 - [share-preview-shows-theme-script.md](share-preview-shows-theme-script.md): A link preview shows JavaScript instead of the page's words → no Open Graph tags, so the scraper read the inline theme script first; render `SiteMeta` and keep head scripts after it.
+- [e2e-parallel-workers-share-mock-state.md](e2e-parallel-workers-share-mock-state.md): a writing e2e test fails one run in two with a 404 → two Playwright workers reset and edit the one stateful mock at once; run one worker.
+- [msw-static-path-shadowed-by-param-route.md](msw-static-path-shadowed-by-param-route.md): a mocked fixed path (`/notifications/trash`) answers like its sibling → an earlier handler with a path parameter matched it first; register the fixed path first.

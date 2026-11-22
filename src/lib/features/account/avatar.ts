@@ -1,5 +1,5 @@
 /** The custom avatar limits (users.md, D12): JPEG, PNG or WebP, at most 5 MB. */
-export const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Which limit a file breaks before it is sent, or `null` when it may go. */

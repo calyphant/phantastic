@@ -11,7 +11,6 @@
     "@tanstack/svelte-query-devtools",
     "formsnap",
     "runed",
-    "@axe-core/playwright",
     "@codemirror/lint",
     "@codemirror/theme-one-dark",
     "@xyflow/svelte",

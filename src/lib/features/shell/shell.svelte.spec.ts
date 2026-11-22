@@ -1,5 +1,5 @@
 import "../../../routes/layout.css";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import HouseIcon from "@lucide/svelte/icons/house";
@@ -8,11 +8,21 @@ import {
   readOnlyConnection,
   baselineRequiredConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
+import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
+import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import { BannerStack, BANNER_ORDER } from "./banners.svelte.ts";
 import type { NavSection } from "./nav.ts";
 import { PanelHost } from "./panel.svelte.ts";
 import Shell from "./shell.fixture.svelte";
+
+// The header's bell reads the unread count as soon as the shell mounts.
+beforeEach(() =>
+  worker.use(
+    sessionFresh(),
+    handle(op.getUnreadCountApiV1NotificationsUnreadCountGet, () => ({ unread: 3 }))
+  )
+);
 
 // The shell at the three widths F1 names (validation task 99 runs the same in e2e): a rail on a
 // wide screen, a drawer below the tablet breakpoint, a bottom sheet for the panel on a phone.
