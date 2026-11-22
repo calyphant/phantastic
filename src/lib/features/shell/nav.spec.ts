@@ -41,7 +41,7 @@ describe("routes", () => {
     for (const route of ALL) {
       expect(pageExists(route), route).toBe(existsSync(`src/routes${route}/+page.svelte`));
     }
-    expect(pageExists("/(public)")).toBe(true);
+    expect(pageExists("/(site)")).toBe(true);
   });
 });
 
