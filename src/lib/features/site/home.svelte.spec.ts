@@ -8,6 +8,7 @@ import Home from "../../../routes/(site)/+page.svelte";
 import { domainHref, SITE_CHAPTERS, SITE_DOMAINS } from "./domains.ts";
 import CountUp from "./CountUp.svelte";
 import { reveal } from "./reveal.ts";
+import { SITE_REVIEWS } from "./reviews.ts";
 
 afterEach(() => {
   document.documentElement.classList.remove("dark");
@@ -32,8 +33,22 @@ describe("home page", () => {
     // /login and /register are a later slice; until they land the page links only to its own
     // sections and the domain pages.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#security", ...SITE_DOMAINS.map((domain) => `/product/${domain.id}`)]);
+    expect(hrefs).toEqual([
+      "#security",
+      ...SITE_DOMAINS.map((domain) => `/product/${domain.id}`),
+      "/product/security",
+    ]);
     expect(SITE_DOMAINS.map(domainHref)).toEqual(SITE_DOMAINS.map((d) => `/product/${d.id}`));
+  });
+
+  it("carries the customers' words, in English on every locale", async () => {
+    render(Home);
+    for (const review of SITE_REVIEWS) {
+      const quote = page.getByText(review.quote, { exact: false });
+      await expect.element(quote).toBeInTheDocument();
+      expect(quote.element().closest("figure")?.getAttribute("lang")).toBe("en");
+      await expect.element(page.getByText(review.name, { exact: true })).toBeInTheDocument();
+    }
   });
 
   it("opens one answer at a time in the questions", async () => {

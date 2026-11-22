@@ -10,10 +10,12 @@ import ProductPage from "../../../routes/(site)/product/+page.svelte";
 import PricingPage from "../../../routes/(site)/pricing/+page.svelte";
 import PrivacyPage from "../../../routes/(site)/privacy/+page.svelte";
 import TermsPage from "../../../routes/(site)/terms/+page.svelte";
-import { findDomain, SITE_DOMAINS } from "./domains.ts";
+import { findDomain, PRODUCT_DOMAINS, SITE_DOMAINS } from "./domains.ts";
 import { PRIVACY, TERMS } from "./legal/legal.ts";
-import { COMPARISON, SITE_PLANS } from "./pricing.ts";
+import { SITE_PLANS } from "./pricing.ts";
 import ProductMenu from "./ProductMenu.svelte";
+import SiteHeader from "./SiteHeader.svelte";
+import { VISUALS } from "./visuals/index.ts";
 
 // The site pages beyond the home page: the product menu, the product index, each domain's page,
 // pricing and the legal pages. Each passes axe in both themes, because the site is the first
@@ -29,7 +31,7 @@ describe("product menu", () => {
     render(ProductMenu);
     await userEvent.hover(page.getByRole("button", { name: m.site_nav_product() }));
     await expect.element(page.getByRole("link", { name: m.site_menu_all() })).toBeVisible();
-    for (const domain of SITE_DOMAINS) {
+    for (const domain of PRODUCT_DOMAINS) {
       const link = page.getByRole("link", { name: domain.name(), exact: false }).first();
       await expect.element(link).toHaveAttribute("href", `/product/${domain.id}`);
       expect(link.element().querySelector("svg")).not.toBeNull();
@@ -55,11 +57,53 @@ describe("product menu", () => {
   });
 });
 
+describe("mobile menu", () => {
+  it("opens from the header on a phone and unfolds the product list", async () => {
+    await page.viewport(390, 844);
+    render(SiteHeader);
+    await page.getByRole("button", { name: m.site_menu_open() }).click();
+    const sheet = page.getByRole("dialog");
+    await expect.element(sheet).toBeVisible();
+    await expect
+      .element(sheet.getByRole("link", { name: m.site_nav_pricing() }))
+      .toHaveAttribute("href", "/pricing");
+    await sheet.getByRole("button", { name: m.site_nav_product() }).click();
+    await expect
+      .element(sheet.getByRole("link", { name: m.site_menu_all() }))
+      .toHaveAttribute("href", "/product");
+    for (const domain of PRODUCT_DOMAINS) {
+      await expect
+        .element(sheet.getByRole("link", { name: domain.name(), exact: true }).first())
+        .toHaveAttribute("href", `/product/${domain.id}`);
+    }
+  });
+
+  it("closes when a link is followed", async () => {
+    await page.viewport(390, 844);
+    render(SiteHeader);
+    await page.getByRole("button", { name: m.site_menu_open() }).click();
+    const link = page.getByRole("dialog").getByRole("link", { name: m.site_nav_pricing() });
+    link.element().addEventListener("click", (event) => event.preventDefault(), { once: true });
+    await link.click();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each(["light", "dark"])("passes axe open in %s mode", async (mode) => {
+    if (mode === "dark") document.documentElement.classList.add("dark");
+    await page.viewport(390, 844);
+    render(SiteHeader);
+    await page.getByRole("button", { name: m.site_menu_open() }).click();
+    await page.getByRole("dialog").getByRole("button", { name: m.site_nav_product() }).click();
+    await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    await expectNoAxeViolations(document.body);
+  });
+});
+
 describe("product index", () => {
   it("lists every domain and links each to its page", async () => {
     const { container } = render(ProductPage);
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(SITE_DOMAINS.map((domain) => `/product/${domain.id}`));
+    expect(hrefs).toEqual(PRODUCT_DOMAINS.map((domain) => `/product/${domain.id}`));
   });
 
   it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {
@@ -70,7 +114,7 @@ describe("product index", () => {
 });
 
 describe("domain page", () => {
-  it.each(SITE_DOMAINS.map((domain) => domain.id))(
+  it.each(PRODUCT_DOMAINS.map((domain) => domain.id))(
     "tells %s's points in order, three to six of them",
     async (id) => {
       const domain = findDomain(id)!;
@@ -109,14 +153,24 @@ describe("domain page", () => {
   });
 
   it("leads on to the next domain, and from the last back to the first", async () => {
-    render(DomainPage, domainProps("connections"));
+    render(DomainPage, domainProps("security"));
     const next = page.getByRole("link", { name: new RegExp(SITE_DOMAINS[0].name()) }).last();
     await expect.element(next).toHaveAttribute("href", `/product/${SITE_DOMAINS[0].id}`);
   });
 
-  it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {
+  it("has an illustration of its own for every domain", () => {
+    expect(Object.keys(VISUALS).sort()).toEqual(PRODUCT_DOMAINS.map((d) => d.id).sort());
+    expect(new Set(Object.values(VISUALS)).size).toBe(PRODUCT_DOMAINS.length);
+  });
+
+  it.each(
+    PRODUCT_DOMAINS.flatMap((domain) => [
+      [domain.id, "light"],
+      [domain.id, "dark"],
+    ])
+  )("%s passes axe in %s mode", async (id, mode) => {
     if (mode === "dark") document.documentElement.classList.add("dark");
-    const { container } = render(DomainPage, domainProps("monitoring"));
+    const { container } = render(DomainPage, domainProps(id));
     await expectNoAxeViolations(container);
   });
 });
@@ -140,16 +194,14 @@ describe("pricing page", () => {
     expect(page.getByText("$29", { exact: true }).all()).toHaveLength(0);
   });
 
-  it("compares every row for every plan, saying yes and no in words too", async () => {
+  it("says what each plan adds to the one before it", async () => {
     render(PricingPage);
-    const table = page.getByRole("table");
-    for (const row of COMPARISON.flatMap((group) => group.rows)) {
-      await expect
-        .element(table.getByRole("rowheader", { name: row.label(), exact: true }))
-        .toBeInTheDocument();
+    for (const plan of SITE_PLANS) {
+      for (const highlight of plan.highlights) {
+        await expect.element(page.getByText(highlight(), { exact: true })).toBeInTheDocument();
+      }
     }
-    expect(table.getByText(m.pricing_included()).all().length).toBeGreaterThan(0);
-    expect(table.getByText(m.pricing_not_included()).all().length).toBeGreaterThan(0);
+    expect(page.getByRole("table").all()).toHaveLength(0);
   });
 
   it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {

@@ -7,6 +7,7 @@
     PRICING_PAGE,
     PRIVACY_PAGE,
     PRODUCT_PAGE,
+    SECURITY_DOMAIN,
     SITE_CHAPTERS,
     SITE_DOMAINS,
     TERMS_PAGE,
@@ -31,7 +32,7 @@
     label: chapter.title,
   }));
   const trust = [
-    { href: `${home}#security`, label: m.site_nav_security },
+    { href: domainHref(SECURITY_DOMAIN) ?? `${home}#security`, label: m.site_nav_security },
     ...[link(PRICING_PAGE)].flatMap((href) => (href ? [{ href, label: m.site_nav_pricing }] : [])),
   ];
   const legal = [

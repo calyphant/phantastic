@@ -1,16 +1,13 @@
 <script lang="ts">
   import CheckIcon from "@lucide/svelte/icons/check";
-  import MinusIcon from "@lucide/svelte/icons/minus";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import { SIGN_UP } from "#lib/features/site/domains.ts";
   import {
-    COMPARISON,
     CURRENCIES,
     formatPrice,
     SITE_PLANS,
-    type Cell,
     type Currency,
     type SitePlan,
   } from "#lib/features/site/pricing.ts";
@@ -19,8 +16,8 @@
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
 
-  // The price list as the site publishes it (`#lib/features/site/pricing.ts`): plan cards first,
-  // then the full comparison for readers who want every row.
+  // The price list as the site publishes it (`#lib/features/site/pricing.ts`): one card per plan,
+  // each saying what it adds to the plan below it.
   const CONTACT = "hello@calyphant.com";
   const locale = getLocale();
   const signUp = pageExists(SIGN_UP) ? pathOf(SIGN_UP, {}) : null;
@@ -29,7 +26,6 @@
 
   const nameOf = (code: SitePlan["builds"]) =>
     SITE_PLANS.find((plan) => plan.code === code)?.name() ?? "";
-  const count = (value: number) => new Intl.NumberFormat(locale).format(value);
 </script>
 
 <SiteMeta title={m.pricing_title()} description={m.pricing_description()} />
@@ -46,20 +42,6 @@
       {formatPrice(plan.price[currency], currency, locale)}
     </p>
     <p class="mt-2 text-[13px] text-text-secondary">{m.pricing_per_month()}</p>
-  {/if}
-{/snippet}
-
-{#snippet cell(value: Cell)}
-  {#if value === true}
-    <CheckIcon class="mx-auto size-4" aria-hidden="true" />
-    <span class="sr-only">{m.pricing_included()}</span>
-  {:else if value === false}
-    <MinusIcon class="mx-auto size-4 text-text-secondary" aria-hidden="true" />
-    <span class="sr-only">{m.pricing_not_included()}</span>
-  {:else if typeof value === "number"}
-    <span class="tabular-nums">{count(value)}</span>
-  {:else}
-    {value()}
   {/if}
 {/snippet}
 
@@ -138,60 +120,7 @@
   </p>
 </section>
 
-<!-- Every row, for the reader comparing closely. -->
-<section class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32" aria-labelledby="compare">
-  <h2
-    id="compare"
-    class="text-[28px] leading-[1.1] font-medium tracking-[-0.025em] sm:text-[40px]"
-    {@attach reveal()}
-  >
-    {m.pricing_compare_heading()}
-  </h2>
-  <div class="mt-12 overflow-x-auto md:overflow-visible">
-    <table class="w-full min-w-[640px] border-collapse text-[13px]">
-      <thead class="bg-background md:sticky md:top-16 md:z-10">
-        <tr class="border-b">
-          <th scope="col" class="w-1/3 py-4 text-left font-normal text-text-secondary">
-            <span class="sr-only">{m.pricing_compare_feature()}</span>
-          </th>
-          {#each SITE_PLANS as plan (plan.code)}
-            <th scope="col" class="px-2 py-4 text-center font-medium">
-              {plan.name()}
-              <span class="block text-[12px] font-normal text-text-secondary tabular-nums">
-                {#if plan.price === null}{m.pricing_free()}
-                {:else if plan.price === "contact"}{m.pricing_val_custom()}
-                {:else}{formatPrice(plan.price[currency], currency, locale)}{/if}
-              </span>
-            </th>
-          {/each}
-        </tr>
-      </thead>
-      {#each COMPARISON as group (group.id)}
-        <tbody>
-          <tr>
-            <th
-              scope="colgroup"
-              colspan={SITE_PLANS.length + 1}
-              class="pt-10 pb-3 text-left text-[12px] font-medium tracking-wide text-text-secondary"
-            >
-              {group.title()}
-            </th>
-          </tr>
-          {#each group.rows as row (row.id)}
-            <tr class="border-t">
-              <th scope="row" class="py-3.5 pr-4 text-left font-normal">{row.label()}</th>
-              {#each row.cells as value, at (at)}
-                <td class="px-2 py-3.5 text-center">{@render cell(value)}</td>
-              {/each}
-            </tr>
-          {/each}
-        </tbody>
-      {/each}
-    </table>
-  </div>
-</section>
-
-<section class="border-t">
+<section class="mt-24 border-t sm:mt-32">
   <div
     class="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-6 px-4 py-20 sm:px-6"
     {@attach reveal()}

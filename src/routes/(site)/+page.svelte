@@ -8,6 +8,7 @@
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import {
     domainHref,
+    SECURITY_DOMAIN,
     SIGN_IN,
     SIGN_UP,
     SITE_CHAPTERS,
@@ -20,6 +21,7 @@
   import KeepingMock from "#lib/features/site/mocks/KeepingMock.svelte";
   import StructureMock from "#lib/features/site/mocks/StructureMock.svelte";
   import { reveal } from "#lib/features/site/reveal.ts";
+  import { initials, SITE_REVIEWS } from "#lib/features/site/reviews.ts";
   import SiteMeta from "#lib/features/site/SiteMeta.svelte";
   import { m } from "#paraglide/messages.js";
 
@@ -28,6 +30,7 @@
     pageExists(route) ? pathOf(route, {}) : null;
   const signIn = link(SIGN_IN);
   const signUp = link(SIGN_UP);
+  const securityHref = domainHref(SECURITY_DOMAIN);
 
   const MOCKS = {
     structure: StructureMock,
@@ -314,9 +317,23 @@
       <h2 class="max-w-md text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]">
         {m.home_security_heading()}
       </h2>
-      <p class="text-[18px] leading-relaxed text-text-secondary sm:text-[20px]">
-        {m.home_security_lead()}
-      </p>
+      <div>
+        <p class="text-[18px] leading-relaxed text-text-secondary sm:text-[20px]">
+          {m.home_security_lead()}
+        </p>
+        {#if securityHref}
+          <a
+            href={securityHref}
+            class="group mt-6 inline-flex items-center gap-1.5 text-[13px] text-text-secondary hover:text-foreground"
+          >
+            {m.home_security_more()}
+            <ArrowRightIcon
+              class="size-3.5 transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </a>
+        {/if}
+      </div>
     </div>
     <ul
       class="mt-16 grid overflow-hidden rounded-xl border bg-surface sm:grid-cols-2 lg:grid-cols-4"
@@ -329,6 +346,45 @@
           <point.icon class="size-5 text-text-secondary" aria-hidden="true" />
           <h3 class="mt-8 text-[15px] font-medium">{point.title()}</h3>
           <p class="mt-2 text-[13px] leading-relaxed text-text-secondary">{point.body()}</p>
+        </li>
+      {/each}
+    </ul>
+  </div>
+</section>
+
+<!-- What customers said, in their own words. -->
+<section class="border-t bg-surface-subtle">
+  <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32">
+    <div {@attach reveal()}>
+      <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+        {m.home_reviews_eyebrow()}
+      </p>
+      <h2
+        class="mt-4 max-w-xl text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]"
+      >
+        {m.home_reviews_heading()}
+      </h2>
+    </div>
+    <ul class="mt-16 grid gap-4 md:grid-cols-3">
+      {#each SITE_REVIEWS as review, index (review.name)}
+        <li {@attach reveal(index * 100)}>
+          <figure lang="en" class="flex h-full flex-col rounded-xl border bg-surface p-6">
+            <blockquote class="flex-1 text-[15px] leading-relaxed">
+              <p>&ldquo;{review.quote}&rdquo;</p>
+            </blockquote>
+            <figcaption class="mt-8 flex items-center gap-3 border-t pt-5">
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-full border bg-surface-subtle font-mono text-[12px] font-medium"
+                aria-hidden="true">{initials(review.name)}</span
+              >
+              <span>
+                <span class="block text-[13px] font-medium">{review.name}</span>
+                <span class="block text-[12px] text-text-secondary"
+                  >{review.role}, {review.company}</span
+                >
+              </span>
+            </figcaption>
+          </figure>
         </li>
       {/each}
     </ul>

@@ -97,7 +97,7 @@ Domains are in the order you gave: schema, tables, migrations, monitoring, AI, q
 
 ## Picked
 
-The selling points each domain page tells, in page order. Plan tags carry over, so a page marks the ones that need a given plan.
+The selling points each domain page tells, in page order. Plan tags follow the API docs: monitoring starts at Team and its health score, history and fixes at Business (monitoring.md, "Tier Gating"), so every monitoring point carries a badge; scheduled backups (B5) start at Team.
 
 | Domain     | Picks                   |
 | ---------- | ----------------------- |
@@ -119,3 +119,4 @@ Left out, and why:
 - A3, A6 and A7 are true but small next to the four kept.
 - Q4 is a nice touch rather than a reason to choose.
 - B6 and B7 are reassurance rather than reasons; B1 leads, as agreed.
+- Sec3, Sec5, Sec8 and Sec9 are true but read as table stakes next to the five kept.

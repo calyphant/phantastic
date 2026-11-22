@@ -6,6 +6,7 @@
   import { localizeHref } from "#paraglide/runtime.js";
   import { SIGN_IN, SIGN_UP } from "./domains.ts";
   import Logo from "./Logo.svelte";
+  import MobileMenu from "./MobileMenu.svelte";
   import ProductMenu from "./ProductMenu.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
 
@@ -29,11 +30,16 @@
       <ThemeToggle />
       <LocaleSwitcher />
       {#if signIn}
-        <Button href={signIn} variant="ghost" size="sm">{m.site_sign_in()}</Button>
+        <Button href={signIn} variant="ghost" size="sm" class="hidden sm:inline-flex"
+          >{m.site_sign_in()}</Button
+        >
       {/if}
       {#if signUp}
-        <Button href={signUp} size="sm" class="rounded-full px-3">{m.site_get_started()}</Button>
+        <Button href={signUp} size="sm" class="hidden rounded-full px-3 sm:inline-flex"
+          >{m.site_get_started()}</Button
+        >
       {/if}
+      <div class="sm:hidden"><MobileMenu {signIn} {signUp} /></div>
     </div>
   </div>
 </header>

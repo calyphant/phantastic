@@ -1,11 +1,13 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
-  import { domainHref, SITE_CHAPTERS } from "#lib/features/site/domains.ts";
+  import { domainHref, SECURITY_DOMAIN, SITE_CHAPTERS } from "#lib/features/site/domains.ts";
   import { reveal } from "#lib/features/site/reveal.ts";
   import SiteMeta from "#lib/features/site/SiteMeta.svelte";
   import { m } from "#paraglide/messages.js";
 
-  // Every domain, told in the home page's chapters so the two pages read in the same order.
+  // Every domain, told in the home page's chapters so the two pages read in the same order, then
+  // security, which runs through all of them.
+  const security = domainHref(SECURITY_DOMAIN);
 </script>
 
 <SiteMeta title={m.product_title()} description={m.product_description()} />
@@ -66,3 +68,38 @@
     </div>
   </section>
 {/each}
+
+<section class="border-t" aria-labelledby="chapter-security">
+  <div class="mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:grid-cols-[1fr_2fr] md:gap-16">
+    <div {@attach reveal()}>
+      <h2 id="chapter-security" class="text-[20px] font-medium tracking-[-0.015em]">
+        {m.home_security_heading()}
+      </h2>
+      <p class="mt-2 max-w-xs text-[14px] text-text-secondary">{m.home_security_lead()}</p>
+    </div>
+    <svelte:element
+      this={security ? "a" : "div"}
+      href={security}
+      class="group flex flex-col rounded-xl border bg-surface p-6 transition-colors {security
+        ? 'hover:bg-surface-subtle'
+        : ''}"
+      {@attach reveal(100)}
+    >
+      <span class="grid size-9 place-items-center rounded-lg border bg-surface-subtle">
+        <SECURITY_DOMAIN.icon class="size-4 text-text-secondary" aria-hidden="true" />
+      </span>
+      <h3 class="mt-8 text-[15px] font-medium">{SECURITY_DOMAIN.name()}</h3>
+      <p class="mt-1 text-[14px] font-medium">{SECURITY_DOMAIN.headline()}</p>
+      <p class="mt-2 text-[13px] leading-relaxed text-text-secondary">{SECURITY_DOMAIN.body()}</p>
+      {#if security}
+        <span
+          class="mt-6 inline-flex items-center gap-1 text-[13px] text-text-secondary group-hover:text-foreground"
+          aria-hidden="true"
+        >
+          {m.product_open({ domain: SECURITY_DOMAIN.name() })}
+          <ArrowRightIcon class="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      {/if}
+    </svelte:element>
+  </div>
+</section>

@@ -1,9 +1,11 @@
 import { m } from "#paraglide/messages.js";
 
 // The public price list, held here rather than read from `GET /billing/plans`: the site ships
-// before the backend is live, and the page needs words and order the catalog does not carry. The
-// figures are the ones the previous site published (phantastic.pages.dev/pricing, May 2026). When
-// the catalog changes, this table changes with it.
+// before the backend is live. Prices are the ones the previous site published. What each plan adds
+// comes from the per-tier tables in the API docs: backups.md ("Tier limits", "Restore & Rewind
+// Entitlements"), query.md ("Entitlements Engine"), tables.md (export "Tier limits"),
+// monitoring.md ("Tier Gating"), connections.md (keep-alive) and teams.md (subdomains). When those
+// change, this list changes with them.
 
 export type Currency = "USD" | "NGN";
 export const CURRENCIES: readonly Currency[] = ["USD", "NGN"];
@@ -35,6 +37,8 @@ export const SITE_PLANS: readonly SitePlan[] = [
       m.pricing_hl_explorer_2,
       m.pricing_hl_explorer_3,
       m.pricing_hl_explorer_4,
+      m.pricing_hl_explorer_5,
+      m.pricing_hl_explorer_6,
     ],
   },
   {
@@ -48,6 +52,9 @@ export const SITE_PLANS: readonly SitePlan[] = [
       m.pricing_hl_team_2,
       m.pricing_hl_team_3,
       m.pricing_hl_team_4,
+      m.pricing_hl_team_5,
+      m.pricing_hl_team_6,
+      m.pricing_hl_team_7,
     ],
     featured: true,
   },
@@ -62,6 +69,8 @@ export const SITE_PLANS: readonly SitePlan[] = [
       m.pricing_hl_business_2,
       m.pricing_hl_business_3,
       m.pricing_hl_business_4,
+      m.pricing_hl_business_5,
+      m.pricing_hl_business_6,
     ],
   },
   {
@@ -70,7 +79,12 @@ export const SITE_PLANS: readonly SitePlan[] = [
     audience: m.plan_enterprise_for,
     price: "contact",
     builds: "business",
-    highlights: [m.pricing_hl_enterprise_1, m.pricing_hl_enterprise_2, m.pricing_hl_enterprise_3],
+    highlights: [
+      m.pricing_hl_enterprise_1,
+      m.pricing_hl_enterprise_2,
+      m.pricing_hl_enterprise_3,
+      m.pricing_hl_enterprise_4,
+    ],
   },
 ];
 
@@ -83,90 +97,3 @@ export function formatPrice(amount: number, currency: Currency, locale: string):
     maximumFractionDigits: 0,
   }).format(amount);
 }
-
-/** One cell of the comparison: a count, a yes or no, or words. */
-export type Cell = number | boolean | (() => string);
-
-export interface CompareRow {
-  id: string;
-  label: () => string;
-  /** Explorer, Team, Business, Enterprise, in that order. */
-  cells: readonly [Cell, Cell, Cell, Cell];
-}
-
-export interface CompareGroup {
-  id: string;
-  title: () => string;
-  rows: readonly CompareRow[];
-}
-
-export const COMPARISON: readonly CompareGroup[] = [
-  {
-    id: "usage",
-    title: m.pricing_group_usage,
-    rows: [
-      { id: "connections", label: m.pricing_row_connections, cells: [2, 30, 100, 200] },
-      { id: "members", label: m.pricing_row_members, cells: [2, 15, 50, 200] },
-      {
-        id: "backups",
-        label: m.pricing_row_backups,
-        cells: [m.pricing_val_backups_manual, 300, 1_500, 2_000],
-      },
-      {
-        id: "ai",
-        label: m.pricing_row_ai,
-        cells: [
-          m.pricing_val_ai_starter,
-          m.pricing_val_ai_more,
-          m.pricing_val_ai_most,
-          m.pricing_val_custom,
-        ],
-      },
-      {
-        id: "timeout",
-        label: m.pricing_row_timeout,
-        cells: [
-          m.pricing_val_timeout_60s,
-          m.pricing_val_timeout_5m,
-          m.pricing_val_timeout_10m,
-          m.pricing_val_timeout_20m,
-        ],
-      },
-    ],
-  },
-  {
-    id: "safety",
-    title: m.pricing_group_safety,
-    rows: [
-      { id: "restore", label: m.pricing_row_restore, cells: [false, true, true, true] },
-      { id: "scheduled", label: m.pricing_row_scheduled, cells: [false, true, true, true] },
-      { id: "history", label: m.pricing_row_history, cells: [false, true, true, true] },
-      { id: "keep-alive", label: m.pricing_row_keep_alive, cells: [false, true, true, true] },
-    ],
-  },
-  {
-    id: "teams",
-    title: m.pricing_group_teams,
-    rows: [
-      { id: "collaboration", label: m.pricing_row_collaboration, cells: [false, true, true, true] },
-      { id: "diff", label: m.pricing_row_diff, cells: [false, false, true, true] },
-      { id: "audit", label: m.pricing_row_audit, cells: [false, false, true, true] },
-    ],
-  },
-  {
-    id: "support",
-    title: m.pricing_group_support,
-    rows: [
-      {
-        id: "support",
-        label: m.pricing_row_support,
-        cells: [
-          m.pricing_val_support_community,
-          m.pricing_val_support_email,
-          m.pricing_val_support_priority,
-          m.pricing_val_support_sla,
-        ],
-      },
-    ],
-  },
-];

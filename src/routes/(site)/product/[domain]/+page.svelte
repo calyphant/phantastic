@@ -3,21 +3,17 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import {
-    chapterOf,
     domainHref,
     findDomain,
     PRICING_PAGE,
     PRODUCT_PAGE,
-    SITE_DOMAINS,
+    PRODUCT_DOMAINS,
     type SiteUsp,
   } from "#lib/features/site/domains.ts";
-  import AnswersMock from "#lib/features/site/mocks/AnswersMock.svelte";
-  import ChangesMock from "#lib/features/site/mocks/ChangesMock.svelte";
-  import KeepingMock from "#lib/features/site/mocks/KeepingMock.svelte";
-  import StructureMock from "#lib/features/site/mocks/StructureMock.svelte";
   import { reveal } from "#lib/features/site/reveal.ts";
   import SiteMeta from "#lib/features/site/SiteMeta.svelte";
   import { spotlight } from "#lib/features/site/spotlight.ts";
+  import { VISUALS } from "#lib/features/site/visuals/index.ts";
   import { m } from "#paraglide/messages.js";
   import type { PageProps } from "./$types";
 
@@ -26,21 +22,16 @@
   // into a 404, so the lookup here always finds one.
   let { data }: PageProps = $props();
 
-  const MOCKS = {
-    structure: StructureMock,
-    changes: ChangesMock,
-    answers: AnswersMock,
-    keeping: KeepingMock,
-  } as const;
   const PLANS: Record<NonNullable<SiteUsp["plan"]>, () => string> = {
     team: m.product_plan_team,
     business: m.product_plan_business,
   };
 
-  const domain = $derived(findDomain(data.domain) ?? SITE_DOMAINS[0]);
-  const chapter = $derived(chapterOf(domain));
-  const Mock = $derived(MOCKS[chapter.id]);
-  const next = $derived(SITE_DOMAINS[(SITE_DOMAINS.indexOf(domain) + 1) % SITE_DOMAINS.length]);
+  const domain = $derived(findDomain(data.domain) ?? PRODUCT_DOMAINS[0]);
+  const Visual = $derived(VISUALS[domain.id]);
+  const next = $derived(
+    PRODUCT_DOMAINS[(PRODUCT_DOMAINS.indexOf(domain) + 1) % PRODUCT_DOMAINS.length]
+  );
   const nextHref = $derived(domainHref(next));
   const all = pageExists(PRODUCT_PAGE) ? pathOf(PRODUCT_PAGE, {}) : null;
   const pricing = pageExists(PRICING_PAGE) ? pathOf(PRICING_PAGE, {}) : null;
@@ -78,10 +69,10 @@
     ></div>
     <figure
       class="relative mx-auto max-w-6xl px-4 pb-20 sm:px-6"
-      aria-label={chapter.label()}
+      aria-label={m.pv_label({ domain: domain.name() })}
       {@attach reveal()}
     >
-      <Mock />
+      <Visual />
     </figure>
   </div>
 </section>

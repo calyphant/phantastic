@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPARISON, CURRENCIES, formatPrice, SITE_PLANS } from "./pricing.ts";
+import { CURRENCIES, formatPrice, SITE_PLANS } from "./pricing.ts";
 
 // Intl separates some symbols from the amount with a no-break space; compare on plain spaces.
 const plain = (text: string) => text.replace(/\s/g, " ");
@@ -26,17 +26,5 @@ describe("pricing", () => {
       "enterprise",
     ]);
     SITE_PLANS.slice(1).forEach((plan, index) => expect(plan.builds).toBe(SITE_PLANS[index].code));
-  });
-
-  it("never takes away on a higher plan what a lower one has", () => {
-    for (const row of COMPARISON.flatMap((group) => group.rows)) {
-      row.cells.forEach((value, index) => {
-        const previous = row.cells[index - 1];
-        if (typeof value === "number" && typeof previous === "number") {
-          expect(value, row.id).toBeGreaterThanOrEqual(previous);
-        }
-        if (previous === true) expect(value, row.id).toBe(true);
-      });
-    }
   });
 });

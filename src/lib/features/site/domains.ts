@@ -48,8 +48,9 @@ export const PRODUCT_PAGE: RouteId = "/(site)/product";
 export const domainHref = (domain: SiteDomain): string | null =>
   pageExists(DOMAIN_PAGE) ? pathOf(DOMAIN_PAGE, { domain: domain.id }) : null;
 
-// The picked points per domain, in page order. Mo3 and C2 hold on every plan in part, so their
-// wording names the plan for the part that needs one instead of tagging the whole point.
+// The picked points per domain, in page order. Monitoring starts at Team and its health score at
+// Business (monitoring.md, "Tier Gating"). C2 holds on every plan in part, so its wording names the
+// plan for the part that needs one instead of tagging the whole point.
 const POINTS = {
   schema: [
     { id: "s1", title: m.usp_s1_title, body: m.usp_s1_body },
@@ -75,9 +76,9 @@ const POINTS = {
   monitoring: [
     { id: "mo1", title: m.usp_mo1_title, body: m.usp_mo1_body, plan: "business" },
     { id: "mo2", title: m.usp_mo2_title, body: m.usp_mo2_body, plan: "business" },
-    { id: "mo3", title: m.usp_mo3_title, body: m.usp_mo3_body },
-    { id: "mo5", title: m.usp_mo5_title, body: m.usp_mo5_body },
-    { id: "mo7", title: m.usp_mo7_title, body: m.usp_mo7_body },
+    { id: "mo3", title: m.usp_mo3_title, body: m.usp_mo3_body, plan: "team" },
+    { id: "mo5", title: m.usp_mo5_title, body: m.usp_mo5_body, plan: "team" },
+    { id: "mo7", title: m.usp_mo7_title, body: m.usp_mo7_body, plan: "team" },
   ],
   ai: [
     { id: "a1", title: m.usp_a1_title, body: m.usp_a1_body },
@@ -103,6 +104,13 @@ const POINTS = {
     { id: "c2", title: m.usp_c2_title, body: m.usp_c2_body },
     { id: "c3", title: m.usp_c3_title, body: m.usp_c3_body },
     { id: "c4", title: m.usp_c4_title, body: m.usp_c4_body },
+  ],
+  security: [
+    { id: "sec1", title: m.usp_sec1_title, body: m.usp_sec1_body },
+    { id: "sec2", title: m.usp_sec2_title, body: m.usp_sec2_body },
+    { id: "sec4", title: m.usp_sec4_title, body: m.usp_sec4_body },
+    { id: "sec6", title: m.usp_sec6_title, body: m.usp_sec6_body },
+    { id: "sec7", title: m.usp_sec7_title, body: m.usp_sec7_body },
   ],
 } satisfies Record<string, readonly SiteUsp[]>;
 
@@ -203,9 +211,27 @@ export interface SiteChapter {
   domains: readonly [SiteDomain, SiteDomain];
 }
 
+/**
+ * Security is not a domain the home page tells in a chapter: it runs through all of them. It still
+ * has its own product page, after the eight.
+ */
+export const SECURITY_DOMAIN: SiteDomain = {
+  id: "security",
+  icon: ShieldCheckIcon,
+  name: m.product_security_name,
+  headline: m.product_security_headline,
+  body: m.product_security_body,
+  heading: m.product_security_heading,
+  lead: m.product_security_lead,
+  points: POINTS.security,
+};
+
+/** Every product page, in the order the menu, the index and "Next" walk them. */
+export const PRODUCT_DOMAINS: readonly SiteDomain[] = [...SITE_DOMAINS, SECURITY_DOMAIN];
+
 /** The domain a page's `[domain]` parameter names, or `undefined` for one the site does not have. */
 export const findDomain = (id: string): SiteDomain | undefined =>
-  SITE_DOMAINS.find((candidate) => candidate.id === id);
+  PRODUCT_DOMAINS.find((candidate) => candidate.id === id);
 
 const domain = (id: string): SiteDomain => {
   const found = findDomain(id);
@@ -268,13 +294,6 @@ export const SITE_SECURITY: readonly SitePoint[] = [
   },
   { id: "audit", icon: ScrollTextIcon, title: m.home_audit_title, body: m.home_audit_body },
 ];
-
-/** The chapter a domain is told in, for its illustration. */
-export const chapterOf = (target: SiteDomain): SiteChapter => {
-  const found = SITE_CHAPTERS.find((chapter) => chapter.domains.includes(target));
-  if (!found) throw new Error(`site domain "${target.id}" is in no chapter`);
-  return found;
-};
 
 /** The public pages beyond the product tour. */
 export const PRICING_PAGE: RouteId = "/(site)/pricing";

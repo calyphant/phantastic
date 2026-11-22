@@ -19,6 +19,7 @@ for (const [path, title] of [
   ["/product", "Product | Calyphant"],
   ["/product/migrations", "Migrations | Calyphant"],
   ["/de/product/migrations", "Migrationen | Calyphant"],
+  ["/product/security", "Security | Calyphant"],
   ["/pricing", "Pricing | Calyphant"],
   ["/privacy", "Privacy policy | Calyphant"],
   ["/terms", "Terms of service | Calyphant"],
@@ -53,7 +54,16 @@ test("a product domain the site does not have is a 404", async ({ request }) => 
 
 test("the pricing page carries its prices in the server's HTML", async ({ request }) => {
   const html = await (await request.get("/pricing")).text();
-  for (const text of ["Explorer", "Team", "Business", "Enterprise", "$29", "$79", "Talk to us"]) {
+  for (const text of [
+    "Explorer",
+    "Team",
+    "Business",
+    "Enterprise",
+    "$29",
+    "$79",
+    "Talk to us",
+    "Restore drills every 14 days",
+  ]) {
     expect(html, text).toContain(text);
   }
 });
@@ -74,4 +84,18 @@ test("the product menu opens on hover and leads to a domain page", async ({ page
   await expect(
     page.getByRole("heading", { level: 1, name: "Backups you own, and know will come back" })
   ).toBeVisible();
+});
+
+test("the mobile menu opens from the header and leads to a product page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const product = page.getByRole("dialog").getByRole("button", { name: "Product" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(product).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await product.click();
+  await page.getByRole("dialog").getByRole("link", { name: "Security" }).first().click();
+  await expect(page).toHaveURL(/\/product\/security$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
