@@ -9,6 +9,8 @@ export {
   type FieldError,
   type NextAction,
 } from "./errors";
+// Request-body schemas for forms (decision D4), added as each form is built.
+export { zAccessRequestBody } from "./generated/zod.gen";
 export { apiBase } from "./config";
 export { publicClient } from "./public";
 export { createApiClient, type Client } from "./client";
@@ -37,6 +39,7 @@ export {
 } from "./browser";
 export * from "./auth";
 export type {
+  ApplyMode,
   BackupStatus,
   ConfirmationChallengeWarning,
   ConfirmationDetail,
@@ -44,6 +47,7 @@ export type {
   ConnectionResponse,
   ConnectionStatus,
   DiffJobStatus,
+  GovernancePolicyResponse,
   MigrationResponse,
   PlanLimits,
   RestoreJobResponse,
