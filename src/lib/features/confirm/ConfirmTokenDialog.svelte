@@ -24,6 +24,7 @@
     inputKey,
     onConfirm,
     onExpire,
+    onDismiss,
   }: {
     title: string;
     target: string;
@@ -42,6 +43,8 @@
     onConfirm: (token: string, signal: AbortSignal) => Promise<void>;
     /** The token ran out while the dialog was open. */
     onExpire?: () => void;
+    /** The dialog closed without a confirmation going through. */
+    onDismiss?: () => void;
   } = $props();
 
   const hold = new ConfirmTokenHold();
@@ -58,12 +61,20 @@
     open = true;
   }
 
+  // Set when a confirmation went through, so its closing is not reported as a dismissal.
+  let succeeded = false;
+  let wasOpen = false;
   $effect(() => {
-    if (!open)
-      untrack(() => {
+    const now = open;
+    untrack(() => {
+      if (!now) {
         hold.clear();
         failedFor = null;
-      });
+        if (wasOpen && !succeeded) onDismiss?.();
+      }
+      if (now && !wasOpen) succeeded = false;
+      wasOpen = now;
+    });
   });
 
   let lastKey: string | undefined;
@@ -89,6 +100,7 @@
     const question = asked;
     try {
       await onConfirm(token, signal);
+      succeeded = true;
     } catch (error) {
       // A fresh challenge from the caller (`ask`) replaces this question; anything else leaves a
       // spent token, so the dialog says to start again instead of offering a dead button.

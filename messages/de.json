@@ -192,5 +192,70 @@
   "limit_allowed": "Dein Plan erlaubt",
   "limit_in_use": "In Nutzung",
   "limit_see_plans": "Pläne vergleichen",
-  "limit_ask_admin": "Ein Inhaber oder Admin des Workspace kann den Plan ändern."
+  "limit_ask_admin": "Ein Inhaber oder Admin des Workspace kann den Plan ändern.",
+  "schema_change_preview": "Änderung prüfen",
+  "schema_change_preview_again": "Erneut prüfen",
+  "schema_change_previewing": "Änderung wird geprüft …",
+  "schema_change_affected": "Betroffene Objekte",
+  "schema_change_warnings": "Warnungen",
+  "schema_change_conflicts": "Konflikte mit ausstehenden Migrationen",
+  "schema_change_next_actions": "Vorgeschlagene nächste Schritte",
+  "schema_change_projection": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Geprüft auf Basis von {count} ausstehenden Migration.",
+        "countPlural=other": "Geprüft auf Basis von {count} ausstehenden Migrationen."
+      }
+    }
+  ],
+  "schema_change_enable_extensions": "Erweiterungen aktivieren",
+  "schema_change_extensions_required": "Diese Änderung braucht diese Erweiterungen:",
+  "schema_change_extension_dependencies": "Diese Erweiterungen hängen von der Änderung ab:",
+  "schema_change_conflict_with": "mit {label}",
+  "schema_change_confirmation_needed": "Der Server wird dich bitten, diese Änderung zu bestätigen.",
+  "schema_change_confirmation_required": "Diese Änderung muss bestätigt werden.",
+  "schema_change_row_edits": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Zeile wird bearbeitet",
+        "countPlural=other": "{count} Zeilen werden bearbeitet"
+      }
+    }
+  ],
+  "schema_change_registration_required": "Wird als ausstehende Migration gespeichert",
+  "schema_change_registration_required_hint": "Diese Verbindung nimmt keine direkten Änderungen an. Speichere sie und wende sie auf der Migrationsseite an.",
+  "schema_change_policy_loading": "Prüfrichtlinie wird geladen …",
+  "schema_change_policy_unknown": "Die Prüfrichtlinie konnte nicht gelesen werden, daher kann dies nur für später gespeichert werden.",
+  "schema_change_review_required": "Dein Workspace verlangt bei dieser Risikostufe eine Prüfung.",
+  "schema_change_mode_legend": "Wie anwenden",
+  "schema_change_mode_now": "Jetzt anwenden",
+  "schema_change_mode_now_hint": "Migration registrieren und sofort ausführen.",
+  "schema_change_mode_pending": "Für später speichern",
+  "schema_change_mode_pending_hint": "Migration registrieren, ohne sie auszuführen.",
+  "schema_change_mode_review": "Zur Prüfung senden",
+  "schema_change_mode_review_hint": "Migration registrieren und auf Freigabe warten.",
+  "schema_change_mode_background": "Im Hintergrund anwenden",
+  "schema_change_mode_background_hint": "Migration registrieren und von einem Worker ausführen lassen.",
+  "schema_change_applied": "Änderung angewendet",
+  "schema_change_registered": "Als Migration {label} gespeichert",
+  "schema_change_applying": "Sie wird gerade angewendet.",
+  "schema_change_needs_review": "Sie wartet auf eine Prüfung.",
+  "schema_change_saved_for_later": "Sie wartet darauf, angewendet zu werden.",
+  "schema_change_open_migration": "Migration öffnen",
+  "schema_change_read_only": "Diese Verbindung ist schreibgeschützt",
+  "schema_change_current_role": "Verbundene Rolle",
+  "schema_change_missing_privileges": "Fehlende Rechte",
+  "schema_change_enum_drop": "Enum-Werte können nicht entfernt werden",
+  "schema_change_enum_drop_hint": "PostgreSQL kann keinen Wert aus einem Enum entfernen. Lege einen neuen Typ ohne ihn an und stelle die Spalten in einer Migration um.",
+  "schema_change_refused": "Die Änderung wurde abgelehnt",
+  "schema_change_failed": "Die Änderung ist fehlgeschlagen",
+  "schema_change_stale": "Das Schema hat sich seit dieser Prüfung geändert",
+  "schema_change_stale_hint": "Wird aktualisiert und erneut geprüft. Passiert das wiederholt, prüfe erneut von Hand.",
+  "schema_change_confirm_title": "Diese Schemaänderung bestätigen",
+  "schema_change_confirm_consequence": "Das SQL unten wird auf der Datenbank ausgeführt.",
+  "schema_change_confirm_action": "Änderung bestätigen"
 }

@@ -48,6 +48,7 @@ export type {
   ConnectionStatus,
   DiffJobStatus,
   GovernancePolicyResponse,
+  MessageWarning,
   MigrationResponse,
   PlanLimits,
   RestoreJobResponse,

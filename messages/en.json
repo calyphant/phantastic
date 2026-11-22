@@ -192,5 +192,70 @@
   "limit_allowed": "Your plan allows",
   "limit_in_use": "In use",
   "limit_see_plans": "Compare plans",
-  "limit_ask_admin": "A workspace owner or admin can change the plan."
+  "limit_ask_admin": "A workspace owner or admin can change the plan.",
+  "schema_change_preview": "Preview change",
+  "schema_change_preview_again": "Preview again",
+  "schema_change_previewing": "Previewing the change…",
+  "schema_change_affected": "Affected objects",
+  "schema_change_warnings": "Warnings",
+  "schema_change_conflicts": "Conflicts with pending migrations",
+  "schema_change_next_actions": "Suggested next steps",
+  "schema_change_projection": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Previewed on top of {count} pending migration.",
+        "countPlural=other": "Previewed on top of {count} pending migrations."
+      }
+    }
+  ],
+  "schema_change_enable_extensions": "Enable extensions",
+  "schema_change_extensions_required": "This change needs these extensions:",
+  "schema_change_extension_dependencies": "These extensions depend on what changes:",
+  "schema_change_conflict_with": "with {label}",
+  "schema_change_confirmation_needed": "The server will ask you to confirm this change.",
+  "schema_change_confirmation_required": "This change needs confirmation.",
+  "schema_change_row_edits": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} row being edited",
+        "countPlural=other": "{count} rows being edited"
+      }
+    }
+  ],
+  "schema_change_registration_required": "This will be saved as a pending migration",
+  "schema_change_registration_required_hint": "This connection doesn't take direct changes. Save it, then apply it from the migrations page.",
+  "schema_change_policy_loading": "Loading the review policy…",
+  "schema_change_policy_unknown": "The review policy couldn't be read, so this can only be saved for later.",
+  "schema_change_review_required": "Your workspace requires review for changes at this risk level.",
+  "schema_change_mode_legend": "How to apply",
+  "schema_change_mode_now": "Apply now",
+  "schema_change_mode_now_hint": "Register the migration and run it now.",
+  "schema_change_mode_pending": "Save for later",
+  "schema_change_mode_pending_hint": "Register the migration without running it.",
+  "schema_change_mode_review": "Send for review",
+  "schema_change_mode_review_hint": "Register the migration and wait for approval.",
+  "schema_change_mode_background": "Apply in the background",
+  "schema_change_mode_background_hint": "Register the migration and let a worker run it.",
+  "schema_change_applied": "Change applied",
+  "schema_change_registered": "Saved as migration {label}",
+  "schema_change_applying": "It is being applied now.",
+  "schema_change_needs_review": "It is waiting for review.",
+  "schema_change_saved_for_later": "It is waiting to be applied.",
+  "schema_change_open_migration": "Open the migration",
+  "schema_change_read_only": "This connection is read-only",
+  "schema_change_current_role": "Connected role",
+  "schema_change_missing_privileges": "Missing privileges",
+  "schema_change_enum_drop": "Enum values can't be dropped",
+  "schema_change_enum_drop_hint": "PostgreSQL can't remove a value from an enum. Create a new type without it and move the columns over in a migration.",
+  "schema_change_refused": "The change was refused",
+  "schema_change_failed": "The change failed",
+  "schema_change_stale": "The schema changed since this preview",
+  "schema_change_stale_hint": "Refreshing and previewing again. If this keeps happening, preview again by hand.",
+  "schema_change_confirm_title": "Confirm this schema change",
+  "schema_change_confirm_consequence": "The SQL below runs against the database.",
+  "schema_change_confirm_action": "Confirm change"
 }
