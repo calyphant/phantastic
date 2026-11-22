@@ -77,6 +77,9 @@ const disabled = (blocker: Blocker): Access => ({
 const isRole = (role: unknown): role is WorkspaceRole =>
   typeof role === "string" && Object.hasOwn(ROLE_RANK, role);
 
+/** A role's name as the person reads it. */
+export const roleName = (role: WorkspaceRole): string => ROLE_NAMES[role]();
+
 const ROLE_NAMES = {
   owner: m.role_owner,
   admin: m.role_admin,
@@ -110,7 +113,7 @@ export function can(action: Action, ctx: AccessContext): Access {
   if (ROLE_RANK[ctx.role] < ROLE_RANK[rule.min]) {
     return hidden({
       code: "role_required",
-      label: m.access_role_required({ role: ROLE_NAMES[rule.min]() }),
+      label: m.access_role_required({ role: roleName(rule.min) }),
     });
   }
 

@@ -22,6 +22,12 @@ const MAP = {
   workspace_deleted: [],
   member_left: [["workspace", "members"]],
   member_joined: [["workspace", "members"]],
+  // The viewer's own role is reloaded by the workspace layout, which hears this event too
+  // (`features/access/freshness.ts`); the list carries each workspace's role.
+  member_role_changed: [
+    ["workspace", "members"],
+    ["workspace", "list"],
+  ],
   share_link_revoked: [["workspace", "share-links"]],
   workspace_updated: [
     ["workspace", "detail"],

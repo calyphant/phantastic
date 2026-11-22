@@ -27,8 +27,21 @@ export function onImpersonationEnded(listener: Listener): () => void {
   return () => impersonationEndedListeners.delete(listener);
 }
 
+const roleRefusedListeners = new Set<(workspaceId: string) => void>();
+
+/**
+ * Called when a workspace call is refused with `INSUFFICIENT_ROLE`. The role the page was rendered
+ * with may be stale (changed by an admin in another tab or by another person), so the listener
+ * reloads it rather than leave controls on screen that the backend now refuses.
+ */
+export function onRoleRefused(listener: (workspaceId: string) => void): () => void {
+  roleRefusedListeners.add(listener);
+  return () => roleRefusedListeners.delete(listener);
+}
+
 const proxyFetch = createProxyFetch({
   onEnd: notifyEnded,
+  onRoleRefused: (workspaceId) => roleRefusedListeners.forEach((listener) => listener(workspaceId)),
   onImpersonationEnd: () => impersonationEndedListeners.forEach((listener) => listener()),
   isFresh,
   refresh: refreshSession,

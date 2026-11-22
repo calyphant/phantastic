@@ -41,6 +41,12 @@ export const IMPERSONATION_NO_WORKSPACE = "impersonation_no_workspace";
  */
 export const SUPPORT_SESSION_ENDED = "SUPPORT_SESSION_ENDED";
 
+/**
+ * The backend's code for a request refused on the caller's workspace role (teams.md, "Coded
+ * 403s"). Every domain sends it, so a refusal can mean the role changed since the page loaded.
+ */
+export const INSUFFICIENT_ROLE = "INSUFFICIENT_ROLE";
+
 const isCode = async (response: Response, code: string): Promise<boolean> =>
   response.status === 401 && (await codeOf(response)) === code;
 
@@ -49,6 +55,8 @@ export interface ProxyFetchHooks {
   onEnd: () => void;
   /** The view as another user ended: reload what the page shows, as the staff member. */
   onImpersonationEnd: () => void;
+  /** A workspace call was refused on role: the role the page holds may be out of date. */
+  onRoleRefused: (workspaceId: string) => void;
   /** Whether the browser knows the scope's token is good for a while yet. */
   isFresh: (scope: Scope) => boolean;
   /** Refresh the scope's token, one caller at a time across tabs. Resolves with our endpoint's response. */
@@ -78,6 +86,13 @@ export function createProxyFetch(hooks: ProxyFetchHooks) {
     }
     if (await isCode(response, SESSION_ENDED)) hooks.onEnd();
     else if (await isCode(response, IMPERSONATION_ENDED)) hooks.onImpersonationEnd();
+    else if (
+      response.status === 403 &&
+      scope.kind === "workspace" &&
+      (await codeOf(response)) === INSUFFICIENT_ROLE
+    ) {
+      hooks.onRoleRefused(scope.workspaceId);
+    }
     return response;
   };
 }

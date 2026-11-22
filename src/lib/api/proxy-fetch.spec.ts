@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   IMPERSONATION_ENDED,
+  INSUFFICIENT_ROLE,
   REFRESH_REQUIRED,
   SESSION_ENDED,
   createProxyFetch,
 } from "./proxy-fetch";
-import { ACCOUNT } from "./scope";
+import { ACCOUNT, workspace } from "./scope";
 
 const reply = (status: number, body: unknown = null) =>
   new Response(body === null ? null : JSON.stringify(body), { status });
@@ -16,6 +17,7 @@ function setup(fresh = true, refresh = () => Promise.resolve(reply(204))) {
   const hooks = {
     onEnd: vi.fn(),
     onImpersonationEnd: vi.fn(),
+    onRoleRefused: vi.fn(),
     isFresh: vi.fn(() => fresh),
     refresh: vi.fn(refresh),
   };
@@ -131,5 +133,29 @@ describe("createProxyFetch", () => {
     expect(hooks.onImpersonationEnd).toHaveBeenCalledOnce();
     expect(hooks.onEnd).not.toHaveBeenCalled();
     expect(hooks.refresh).not.toHaveBeenCalled();
+  });
+
+  describe("role refusals", () => {
+    const WS = "0f3c1c7e-5a21-4c0e-9d49-2b1a6f9d8e10";
+    const refused = (code: string) =>
+      reply(403, { code, error: "Requires editor role.", detail: { code } });
+
+    it("reports INSUFFICIENT_ROLE on a workspace call, with the workspace, and passes the answer on", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(refused(INSUFFICIENT_ROLE)));
+      const { hooks, proxyFetch } = setup();
+      const response = await proxyFetch(request(), workspace(WS));
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: INSUFFICIENT_ROLE });
+      expect(hooks.onRoleRefused).toHaveBeenCalledExactlyOnceWith(WS);
+    });
+
+    it("stays quiet for any other 403, and for an account call", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(refused("READ_ONLY_CONNECTION")));
+      const { hooks, proxyFetch } = setup();
+      await proxyFetch(request(), workspace(WS));
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(refused(INSUFFICIENT_ROLE)));
+      await proxyFetch(request(), ACCOUNT);
+      expect(hooks.onRoleRefused).not.toHaveBeenCalled();
+    });
   });
 });

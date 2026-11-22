@@ -23,7 +23,7 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 - The token is single-use and bound to the user, the connection and the SQL text. Editing the SQL while the dialog is open closes it and drops the token.
 - `409 CONFIRMATION_INVALID` (expired, used or SQL changed) comes with a fresh token: the dialog reopens with it and says the earlier one expired. It never resends on its own.
 - `503 CONFIRMATION_UNAVAILABLE`: risky SQL cannot run right now; reads still work. The error says to try again shortly.
-- `403 QUERY_WRITE_FORBIDDEN` and `403 CONNECTION_READ_ONLY` are shown in the results area with the reason; the Run button stays enabled for reads.
+- `403 INSUFFICIENT_ROLE` (a write by a viewer or a share-link guest, `required_role: "editor"`) and `403 READ_ONLY_CONNECTION` are shown in the results area with the reason; the Run button stays enabled for reads. These replaced `QUERY_WRITE_FORBIDDEN` and `CONNECTION_READ_ONLY` on 2026-11-22 (query.md, BREAKING).
 - The token lives in the dialog's state only, never in history, drafts or the URL.
 
 **Explain**

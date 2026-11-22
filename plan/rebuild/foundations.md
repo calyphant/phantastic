@@ -58,7 +58,7 @@ Desktop first, usable on phone, efficient on tablet, as decided. Navigation is C
 - **Output**: `can(action, context)` returns `{ allowed: true }` or a blocker `{ code, label, message? }` (A8). A control is hidden when the viewer can never do it (guest, viewer), and shown disabled with the blocker's label when the reason is temporary (read-only connection, baseline, plan limit).
 - **Actions** are named once in a table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, ...) with the minimum role and the conditions from each area plan's Roles table.
 - **Unknown fails closed**: a missing role or capability blocks writes.
-- **Freshness**: a `403` whose detail says the role changed refetches the session's role and the connection.
+- **Freshness**: a workspace call refused with `403 INSUFFICIENT_ROLE`, or the socket's `member_role_changed` for the viewer, refetches the session's role and the connection (`features/access/freshness.ts`). The refusal's own message names the roles it needs from `allowed_roles`, which may have gaps, so it is read as a set and never as a rank.
 
 ## F3. Data layer
 

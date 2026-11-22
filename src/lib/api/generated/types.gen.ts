@@ -14891,6 +14891,101 @@ export type FlagOverrideRequest = {
 };
 
 /**
+ * ForbiddenDetail
+ *
+ * ``detail`` of a 403 that is not a role refusal.
+ *
+ * Some codes add fields (``READ_ONLY_CONNECTION`` adds ``hint``, the login
+ * verification codes add ``requires_verification``), so extra keys are allowed.
+ */
+export type ForbiddenDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "ENTITLEMENT_EXCEEDED"
+    | "SHARE_GUEST_FORBIDDEN"
+    | "WORKSPACE_SCOPE_MISMATCH"
+    | "ACCOUNT_TOKEN_REQUIRED"
+    | "WORKSPACE_CONTEXT_REQUIRED"
+    | "IMPORT_SESSION_MISMATCH"
+    | "RESOURCE_SCOPE_VIOLATION"
+    | "READ_ONLY_CONNECTION"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "API_KEY_SCOPE_INSUFFICIENT"
+    | "IMPERSONATION_READ_ONLY"
+    | "SUBDOMAIN_LOCKED"
+    | "ACCOUNT_NOT_VERIFIED"
+    | "ACCOUNT_PENDING_VERIFICATION"
+    | "ACCOUNT_INACTIVE"
+    | "ACCOUNT_RESTRICTED"
+    | "SUPERADMIN_REQUIRED"
+    | "CONNECTION_NOT_IN_WORKSPACE"
+    | "QUERY_NOT_OWNED"
+    | "CANNOT_RECOVER_SUPERADMIN"
+    | "SELF_RECOVERY"
+    | "SELF_APPROVAL"
+    | "CODE_INVALID"
+    | "payment_instrument_access_denied"
+    | "operator_required"
+    | "billing_account_inactive"
+    | "FORBIDDEN";
+  /**
+   * Message
+   */
+  message: string;
+  [key: string]: unknown;
+};
+
+/**
+ * ForbiddenErrorResponse
+ *
+ * Body of every 403 that is not a role refusal.
+ */
+export type ForbiddenErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "ENTITLEMENT_EXCEEDED"
+    | "SHARE_GUEST_FORBIDDEN"
+    | "WORKSPACE_SCOPE_MISMATCH"
+    | "ACCOUNT_TOKEN_REQUIRED"
+    | "WORKSPACE_CONTEXT_REQUIRED"
+    | "IMPORT_SESSION_MISMATCH"
+    | "RESOURCE_SCOPE_VIOLATION"
+    | "READ_ONLY_CONNECTION"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "API_KEY_SCOPE_INSUFFICIENT"
+    | "IMPERSONATION_READ_ONLY"
+    | "SUBDOMAIN_LOCKED"
+    | "ACCOUNT_NOT_VERIFIED"
+    | "ACCOUNT_PENDING_VERIFICATION"
+    | "ACCOUNT_INACTIVE"
+    | "ACCOUNT_RESTRICTED"
+    | "SUPERADMIN_REQUIRED"
+    | "CONNECTION_NOT_IN_WORKSPACE"
+    | "QUERY_NOT_OWNED"
+    | "CANNOT_RECOVER_SUPERADMIN"
+    | "SELF_RECOVERY"
+    | "SELF_APPROVAL"
+    | "CODE_INVALID"
+    | "payment_instrument_access_denied"
+    | "operator_required"
+    | "billing_account_inactive"
+    | "FORBIDDEN";
+  detail: ForbiddenDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id: string | null;
+};
+
+/**
  * ForceAppliedData
  */
 export type ForceAppliedData = {
@@ -16955,6 +17050,63 @@ export type InstalledExtensionListResponse = {
 };
 
 /**
+ * InsufficientRoleDetail
+ *
+ * ``detail`` of a role refusal. Typed so generated clients can read the two roles.
+ *
+ * ``allowed_roles`` lists every role that may perform the action, highest first;
+ * empty when no role may (for example managing an owner). Most gates are a
+ * minimum rank, so it is ``required_role`` and every role above it, but a
+ * governance policy may allow any subset (force-apply can allow ``owner`` and
+ * ``editor`` without ``admin``). ``required_role`` is the lowest allowed role,
+ * null when none is. ``current_role`` is the caller's role; null when the caller
+ * is not a member. Share-link guests report ``viewer``, the access they hold.
+ */
+export type InsufficientRoleDetail = {
+  /**
+   * Allowed Roles
+   */
+  allowed_roles: Array<"owner" | "admin" | "editor" | "viewer">;
+  /**
+   * Code
+   */
+  code: "INSUFFICIENT_ROLE";
+  /**
+   * Current Role
+   */
+  current_role: "owner" | "admin" | "editor" | "viewer" | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Required Role
+   */
+  required_role: "owner" | "admin" | "editor" | "viewer" | null;
+};
+
+/**
+ * InsufficientRoleErrorResponse
+ *
+ * Body of every workspace-role refusal, in every domain.
+ */
+export type InsufficientRoleErrorResponse = {
+  /**
+   * Code
+   */
+  code: "INSUFFICIENT_ROLE";
+  detail: InsufficientRoleDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id: string | null;
+};
+
+/**
  * InvalidParentFinding
  */
 export type InvalidParentFinding = {
@@ -17755,6 +17907,38 @@ export type MemberLeftEvent = {
    * Event
    */
   event: "member_left";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * MemberRoleChangedEvent
+ *
+ * A member's role changed. ``entity_id`` is the user id; ``role`` is the new role.
+ */
+export type MemberRoleChangedEvent = {
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "member_role_changed";
+  /**
+   * Role
+   */
+  role: "owner" | "admin" | "editor" | "viewer";
   /**
    * Workspace Id
    *
@@ -36976,6 +37160,9 @@ export type WorkspaceEvent =
       event: "member_joined";
     } & MemberJoinedEvent)
   | ({
+      event: "member_role_changed";
+    } & MemberRoleChangedEvent)
+  | ({
       event: "share_link_revoked";
     } & ShareLinkRevokedEvent)
   | ({
@@ -37430,6 +37617,9 @@ export type WorkspaceServerMessage =
   | ({
       event: "member_joined";
     } & MemberJoinedEvent)
+  | ({
+      event: "member_role_changed";
+    } & MemberRoleChangedEvent)
   | ({
       event: "share_link_revoked";
     } & ShareLinkRevokedEvent)
@@ -38180,6 +38370,12 @@ export type AuditLogApiV1AdminAuditGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Audit Log Api V1 Admin Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38238,9 +38434,11 @@ export type ListConnectionsApiV1AdminConnectionsGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Connections Api V1 Admin Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38286,6 +38484,12 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Connection Api V1 Admin Connections  Connection Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -38329,6 +38533,12 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Connection Detail Api V1 Admin Connections  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -38374,6 +38584,12 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
    */
   401: unknown;
   /**
+   * Response 403 Force Unlock Connection Api V1 Admin Connections  Connection Id  Unlock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -38413,10 +38629,19 @@ export type DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Diagnostics Overview Api V1 Admin Diagnostics Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Cooldown active
    */
   429: unknown;
 };
+
+export type DiagnosticsOverviewApiV1AdminDiagnosticsGetError =
+  DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors[keyof DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors];
 
 export type DiagnosticsOverviewApiV1AdminDiagnosticsGetResponses = {
   /**
@@ -38445,6 +38670,12 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Diagnostics Single Api V1 Admin Diagnostics  Check Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Diagnostic check not found
    */
@@ -38500,6 +38731,12 @@ export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors
    */
   401: unknown;
   /**
+   * Response 403 Recalculate Extension Catalog Api V1 Admin Extensions Recalculate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38538,6 +38775,12 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Feature Flag Api V1 Admin Flags Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38583,6 +38826,12 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Remove Feature Flag Api V1 Admin Flags  Flag Name   Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38627,6 +38876,12 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List All Invoices Api V1 Admin Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38666,6 +38921,12 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Invoice Api V1 Admin Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invoice not found
    */
@@ -38733,9 +38994,11 @@ export type ListMigrationsApiV1AdminMigrationsGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Migrations Api V1 Admin Migrations Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -38776,6 +39039,12 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Migration Api V1 Admin Migrations  Migration Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Migration not found
    */
@@ -38825,6 +39094,12 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErro
    */
   401: unknown;
   /**
+   * Response 403 Force Apply Migration Api V1 Admin Migrations  Migration Id  Force Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Migration not found
    */
   404: unknown;
@@ -38872,6 +39147,12 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollback Migration Api V1 Admin Migrations  Migration Id  Rollback Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Migration not found
    */
@@ -38921,6 +39202,12 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List All Payments Api V1 Admin Payments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -38960,6 +39247,12 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Payment Api V1 Admin Payments  Payment Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Payment not found
    */
@@ -39009,6 +39302,12 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Refund Payment Api V1 Admin Payments  Payment Id  Refund Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Payment not found
    */
   404: unknown;
@@ -39048,6 +39347,12 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Platform Stats Api V1 Admin Stats Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -39082,6 +39387,12 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set System Flag Api V1 Admin System Flags Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39121,6 +39432,12 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List System Flags Api V1 Admin System Flags List Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39164,6 +39481,12 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get System Flag Api V1 Admin System Flags  Flag Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39203,6 +39526,12 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get System Setting Api V1 Admin System Settings  Key  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Setting not found
    */
@@ -39252,6 +39581,12 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set System Setting Api V1 Admin System Settings  Key  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39296,6 +39631,12 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Temp Users Api V1 Admin Temp Users Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39334,6 +39675,12 @@ export type CreateTempUserApiV1AdminTempUsersPostErrors = {
    * Unauthorized
    */
   401: unknown;
+  /**
+   * Response 403 Create Temp User Api V1 Admin Temp Users Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation error
    */
@@ -39374,6 +39721,12 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Temp User Api V1 Admin Temp Users  Temp User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Temp user not found
    */
@@ -39431,6 +39784,12 @@ export type ListUsersApiV1AdminUsersGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Users Api V1 Admin Users Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39469,6 +39828,12 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Bulk Ban Users Api V1 Admin Users Bulk Ban Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -39514,6 +39879,12 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Hard Delete User Api V1 Admin Users  Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -39557,6 +39928,12 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get User Detail Api V1 Admin Users  Target User Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -39602,6 +39979,12 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Api Keys Api V1 Admin Users  Target User Id  Api Keys Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39645,6 +40028,12 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke User Api Key Api V1 Admin Users  Target User Id  Api Keys  Key Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * API key not found
    */
@@ -39694,6 +40083,12 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Ban Or Unban User Api V1 Admin Users  Target User Id  Ban Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -39742,6 +40137,12 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Impersonate User Api V1 Admin Users  Target User Id  Impersonate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -39786,6 +40187,12 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Verify User Api V1 Admin Users  Target User Id  Verify Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * User not found
    */
   404: unknown;
@@ -39829,6 +40236,12 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Export User Data Api V1 Admin Users  User Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -39878,6 +40291,12 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Rate Limit Override Api V1 Admin Users  User Id  Rate Limits Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -39921,6 +40340,12 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Rate Limit Override Api V1 Admin Users  User Id  Rate Limits  Endpoint Pattern  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit override not found
    */
@@ -39986,9 +40411,11 @@ export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
    */
   401: unknown;
   /**
-   * Super admin access required
+   * Response 403 List Workspaces Api V1 Admin Workspaces Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40034,6 +40461,12 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Force Delete Workspace Api V1 Admin Workspaces  Workspace Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -40078,6 +40511,12 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Workspace Detail Api V1 Admin Workspaces  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -40121,6 +40560,12 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Ai Balance Api V1 Admin Workspaces  Workspace Id  Ai Credits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -40170,6 +40615,12 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
    */
   401: unknown;
   /**
+   * Response 403 Deduct Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Deduct Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -40218,6 +40669,12 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
    */
   401: unknown;
   /**
+   * Response 403 Grant Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Grant Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -40261,6 +40718,12 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Export Workspace Data Api V1 Admin Workspaces  Workspace Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -40310,6 +40773,12 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
    */
   401: unknown;
   /**
+   * Response 403 Set Workspace Subdomain Api V1 Admin Workspaces  Workspace Id  Subdomain Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace not found
    */
   404: unknown;
@@ -40358,6 +40827,12 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteE
    */
   401: unknown;
   /**
+   * Response 403 Cancel Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40397,6 +40872,12 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No subscription found
    */
@@ -40446,6 +40927,12 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
    */
   401: unknown;
   /**
+   * Response 403 Transfer Workspace Api V1 Admin Workspaces  Workspace Id  Transfer Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Workspace or new owner not found
    */
   404: unknown;
@@ -40484,6 +40971,12 @@ export type ListAllChatSessionsApiV1AiChatSessionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List All Chat Sessions Api V1 Ai Chat Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -40524,6 +41017,12 @@ export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40568,6 +41067,12 @@ export type GetChatSessionApiV1AiChatSessionsSessionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40617,6 +41122,12 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40651,6 +41162,12 @@ export type GetQuotaStatusApiV1AiQuotaGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Quota Status Api V1 Ai Quota Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -40715,6 +41232,12 @@ export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError
    */
   401: unknown;
   /**
+   * Response 403 List Chat Sessions For Connection Api V1 Ai  Connection Id  Chat Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40762,6 +41285,12 @@ export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostErrors =
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40811,6 +41340,12 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40855,6 +41390,12 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40898,6 +41439,12 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Register Ai Structured Schema Change Api V1 Ai  Connection Id  Schema Change Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -40945,6 +41492,12 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -40988,6 +41541,12 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Register Ai Sql Migration Api V1 Ai  Connection Id  Sql Migration Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41033,6 +41592,12 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41076,6 +41641,12 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41139,9 +41710,11 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
    */
   401: unknown;
   /**
-   * Workspace context, admin scope and owner or admin role required
+   * Response 403 List Workspace Audit Api V1 Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41221,6 +41794,12 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Request Email Change Api V1 Auth Change Email Request Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41263,6 +41842,12 @@ export type ChangePasswordApiV1AuthChangePasswordPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Change Password Api V1 Auth Change Password Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41346,9 +41931,11 @@ export type LoginApiV1AuthLoginPostErrors = {
    */
   401: unknown;
   /**
-   * Account inactive or pending verification
+   * Response 403 Login Api V1 Auth Login Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41393,6 +41980,12 @@ export type LogoutApiV1AuthLogoutPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Logout Api V1 Auth Logout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41428,6 +42021,12 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Logout All Api V1 Auth Logout All Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -41462,6 +42061,12 @@ export type RefreshTokensApiV1AuthRefreshPostErrors = {
    * Invalid token
    */
   401: unknown;
+  /**
+   * Response 403 Refresh Tokens Api V1 Auth Refresh Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -41662,6 +42267,12 @@ export type ImportSignedBackupApiV1BackupsImportPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Import Signed Backup Api V1 Backups Import Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -41701,6 +42312,12 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Restore session not found in this workspace
    */
@@ -41747,6 +42364,12 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      */
     401: unknown;
     /**
+     * Response 403 Abort Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Abort Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -41789,6 +42412,12 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -41833,6 +42462,12 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
      */
     401: unknown;
     /**
+     * Response 403 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -41875,6 +42510,12 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -41923,6 +42564,12 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
      */
     401: unknown;
     /**
+     * Response 403 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -41969,6 +42616,12 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      */
     401: unknown;
     /**
+     * Response 403 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -42010,6 +42663,12 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Restore Job Status Api V1 Backups Restore  Job Id  Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Restore job not found or expired
    */
   404: unknown;
@@ -42049,6 +42708,12 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Disable Storage Config Api V1 Backups Storage Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -42079,6 +42744,12 @@ export type GetStorageConfigApiV1BackupsStorageGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Storage Config Api V1 Backups Storage Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -42114,6 +42785,12 @@ export type SetStorageConfigApiV1BackupsStoragePutErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Storage Config Api V1 Backups Storage Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42154,6 +42831,12 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Rotate Storage Credentials Api V1 Backups Storage Credentials Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42193,6 +42876,12 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Storage Limit Api V1 Backups Storage Limit Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42227,6 +42916,12 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Storage Summary Api V1 Backups Storage Summary Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -42273,6 +42968,12 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Backups Api V1 Backups  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42317,6 +43018,12 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42360,6 +43067,12 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Diff Backups Endpoint Api V1 Backups  Connection Id  Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42412,6 +43125,12 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
    */
   401: unknown;
   /**
+   * Response 403 List Restore Sessions Endpoint Api V1 Backups  Connection Id  Restore Sessions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found in this workspace
    */
   404: unknown;
@@ -42456,6 +43175,12 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Schedule Api V1 Backups  Connection Id  Schedule Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42495,6 +43220,12 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Schedule Api V1 Backups  Connection Id  Schedule Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42540,6 +43271,12 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Or Update Schedule Api V1 Backups  Connection Id  Schedule Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42584,6 +43321,12 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42627,6 +43370,12 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Backup Api V1 Backups  Connection Id   Backup Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42679,6 +43428,12 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42723,6 +43478,12 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Backup Health Api V1 Backups  Connection Id   Backup Id  Health Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42766,6 +43527,12 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Trigger Full Restore Drill Api V1 Backups  Connection Id   Backup Id  Health Drill Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42817,6 +43584,12 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
      */
     401: unknown;
     /**
+     * Response 403 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -42865,6 +43638,12 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -42915,6 +43694,12 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
    */
   401: unknown;
   /**
+   * Response 403 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -42964,6 +43749,12 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
      */
     401: unknown;
     /**
+     * Response 403 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -43000,6 +43791,12 @@ export type PersonalBillingAccountApiV1BillingBillingAccountGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Personal Billing Account Api V1 Billing Billing Account Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -43034,6 +43831,12 @@ export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Personal Billing Account Update Api V1 Billing Billing Account Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43073,6 +43876,12 @@ export type CheckoutApiV1BillingCheckoutPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Checkout Api V1 Billing Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43117,6 +43926,12 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Checkout Authorize Api V1 Billing Checkout  Checkout Intent Id  Authorize Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Checkout is not awaiting this authorization kind
    */
@@ -43166,6 +43981,12 @@ export type UserInvoicesApiV1BillingInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 User Invoices Api V1 Billing Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43208,6 +44029,12 @@ export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 User Invoice Api V1 Billing Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43247,6 +44074,12 @@ export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 User Invoice Pdf Api V1 Billing Invoices  Invoice Id  Pdf Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43288,6 +44121,12 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Limits Api V1 Billing Limits  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43327,6 +44166,12 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Billing Me Api V1 Billing Me  Workspace Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43372,6 +44217,12 @@ export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Payment Instrument List Api V1 Billing Payment Instruments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43413,9 +44264,11 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
    */
   401: unknown;
   /**
-   * Caller is not an interactive authenticated user.
+   * Response 403 Payment Instrument Create Api V1 Billing Payment Instruments Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Provider fingerprint belongs to another user, or idempotency key conflicts.
    */
@@ -43433,6 +44286,9 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
    */
   503: unknown;
 };
+
+export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostError =
+  PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors[keyof PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors];
 
 export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostResponses = {
   /**
@@ -43461,6 +44317,12 @@ export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDel
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Payment Instrument Delete Api V1 Billing Payment Instruments  Instrument Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43501,6 +44363,12 @@ export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Payment Instrument Get Api V1 Billing Payment Instruments  Instrument Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43655,6 +44523,12 @@ export type CreateIntentApiV1BillingPurchaseIntentsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Intent Api V1 Billing Purchase Intents Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43694,6 +44568,12 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Read Intent Api V1 Billing Purchase Intents  Intent Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Purchase intent not found or not visible to caller
    */
@@ -43743,6 +44623,12 @@ export type RolloutControlsApiV1BillingRolloutControlsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Rollout Controls Api V1 Billing Rollout Controls Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43781,6 +44667,12 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Create Api V1 Billing Rollout Controls Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rollout control with this key and scope already exists
    */
@@ -43835,6 +44727,12 @@ export type RolloutControlApiV1BillingRolloutControlsKeyGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Rollout Control Api V1 Billing Rollout Controls  Key  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -43887,6 +44785,12 @@ export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Update Api V1 Billing Rollout Controls  Key  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -43944,6 +44848,12 @@ export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rollout Control Audit Api V1 Billing Rollout Controls  Key  Audit Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44025,6 +44935,12 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Workspace Slots Api V1 Billing Workspace Slots Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -44060,6 +44976,12 @@ export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Workspace Slot Checkout Api V1 Billing Workspace Slots Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44094,6 +45016,12 @@ export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Slot Ledger Api V1 Billing Workspace Slots Ledger Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -44132,6 +45060,12 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Ai Credits Api V1 Billing Workspace  Workspace Id  Ai Credits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44182,6 +45116,12 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
    */
   401: unknown;
   /**
+   * Response 403 Ai Credit Grants Api V1 Billing Workspace  Workspace Id  Ai Credits Grants Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44225,6 +45165,12 @@ export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChec
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Ai Refill Checkout Api V1 Billing Workspace  Workspace Id  Ai Credits Refills Checkout Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44280,6 +45226,12 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Ai Credit Usage Api V1 Billing Workspace  Workspace Id  Ai Credits Usage Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44319,6 +45271,12 @@ export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccoun
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Billing Account Api V1 Billing Workspace  Workspace Id  Billing Account Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44364,6 +45322,12 @@ export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBilling
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Workspace Billing Account Update Api V1 Billing Workspace  Workspace Id  Billing Account Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -44415,6 +45379,12 @@ export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Invoices Api V1 Billing Workspace  Workspace Id  Invoices Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44461,6 +45431,12 @@ export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Invoice Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44504,6 +45480,12 @@ export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Invoice Pdf Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Pdf Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44554,6 +45536,12 @@ export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Payments Api V1 Billing Workspace  Workspace Id  Payments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44600,6 +45588,12 @@ export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Payment Api V1 Billing Workspace  Workspace Id  Payments  Payment Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44644,6 +45638,12 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Workspace Intents Api V1 Billing Workspace  Workspace Id  Purchase Intents Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found or caller is not an owner/admin
    */
@@ -44691,6 +45691,12 @@ export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Subscription Api V1 Billing Workspace  Workspace Id  Subscription Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44735,6 +45741,12 @@ export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancel
    */
   401: unknown;
   /**
+   * Response 403 Subscription Cancel Api V1 Billing Workspace  Workspace Id  Subscription Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44778,6 +45790,12 @@ export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDow
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Subscription Downgrade Api V1 Billing Workspace  Workspace Id  Subscription Downgrade Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44827,6 +45845,12 @@ export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResume
    */
   401: unknown;
   /**
+   * Response 403 Subscription Resume Api V1 Billing Workspace  Workspace Id  Subscription Resume Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44870,6 +45894,12 @@ export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgra
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Subscription Upgrade Api V1 Billing Workspace  Workspace Id  Subscription Upgrade Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -44915,6 +45945,12 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Connections Api V1 Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44954,6 +45990,12 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Connection Api V1 Connections Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -44989,9 +46031,11 @@ export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
    */
   401: unknown;
   /**
-   * Share-link guests cannot read the workspace summary
+   * Response 403 Get Workspace Summary Api V1 Connections Summary Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -45027,6 +46071,12 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Test Connection Api V1 Connections Test Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45068,6 +46118,12 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Connection Api V1 Connections  Connection Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45107,6 +46163,12 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Connection Api V1 Connections  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45152,6 +46214,12 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Update Connection Api V1 Connections  Connection Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45196,6 +46264,12 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    */
   401: unknown;
   /**
+   * Response 403 Reonboard Connection Baseline Api V1 Connections  Connection Id  Baseline Reonboard Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45237,6 +46311,12 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
    */
   401: unknown;
   /**
+   * Response 403 Retry Connection Baseline Api V1 Connections  Connection Id  Baseline Retry Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45276,6 +46356,12 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45321,6 +46407,12 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
    */
   401: unknown;
   /**
+   * Response 403 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45360,6 +46452,12 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Connection Presence Heartbeat Api V1 Connections  Connection Id  Heartbeat Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45401,6 +46499,12 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Ping Connection Api V1 Connections  Connection Id  Ping Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45440,6 +46544,12 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Refresh Connection Api V1 Connections  Connection Id  Refresh Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45485,6 +46595,12 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
    */
   401: unknown;
   /**
+   * Response 403 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45524,6 +46640,12 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List All Extensions Api V1 Extensions  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45569,6 +46691,12 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Enable Api V1 Extensions  Connection Id  Enable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45608,6 +46736,12 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Installed Api V1 Extensions  Connection Id  Installed Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -45669,6 +46803,12 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Disable Api V1 Extensions  Connection Id   Extension Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45715,6 +46855,12 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Extension Api V1 Extensions  Connection Id   Extension Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -45754,9 +46900,11 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Promotion Environments Api V1 Migrations Environments Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -45801,9 +46949,11 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Promotion Environment Api V1 Migrations Environments Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -45857,9 +47007,11 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Delete Promotion Environment Api V1 Migrations Environments  Environment Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -45913,9 +47065,11 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Promotion Environment Api V1 Migrations Environments  Environment Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -45969,9 +47123,11 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46025,9 +47181,11 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Apply Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46081,9 +47239,11 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Promotion Bundle Api V1 Migrations Promotion Runs  Promotion Run Id  Bundle Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46137,9 +47297,11 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Cancel Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46193,9 +47355,11 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Check Promotion Drift Api V1 Migrations Promotion Runs  Promotion Run Id  Drift Check Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46249,9 +47413,11 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Import Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Import Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46320,6 +47486,12 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Migrations Api V1 Migrations  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46366,6 +47538,12 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Create Migration Api V1 Migrations  Connection Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46410,9 +47588,11 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Rollout Diagnostics Api V1 Migrations  Connection Id  Admin Diagnostics Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46474,6 +47654,12 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46519,6 +47705,12 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Apply Status Api V1 Migrations  Connection Id  Apply Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -46587,9 +47779,11 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Apply Windows Api V1 Migrations  Connection Id  Apply Windows Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46643,9 +47837,11 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46704,9 +47900,11 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Delete Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Delete
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -46765,9 +47963,11 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46857,9 +48057,11 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Approval Requests Api V1 Migrations  Connection Id  Approval Requests Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -46909,6 +48111,12 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Pending Conflicts Api V1 Migrations  Connection Id  Conflicts Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46952,6 +48160,12 @@ export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Adopt Live Drift Api V1 Migrations  Connection Id  Drift Adopt Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -47028,9 +48242,11 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Governance Events Api V1 Migrations  Connection Id  Events Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47084,9 +48300,11 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Verify Migration Governance Events Api V1 Migrations  Connection Id  Events Verify Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47146,9 +48364,11 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Update Migration Event Retention Api V1 Migrations  Connection Id  Events  Event Id  Retention Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47234,9 +48454,11 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Force Audits Api V1 Migrations  Connection Id  Force Audits Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47296,9 +48518,11 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Update Force Audit Retention Api V1 Migrations  Connection Id  Force Audits  Audit Id  Retention Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47362,9 +48586,11 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47423,9 +48649,11 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Put Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47510,9 +48738,11 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 List Migration Notifications Api V1 Migrations  Connection Id  Notifications Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47566,9 +48796,11 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Claim Migration Notifications Api V1 Migrations  Connection Id  Notifications Claim Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -47625,9 +48857,11 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Dispatch Migration Notifications Api V1 Migrations  Connection Id  Notifications Dispatch Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47688,9 +48922,11 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Cancel Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Cancel Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47786,9 +49022,11 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Dead Letter Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Dead Letter Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47884,9 +49122,11 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Mark Migration Notification Failed Api V1 Migrations  Connection Id  Notifications  Notification Id  Failed Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -47982,9 +49222,11 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Retry Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Retry Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -48080,9 +49322,11 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Mark Migration Notification Sent Api V1 Migrations  Connection Id  Notifications  Notification Id  Sent Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -48172,6 +49416,12 @@ export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErr
    */
   401: unknown;
   /**
+   * Response 403 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48216,6 +49466,12 @@ export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError
    */
   401: unknown;
   /**
+   * Response 403 Plan Compensating Rewind Api V1 Migrations  Connection Id  Rewind Plan Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48259,6 +49515,12 @@ export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Simulate Rewind Plan Api V1 Migrations  Connection Id  Rewind Plan Simulate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -48308,6 +49570,12 @@ export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrat
    */
   401: unknown;
   /**
+   * Response 403 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48356,6 +49624,12 @@ export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrati
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Simulate Rollback To Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Simulate Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -48421,6 +49695,12 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Migration Series Api V1 Migrations  Connection Id  Series Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48465,9 +49745,11 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Create Migration Series Api V1 Migrations  Connection Id  Series Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48540,6 +49822,12 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Get Migration Series Tree Api V1 Migrations  Connection Id  Series Tree Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48588,9 +49876,11 @@ export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Delete Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48644,6 +49934,12 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Get Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48692,9 +49988,11 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Update Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48757,9 +50055,11 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Activate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Activate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48821,9 +50121,11 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Archive Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Archive Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48884,9 +50186,11 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Restore Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Restore Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -48944,6 +50248,12 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
    */
   401: unknown;
   /**
+   * Response 403 Simulate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Simulate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -48995,6 +50305,12 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
      */
     401: unknown;
     /**
+     * Response 403 Compare Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Compare  Target Series Id  Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -49044,9 +50360,11 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Merge Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -49111,9 +50429,11 @@ export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeries
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Get Series Merge Conflicts Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Conflicts  Target Series Id  Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49172,9 +50492,11 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Rebase Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Rebase Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -49229,6 +50551,12 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Validate Migration Api V1 Migrations  Connection Id  Validate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -49273,6 +50601,12 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -49316,6 +50650,12 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Migration Api V1 Migrations  Connection Id   Migration Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -49371,6 +50711,12 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -49428,9 +50774,11 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Cancel Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Cancel Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49510,9 +50858,11 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 List Migration Approval Comments Api V1 Migrations  Connection Id   Migration Id  Approval Comments Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49573,9 +50923,11 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Comment Api V1 Migrations  Connection Id   Migration Id  Approval Comments Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49636,9 +50988,11 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Requests Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49699,9 +51053,11 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Migration Approval Review Api V1 Migrations  Connection Id   Migration Id  Approval Reviews Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49762,9 +51118,11 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Get Migration Approval Status Api V1 Migrations  Connection Id   Migration Id  Approval Status Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49828,9 +51186,11 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Get Migration Conflict Diff Api V1 Migrations  Connection Id   Migration Id  Conflict Diff Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -49891,9 +51251,11 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -49948,6 +51310,12 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
    */
   401: unknown;
   /**
+   * Response 403 Export Migration Api V1 Migrations  Connection Id   Migration Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -49995,6 +51363,12 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Resolve Conflict Api V1 Migrations  Connection Id   Migration Id  Resolve Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50046,6 +51420,12 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostE
    */
   401: unknown;
   /**
+   * Response 403 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50094,9 +51474,11 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
    */
   401: unknown;
   /**
-   * Forbidden
+   * Response 403 Split Migration Api V1 Migrations  Connection Id   Migration Id  Split Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: MigrationGovernanceErrorResponse;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Not Found
    */
@@ -50156,9 +51538,11 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Suggest Rename Resolution Api V1 Migrations  Connection Id   Migration Id  Suggest Rename Resolution Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -50219,9 +51603,11 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
      */
     401: unknown;
     /**
-     * Forbidden
+     * Response 403 Create Promotion Run Api V1 Migrations  Source Connection Id  Series  Series Id  Promotion Runs Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: MigrationGovernanceErrorResponse;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Not Found
      */
@@ -50277,6 +51663,12 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Bloat Estimates Api V1 Monitoring  Connection Id  Bloat Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50316,6 +51708,12 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Cache Stats Api V1 Monitoring  Connection Id  Cache Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50357,6 +51755,12 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Checkpoint Stats Api V1 Monitoring  Connection Id  Checkpoints Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50396,6 +51800,12 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Connection Stats Api V1 Monitoring  Connection Id  Connections Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50451,9 +51861,11 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
      */
     401: unknown;
     /**
-     * Plan too low, role below editor, or read-only connection (code READ_ONLY_CONNECTION)
+     * Response 403 Execute Finding Action Api V1 Monitoring  Connection Id  Findings  Metric  Actions Execute Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: unknown;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Connection, metric or action not found
      */
@@ -50514,6 +51926,12 @@ export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricAction
      */
     401: unknown;
     /**
+     * Response 403 Preview Finding Actions Api V1 Monitoring  Connection Id  Findings  Metric  Actions Preview Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -50560,6 +51978,12 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Health Report Api V1 Monitoring  Connection Id  Health Report Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50604,6 +52028,12 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Snapshot History Api V1 Monitoring  Connection Id  History Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50650,6 +52080,12 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Index Stats Api V1 Monitoring  Connection Id  Indexes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50690,6 +52126,12 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Active Locks Api V1 Monitoring  Connection Id  Locks Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50729,6 +52171,12 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Overview Api V1 Monitoring  Connection Id  Overview Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50779,6 +52227,12 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Slow Queries Api V1 Monitoring  Connection Id  Queries Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50828,6 +52282,12 @@ export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPos
    */
   401: unknown;
   /**
+   * Response 403 Get Index Recommendations Api V1 Monitoring  Connection Id  Recommendations Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50872,6 +52332,12 @@ export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPo
    */
   401: unknown;
   /**
+   * Response 403 Apply Recommendation Api V1 Monitoring  Connection Id  Recommendations Apply Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50911,6 +52377,12 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Replication Lag Api V1 Monitoring  Connection Id  Replication Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -50957,6 +52429,12 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Seq Scan Stats Api V1 Monitoring  Connection Id  Seq Scans Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51002,6 +52480,12 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Table Sizes Api V1 Monitoring  Connection Id  Tables Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51042,6 +52526,12 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Temp File Usage Api V1 Monitoring  Connection Id  Temp Files Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51081,6 +52571,12 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Long Running Txns Api V1 Monitoring  Connection Id  Transactions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51127,6 +52623,12 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Vacuum Health Api V1 Monitoring  Connection Id  Vacuum Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51166,6 +52668,12 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Xid Wraparound Api V1 Monitoring  Connection Id  Xid Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51227,6 +52735,12 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Notifications Api V1 Notifications Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51269,6 +52783,12 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Mark All Notifications Read Api V1 Notifications Read All Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51304,6 +52824,12 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Empty Notification Trash Api V1 Notifications Trash Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -51334,6 +52860,12 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Unread Count Api V1 Notifications Unread Count Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -51370,6 +52902,12 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Soft Delete User Notification Api V1 Notifications  Notification Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Notification not found
    */
@@ -51415,6 +52953,12 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
    */
   401: unknown;
   /**
+   * Response 403 Hard Delete User Notification Api V1 Notifications  Notification Id  Hard Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51459,6 +53003,12 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
    */
   401: unknown;
   /**
+   * Response 403 Toggle Notification Pin Api V1 Notifications  Notification Id  Pin Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51498,6 +53048,12 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Mark Notification Read Api V1 Notifications  Notification Id  Read Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51539,6 +53095,12 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
    */
   401: unknown;
   /**
+   * Response 403 Restore User Notification Api V1 Notifications  Notification Id  Restore Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51578,6 +53140,12 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Mark Notification Unread Api V1 Notifications  Notification Id  Unread Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51623,6 +53191,12 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Cancel Query Api V1 Query  Connection Id  Cancel Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51666,6 +53240,12 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Describe Result Columns Api V1 Query  Connection Id  Describe Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51711,9 +53291,11 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
    */
   401: unknown;
   /**
-   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   * Response 403 Execute Query Api V1 Query  Connection Id  Execute Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found in this workspace.
    */
@@ -51771,9 +53353,11 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
    */
   401: unknown;
   /**
-   * Not allowed to run this statement: QUERY_WRITE_FORBIDDEN, CONNECTION_READ_ONLY, share guest, or missing write scope.
+   * Response 403 Explain Query Api V1 Query  Connection Id  Explain Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found in this workspace.
    */
@@ -51831,6 +53415,12 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51870,6 +53460,12 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Clear History Api V1 Query  Connection Id  History Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -51920,6 +53516,12 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get History Api V1 Query  Connection Id  History Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51959,6 +53561,12 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Saved Api V1 Query  Connection Id  Saved Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52004,6 +53612,12 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Save Query Api V1 Query  Connection Id  Saved Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52048,6 +53662,12 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Saved Query Api V1 Query  Connection Id  Saved  Query Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52091,6 +53711,12 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Stream Query Api V1 Query  Connection Id  Stream Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52162,6 +53788,12 @@ export type RequestSchemaDiffApiV1SchemaDiffPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Request Schema Diff Api V1 Schema Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52201,6 +53833,12 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Diff Status Api V1 Schema Diff  Job Id  Status Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Job not found or expired
    */
@@ -52313,6 +53951,12 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Full Snapshot Api V1 Schema  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52358,6 +54002,12 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Access Matrix Api V1 Schema  Connection Id  Access Matrix Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52401,6 +54051,12 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52446,6 +54102,12 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Column Api V1 Schema  Connection Id  Columns Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52490,6 +54152,12 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Alter Column Api V1 Schema  Connection Id  Columns Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52533,6 +54201,12 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Column Api V1 Schema  Connection Id  Columns Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52583,6 +54257,12 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Constraints Api V1 Schema  Connection Id  Constraints Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52627,6 +54307,12 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    */
   401: unknown;
   /**
+   * Response 403 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52670,6 +54356,12 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52719,6 +54411,12 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    */
   401: unknown;
   /**
+   * Response 403 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52767,6 +54465,12 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    */
   401: unknown;
   /**
+   * Response 403 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52812,6 +54516,12 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52855,6 +54565,12 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52903,6 +54619,12 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -52957,6 +54679,12 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetErro
    */
   401: unknown;
   /**
+   * Response 403 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53000,6 +54728,12 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Diff Live Schemas Api V1 Schema  Connection Id  Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53045,6 +54779,12 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
    */
   401: unknown;
   /**
+   * Response 403 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53089,6 +54829,12 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = 
    */
   401: unknown;
   /**
+   * Response 403 Diff Live Against Sql Api V1 Schema  Connection Id  Diff Against Sql Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53132,6 +54878,12 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Diff Migration Api V1 Schema  Connection Id  Diff Migration Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53178,6 +54930,12 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Enums Api V1 Schema  Connection Id  Enums Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53221,6 +54979,12 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Enum Api V1 Schema  Connection Id  Enums Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53270,6 +55034,12 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53318,6 +55088,12 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    */
   401: unknown;
   /**
+   * Response 403 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53365,6 +55141,12 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53419,6 +55201,12 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteEr
    */
   401: unknown;
   /**
+   * Response 403 Drop Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values  Value  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53464,6 +55252,12 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Export Schema Sql Api V1 Schema  Connection Id  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53507,6 +55301,12 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53552,6 +55352,12 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Grant Privilege Api V1 Schema  Connection Id  Grants Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53596,6 +55402,12 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Migration History Diff Api V1 Schema  Connection Id  History Diff Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53639,6 +55451,12 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Index Api V1 Schema  Connection Id  Indexes Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53711,6 +55529,12 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53758,6 +55582,12 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53830,6 +55660,12 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetE
    */
   401: unknown;
   /**
+   * Response 403 List Pending Changes For Object Api V1 Schema  Connection Id  Pending Changes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53878,6 +55714,12 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Projected Schema Api V1 Schema  Connection Id  Projected Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -53936,6 +55778,12 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Schema Epochs Api V1 Schema  Connection Id  Schema Epochs Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -53975,6 +55823,12 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Schemas Api V1 Schema  Connection Id  Schemas Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54021,6 +55875,12 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Sequences Api V1 Schema  Connection Id  Sequences Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54064,6 +55924,12 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Sequence Api V1 Schema  Connection Id  Sequences Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54113,6 +55979,12 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    */
   401: unknown;
   /**
+   * Response 403 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54161,6 +56033,12 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54215,6 +56093,12 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    */
   401: unknown;
   /**
+   * Response 403 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54259,6 +56143,12 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Capture Pre Edit Snapshot Api V1 Schema  Connection Id  Snapshot Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54305,6 +56195,12 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Tables Api V1 Schema  Connection Id  Tables Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54348,6 +56244,12 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Table Api V1 Schema  Connection Id  Tables Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -54428,6 +56330,12 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54476,6 +56384,12 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Table Api V1 Schema  Connection Id  Tables  Table Name  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54528,6 +56442,12 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54583,6 +56503,12 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      */
     401: unknown;
     /**
+     * Response 403 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -54631,6 +56557,12 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54695,6 +56627,12 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
    */
   401: unknown;
   /**
+   * Response 403 Export Table Structure Api V1 Schema  Connection Id  Tables  Table Name  Export Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54743,6 +56681,12 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Table Grants Api V1 Schema  Connection Id  Tables  Table Name  Grants Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -54793,6 +56737,12 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetEr
    */
   401: unknown;
   /**
+   * Response 403 List Table Policies Api V1 Schema  Connection Id  Tables  Table Name  Policies Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -54840,6 +56790,12 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -54897,6 +56853,12 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    */
   401: unknown;
   /**
+   * Response 403 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -54952,6 +56914,12 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -55010,6 +56978,12 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetE
    */
   401: unknown;
   /**
+   * Response 403 Get Projected Table Api V1 Schema  Connection Id  Tables  Table Name  Projected Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -55061,6 +57035,12 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
      */
     401: unknown;
     /**
+     * Response 403 List Referencing Foreign Keys Api V1 Schema  Connection Id  Tables  Table Name  Referencing Foreign Keys Get
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -55110,6 +57090,12 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    */
   401: unknown;
   /**
+   * Response 403 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -55157,6 +57143,12 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -55210,6 +57202,12 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    */
   401: unknown;
   /**
+   * Response 403 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -55261,6 +57259,12 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Connection not found
    */
@@ -55314,6 +57318,12 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    */
   401: unknown;
   /**
+   * Response 403 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Connection not found
    */
   404: unknown;
@@ -55366,9 +57376,11 @@ export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 List Access Requests Api V1 Support Access Requests Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -55409,9 +57421,11 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Request Access Api V1 Support Access Requests Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -55461,9 +57475,11 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Read Access Request Api V1 Support Access Requests  Grant Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found, or not yours
    */
@@ -55513,9 +57529,11 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
    */
   401: unknown;
   /**
-   * Superadmin access required, or the code is not correct
+   * Response 403 Verify Access Code Api V1 Support Access Requests  Grant Id  Verify Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found
    */
@@ -55587,9 +57605,11 @@ export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 List Cases Api V1 Support Account Recovery Cases Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -55630,9 +57650,11 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required, or the account cannot be recovered
+   * Response 403 Open Case Api V1 Support Account Recovery Cases Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -55678,9 +57700,11 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Get Case Api V1 Support Account Recovery Cases  Case Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -55726,9 +57750,11 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Close Case Api V1 Support Account Recovery Cases  Case Id  Close Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -55774,9 +57800,11 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 List Email Changes Api V1 Support Account Recovery Cases  Case Id  Email Changes Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -55826,9 +57854,11 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Request Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -55882,9 +57912,11 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Read Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case or email change not found
    */
@@ -55937,9 +57969,11 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
      */
     401: unknown;
     /**
-     * A different superadmin must approve
+     * Response 403 Approve Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Approve Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
-    403: unknown;
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Case not found
      */
@@ -55994,9 +58028,11 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Send Password Reset Api V1 Support Account Recovery Cases  Case Id  Password Reset Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -56050,9 +58086,11 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Revoke Sessions Api V1 Support Account Recovery Cases  Case Id  Revoke Sessions Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -56106,9 +58144,11 @@ export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerification
    */
   401: unknown;
   /**
-   * Superadmin access required
+   * Response 403 Record Verification Api V1 Support Account Recovery Cases  Case Id  Verification Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Case not found
    */
@@ -56534,6 +58574,12 @@ export type ListTablesApiV1TablesConnectionIdGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List Tables Api V1 Tables  Connection Id  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -56573,6 +58619,12 @@ export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Display Columns Endpoint Api V1 Tables  Connection Id  Display Columns Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -56618,6 +58670,12 @@ export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -56661,6 +58719,12 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -56709,6 +58773,12 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostErrors
    */
   401: unknown;
   /**
+   * Response 403 Complete Chunked Import Api V1 Tables  Connection Id  Import Complete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -56752,6 +58822,12 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -56797,6 +58873,12 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
      * Authentication required
      */
     401: unknown;
+    /**
+     * Response 403 Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
      * Validation Error
      */
@@ -56847,6 +58929,12 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
      */
     401: unknown;
     /**
+     * Response 403 Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -56894,6 +58982,12 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
    */
   401: unknown;
   /**
+   * Response 403 Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -56935,6 +59029,12 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Sensitive Columns Endpoint Api V1 Tables  Connection Id  Sensitive Columns Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -56979,6 +59079,12 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Set Sensitive Columns Api V1 Tables  Connection Id  Sensitive Columns Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -57033,6 +59139,12 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Export Table Csv Api V1 Tables  Connection Id   Table Name  Export Csv Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57086,6 +59198,12 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 Export Table Json Api V1 Tables  Connection Id   Table Name  Export Json Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57137,6 +59255,12 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 List Row Locks Endpoint Api V1 Tables  Connection Id   Table Name  Locks Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57185,6 +59309,12 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -57238,6 +59368,12 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -57302,6 +59438,12 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -57365,6 +59507,12 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
    */
   401: unknown;
   /**
+   * Response 403 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57417,6 +59565,12 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -57477,6 +59631,12 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
    */
   401: unknown;
   /**
+   * Response 403 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57529,6 +59689,12 @@ export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockD
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -57587,6 +59753,12 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
    */
   401: unknown;
   /**
+   * Response 403 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57639,6 +59811,12 @@ export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -57697,6 +59875,12 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors
    */
   401: unknown;
   /**
+   * Response 403 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57749,6 +59933,12 @@ export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPo
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -57837,6 +60027,12 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
    */
   401: unknown;
   /**
+   * Response 403 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -57897,6 +60093,12 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
@@ -57965,6 +60167,12 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
    */
   401: unknown;
   /**
+   * Response 403 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58026,6 +60234,12 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    */
   401: unknown;
   /**
+   * Response 403 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58082,6 +60296,12 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58144,6 +60364,12 @@ export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndo
    */
   401: unknown;
   /**
+   * Response 403 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
    */
   409: unknown;
@@ -58199,6 +60425,12 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetErrors =
    */
   401: unknown;
   /**
+   * Response 403 Stream Table Endpoint Api V1 Tables  Connection Id   Table Name  Stream Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58238,6 +60470,12 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Accept Workspace Invite Api V1 Teams Invites  Token  Accept Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58331,9 +60569,11 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 List Workspaces Api V1 Teams Workspaces Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -58370,9 +60610,11 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Create Workspace Endpoint Api V1 Teams Workspaces Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58414,9 +60656,11 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Lookup Workspace By Slug Api V1 Teams Workspaces By Slug  Slug  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No workspace with this key that the caller belongs to
    */
@@ -58462,9 +60706,11 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
    */
   401: unknown;
   /**
-   * Interactive account access token required
+   * Response 403 Lookup Workspace By Subdomain Api V1 Teams Workspaces By Subdomain  Label  Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * No workspace with this subdomain that the caller belongs to
    */
@@ -58510,6 +60756,12 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
    */
   401: unknown;
   /**
+   * Response 403 Delete Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58554,9 +60806,11 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
    */
   401: unknown;
   /**
-   * Admin or owner role required
+   * Response 403 Rename Workspace Api V1 Teams Workspaces  Workspace Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Workspace not found
    */
@@ -58606,6 +60860,12 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    */
   401: unknown;
   /**
+   * Response 403 Remove Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58651,6 +60911,12 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    */
   401: unknown;
   /**
+   * Response 403 Upload Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58690,6 +60956,12 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58734,6 +61006,12 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58780,6 +61058,12 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Invite Member Api V1 Teams Workspaces  Workspace Id  Invite Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -58819,6 +61103,12 @@ export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Invites Api V1 Teams Workspaces  Workspace Id  Invites Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -58864,9 +61154,11 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
    */
   401: unknown;
   /**
-   * Not an admin, or the invite's role is not below yours
+   * Response 403 Revoke Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invite not found, already accepted or already revoked
    */
@@ -58916,9 +61208,11 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
    */
   401: unknown;
   /**
-   * Not an admin, or the invite's role is not below yours
+   * Response 403 Resend Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Resend Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Invite not found, already accepted or revoked
    */
@@ -58969,6 +61263,12 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErro
    */
   401: unknown;
   /**
+   * Response 403 Leave Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Leave Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59008,6 +61308,12 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Members Api V1 Teams Workspaces  Workspace Id  Members Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59052,6 +61358,12 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Remove Workspace Member Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59102,6 +61414,12 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
    */
   401: unknown;
   /**
+   * Response 403 Update Member Role Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59142,6 +61460,12 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
    */
   401: unknown;
   /**
+   * Response 403 Resolve Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Resolve Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59181,6 +61505,12 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59227,6 +61557,12 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
      */
     401: unknown;
     /**
+     * Response 403 Update Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Patch
+     *
+     * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+     */
+    403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -59267,6 +61603,12 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetE
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 List Workspace Share Links Api V1 Teams Workspaces  Workspace Id  Share Links Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59312,6 +61654,12 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
    */
   401: unknown;
   /**
+   * Response 403 Create Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59355,6 +61703,12 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Revoke Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links  Token  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59457,6 +61811,12 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
    */
   401: unknown;
   /**
+   * Response 403 Update Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Subdomain Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59501,6 +61861,12 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
    */
   401: unknown;
   /**
+   * Response 403 Transfer Workspace Owner Api V1 Teams Workspaces  Workspace Id  Transfer Ownership Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59536,6 +61902,12 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get Avatar Options Api V1 Users Avatar Options Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -59567,6 +61939,12 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Delete Account Api V1 Users Me Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -59597,6 +61975,12 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Get Current User Profile Api V1 Users Me Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -59633,6 +62017,12 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Update User Profile Api V1 Users Me Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59668,6 +62058,12 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 List User Api Keys Api V1 Users Me Api Keys Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -59702,6 +62098,12 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Create User Api Key Api V1 Users Me Api Keys Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59743,6 +62145,12 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Revoke User Api Key Api V1 Users Me Api Keys  Key Id  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59777,6 +62185,12 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Delete Custom Avatar Api V1 Users Me Avatar Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Rate limit exceeded
    */
@@ -59813,6 +62227,12 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Upload Custom Avatar Api V1 Users Me Avatar Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -59848,6 +62268,12 @@ export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get My Onboarding Api V1 Users Me Onboarding Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -59878,6 +62304,12 @@ export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Complete My Onboarding Api V1 Users Me Onboarding Complete Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * User not found
    */
@@ -59918,6 +62350,12 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
    */
   401: unknown;
   /**
+   * Response 403 Get User Preferences Api V1 Users Me Preferences Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
@@ -59952,6 +62390,12 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
    * Authentication required
    */
   401: unknown;
+  /**
+   * Response 403 Update User Preferences Api V1 Users Me Preferences Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -59993,9 +62437,11 @@ export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = 
    */
   401: unknown;
   /**
-   * Owner or admin role required
+   * Response 403 List Support Access Api V1 Workspaces  Workspace Id  Support Access Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Validation Error
    */
@@ -60041,9 +62487,11 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
    */
   401: unknown;
   /**
-   * Owner or admin role required
+   * Response 403 Revoke Support Access Api V1 Workspaces  Workspace Id  Support Access  Grant Id  Revoke Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
-  403: unknown;
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
    * Request not found
    */

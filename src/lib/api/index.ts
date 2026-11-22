@@ -5,6 +5,7 @@ export {
   fieldErrorsOf,
   isApiError,
   nextActionsOf,
+  roleRefusalOf,
   toApiError,
   type FieldError,
   type NextAction,
@@ -40,6 +41,7 @@ export {
   keepSessionFresh,
   leaveWorkspace,
   onImpersonationEnded,
+  onRoleRefused,
   onSessionEnded,
   openShareLink,
   signIn,
@@ -52,6 +54,7 @@ export * from "./staff";
 export { getConnection, listConnections, type ConnectionPage } from "./connections";
 export { listWorkspaces, type WorkspaceSummary } from "./teams";
 export type {
+  InsufficientRoleDetail,
   ApplyMode,
   BackupStatus,
   ConfirmationChallengeWarning,

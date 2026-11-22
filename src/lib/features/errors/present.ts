@@ -3,12 +3,14 @@ import {
   GUEST_SESSION_ENDED,
   isApiError,
   nextActionsOf,
+  roleRefusalOf,
   SESSION_ENDED,
   type ApiError,
   type NextAction,
 } from "#lib/api/index.ts";
 import { m } from "#paraglide/messages.js";
 import { COMMON_MESSAGES, type AreaMessages } from "./messages.ts";
+import { roleRefusalMessage } from "./role.ts";
 
 // One adapter from a failure to what the person sees (foundations.md, F4). Every kind is a row
 // of the F4 table; a view switches on `kind` and never on a raw status.
@@ -91,13 +93,18 @@ export function presentError(
   if (status === 401 || SESSION_CODES.has(code)) return { kind: "session-ended", requestId };
 
   switch (status) {
-    case 403:
+    case 403: {
+      // A role refusal names the role it needs, unless the area words it itself.
+      const refusal = messages[code] ? null : roleRefusalOf(error);
       return {
         kind: "forbidden",
-        message: messageFor(code, messages, m.error_forbidden),
+        message: refusal
+          ? roleRefusalMessage(refusal)
+          : messageFor(code, messages, m.error_forbidden),
         nextActions: nextActionsOf(error),
         requestId,
       };
+    }
     case 404:
       return {
         kind: "not-found",

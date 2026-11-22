@@ -197,3 +197,49 @@ describe("reportSwallowed", () => {
     expect(captureException.mock.calls[0][0].message).toBe("Non-error thrown: object");
   });
 });
+
+describe("presentError, INSUFFICIENT_ROLE", () => {
+  const refusal = (required: string | null, allowed: string[], current: string | null = "viewer") =>
+    answer(403, {
+      code: "INSUFFICIENT_ROLE",
+      error: "Requires a role.",
+      detail: {
+        code: "INSUFFICIENT_ROLE",
+        message: "Requires a role.",
+        required_role: required,
+        current_role: current,
+        allowed_roles: allowed,
+      },
+    });
+  const message = (error: ApiError, own = {}) => {
+    const presented = presentError(error, own, mutation);
+    return presented.kind === "forbidden" ? presented.message : presented.kind;
+  };
+
+  it("names the minimum role when every role above it is allowed", () => {
+    expect(message(refusal("editor", ["owner", "admin", "editor"]))).toBe(
+      "This needs the Editor role or higher."
+    );
+  });
+
+  it("names the set in full when it has gaps, highest first", () => {
+    expect(message(refusal("editor", ["editor", "owner"]))).toBe(
+      "This needs one of these roles: Owner and Editor."
+    );
+  });
+
+  it("says no role can when none is required or allowed", () => {
+    expect(message(refusal(null, [], "admin"))).toBe("No workspace role can do this.");
+  });
+
+  it("falls back to the common wording when the detail does not hold the roles", () => {
+    expect(message(answer(403, { code: "INSUFFICIENT_ROLE", detail: "Requires editor" }))).toBe(
+      "Your role does not allow this."
+    );
+  });
+
+  it("lets an area word it itself", () => {
+    const own = { INSUFFICIENT_ROLE: () => "Area wording." };
+    expect(message(refusal("editor", ["owner", "admin", "editor"]), own)).toBe("Area wording.");
+  });
+});

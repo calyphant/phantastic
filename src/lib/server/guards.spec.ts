@@ -5,6 +5,7 @@ import { load as adminLoad } from "../../routes/admin/+layout.server.ts";
 import { load as supportSessionLoad } from "../../routes/admin/support/session/+layout.server.ts";
 import { load as connectionLoad } from "../../routes/w/[workspaceId]/c/[connectionId]/+layout.server.ts";
 import { load as workspaceLoad } from "../../routes/w/[workspaceId]/+layout.server.ts";
+import { WORKSPACE_ROLE } from "#lib/features/access/freshness.ts";
 import { COOKIES, Session, guestCookie, workspaceCookie } from "./session.ts";
 
 // Every layout guard in F13, run as SvelteKit runs it: a server `load` with the real Session over
@@ -72,9 +73,12 @@ function event(options: {
     );
   }) as unknown as typeof fetch;
   const url = new URL(`${ORIGIN}${options.path}`);
+  const depends = vi.fn();
   return {
     jar,
+    depends,
     event: {
+      depends,
       url,
       cookies,
       params: options.params ?? {},
@@ -165,6 +169,17 @@ describe("w/[workspaceId] guard", () => {
     expect(await outcome(() => workspaceLoad(e))).toMatchObject({
       data: { workspaceId: WS, access: "member", user: { id: "u1" } },
     });
+  });
+
+  it("declares the role dependency, so a role refusal can reload the role alone (task 27)", async () => {
+    const { event: e, depends } = event({
+      path: `/w/${WS}`,
+      params: { workspaceId: WS },
+      cookies: { ...signedIn, [workspaceCookie(WS)]: jwt({ workspace_id: WS }) },
+      backend: () => json(200, user()),
+    });
+    await outcome(() => workspaceLoad(e));
+    expect(depends).toHaveBeenCalledWith(WORKSPACE_ROLE);
   });
 
   it("lets a share-link guest in without an account", async () => {

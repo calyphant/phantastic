@@ -2,8 +2,11 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
+  import { invalidate } from "$app/navigation";
   import { page } from "$app/state";
-  import type { ConnectionResponse } from "#lib/api/index.ts";
+  import { onRoleRefused, type ConnectionResponse } from "#lib/api/index.ts";
+  import { createRoleRefresh } from "#lib/features/access/freshness.ts";
+  import { subscribe } from "#lib/features/realtime/dispatch.ts";
   import { connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
   import { acquireSocket, type SocketHandle } from "#lib/features/realtime/registry.ts";
   import AppShell from "#lib/features/shell/AppShell.svelte";
@@ -52,9 +55,27 @@
       : []),
   ]);
 
+  // The role the shell gates on is as old as this page (F2). A call refused on role, or the socket
+  // saying the viewer's own role changed, reloads it and the connection data that depends on it.
+  const queryClient = useQueryClient();
+  const refreshRole = createRoleRefresh({ invalidate, queryClient });
+  $effect(() => {
+    const workspaceId = data.workspaceId;
+    const userId = data.user?.id ?? null;
+    const offRefused = onRoleRefused((id) => {
+      if (id === workspaceId) void refreshRole(id);
+    });
+    const offChanged = subscribe("member_role_changed", { workspaceId }, (event) => {
+      if (userId !== null && event.entity_id === userId) void refreshRole(workspaceId);
+    });
+    return () => {
+      offRefused();
+      offChanged();
+    };
+  });
+
   // The workspace socket: acquired on entry, released on leave or when the tab is hidden for the
   // back-forward cache, and acquired again if the page comes back from it (F5, task 82).
-  const queryClient = useQueryClient();
   let socket = $state<SocketHandle | null>(null);
   $effect(() => {
     const workspaceId = data.workspaceId;

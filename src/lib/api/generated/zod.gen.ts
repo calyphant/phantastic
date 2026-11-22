@@ -4891,6 +4891,87 @@ export const zFlagOverrideRequest = z.object({
 });
 
 /**
+ * ForbiddenDetail
+ *
+ * ``detail`` of a 403 that is not a role refusal.
+ *
+ * Some codes add fields (``READ_ONLY_CONNECTION`` adds ``hint``, the login
+ * verification codes add ``requires_verification``), so extra keys are allowed.
+ */
+export const zForbiddenDetail = z.object({
+  code: z.enum([
+    "ENTITLEMENT_EXCEEDED",
+    "SHARE_GUEST_FORBIDDEN",
+    "WORKSPACE_SCOPE_MISMATCH",
+    "ACCOUNT_TOKEN_REQUIRED",
+    "WORKSPACE_CONTEXT_REQUIRED",
+    "IMPORT_SESSION_MISMATCH",
+    "RESOURCE_SCOPE_VIOLATION",
+    "READ_ONLY_CONNECTION",
+    "INSUFFICIENT_PRIVILEGES",
+    "API_KEY_SCOPE_INSUFFICIENT",
+    "IMPERSONATION_READ_ONLY",
+    "SUBDOMAIN_LOCKED",
+    "ACCOUNT_NOT_VERIFIED",
+    "ACCOUNT_PENDING_VERIFICATION",
+    "ACCOUNT_INACTIVE",
+    "ACCOUNT_RESTRICTED",
+    "SUPERADMIN_REQUIRED",
+    "CONNECTION_NOT_IN_WORKSPACE",
+    "QUERY_NOT_OWNED",
+    "CANNOT_RECOVER_SUPERADMIN",
+    "SELF_RECOVERY",
+    "SELF_APPROVAL",
+    "CODE_INVALID",
+    "payment_instrument_access_denied",
+    "operator_required",
+    "billing_account_inactive",
+    "FORBIDDEN",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * ForbiddenErrorResponse
+ *
+ * Body of every 403 that is not a role refusal.
+ */
+export const zForbiddenErrorResponse = z.object({
+  code: z.enum([
+    "ENTITLEMENT_EXCEEDED",
+    "SHARE_GUEST_FORBIDDEN",
+    "WORKSPACE_SCOPE_MISMATCH",
+    "ACCOUNT_TOKEN_REQUIRED",
+    "WORKSPACE_CONTEXT_REQUIRED",
+    "IMPORT_SESSION_MISMATCH",
+    "RESOURCE_SCOPE_VIOLATION",
+    "READ_ONLY_CONNECTION",
+    "INSUFFICIENT_PRIVILEGES",
+    "API_KEY_SCOPE_INSUFFICIENT",
+    "IMPERSONATION_READ_ONLY",
+    "SUBDOMAIN_LOCKED",
+    "ACCOUNT_NOT_VERIFIED",
+    "ACCOUNT_PENDING_VERIFICATION",
+    "ACCOUNT_INACTIVE",
+    "ACCOUNT_RESTRICTED",
+    "SUPERADMIN_REQUIRED",
+    "CONNECTION_NOT_IN_WORKSPACE",
+    "QUERY_NOT_OWNED",
+    "CANNOT_RECOVER_SUPERADMIN",
+    "SELF_RECOVERY",
+    "SELF_APPROVAL",
+    "CODE_INVALID",
+    "payment_instrument_access_denied",
+    "operator_required",
+    "billing_account_inactive",
+    "FORBIDDEN",
+  ]),
+  detail: zForbiddenDetail,
+  error: z.string(),
+  request_id: z.string().nullable(),
+});
+
+/**
  * ForceAppliedData
  */
 export const zForceAppliedData = z.object({
@@ -5515,6 +5596,39 @@ export const zInstalledExtension = z.object({
 export const zInstalledExtensionListResponse = z.object({
   count: z.int(),
   extensions: z.array(zExtensionDetail),
+});
+
+/**
+ * InsufficientRoleDetail
+ *
+ * ``detail`` of a role refusal. Typed so generated clients can read the two roles.
+ *
+ * ``allowed_roles`` lists every role that may perform the action, highest first;
+ * empty when no role may (for example managing an owner). Most gates are a
+ * minimum rank, so it is ``required_role`` and every role above it, but a
+ * governance policy may allow any subset (force-apply can allow ``owner`` and
+ * ``editor`` without ``admin``). ``required_role`` is the lowest allowed role,
+ * null when none is. ``current_role`` is the caller's role; null when the caller
+ * is not a member. Share-link guests report ``viewer``, the access they hold.
+ */
+export const zInsufficientRoleDetail = z.object({
+  allowed_roles: z.array(z.enum(["owner", "admin", "editor", "viewer"])),
+  code: z.literal("INSUFFICIENT_ROLE"),
+  current_role: z.enum(["owner", "admin", "editor", "viewer"]).nullable(),
+  message: z.string(),
+  required_role: z.enum(["owner", "admin", "editor", "viewer"]).nullable(),
+});
+
+/**
+ * InsufficientRoleErrorResponse
+ *
+ * Body of every workspace-role refusal, in every domain.
+ */
+export const zInsufficientRoleErrorResponse = z.object({
+  code: z.literal("INSUFFICIENT_ROLE"),
+  detail: zInsufficientRoleDetail,
+  error: z.string(),
+  request_id: z.string().nullable(),
 });
 
 /**
@@ -6262,6 +6376,19 @@ export const zMemberLeftEvent = z.object({
   emitted_at: z.iso.datetime(),
   entity_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
   event: z.literal("member_left").default("member_left"),
+  workspace_id: z.uuid(),
+});
+
+/**
+ * MemberRoleChangedEvent
+ *
+ * A member's role changed. ``entity_id`` is the user id; ``role`` is the new role.
+ */
+export const zMemberRoleChangedEvent = z.object({
+  emitted_at: z.iso.datetime(),
+  entity_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  event: z.literal("member_role_changed").default("member_role_changed"),
+  role: z.enum(["owner", "admin", "editor", "viewer"]),
   workspace_id: z.uuid(),
 });
 
@@ -17131,6 +17258,7 @@ export const zWorkspaceEvent = z.discriminatedUnion("event", [
   zWorkspaceDeletedEvent,
   zMemberLeftEvent,
   zMemberJoinedEvent,
+  zMemberRoleChangedEvent,
   zShareLinkRevokedEvent,
   zWorkspaceUpdatedEvent,
   zUiToastEvent,
@@ -17203,6 +17331,7 @@ export const zWorkspaceServerMessage = z.union([
     zWorkspaceDeletedEvent,
     zMemberLeftEvent,
     zMemberJoinedEvent,
+    zMemberRoleChangedEvent,
     zShareLinkRevokedEvent,
     zWorkspaceUpdatedEvent,
     zUiToastEvent,

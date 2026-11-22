@@ -1,4 +1,5 @@
 import { ACCOUNT, isWorkspaceId, listWorkspaces, workspace } from "#lib/api/index.ts";
+import { WORKSPACE_ROLE } from "#lib/features/access/freshness.ts";
 import { away, toLogin, unavailable } from "#lib/server/guards.ts";
 import { error } from "@sveltejs/kit";
 import type { LayoutServerLoad } from "./$types";
@@ -9,7 +10,9 @@ import type { LayoutServerLoad } from "./$types";
  * back to their workspaces and is told why. While a staff member views as another user no
  * workspace opens at all (admin.md: the token is account-level).
  */
-export const load: LayoutServerLoad = async ({ locals, params, url, cookies }) => {
+export const load: LayoutServerLoad = async ({ locals, params, url, cookies, depends }) => {
+  // Reloaded alone when the role may have changed (F2, `features/access/freshness.ts`).
+  depends(WORKSPACE_ROLE);
   if (!isWorkspaceId(params.workspaceId)) error(404);
   if (locals.session.viewingAs()) {
     away(cookies, "/workspaces", "workspace_closed_while_viewing");
