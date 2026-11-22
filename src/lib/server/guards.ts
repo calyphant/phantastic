@@ -10,10 +10,12 @@ import { setNotice } from "./notice.ts";
 
 /**
  * Send a signed-out visitor to sign in, carrying where they were going. Only the path and query
- * travel, never an origin, so `next` cannot point off the site.
+ * travel, never an origin, so `next` cannot point off the site. Leading slashes collapse to one: a
+ * request for `//evil.example/workspaces` has that pathname, and `//evil.example/...` as a redirect
+ * target is another site.
  */
 export function toLogin(url: URL): never {
-  const next = `${url.pathname}${url.search}`;
+  const next = `/${url.pathname.replace(/^[/\\]+/, "")}${url.search}`;
   redirect(303, localizeHref(`/login?next=${encodeURIComponent(next)}`));
 }
 

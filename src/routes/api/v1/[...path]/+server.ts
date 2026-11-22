@@ -1,6 +1,6 @@
 import { apiBase, isWorkspaceId, ACCOUNT, WORKSPACE_HEADER, workspace } from "#lib/api/index.ts";
 import { badRequest, envelope, forbiddenOrigin, sameOrigin } from "#lib/server/http.ts";
-import { isAllowed, staffOnly, supportOnly } from "#lib/server/proxy-allowlist.ts";
+import { isAllowed, staffOnly, supportOnly, upstreamPath } from "#lib/server/proxy-allowlist.ts";
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 
@@ -60,7 +60,7 @@ const handle: RequestHandler = async ({ request, url, params, locals }) => {
     if (value) headers.set(name, value);
   }
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  const upstream = await send(`${apiBase()}/api/v1/${params.path}${url.search}`, {
+  const upstream = await send(`${apiBase()}/api/v1/${upstreamPath(params.path)}${url.search}`, {
     method: request.method,
     headers,
     body: hasBody ? request.body : undefined,

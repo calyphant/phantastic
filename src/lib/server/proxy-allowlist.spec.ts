@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNT, workspace } from "#lib/api/index.ts";
-import { isAllowed, staffOnly, supportOnly } from "./proxy-allowlist.ts";
+import { isAllowed, staffOnly, supportOnly, upstreamPath } from "./proxy-allowlist.ts";
 
 const WS = workspace("0f3c1c7e-5a21-4c0e-9d49-2b1a6f9d8e10");
 
@@ -51,5 +51,19 @@ describe("token fences", () => {
     expect(staffOnly("support/access-requests")).toBe(true);
     expect(staffOnly("support/session")).toBe(false);
     expect(staffOnly("users/me")).toBe(false);
+  });
+});
+
+describe("upstreamPath", () => {
+  it("encodes each segment so no separator or dot segment appears that was not checked", () => {
+    expect(upstreamPath("users/x\\..\\auth")).toBe("users/x%5C..%5Cauth");
+    expect(upstreamPath("users/%2e%2e/auth")).toBe("users/%252e%252e/auth");
+    expect(new URL(`http://api/api/v1/${upstreamPath("users/%2e%2e/auth/login")}`).pathname).toBe(
+      "/api/v1/users/%252e%252e/auth/login"
+    );
+  });
+
+  it("leaves an ordinary path as it was", () => {
+    expect(upstreamPath("migrations/abc/series")).toBe("migrations/abc/series");
   });
 });

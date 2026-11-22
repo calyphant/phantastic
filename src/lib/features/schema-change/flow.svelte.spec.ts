@@ -176,6 +176,58 @@ describe("SchemaChangeFlow: what it sends", () => {
   });
 });
 
+describe("SchemaChangeFlow: duplicate submits and closing mid-flight (task 98)", () => {
+  it("sends one submit for a double click", async () => {
+    const bodies = route([submitted({ status: "applied" })]);
+    const { flow, onSettled } = makeFlow();
+    await flow.preview();
+    await Promise.all([flow.submit("now"), flow.submit("now")]);
+    expect(bodies.filter((body) => !body.dry_run)).toHaveLength(1);
+    expect(flow.state.status).toBe("applied");
+    expect(onSettled).toHaveBeenCalledOnce();
+  });
+
+  it("spends a confirmation token once, however often confirm is pressed", async () => {
+    const challenge = {
+      code: "CONFIRMATION_CHALLENGE" as const,
+      confirm_token: "cf_1",
+      expires_in_seconds: 900,
+    };
+    const bodies = route([
+      submitted({ requires_confirmation: true, warnings: [challenge] }),
+      submitted({ status: "applied" }),
+    ]);
+    const { flow } = makeFlow();
+    await submit(flow, "now");
+    const token = flow.challenge!.token;
+    await Promise.all([flow.confirm(token), flow.confirm(token)]);
+    expect(bodies.filter((body) => body.confirmed)).toHaveLength(1);
+    expect(flow.state.status).toBe("applied");
+  });
+
+  it("aborts a submit when the panel closes during it, and settles nothing", async () => {
+    let signal: AbortSignal | undefined;
+    let release!: (answer: SqlPreviewResponse) => void;
+    const { flow, onSettled } = makeFlow({
+      send: (body, s) => {
+        if (body.dry_run) return Promise.resolve(preview());
+        signal = s;
+        return new Promise((resolve) => (release = resolve));
+      },
+    });
+    await flow.preview();
+    const flight = flow.submit("now");
+    expect(flow.busy).toBe(true);
+    flow.close();
+    expect(signal?.aborted).toBe(true);
+    // An answer that lands after the close changes nothing.
+    release(submitted({ status: "applied" }));
+    await flight;
+    expect(flow.state.status).toBe("draft");
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+});
+
 describe("SchemaChangeFlow: the Answer table", () => {
   it('status "applied": settles as applied', async () => {
     route([submitted({ status: "applied", message: "Execution successful." })]);

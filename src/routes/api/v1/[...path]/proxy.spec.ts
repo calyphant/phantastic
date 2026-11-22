@@ -36,8 +36,11 @@ async function proxy(path: string, cookies: Record<string, string>, workspaceId?
     delete: (name: string) => void jar.delete(name),
   } as unknown as Cookies;
   const sent: (string | null)[] = [];
+  const urls: string[] = [];
   const upstream = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    sent.push(new Request(input, init).headers.get("authorization"));
+    const outgoing = new Request(input, init);
+    sent.push(outgoing.headers.get("authorization"));
+    urls.push(new URL(outgoing.url).pathname);
     return new Response("{}", { status: 200 });
   }) as unknown as typeof fetch;
   const url = new URL(`${ORIGIN}/api/v1/${path}`);
@@ -50,7 +53,7 @@ async function proxy(path: string, cookies: Record<string, string>, workspaceId?
     locals: { session: new Session(fake, upstream) },
   };
   const response = await GET(event as unknown as Parameters<typeof GET>[0]);
-  return { response, sent };
+  return { response, sent, urls };
 }
 
 const staffOnly = { [COOKIES.account]: STAFF, [COOKIES.refresh]: "r1" };
@@ -108,4 +111,33 @@ describe("/api/v1 proxy: which token goes", () => {
       expect(sent).toEqual([]);
     }
   });
+});
+
+describe("/api/v1 proxy: the path that goes upstream (task 83)", () => {
+  // SvelteKit decodes the path before the proxy sees it, so these are what `%5C` and `%252e`
+  // in a request turn into. A URL parser reads both as separators and dot segments.
+  it.each([
+    ["users/x\\..\\..\\auth/login", "/api/v1/users/x%5C..%5C..%5Cauth/login"],
+    ["users/%2e%2e/auth/login", "/api/v1/users/%252e%252e/auth/login"],
+    ["users/.%2e/internal/x", "/api/v1/users/.%252e/internal/x"],
+    ["admin/%2E%2E/%2e%2e/auth/refresh", "/api/v1/admin/%252E%252E/%252e%252e/auth/refresh"],
+  ])("sends %s upstream as the segments it checked", async (path, expected) => {
+    const { urls } = await proxy(path, staffOnly);
+    expect(urls).toEqual([expected]);
+    expect(urls[0]).not.toMatch(/^\/api\/v1\/(auth|internal)\//);
+  });
+
+  it("keeps an ordinary path and its query as they were", async () => {
+    const { urls } = await proxy("users/me", staffOnly);
+    expect(urls).toEqual(["/api/v1/users/me"]);
+  });
+
+  it.each(["auth/login", "internal/sync/x", "users/../auth/login", "users//me"])(
+    "refuses %s before anything is sent",
+    async (path) => {
+      const { response, urls } = await proxy(path, staffOnly);
+      expect(response.status).toBe(404);
+      expect(urls).toEqual([]);
+    }
+  );
 });

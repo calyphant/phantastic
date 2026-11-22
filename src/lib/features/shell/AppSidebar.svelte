@@ -21,11 +21,14 @@
 </script>
 
 <Sidebar.Root collapsible="icon">
-  {#if header}
-    <Sidebar.Header>{@render header()}</Sidebar.Header>
-  {/if}
-  <Sidebar.Content>
-    <nav aria-label={m.shell_navigation()} class="contents">
+  <!-- One landmark around the header and the entries: the header's way back and switchers are
+       navigation too, and content outside every landmark is lost to landmark navigation (axe
+       `region`). -->
+  <nav aria-label={m.shell_navigation()} class="contents">
+    {#if header}
+      <Sidebar.Header>{@render header()}</Sidebar.Header>
+    {/if}
+    <Sidebar.Content>
       {#each sections as section (section.id)}
         <Sidebar.Group>
           {#if section.label}
@@ -53,6 +56,6 @@
           </Sidebar.Menu>
         </Sidebar.Group>
       {/each}
-    </nav>
-  </Sidebar.Content>
+    </Sidebar.Content>
+  </nav>
 </Sidebar.Root>

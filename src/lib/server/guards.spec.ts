@@ -106,6 +106,16 @@ describe("(account) guard", () => {
     });
   });
 
+  it("never carries an origin in next, even for a path that starts with two slashes", async () => {
+    const { event: e } = event({ path: "//evil.example/workspaces" });
+    const result = await outcome(() => accountLoad(e));
+    expect(result).toEqual({
+      redirect: `/login?next=${encodeURIComponent("/evil.example/workspaces")}`,
+    });
+    const next = new URL(result.redirect!, ORIGIN).searchParams.get("next")!;
+    expect(new URL(next, ORIGIN).origin).toBe(ORIGIN);
+  });
+
   it("sends an unfinished first run to /welcome, but lets /welcome itself render", async () => {
     const backend: Backend = () => json(200, user({ onboarding_completed_at: null }));
     const away = event({ path: "/workspaces", cookies: signedIn, backend });

@@ -117,6 +117,17 @@ describe("can, connection state", () => {
     );
   });
 
+  it("treats a connection the API sent without capabilities as read-only (task 94)", () => {
+    // The schema says `capabilities` is always there; a response that breaks that still fails closed.
+    const { capabilities: _dropped, ...rest } = readWriteConnection;
+    void _dropped;
+    const bare = connectionAccess(rest as unknown as typeof readWriteConnection);
+    expect(bare.readOnly).toBe(true);
+    expect(codeOf("rows.write", as("owner", { connection: bare }))).toBe(
+      "disabled:read_only_connection"
+    );
+  });
+
   it("fails closed on a context whose read-only flag is unknown", () => {
     const ctx = as("owner", { connection: { readOnly: undefined, lifecycle: "ready" } });
     expect(codeOf("rows.write", ctx)).toBe("disabled:connection_unknown");

@@ -76,7 +76,10 @@
   {/if}
 {/snippet}
 
-{#if !tooltipContent}
+<!-- The tooltip is mounted only while it can show (a collapsed rail). A hidden tooltip still opens
+     on focus and takes the first Escape, so in the drawer Escape did nothing on the first press
+     (archive entry `hidden-tooltip-swallows-escape.md`). -->
+{#if !tooltipContent || sidebar.state !== "collapsed" || sidebar.isMobile}
   {@render Button({})}
 {:else}
   <Tooltip.Root>
@@ -85,12 +88,7 @@
         {@render Button({ props })}
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content
-      side="right"
-      align="center"
-      hidden={sidebar.state !== "collapsed" || sidebar.isMobile}
-      {...tooltipContentProps}
-    >
+    <Tooltip.Content side="right" align="center" {...tooltipContentProps}>
       {#if typeof tooltipContent === "string"}
         {tooltipContent}
       {:else if tooltipContent}

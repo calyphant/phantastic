@@ -36,6 +36,9 @@
   /* Brand that holds 4.5:1 under inverse text and as text on a surface, for primary buttons and
      links; `--brand` alone is 3.7:1 on white. */
   --brand-strong: #2f5fe8;
+  /* Hover for `--brand-strong` fills: darker, so inverse text gains contrast. A translucent fill
+     (`bg-primary/80`) lightens it over the page instead, to 3.7:1. */
+  --brand-strong-hover: #2552d6;
 
   /* State */
   --success: #22c55e;
@@ -47,6 +50,7 @@
   /* Red that holds 4.5:1 as text on a surface and under inverse text, for danger actions and
      error copy; `--error` alone is 3.8:1 on white. */
   --error-strong: #dc2626;
+  --error-strong-hover: #b91c1c;
   --warning: #f59e0b;
   --warning-subtle: #f59e0b26;
   --warning-border: #f59e0b40;
@@ -101,6 +105,7 @@
   --popover-foreground: var(--text-primary);
   --primary: var(--brand-strong);
   --primary-foreground: var(--text-inverse);
+  --primary-hover: var(--brand-strong-hover);
   --secondary: var(--surface-subtle);
   --secondary-foreground: var(--text-primary);
   --muted: var(--surface-subtle);
@@ -109,6 +114,7 @@
   --accent-foreground: var(--brand-strong);
   --destructive: var(--error-strong);
   --destructive-foreground: var(--text-inverse);
+  --destructive-hover: var(--error-strong-hover);
   --input: var(--border);
   --ring: var(--brand);
   --chart-1: var(--brand);
@@ -143,10 +149,12 @@
   --brand-subtle: #5b8cff18;
   --brand-border: #5b8cff4d;
   --brand-strong: #5b8cff;
+  --brand-strong-hover: #7da3ff;
 
   --error: #f87171;
   --error-border: #f8717140;
   --error-strong: #f87171;
+  --error-strong-hover: #fca5a5;
   --warning: #fbbf24;
   --warning-border: #fbbf2440;
   --info: #60a5fa;
@@ -230,6 +238,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -238,6 +247,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);

@@ -83,6 +83,21 @@ describe("AppShell", () => {
     await expect.element(drawer).not.toBeInTheDocument();
   });
 
+  it("closes the drawer on the first Escape, with focus on an entry", async () => {
+    // A tooltip mounted but hidden in the drawer opened on focus and took the first Escape (archive
+    // entry `hidden-tooltip-swallows-escape.md`).
+    await page.viewport(900, 800);
+    const screen = await render(Shell, { sections });
+    await screen.getByRole("button", { name: "Toggle sidebar" }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation" });
+    const home = drawer.getByRole("link", { name: "Home" });
+    await expect.element(home).toBeVisible();
+    (home.element() as HTMLElement).focus();
+    await settled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(drawer).not.toBeInTheDocument();
+  });
+
   it("shows only the last crumb on a phone and never scrolls sideways", async () => {
     await page.viewport(390, 844);
     await render(Shell, { sections });
