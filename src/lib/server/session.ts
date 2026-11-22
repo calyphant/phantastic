@@ -210,6 +210,33 @@ export class Session {
 
   /** Store a sign-in. A new account token starts with no workspace chosen. */
   storeLogin(tokens: TokenResponse): void {
+    this.#startSession();
+    this.#store(ACCOUNT, tokens);
+    this.#ended = false;
+    this.#user = null;
+  }
+
+  /**
+   * Store a pair from a route that may hand back a workspace-scoped access token: email
+   * verification does (auth.md, it is scoped to the default workspace just created), and an
+   * account route refuses such a token. When the access token names a workspace, it is dropped and
+   * the single-use refresh token is exchanged for an account pair, so the cookies always hold an
+   * account session. Returns false when that exchange failed (the session is then cleared).
+   */
+  async storeAccountTokens(tokens: TokenResponse): Promise<boolean> {
+    if (!claims(tokens.access_token).workspace_id) {
+      this.storeLogin(tokens);
+      return true;
+    }
+    this.#startSession();
+    this.#cookies.set(COOKIES.refresh, tokens.refresh_token, cookieOptions(REFRESH_COOKIE_SECONDS));
+    this.#ended = false;
+    this.#user = null;
+    return "token" in (await this.#refresh(ACCOUNT));
+  }
+
+  /** What a new sign-in resets: workspace tokens, and views or sessions the last person opened. */
+  #startSession(): void {
     for (const { name } of this.#cookies.getAll()) {
       if (name.startsWith(WORKSPACE_PREFIX))
         this.#drop(workspace(name.slice(WORKSPACE_PREFIX.length)));
@@ -217,9 +244,6 @@ export class Session {
     // A new sign-in is a new person: views and sessions opened by the last one do not carry over.
     this.#cookies.delete(COOKIES.impersonate, { path: "/" });
     this.#cookies.delete(COOKIES.support, { path: "/" });
-    this.#store(ACCOUNT, tokens);
-    this.#ended = false;
-    this.#user = null;
   }
 
   #store(scope: Scope, tokens: TokenResponse): void {
@@ -279,6 +303,15 @@ export class Session {
     }
     this.#ended = true;
     this.#user = null;
+  }
+
+  /**
+   * Forget every cookie of this session without calling the API. For flows that already killed
+   * the tokens on the server (a password reset or an email change bumps the auth version), where
+   * a revoke call would only be refused.
+   */
+  endLocally(): void {
+    this.#clear();
   }
 
   /** The person's own stored token for the scope when it has at least `minSeconds` left. */
