@@ -16,10 +16,14 @@ const TAGS = [
 for (const [path, title] of [
   ["/", "Calyphant, the PostgreSQL workspace"],
   ["/de", "Calyphant, der PostgreSQL-Arbeitsplatz"],
+  ["/product", "Product | Calyphant"],
+  ["/product/migrations", "Migrations | Calyphant"],
+  ["/de/product/migrations", "Migrationen | Calyphant"],
+  ["/pricing", "Pricing | Calyphant"],
+  ["/privacy", "Privacy policy | Calyphant"],
+  ["/terms", "Terms of service | Calyphant"],
 ] as const) {
-  test(`the home page at ${path} gives link previews its own words and image`, async ({
-    request,
-  }) => {
+  test(`the page at ${path} gives link previews its own words and image`, async ({ request }) => {
     const response = await request.get(path);
     expect(response.status()).toBe(200);
     const html = await response.text();
@@ -41,3 +45,33 @@ for (const [path, title] of [
     expect(picture.headers()["content-type"]).toBe("image/png");
   });
 }
+
+test("a product domain the site does not have is a 404", async ({ request }) => {
+  const response = await request.get("/product/spreadsheets");
+  expect(response.status()).toBe(404);
+});
+
+test("the pricing page carries its prices in the server's HTML", async ({ request }) => {
+  const html = await (await request.get("/pricing")).text();
+  for (const text of ["Explorer", "Team", "Business", "Enterprise", "$29", "$79", "Talk to us"]) {
+    expect(html, text).toContain(text);
+  }
+});
+
+test("the product menu opens on hover and leads to a domain page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  // Hover again until the menu answers: a hover before hydration opens nothing (archive entry
+  // `e2e-click-before-hydration.md`).
+  const backups = page.getByRole("link", { name: /Backups/ }).first();
+  await expect(async () => {
+    await page.mouse.move(0, 400);
+    await page.getByRole("button", { name: "Product" }).hover();
+    await expect(backups).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await backups.click();
+  await expect(page).toHaveURL(/\/product\/backups$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Backups you own, and know will come back" })
+  ).toBeVisible();
+});

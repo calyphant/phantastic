@@ -1,0 +1,104 @@
+<script lang="ts">
+  import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+  import LayoutGridIcon from "@lucide/svelte/icons/layout-grid";
+  import * as NavigationMenu from "#lib/components/ui/navigation-menu/index.ts";
+  import { navigationMenuTriggerStyle } from "#lib/components/ui/navigation-menu/navigation-menu-trigger.svelte";
+  import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
+  import { cn } from "#lib/utils.ts";
+  import { m } from "#paraglide/messages.js";
+  import { localizeHref } from "#paraglide/runtime.js";
+  import { domainHref, PRICING_PAGE, PRODUCT_PAGE, SITE_DOMAINS } from "./domains.ts";
+
+  // The header's product menu. It opens on hover like the sites people know, and also on click,
+  // Enter and the arrow keys, because bits-ui's navigation menu carries the keyboard model and the
+  // `aria-expanded` state. Every link is gated on its page existing (F1, no 404s); without the
+  // product pages the menu falls back to the home page's chapters.
+  const all = pageExists(PRODUCT_PAGE) ? pathOf(PRODUCT_PAGE, {}) : null;
+  const pricing = pageExists(PRICING_PAGE) ? pathOf(PRICING_PAGE, {}) : null;
+  const home = localizeHref("/");
+  const domains = SITE_DOMAINS.map((domain) => ({ domain, href: domainHref(domain) }));
+
+  const plain =
+    "rounded-lg px-2.5 text-[13px] py-1.5 text-text-secondary transition-colors hover:text-foreground";
+</script>
+
+<NavigationMenu.Root viewport={false} aria-label={m.site_nav_label()}>
+  <NavigationMenu.List class="gap-1 text-[13px]">
+    {#if all}
+      <!-- The item drops its own positioning so the panel hangs from the whole nav's right edge:
+           from the trigger, a wide panel would run off the side of the page. -->
+      <NavigationMenu.Item value="product" class="static">
+        <NavigationMenu.Trigger
+          class={cn(
+            navigationMenuTriggerStyle(),
+            "h-8 bg-transparent text-[13px] font-normal text-text-secondary hover:text-foreground data-open:text-foreground"
+          )}
+        >
+          {m.site_nav_product()}
+        </NavigationMenu.Trigger>
+        <NavigationMenu.Content class="right-0 left-auto p-0">
+          <div class="grid w-[min(92vw,680px)] grid-cols-[200px_1fr]">
+            <!-- The way to everything comes first, set apart from the eight it leads to. -->
+            <NavigationMenu.Link
+              href={all}
+              class="group m-2 flex flex-col items-start justify-between gap-6 rounded-md border bg-surface-subtle p-4 hover:bg-muted"
+            >
+              <LayoutGridIcon class="size-4 text-text-secondary" aria-hidden="true" />
+              <span>
+                <span class="flex items-center gap-1 text-[13px] font-medium">
+                  {m.site_menu_all()}
+                  <ArrowRightIcon
+                    class="size-3.5 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span class="mt-1 block text-[12px] leading-snug text-text-secondary">
+                  {m.site_menu_all_body()}
+                </span>
+              </span>
+            </NavigationMenu.Link>
+            <ul class="grid grid-cols-2 gap-0.5 p-2 pl-0">
+              {#each domains as { domain, href } (domain.id)}
+                {#if href}
+                  <li>
+                    <NavigationMenu.Link {href} class="items-start gap-3 p-2.5">
+                      <span
+                        class="grid size-7 shrink-0 place-items-center rounded-md border bg-surface"
+                      >
+                        <domain.icon class="size-3.5 text-text-secondary" aria-hidden="true" />
+                      </span>
+                      <span class="min-w-0">
+                        <span class="block text-[13px] font-medium">{domain.name()}</span>
+                        <span class="mt-0.5 block text-[12px] leading-snug text-text-secondary">
+                          {domain.headline()}
+                        </span>
+                      </span>
+                    </NavigationMenu.Link>
+                  </li>
+                {/if}
+              {/each}
+            </ul>
+          </div>
+        </NavigationMenu.Content>
+      </NavigationMenu.Item>
+    {:else}
+      <NavigationMenu.Item>
+        <NavigationMenu.Link href="{home}#structure" class={plain}
+          >{m.site_nav_product()}</NavigationMenu.Link
+        >
+      </NavigationMenu.Item>
+    {/if}
+    {#if pricing}
+      <NavigationMenu.Item>
+        <NavigationMenu.Link href={pricing} class={plain}
+          >{m.site_nav_pricing()}</NavigationMenu.Link
+        >
+      </NavigationMenu.Item>
+    {/if}
+    <NavigationMenu.Item>
+      <NavigationMenu.Link href="{home}#security" class={plain}
+        >{m.site_nav_security()}</NavigationMenu.Link
+      >
+    </NavigationMenu.Item>
+  </NavigationMenu.List>
+</NavigationMenu.Root>

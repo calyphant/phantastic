@@ -5,7 +5,7 @@ import { render } from "vitest-browser-svelte";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import { m } from "#paraglide/messages.js";
 import Home from "../../../routes/(site)/+page.svelte";
-import { SITE_CHAPTERS, SITE_DOMAINS } from "./domains.ts";
+import { domainHref, SITE_CHAPTERS, SITE_DOMAINS } from "./domains.ts";
 import CountUp from "./CountUp.svelte";
 import { reveal } from "./reveal.ts";
 
@@ -27,12 +27,13 @@ describe("home page", () => {
     expect(SITE_CHAPTERS.flatMap((chapter) => chapter.domains)).toEqual(SITE_DOMAINS);
   });
 
-  it("offers no link to a domain page or sign-up page this build does not have", async () => {
+  it("links each domain to its page and offers no sign-up page this build does not have", async () => {
     const { container } = render(Home);
-    // The domain pages and /register are later slices; until they land the page links nowhere
-    // but its own sections.
+    // /login and /register are a later slice; until they land the page links only to its own
+    // sections and the domain pages.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#security"]);
+    expect(hrefs).toEqual(["#security", ...SITE_DOMAINS.map((domain) => `/product/${domain.id}`)]);
+    expect(SITE_DOMAINS.map(domainHref)).toEqual(SITE_DOMAINS.map((d) => `/product/${d.id}`));
   });
 
   it("opens one answer at a time in the questions", async () => {

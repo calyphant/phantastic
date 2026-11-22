@@ -94,3 +94,28 @@ Domains are in the order you gave: schema, tables, migrations, monitoring, AI, q
 - **Sec7. An audit trail you can trust.** Who did what and when, with before and after, including every time someone pushed past a safeguard, in a history you can prove wasn't edited.
 - **Sec8. Exposure at a glance.** One view shows which tables are open to whom and which ones deserve a closer look.
 - **Sec9. Every workspace is sealed off.** Access to one workspace never opens another.
+
+## Picked
+
+The selling points each domain page tells, in page order. Plan tags carry over, so a page marks the ones that need a given plan.
+
+| Domain     | Picks                   |
+| ---------- | ----------------------- |
+| Schema     | S1, S2, S3, S4, S6      |
+| Tables     | T1, T2, T4, T5, T6      |
+| Migrations | M1, M2, M3, M4, M6      |
+| Monitoring | Mo1, Mo2, Mo3, Mo5, Mo7 |
+| AI         | A1, A2, A4, A5          |
+| Query      | Q1, Q2, Q3, Q5          |
+| Backup     | B1, B2, B3, B4, B5      |
+| Connection | C1, C2, C3, C4          |
+
+Left out, and why:
+
+- S5 and S7 are strong but narrower than the five above; S7 also leans on knowing what row-level access is.
+- T3 is covered by T2 and M1; T7 is a guarantee people only miss once it breaks; T8 sits better with Security (Sec6).
+- M5, M7 and M8 suit teams already deep in the product; they make good second-screen material.
+- Mo4 is folded into Mo2 (a suggestion with a fix); Mo6 is a specialist view.
+- A3, A6 and A7 are true but small next to the four kept.
+- Q4 is a nice touch rather than a reason to choose.
+- B6 and B7 are reassurance rather than reasons; B1 leads, as agreed.

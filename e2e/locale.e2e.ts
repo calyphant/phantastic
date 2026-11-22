@@ -1,9 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Open the language popup (labelled in the page's own language) and pick a language. */
+/**
+ * Open the language popup (labelled in the page's own language) and pick a language. The button is
+ * server rendered and clickable before the page hydrates, and a click that early opens nothing,
+ * so the click is retried until the popup is there (archive entry `e2e-click-before-hydration.md`).
+ */
 async function chooseLanguage(page: Page, name: string) {
-  await page.getByRole("button", { name: /(Change language|Sprache ändern)$/ }).click();
-  await page.getByRole("menuitem", { name }).click();
+  const item = page.getByRole("menuitem", { name });
+  await expect(async () => {
+    await page.getByRole("button", { name: /(Change language|Sprache ändern)$/ }).click();
+    await expect(item).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await item.click();
 }
 
 test("the page is English by default and the document language says so", async ({ page }) => {

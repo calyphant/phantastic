@@ -63,6 +63,7 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 
 ## Entries
 
+- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click or hover on a server-rendered control opens nothing and the next step times out → it landed before hydration; retry the gesture inside `expect(...).toPass()` until its result shows.
 - [svelte5-effect-self-reference-loop.md](svelte5-effect-self-reference-loop.md) — an `$effect` reads a piece of state, writes it back (even via an untracked call), and loops forever; freezes the tab, no console error until Svelte's depth guard fires.
 - [unguarded-abort-signal-plumbing.md](unguarded-abort-signal-plumbing.md) — a mutation modal's `AbortSignal` is threaded through the UI state machine but silently dropped at the API-client call, so "cancel" doesn't cancel anything and the UI compensates by locking the user in instead.
 - [raw-timestamp-rendered-without-formatting.md](raw-timestamp-rendered-without-formatting.md) — a raw ISO timestamp gets interpolated straight into UI text because there's no shared date-formatting utility to reach for instead.

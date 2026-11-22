@@ -6,6 +6,7 @@
   import { localizeHref } from "#paraglide/runtime.js";
   import { SIGN_IN, SIGN_UP } from "./domains.ts";
   import Logo from "./Logo.svelte";
+  import ProductMenu from "./ProductMenu.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
 
   // Sign in and sign up show only once their pages exist, so the header never links to a 404.
@@ -20,17 +21,9 @@
       <Logo class="h-[22px] w-5" />
       {m.app_name()}
     </a>
-    <nav
-      aria-label={m.site_nav_label()}
-      class="ml-auto hidden items-center gap-6 text-[13px] sm:flex"
-    >
-      <a href="{home}#structure" class="text-text-secondary transition-colors hover:text-foreground"
-        >{m.site_nav_product()}</a
-      >
-      <a href="{home}#security" class="text-text-secondary transition-colors hover:text-foreground"
-        >{m.site_nav_security()}</a
-      >
-    </nav>
+    <div class="ml-auto hidden sm:block">
+      <ProductMenu />
+    </div>
     <span class="hidden h-4 w-px bg-border sm:block" aria-hidden="true"></span>
     <div class="ml-auto flex items-center gap-2 sm:ml-0">
       <ThemeToggle />

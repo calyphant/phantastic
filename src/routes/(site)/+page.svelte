@@ -6,7 +6,13 @@
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
-  import { SIGN_IN, SIGN_UP, SITE_CHAPTERS, SITE_SECURITY } from "#lib/features/site/domains.ts";
+  import {
+    domainHref,
+    SIGN_IN,
+    SIGN_UP,
+    SITE_CHAPTERS,
+    SITE_SECURITY,
+  } from "#lib/features/site/domains.ts";
   import Figure from "#lib/features/site/Figure.svelte";
   import AnswersMock from "#lib/features/site/mocks/AnswersMock.svelte";
   import ChangesMock from "#lib/features/site/mocks/ChangesMock.svelte";
@@ -238,15 +244,18 @@
         <p class="text-[13px] text-text-secondary">{m.home_features()}</p>
         <ul class="grid gap-8 sm:grid-cols-2 sm:divide-x">
           {#each chapter.domains as domain (domain.id)}
-            {@const href = link(domain.route)}
+            {@const href = domainHref(domain)}
             <li class="sm:px-6 sm:first:pl-0" {@attach reveal(120)}>
               <h3 class="flex items-center gap-1.5 text-[14px] font-medium">
                 <domain.icon class="size-3.5 text-text-secondary" aria-hidden="true" />
                 {#if href}
-                  <a {href} class="group inline-flex items-center gap-1 hover:underline">
+                  <a
+                    {href}
+                    aria-label={m.home_learn_more({ domain: domain.name() })}
+                    class="group inline-flex items-center gap-1 hover:underline"
+                  >
                     {domain.name()}
                     <PlusIcon class="size-3 text-text-secondary" aria-hidden="true" />
-                    <span class="sr-only">{m.home_learn_more({ domain: domain.name() })}</span>
                   </a>
                 {:else}
                   {domain.name()}
