@@ -131,10 +131,10 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
   "tx_ref": "chg_8e90a1b2c3d4",
   "purchase_intent_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "checkout_intent_id": "8e90a1b2-c3d4-5e6f-7a8b-9c0d1e2f3a4b",
-  "amount_minor": 2900,
-  "amount": "29.00",
-  "amount_decimal": "29.00",
-  "amount_display": "$29.00",
+  "amount_minor": 3900,
+  "amount": "39.00",
+  "amount_decimal": "39.00",
+  "amount_display": "$39.00",
   "currency": "USD",
   "product_type": "subscription",
   "product_code": "team",
@@ -153,7 +153,7 @@ The response returns the charge status, an optional 3DS/OTP redirect URL, and th
 | `amount_minor` | integer | Amount in minor currency units. |
 | `amount` | string | Decimal string, e.g. `29.00`. |
 | `amount_decimal` | string | Decimal string alias for clients that need a decimal-formatted amount. |
-| `amount_display` | string | Currency-formatted display amount, e.g. `$29.00`. |
+| `amount_display` | string | Currency-formatted display amount, e.g. `$39.00`. |
 | `currency` | string | `USD` or `NGN`. |
 | `product_type` | string | Resolved product type. |
 | `product_code` | Resolved plan/product code | Normalized plan code for subscriptions. |
@@ -475,14 +475,14 @@ The response is a list of validated catalog entries. Each entry describes one bi
     "description": "Team workspace subscription",
     "prices": {
       "USD": {
-        "amount_minor": 2900,
-        "amount": "29.00",
-        "amount_display": "$29.00"
+        "amount_minor": 3900,
+        "amount": "39.00",
+        "amount_display": "$39.00"
       },
       "NGN": {
-        "amount_minor": 4500000,
-        "amount": "45000.00",
-        "amount_display": "₦45,000"
+        "amount_minor": 4680000,
+        "amount": "46800.00",
+        "amount_display": "₦46,800"
       }
     },
     "limits": {
@@ -587,14 +587,14 @@ The response is one validated catalog entry. It describes the product, its curre
   "description": "Team workspace subscription",
   "prices": {
     "USD": {
-      "amount_minor": 2900,
-      "amount": "29.00",
-      "amount_display": "$29.00"
+      "amount_minor": 3900,
+      "amount": "39.00",
+      "amount_display": "$39.00"
     },
     "NGN": {
-      "amount_minor": 4500000,
-      "amount": "45000.00",
-      "amount_display": "₦45,000"
+      "amount_minor": 4680000,
+      "amount": "46800.00",
+      "amount_display": "₦46,800"
     }
   },
   "limits": {
@@ -721,8 +721,8 @@ The response is a list of plans with their normalized codes, prices, entitlement
     "tier": "team",
     "plan_code": "team",
     "prices": {
-      "USD": 2900,
-      "NGN": 4500000
+      "USD": 3900,
+      "NGN": 4680000
     },
     "limits": {
       "connections": 30,
@@ -937,7 +937,7 @@ The response returns only the fields needed to reconcile the intent and retry sa
   "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "product_type": "subscription",
   "product_code": "team",
-  "expected_amount_minor": 2900,
+  "expected_amount_minor": 3900,
   "currency": "USD",
   "status": "pending",
   "idempotency_key": "purchase:team:2026-06-19T20:27:33Z",
@@ -1068,7 +1068,7 @@ The response is a minimized reconciliation record. It intentionally excludes raw
   "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "product_type": "subscription",
   "product_code": "team",
-  "expected_amount_minor": 2900,
+  "expected_amount_minor": 3900,
   "currency": "USD",
   "status": "checkout_created",
   "paid_at": null,
@@ -1184,7 +1184,7 @@ The response is a list of `PurchaseIntentResponse` entries ordered newest first 
     "workspace_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
     "product_type": "subscription",
     "product_code": "team",
-    "expected_amount_minor": 2900,
+    "expected_amount_minor": 3900,
     "currency": "USD",
     "status": "checkout_created",
     "paid_at": null,
@@ -1710,7 +1710,7 @@ Returns a paginated list of payments for the workspace, ordered by creation date
     "invoice_id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
     "provider": "flutterwave",
     "provider_transaction_id": "FLW-TXN-123456",
-    "amount_minor": 2900,
+    "amount_minor": 3900,
     "currency": "USD",
     "status": "successful",
     "paid_at": "2026-06-21T20:45:00+00:00",
@@ -1812,7 +1812,7 @@ Returns the payment if it exists and belongs to the specified workspace.
   "invoice_id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
   "provider": "flutterwave",
   "provider_transaction_id": "FLW-TXN-123456",
-  "amount_minor": 2900,
+  "amount_minor": 3900,
   "currency": "USD",
   "status": "successful",
   "paid_at": "2026-06-21T20:45:00+00:00",
