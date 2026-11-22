@@ -718,7 +718,7 @@
   "pricing_row_subdomain": "Workspace subdomain",
   "pricing_row_keep_alive": "Keep sleeping databases awake",
   "pricing_row_timeout": "Query time limit",
-  "pricing_row_rows": "Rows per result",
+  "pricing_row_rows": "Rows per streamed result",
   "pricing_row_imports": "Imports at once",
   "pricing_row_import_rows": "Rows per import",
   "pricing_row_monitoring": "Live monitoring",
@@ -734,5 +734,6 @@
   "pricing_row_handpick": "Tables per hand-picked restore",
   "pricing_row_rewind": "Rewind steps",
   "pricing_row_dry_run": "Dry-run a rewind first",
-  "pricing_row_force": "Emergency force-rewind"
+  "pricing_row_force": "Emergency force-rewind",
+  "pricing_row_export_rows": "Rows per table export"
 }

@@ -169,6 +169,11 @@ export const COMPARISON: readonly CompareGroup[] = [
         label: m.pricing_row_rows,
         cells: [50_000, 5_000_000, 20_000_000, 100_000_000],
       },
+      {
+        id: "export-rows",
+        label: m.pricing_row_export_rows,
+        cells: [10_000, 200_000, 500_000, 500_000],
+      },
       { id: "imports", label: m.pricing_row_imports, cells: [1, 3, 5, 10] },
       {
         id: "import-rows",

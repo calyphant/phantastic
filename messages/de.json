@@ -718,7 +718,7 @@
   "pricing_row_subdomain": "Subdomain für den Arbeitsbereich",
   "pricing_row_keep_alive": "Schlafende Datenbanken wach halten",
   "pricing_row_timeout": "Zeitlimit für Abfragen",
-  "pricing_row_rows": "Zeilen pro Ergebnis",
+  "pricing_row_rows": "Zeilen pro gestreamtem Ergebnis",
   "pricing_row_imports": "Gleichzeitige Importe",
   "pricing_row_import_rows": "Zeilen pro Import",
   "pricing_row_monitoring": "Live-Monitoring",
@@ -734,5 +734,6 @@
   "pricing_row_handpick": "Tabellen pro gezielter Wiederherstellung",
   "pricing_row_rewind": "Schritte zum Zurückspulen",
   "pricing_row_dry_run": "Zurückspulen vorher probelaufen",
-  "pricing_row_force": "Notfall-Zurückspulen erzwingen"
+  "pricing_row_force": "Notfall-Zurückspulen erzwingen",
+  "pricing_row_export_rows": "Zeilen pro Tabellenexport"
 }
