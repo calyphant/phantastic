@@ -78,13 +78,16 @@
   --duration-base: 200ms;
   --duration-slow: 300ms;
 
-  /* Layering scale shared by every overlay, so a menu opened inside a drawer sits above it (C25). */
+  /* Layering scale shared by every overlay, so a menu opened inside a drawer sits above it (C25).
+     The overlay primitives in src/lib/components/ui take their layer from here, never a raw
+     number (guarded by z-layers.spec.ts). A dropdown is portaled to <body> and may open from a
+     modal, so it sits above modals; only one is open at a time, so it never covers a later one. */
   --z-base: 0;
   --z-raised: 10;
-  --z-dropdown: 100;
   --z-sticky: 200;
   --z-overlay: 300;
   --z-modal: 400;
+  --z-dropdown: 450;
   --z-toast: 500;
   --z-tooltip: 600;
 

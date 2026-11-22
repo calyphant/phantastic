@@ -31,7 +31,7 @@
 </script>
 
 <header
-  class="sticky top-0 z-(--z-raised) flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3"
+  class="sticky top-0 z-(--z-sticky) flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3"
 >
   <Sidebar.Trigger class="-ml-1" />
   <span aria-hidden="true" class="mr-1 h-4 w-px shrink-0 bg-border"></span>

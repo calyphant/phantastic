@@ -29,7 +29,7 @@ A flight that cannot be cancelled keeps its surface open and says why (C15, C25)
 
 ## Overlays and z-order (C25)
 
-Use the scale in `layout.css`: `--z-base 0`, `raised 10`, `dropdown 100`, `sticky 200`, `overlay 300`, `modal 400`, `toast 500`, `tooltip 600`. A portaled menu opened from inside a drawer or modal must sit above that surface (`portal-menu-invisible-behind-overlay`). Sticky bars take one height variable and opaque full-bleed backgrounds (`sticky-headers-see-through-gaps-and-collision`).
+Use the scale in `layout.css`: `--z-base 0`, `raised 10`, `sticky 200`, `overlay 300`, `modal 400`, `dropdown 450`, `toast 500`, `tooltip 600`. The overlay primitives in `src/lib/components/ui` already take their layer from it (dialog and sheet backdrops `overlay`, their panels `modal`, popover, select and menus `dropdown`, tooltips `tooltip`), and `z-layers.spec.ts` fails on a raw `z-50` or higher. App chrome stays below `overlay`, so every modal covers it (`portal-menu-invisible-behind-overlay`). Sticky bars take one height variable and opaque full-bleed backgrounds (`sticky-headers-see-through-gaps-and-collision`).
 
 ## Every view has states (C24)
 
