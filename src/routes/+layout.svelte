@@ -2,9 +2,10 @@
   import "./layout.css";
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
+  import { invalidateAll } from "$app/navigation";
   import { onMount } from "svelte";
   import { Toaster, toast } from "svelte-sonner";
-  import { keepSessionFresh } from "#lib/api/index.ts";
+  import { keepSessionFresh, onImpersonationEnded } from "#lib/api/index.ts";
   import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
   import { createQueryClient } from "#lib/features/query/client.ts";
   import { NOTICES } from "#lib/notices.ts";
@@ -20,6 +21,10 @@
 
   // Browser only (C19); the returned teardown removes the listener.
   onMount(keepSessionFresh);
+
+  // A staff member's view as another user ended mid-page: reload, so the server answers as them
+  // and nothing on screen keeps showing the other user's data.
+  onMount(() => onImpersonationEnded(() => void invalidateAll()));
 
   // A notice is a code set by the server before a redirect, shown once (task 63). The toaster
   // only exists in the browser, and effects do not run on the server.

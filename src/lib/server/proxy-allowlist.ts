@@ -22,7 +22,21 @@ const ALLOWED: readonly RegExp[] = [
   /^extensions(\/|$)/,
   /^ai\//,
   /^audit(\/|$)/,
+  // Staff routes: the backend refuses anyone who is not a superadmin.
+  /^admin\//,
+  // Support staff (`access-requests`, `session`, `account-recovery`). `session*` is fenced to the
+  // support token in the proxy itself (`supportOnly`).
+  /^support\//,
+  // Workspace settings outside `teams/` (support access, for owners and admins).
+  /^workspaces\//,
 ];
+
+/** Paths that take the support session token and no other (support.md, Authentication). */
+export const supportOnly = (path: string): boolean => /^support\/session(\/|$)/.test(path);
+
+/** Paths that take the staff member's own account token, even while viewing as another user. */
+export const staffOnly = (path: string): boolean =>
+  /^admin\//.test(path) || (/^support\//.test(path) && !supportOnly(path));
 
 /** Whether the browser may call `path` (relative to `/api/v1/`) with this scope. The backend stays the gate. */
 export function isAllowed(path: string, scope: Scope): boolean {

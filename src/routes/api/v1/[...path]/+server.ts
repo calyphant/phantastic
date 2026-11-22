@@ -1,6 +1,6 @@
 import { apiBase, isWorkspaceId, ACCOUNT, WORKSPACE_HEADER, workspace } from "#lib/api/index.ts";
 import { badRequest, envelope, forbiddenOrigin, sameOrigin } from "#lib/server/http.ts";
-import { isAllowed } from "#lib/server/proxy-allowlist.ts";
+import { isAllowed, staffOnly, supportOnly } from "#lib/server/proxy-allowlist.ts";
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 
@@ -21,6 +21,14 @@ const FORWARD_RESPONSE = [
  * through `/api/session/refresh` under a lock and sends the call again. A response body passes
  * through as a stream, so downloads and server-sent events are not buffered. Nothing here logs a
  * request or response body (C8, C9): card fields and customer data pass through unread.
+ *
+ * Three tokens can be held at once, and the path alone decides which one goes (F12):
+ * - `support/session*` carries the support session token and nothing else, and is refused without
+ *   one. The support token goes nowhere else;
+ * - `admin/*` and the rest of `support/*` carry the staff member's own account token, since both
+ *   refuse impersonation tokens;
+ * - everything else carries the viewer's token for the scope: the impersonation token for account
+ *   calls while viewing as another user, and never for a workspace call.
  */
 const handle: RequestHandler = async ({ request, url, params, locals }) => {
   if (request.method !== "GET" && !sameOrigin(request, url)) return forbiddenOrigin();
@@ -34,22 +42,32 @@ const handle: RequestHandler = async ({ request, url, params, locals }) => {
     return json(envelope("not_found", "Not found"), { status: 404 });
   }
 
+  const staffPath = staffOnly(params.path);
+  const supportPath = supportOnly(params.path);
+  // Staff and support routes are account-level; a workspace header there is a mistake, not a scope.
+  if ((staffPath || supportPath) && scope.kind === "workspace") {
+    return json(envelope("not_found", "Not found"), { status: 404 });
+  }
+  const send = supportPath
+    ? locals.session.supportFetch()
+    : staffPath
+      ? locals.session.staffFetch("defer")
+      : locals.session.fetchFor(scope, "defer");
+
   const headers = new Headers();
   for (const name of FORWARD_REQUEST) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  const upstream = await locals.session
-    .fetchFor(scope, "defer")(`${apiBase()}/api/v1/${params.path}${url.search}`, {
-      method: request.method,
-      headers,
-      body: hasBody ? request.body : undefined,
-      // @ts-expect-error `duplex` is required to stream a request body and is missing from the DOM type.
-      duplex: hasBody ? "half" : undefined,
-      signal: request.signal,
-    })
-    .catch(() => null);
+  const upstream = await send(`${apiBase()}/api/v1/${params.path}${url.search}`, {
+    method: request.method,
+    headers,
+    body: hasBody ? request.body : undefined,
+    // @ts-expect-error `duplex` is required to stream a request body and is missing from the DOM type.
+    duplex: hasBody ? "half" : undefined,
+    signal: request.signal,
+  }).catch(() => null);
 
   if (!upstream) {
     return json(envelope("network_error", "API unreachable"), { status: 502 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCOUNT, workspace } from "#lib/api/index.ts";
-import { isAllowed } from "./proxy-allowlist.ts";
+import { isAllowed, staffOnly, supportOnly } from "./proxy-allowlist.ts";
 
 const WS = workspace("0f3c1c7e-5a21-4c0e-9d49-2b1a6f9d8e10");
 
@@ -25,5 +25,31 @@ describe("isAllowed", () => {
 
   it("rejects a workspace scope that is not a uuid", () => {
     expect(isAllowed("connections", workspace("nope"))).toBe(false);
+  });
+
+  it("allows the staff, support and workspace settings prefixes, still refusing traversal", () => {
+    expect(isAllowed("admin/users", ACCOUNT)).toBe(true);
+    expect(isAllowed("support/session", ACCOUNT)).toBe(true);
+    expect(isAllowed("workspaces/abc/support-access", WS)).toBe(true);
+    expect(isAllowed("admin/../auth/login", ACCOUNT)).toBe(false);
+    expect(isAllowed("support/../internal/x", ACCOUNT)).toBe(false);
+    expect(isAllowed("internal/x", ACCOUNT)).toBe(false);
+  });
+});
+
+describe("token fences", () => {
+  it("names support/session and nothing else as support-only", () => {
+    expect(supportOnly("support/session")).toBe(true);
+    expect(supportOnly("support/session/connections")).toBe(true);
+    expect(supportOnly("support/sessions")).toBe(false);
+    expect(supportOnly("support/access-requests")).toBe(false);
+    expect(supportOnly("teams/session")).toBe(false);
+  });
+
+  it("names admin and the rest of support as staff-only", () => {
+    expect(staffOnly("admin/users")).toBe(true);
+    expect(staffOnly("support/access-requests")).toBe(true);
+    expect(staffOnly("support/session")).toBe(false);
+    expect(staffOnly("users/me")).toBe(false);
   });
 });

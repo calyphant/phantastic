@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REFRESH_REQUIRED, SESSION_ENDED, createProxyFetch } from "./proxy-fetch";
+import {
+  IMPERSONATION_ENDED,
+  REFRESH_REQUIRED,
+  SESSION_ENDED,
+  createProxyFetch,
+} from "./proxy-fetch";
 import { ACCOUNT } from "./scope";
 
 const reply = (status: number, body: unknown = null) =>
@@ -8,7 +13,12 @@ const reply = (status: number, body: unknown = null) =>
 const request = (init?: RequestInit) => new Request("https://app.test/api/v1/users/me", init);
 
 function setup(fresh = true, refresh = () => Promise.resolve(reply(204))) {
-  const hooks = { onEnd: vi.fn(), isFresh: vi.fn(() => fresh), refresh: vi.fn(refresh) };
+  const hooks = {
+    onEnd: vi.fn(),
+    onImpersonationEnd: vi.fn(),
+    isFresh: vi.fn(() => fresh),
+    refresh: vi.fn(refresh),
+  };
   return { hooks, proxyFetch: createProxyFetch(hooks) };
 }
 
@@ -109,6 +119,16 @@ describe("createProxyFetch", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(401, { code: "invalid_credentials" })));
     const { hooks, proxyFetch } = setup();
     await proxyFetch(request(), ACCOUNT);
+    expect(hooks.onEnd).not.toHaveBeenCalled();
+    expect(hooks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("reports an ended impersonation without ending the session or refreshing", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(401, { code: IMPERSONATION_ENDED })));
+    const { hooks, proxyFetch } = setup();
+    const response = await proxyFetch(request(), ACCOUNT);
+    expect(response.status).toBe(401);
+    expect(hooks.onImpersonationEnd).toHaveBeenCalledOnce();
     expect(hooks.onEnd).not.toHaveBeenCalled();
     expect(hooks.refresh).not.toHaveBeenCalled();
   });

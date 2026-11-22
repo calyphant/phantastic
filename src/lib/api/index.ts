@@ -23,7 +23,14 @@ export {
   workspace,
   type Scope,
 } from "./scope";
-export { GUEST_SESSION_ENDED, REFRESH_REQUIRED, SESSION_ENDED } from "./proxy-fetch";
+export {
+  GUEST_SESSION_ENDED,
+  IMPERSONATION_ENDED,
+  IMPERSONATION_NO_WORKSPACE,
+  REFRESH_REQUIRED,
+  SESSION_ENDED,
+  SUPPORT_SESSION_ENDED,
+} from "./proxy-fetch";
 export { newIdempotencyKey } from "./idempotency";
 export { redeemShareLink, type ShareRedemption } from "./share";
 export {
@@ -31,6 +38,7 @@ export {
   enterWorkspace,
   keepSessionFresh,
   leaveWorkspace,
+  onImpersonationEnded,
   onSessionEnded,
   openShareLink,
   signIn,
@@ -38,6 +46,7 @@ export {
   type ShareAccess,
 } from "./browser";
 export * from "./auth";
+export * from "./staff";
 export type {
   ApplyMode,
   BackupStatus,

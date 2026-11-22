@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { apiErrorResponse, badRequest, forbiddenOrigin, sameOrigin } from "#lib/server/http.ts";
+import { IMPERSONATION_NO_WORKSPACE } from "#lib/api/index.ts";
+import {
+  apiErrorResponse,
+  badRequest,
+  envelope,
+  forbiddenOrigin,
+  sameOrigin,
+} from "#lib/server/http.ts";
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 
@@ -18,6 +25,15 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
   if (!sameOrigin(request, url)) return forbiddenOrigin();
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return badRequest("invalid_request", "A share link token is required");
+  // Redeeming would spend a use of the link as the staff member while the page shows someone else.
+  if (locals.session.viewingAs()) {
+    return json(
+      envelope(IMPERSONATION_NO_WORKSPACE, "Share links are closed while viewing as another user"),
+      {
+        status: 403,
+      }
+    );
+  }
   try {
     const access = await locals.session.openShareLink(body.data.token, body.data.idempotency_key);
     return json(

@@ -16,7 +16,23 @@ export function onSessionEnded(listener: Listener): () => void {
 
 const notifyEnded = () => sessionEndedListeners.forEach((listener) => listener());
 
-const proxyFetch = createProxyFetch({ onEnd: notifyEnded, isFresh, refresh: refreshSession });
+const impersonationEndedListeners = new Set<Listener>();
+
+/**
+ * Called when a staff member's view as another user has ended. The page on screen still shows that
+ * user, so the listener reloads its data, which the server now answers as the staff member.
+ */
+export function onImpersonationEnded(listener: Listener): () => void {
+  impersonationEndedListeners.add(listener);
+  return () => impersonationEndedListeners.delete(listener);
+}
+
+const proxyFetch = createProxyFetch({
+  onEnd: notifyEnded,
+  onImpersonationEnd: () => impersonationEndedListeners.forEach((listener) => listener()),
+  isFresh,
+  refresh: refreshSession,
+});
 
 const clients = new Map<string, Client>();
 /** The scopes this tab has called with, which are the ones worth keeping fresh. */
