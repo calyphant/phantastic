@@ -10,7 +10,9 @@ test("the page is English by default and the document language says so", async (
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(
-    page.getByRole("heading", { name: "Change your database without holding your breath." })
+    page.getByRole("heading", {
+      name: "The PostgreSQL workspace for teams that move fast and break nothing",
+    })
   ).toBeVisible();
 });
 
@@ -23,7 +25,9 @@ test("the switcher moves to the German URL and translates server rendered text",
   await expect(page).toHaveURL(/\/de\/?$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(
-    page.getByRole("heading", { name: "Ändere deine Datenbank, ohne die Luft anzuhalten." })
+    page.getByRole("heading", {
+      name: "Der PostgreSQL-Arbeitsplatz für Teams, die schnell sind und nichts kaputt machen",
+    })
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "DE, Deutsch. Sprache ändern" })).toHaveText("DE");
 });

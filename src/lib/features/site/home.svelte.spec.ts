@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Home from "../../../routes/(site)/+page.svelte";
-import { SITE_DOMAINS } from "./domains.ts";
+import { SITE_CHAPTERS, SITE_DOMAINS } from "./domains.ts";
 import { reveal } from "./reveal.ts";
 
 afterEach(() => {
@@ -13,13 +13,16 @@ afterEach(() => {
 });
 
 describe("home page", () => {
-  it("tells the domains in the agreed sequence, each with its headline", async () => {
+  it("tells the domains in the agreed sequence, two to a chapter", async () => {
     render(Home);
-    const headings = page.getByRole("heading", { level: 3 }).all();
-    const texts = headings.map((heading) => heading.element().textContent?.trim());
-    expect(texts.slice(0, SITE_DOMAINS.length)).toEqual(
-      SITE_DOMAINS.map((domain) => domain.headline())
-    );
+    const names = new Set(SITE_DOMAINS.map((domain) => domain.name()));
+    const told = page
+      .getByRole("heading", { level: 3 })
+      .all()
+      .map((heading) => heading.element().textContent?.trim() ?? "")
+      .filter((text) => names.has(text));
+    expect(told).toEqual(SITE_DOMAINS.map((domain) => domain.name()));
+    expect(SITE_CHAPTERS.flatMap((chapter) => chapter.domains)).toEqual(SITE_DOMAINS);
   });
 
   it("offers no link to a domain page or sign-up page this build does not have", async () => {
@@ -27,7 +30,7 @@ describe("home page", () => {
     // The domain pages and /register are later slices; until they land the page links nowhere
     // but its own sections.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#product"]);
+    expect(hrefs).toEqual(["#security"]);
   });
 
   it.each(["light", "dark"])("passes axe in %s mode", async (mode) => {

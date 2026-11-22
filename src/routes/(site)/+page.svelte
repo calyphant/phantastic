@@ -1,20 +1,48 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
-  import UndoIcon from "@lucide/svelte/icons/undo-2";
-  import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
+  import PlusIcon from "@lucide/svelte/icons/plus";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
-  import { SIGN_UP, SITE_DOMAINS, SITE_SECURITY } from "#lib/features/site/domains.ts";
+  import { SIGN_IN, SIGN_UP, SITE_CHAPTERS, SITE_SECURITY } from "#lib/features/site/domains.ts";
+  import Figure from "#lib/features/site/Figure.svelte";
+  import AnswersMock from "#lib/features/site/mocks/AnswersMock.svelte";
+  import ChangesMock from "#lib/features/site/mocks/ChangesMock.svelte";
+  import HeroMock from "#lib/features/site/mocks/HeroMock.svelte";
+  import KeepingMock from "#lib/features/site/mocks/KeepingMock.svelte";
+  import StructureMock from "#lib/features/site/mocks/StructureMock.svelte";
   import { reveal } from "#lib/features/site/reveal.ts";
   import { m } from "#paraglide/messages.js";
 
-  // A domain's "more" link and the sign-up calls appear once their pages exist (F1, no 404s).
-  const signUp = pageExists(SIGN_UP) ? pathOf(SIGN_UP, {}) : null;
-  const domains = SITE_DOMAINS.map((domain, index) => ({
-    ...domain,
-    step: String(index + 1).padStart(2, "0"),
-    href: pageExists(domain.route) ? pathOf(domain.route, {}) : null,
-  }));
+  // A domain's "more" link and the sign-in calls appear once their pages exist (F1, no 404s).
+  const link = (route: Parameters<typeof pageExists>[0]) =>
+    pageExists(route) ? pathOf(route, {}) : null;
+  const signIn = link(SIGN_IN);
+  const signUp = link(SIGN_UP);
+
+  const MOCKS = {
+    structure: StructureMock,
+    changes: ChangesMock,
+    answers: AnswersMock,
+    keeping: KeepingMock,
+  } as const;
+
+  // The hosts the connection test recognises by name (connections.md, "Cloud Providers").
+  const PROVIDERS = [
+    "Neon",
+    "Supabase",
+    "Railway",
+    "Render",
+    "Amazon RDS",
+    "Google Cloud SQL",
+    "Azure",
+    "Aiven",
+  ];
+
+  const FIGURES = [
+    { kind: "preview", title: m.home_fig_preview_title, body: m.home_fig_preview_body },
+    { kind: "reverse", title: m.home_fig_reverse_title, body: m.home_fig_reverse_body },
+    { kind: "private", title: m.home_fig_private_title, body: m.home_fig_private_body },
+  ] as const;
 </script>
 
 <svelte:head>
@@ -22,163 +50,196 @@
   <meta name="description" content={m.home_description()} />
 </svelte:head>
 
-<!-- Hero: the promise, then a still of the moment it is about. -->
-<section class="relative overflow-hidden border-b">
-  <div
-    class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,var(--brand-subtle),transparent)]"
-    aria-hidden="true"
-  ></div>
-  <div
-    class="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [mask-image:linear-gradient(to_bottom,black,transparent_75%)] bg-[size:56px_56px] opacity-60"
-    aria-hidden="true"
-  ></div>
-
-  <div class="relative mx-auto max-w-6xl px-4 pt-20 pb-16 sm:px-6 sm:pt-28">
-    <div class="mx-auto max-w-3xl text-center">
-      <p
-        class="inline-flex items-center gap-2 rounded-full border bg-surface px-3 py-1 text-xs font-medium text-text-secondary shadow-xs"
-      >
-        <span class="size-1.5 rounded-full bg-brand" aria-hidden="true"></span>
-        {m.home_eyebrow()}
-      </p>
-      <h1
-        class="mt-6 text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl"
-      >
-        {m.home_heading()}
-      </h1>
-      <p class="mx-auto mt-6 max-w-2xl text-base text-pretty text-text-secondary sm:text-lg">
-        {m.home_lead()}
-      </p>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        {#if signUp}
-          <Button href={signUp} size="lg">{m.site_get_started()}</Button>
-        {/if}
-        <Button href="#product" variant="outline" size="lg">
-          {m.home_cta_tour()}
-          <ArrowRightIcon aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-
-    <figure
-      class="mx-auto mt-16 max-w-2xl rounded-xl border bg-surface p-1.5 shadow-[var(--elevation-xl)]"
-      aria-label={m.home_demo_label()}
+<!-- Hero: the promise on the left, then the console itself. -->
+<section class="relative overflow-hidden">
+  <div class="mx-auto max-w-6xl px-4 pt-24 sm:px-6 sm:pt-36">
+    <h1
+      class="max-w-4xl text-[40px] leading-[1.04] font-medium tracking-[-0.035em] text-balance sm:text-[64px]"
     >
-      <div class="rounded-lg border bg-background" aria-hidden="true">
-        <div class="flex items-center gap-1.5 border-b px-3 py-2.5">
-          <span class="size-2.5 rounded-full bg-border-strong"></span>
-          <span class="size-2.5 rounded-full bg-border-strong"></span>
-          <span class="size-2.5 rounded-full bg-border-strong"></span>
-        </div>
-        <div class="space-y-4 p-5 text-left">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="font-medium">{m.home_demo_title()}</p>
-            <RiskBadge level="destructive" />
-          </div>
-          <pre
-            class="overflow-x-auto rounded-md border bg-surface-subtle px-3 py-2.5 font-mono text-[13px] leading-relaxed"><span
-              class="text-text-secondary">ALTER TABLE</span
-            > users
-  <span class="text-text-secondary">DROP COLUMN</span> legacy_email;</pre>
-          <p class="text-sm text-text-secondary">{m.home_demo_reach()}</p>
-          <div class="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-            {m.home_demo_note()}
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <UndoIcon class="size-3.5" />
-              {m.home_demo_tracked()}
-            </span>
-            <span class="flex gap-2">
-              <span class="rounded-md border px-3 py-1.5 text-sm font-medium">
-                {m.home_demo_cancel()}
-              </span>
-              <!-- Still waiting on the typed name, so tinted rather than filled. -->
-              <span
-                class="rounded-md border border-error-border bg-error-subtle px-3 py-1.5 text-sm font-medium text-foreground"
-              >
-                {m.home_demo_confirm()}
-              </span>
-            </span>
-          </div>
-        </div>
+      {m.home_heading()}
+    </h1>
+    <div class="mt-6 flex flex-wrap items-end justify-between gap-6">
+      <p class="max-w-xl text-[17px] text-text-secondary">{m.home_lead()}</p>
+      <a
+        href="#security"
+        class="group inline-flex items-center gap-1.5 text-[13px] text-text-secondary hover:text-foreground"
+      >
+        {m.home_hero_aside()}
+        <ArrowRightIcon
+          class="size-3.5 transition-transform group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </a>
+    </div>
+    {#if signUp || signIn}
+      <div class="mt-8 flex flex-wrap gap-3">
+        {#if signUp}<Button href={signUp} class="rounded-full px-4">{m.site_get_started()}</Button
+          >{/if}
+        {#if signIn}
+          <Button href={signIn} variant="outline" class="rounded-full px-4"
+            >{m.site_sign_in()}</Button
+          >
+        {/if}
       </div>
+    {/if}
+  </div>
+
+  <div class="relative mt-16 sm:mt-20">
+    <!-- A band of light behind the lower half of the window, as if it sat on a lit surface. -->
+    <div
+      class="pointer-events-none absolute inset-x-0 top-1/3 bottom-0 bg-[linear-gradient(to_bottom,transparent,var(--surface-subtle)_60%,var(--surface-subtle))]"
+      aria-hidden="true"
+    ></div>
+    <figure
+      class="relative mx-auto max-w-[1280px] px-4 pb-20 sm:px-6"
+      aria-label={m.home_hero_label()}
+      {@attach reveal()}
+    >
+      <HeroMock />
     </figure>
   </div>
 </section>
 
-<!-- The product, one domain after another, in the order a database meets them. -->
-<section id="product" class="scroll-mt-14 border-b">
-  <div class="mx-auto grid max-w-6xl gap-12 px-4 py-24 sm:px-6 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
-    <div class="lg:sticky lg:top-28 lg:self-start">
-      <p class="text-sm font-medium text-primary">{m.home_product_eyebrow()}</p>
-      <h2 class="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-        {m.home_product_heading()}
-      </h2>
-      <p class="mt-4 text-text-secondary">{m.home_product_lead()}</p>
-    </div>
+<!-- The hosts it works with, as plain names. -->
+<section class="border-y">
+  <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <ul class="flex flex-wrap items-center justify-between gap-x-10 gap-y-6">
+      {#each PROVIDERS as provider (provider)}
+        <li class="text-[15px] font-semibold tracking-tight whitespace-nowrap text-text-secondary">
+          {provider}
+        </li>
+      {/each}
+    </ul>
+    <p class="mt-8 font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+      {m.home_providers()}
+    </p>
+  </div>
+</section>
 
-    <ol class="divide-y border-y">
-      {#each domains as domain (domain.id)}
-        <li {@attach reveal()} class="group grid grid-cols-[auto_1fr] gap-x-5 py-8">
-          <span class="pt-0.5 font-mono text-xs text-muted-foreground tabular-nums"
-            >{domain.step}</span
-          >
-          <div>
-            <p class="flex items-center gap-2 text-sm font-medium text-text-secondary">
-              <domain.icon class="size-4 text-brand" aria-hidden="true" />
-              {domain.name()}
-            </p>
-            <h3 class="mt-2 text-xl font-semibold tracking-tight">{domain.headline()}</h3>
-            <p class="mt-2 max-w-prose text-text-secondary">{domain.body()}</p>
-            {#if domain.href}
-              <a
-                href={domain.href}
-                class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                {m.home_learn_more({ domain: domain.name() })}
-                <ArrowRightIcon
-                  class="size-3.5 transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </a>
-            {/if}
-          </div>
+<!-- The statement, then three figures for the ideas under every part. -->
+<section>
+  <div class="mx-auto max-w-6xl px-4 py-28 sm:px-6">
+    <h2
+      class="max-w-4xl text-[28px] leading-[1.15] font-medium tracking-[-0.025em] sm:text-[40px]"
+      {@attach reveal()}
+    >
+      {m.home_statement_lead()}
+      <span class="text-text-secondary">{m.home_statement_rest()}</span>
+    </h2>
+    <ol class="mt-20 grid sm:grid-cols-3 sm:divide-x">
+      {#each FIGURES as figure, index (figure.kind)}
+        <li class="py-6 sm:px-8 sm:first:pl-0 sm:last:pr-0" {@attach reveal(index * 100)}>
+          <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+            {m.home_fig({ n: `0.${index + 1}` })}
+          </p>
+          <Figure kind={figure.kind} />
+          <h3 class="mt-6 text-[15px] font-medium">{figure.title()}</h3>
+          <p class="mt-2 text-[14px] text-text-secondary">{figure.body()}</p>
         </li>
       {/each}
     </ol>
   </div>
 </section>
 
-<!-- Security runs through every domain, so it closes the tour rather than joining it. -->
-<section id="security" class="scroll-mt-14 border-b bg-surface-subtle">
-  <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6">
-    <div class="max-w-2xl" {@attach reveal()}>
-      <p class="text-sm font-medium text-primary">{m.home_security_eyebrow()}</p>
-      <h2 class="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+<!-- The product, two domains to a chapter, in the agreed sequence. -->
+{#each SITE_CHAPTERS as chapter (chapter.id)}
+  {@const Mock = MOCKS[chapter.id]}
+  <section id={chapter.id} class="scroll-mt-16 border-t">
+    <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32">
+      <div class="grid gap-6 md:grid-cols-2 md:gap-16" {@attach reveal()}>
+        <h2
+          class="max-w-md text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]"
+        >
+          {chapter.title()}
+        </h2>
+        <p class="text-[18px] leading-relaxed text-text-secondary sm:text-[20px]">
+          {chapter.body()}
+        </p>
+      </div>
+
+      <!-- The mock sits on a lit stage that fades out at its edges, so it reads as a window
+           into the product rather than a card on the page. -->
+      <figure
+        class="relative mt-16 rounded-2xl border bg-[radial-gradient(ellipse_80%_70%_at_50%_0%,var(--surface-subtle),transparent)] p-4 sm:p-10"
+        aria-label={chapter.label()}
+        {@attach reveal(80)}
+      >
+        <Mock />
+      </figure>
+
+      <div class="mt-14 grid gap-6 border-t pt-8 md:grid-cols-2 md:gap-16">
+        <p class="text-[13px] text-text-secondary">{m.home_features()}</p>
+        <ul class="grid gap-8 sm:grid-cols-2 sm:divide-x">
+          {#each chapter.domains as domain (domain.id)}
+            {@const href = link(domain.route)}
+            <li class="sm:px-6 sm:first:pl-0" {@attach reveal(120)}>
+              <h3 class="flex items-center gap-1.5 text-[14px] font-medium">
+                <domain.icon class="size-3.5 text-text-secondary" aria-hidden="true" />
+                {#if href}
+                  <a {href} class="group inline-flex items-center gap-1 hover:underline">
+                    {domain.name()}
+                    <PlusIcon class="size-3 text-text-secondary" aria-hidden="true" />
+                    <span class="sr-only">{m.home_learn_more({ domain: domain.name() })}</span>
+                  </a>
+                {:else}
+                  {domain.name()}
+                {/if}
+              </h3>
+              <p class="mt-2 text-[14px] font-medium">{domain.headline()}</p>
+              <p class="mt-1 text-[13px] text-text-secondary">{domain.body()}</p>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </div>
+  </section>
+{/each}
+
+<!-- Security runs through every chapter, so it closes the tour rather than joining it. -->
+<section id="security" class="scroll-mt-16 border-t">
+  <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 sm:py-32">
+    <div class="grid gap-6 md:grid-cols-2 md:gap-16" {@attach reveal()}>
+      <h2 class="max-w-md text-[36px] leading-[1.05] font-medium tracking-[-0.03em] sm:text-[48px]">
         {m.home_security_heading()}
       </h2>
-      <p class="mt-4 text-text-secondary">{m.home_security_lead()}</p>
+      <p class="text-[18px] leading-relaxed text-text-secondary sm:text-[20px]">
+        {m.home_security_lead()}
+      </p>
     </div>
-    <ul class="mt-12 grid gap-4 sm:grid-cols-2">
+    <ul
+      class="mt-16 grid overflow-hidden rounded-xl border bg-surface sm:grid-cols-2 lg:grid-cols-4"
+    >
       {#each SITE_SECURITY as point, index (point.id)}
-        <li {@attach reveal(index * 80)} class="rounded-xl border bg-surface p-6 shadow-xs">
-          <point.icon class="size-5 text-brand" aria-hidden="true" />
-          <h3 class="mt-4 font-semibold tracking-tight">{point.title()}</h3>
-          <p class="mt-2 text-sm text-text-secondary">{point.body()}</p>
+        <li
+          class="border-b p-6 last:border-b-0 lg:border-r lg:border-b-0 lg:last:border-r-0 sm:[&:nth-child(odd)]:border-r"
+          {@attach reveal(index * 80)}
+        >
+          <point.icon class="size-5 text-text-secondary" aria-hidden="true" />
+          <h3 class="mt-8 text-[15px] font-medium">{point.title()}</h3>
+          <p class="mt-2 text-[13px] leading-relaxed text-text-secondary">{point.body()}</p>
         </li>
       {/each}
     </ul>
   </div>
 </section>
 
-<section>
-  <div class="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6" {@attach reveal()}>
-    <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{m.home_close_heading()}</h2>
-    <p class="mx-auto mt-4 max-w-xl text-text-secondary">{m.home_close_lead()}</p>
-    {#if signUp}
-      <div class="mt-8">
-        <Button href={signUp} size="lg">{m.site_get_started()}</Button>
+<section class="border-t">
+  <div class="mx-auto max-w-6xl px-4 py-32 text-center sm:px-6 sm:py-40" {@attach reveal()}>
+    <h2
+      class="mx-auto max-w-3xl text-[40px] leading-[1.05] font-medium tracking-[-0.035em] text-balance sm:text-[64px]"
+    >
+      {m.home_close_heading()}
+    </h2>
+    <p class="mx-auto mt-5 max-w-xl text-[17px] text-text-secondary">{m.home_close_lead()}</p>
+    {#if signUp || signIn}
+      <div class="mt-10 flex justify-center gap-3">
+        {#if signUp}<Button href={signUp} class="rounded-full px-4">{m.site_get_started()}</Button
+          >{/if}
+        {#if signIn}
+          <Button href={signIn} variant="outline" class="rounded-full px-4"
+            >{m.site_sign_in()}</Button
+          >
+        {/if}
       </div>
     {/if}
   </div>

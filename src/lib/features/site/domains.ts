@@ -28,8 +28,8 @@ export interface SiteDomain {
 }
 
 /**
- * The domains in the order the home page tells them (`plan/marketing/usp-candidates.md`). Each
- * line is a picked selling point, worded as a benefit.
+ * The domains in the order the home page tells them (`plan/marketing/usp-candidates.md`), two to a
+ * chapter. Each line is a picked selling point, worded as a benefit.
  */
 export const SITE_DOMAINS: readonly SiteDomain[] = [
   {
@@ -95,6 +95,53 @@ export const SITE_DOMAINS: readonly SiteDomain[] = [
     name: m.home_connections_name,
     headline: m.home_connections_headline,
     body: m.home_connections_body,
+  },
+];
+
+/** A chapter of the home page: two domains, told together, in the sequence above. */
+export interface SiteChapter {
+  id: "structure" | "changes" | "answers" | "keeping";
+  title: () => string;
+  body: () => string;
+  /** Names the chapter's illustration for assistive technology. */
+  label: () => string;
+  domains: readonly [SiteDomain, SiteDomain];
+}
+
+const domain = (id: string): SiteDomain => {
+  const found = SITE_DOMAINS.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`unknown site domain "${id}"`);
+  return found;
+};
+
+export const SITE_CHAPTERS: readonly SiteChapter[] = [
+  {
+    id: "structure",
+    title: m.home_ch_structure_title,
+    body: m.home_ch_structure_body,
+    label: m.home_ch_structure_label,
+    domains: [domain("schema"), domain("tables")],
+  },
+  {
+    id: "changes",
+    title: m.home_ch_changes_title,
+    body: m.home_ch_changes_body,
+    label: m.home_ch_changes_label,
+    domains: [domain("migrations"), domain("monitoring")],
+  },
+  {
+    id: "answers",
+    title: m.home_ch_answers_title,
+    body: m.home_ch_answers_body,
+    label: m.home_ch_answers_label,
+    domains: [domain("ai"), domain("query")],
+  },
+  {
+    id: "keeping",
+    title: m.home_ch_keeping_title,
+    body: m.home_ch_keeping_body,
+    label: m.home_ch_keeping_label,
+    domains: [domain("backups"), domain("connections")],
   },
 ];
 
