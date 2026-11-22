@@ -205,12 +205,12 @@ Updating lets a person change the display name, the default working schema, and 
 
 Every query runs with a row cap and a time limit that scale by billing tier:
 
-| Tier | Query timeout | Row cap on a stream/export | Concurrent imports | Rows per import job |
-|---|---|---|---|---|
-| Free (Explorer) | 60 seconds | 50,000 | 1 | 10,000 |
-| Team | 300 seconds | 5,000,000 | 3 | 500,000 |
-| Business | 600 seconds | 20,000,000 | 5 | 2,000,000 |
-| Enterprise | 1,200 seconds | 100,000,000 | 10 | 10,000,000 |
+| Tier | Query timeout | Row cap on a stream | Row cap on a table export (CSV/JSON) | Concurrent imports | Rows per import job |
+|---|---|---|---|---|---|
+| Free (Explorer) | 60 seconds | 50,000 | 10,000 | 1 | 10,000 |
+| Team | 300 seconds | 5,000,000 | 200,000 | 3 | 500,000 |
+| Business | 600 seconds | 20,000,000 | 500,000 | 5 | 2,000,000 |
+| Enterprise | 1,200 seconds | 100,000,000 | 500,000 | 10 | 10,000,000 |
 
 An absolute ceiling of 300 seconds applies to a plain query no matter what the tier says (streamed queries get a separate, longer 600-second ceiling, reflecting that they're expected to run longer by nature). A flagged account (see the abuse tripwire below) gets slammed down to a 5-second timeout and a 100-row cap regardless of tier or any of the numbers above. On the highest tier, an individual person's timeout and row cap can also be manually overridden by an administrator, taking priority over the tier defaults.
 
