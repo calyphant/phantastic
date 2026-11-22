@@ -1,5 +1,8 @@
 <script lang="ts">
   import "./layout.css";
+  import faviconDark from "#lib/assets/favicon-dark.ico";
+  import faviconLight from "#lib/assets/favicon-light.ico";
+  import favicon from "#lib/assets/favicon.svg";
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
   import { invalidateAll } from "$app/navigation";
@@ -29,6 +32,13 @@
     if (data.notice) toast.warning(NOTICES[data.notice]());
   });
 </script>
+
+<svelte:head>
+  <!-- The mark as a vector for browsers that take one, and the per-theme icons for the rest. -->
+  <link rel="icon" href={favicon} type="image/svg+xml" />
+  <link rel="icon" href={faviconLight} sizes="any" media="(prefers-color-scheme: light)" />
+  <link rel="icon" href={faviconDark} sizes="any" media="(prefers-color-scheme: dark)" />
+</svelte:head>
 
 <ModeWatcher />
 <Toaster />
