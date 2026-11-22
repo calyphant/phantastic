@@ -47,6 +47,7 @@ export {
 } from "./browser";
 export * from "./auth";
 export * from "./staff";
+export { getConnection } from "./connections";
 export type {
   ApplyMode,
   BackupStatus,

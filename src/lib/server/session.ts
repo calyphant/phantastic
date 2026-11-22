@@ -200,6 +200,7 @@ export class Session {
   #inflight = new Map<string, Promise<Refreshed>>();
   #clients = new Map<string, Client>();
   #user: Promise<UserResponse | null> | null = null;
+  #staffUser: Promise<UserResponse | null> | null = null;
   #ended = false;
 
   constructor(cookies: Cookies, fetchFn: typeof fetch) {
@@ -652,6 +653,29 @@ export class Session {
       // render. Cookies stay as they are: only a revoked token clears them.
       return null;
     }
+  }
+
+  /**
+   * The signed-in person themselves, even while they view as someone else: `user()` is then the
+   * viewed user, who is never a superadmin, so staff guards read this. Memoised for the request.
+   */
+  staffUser(): Promise<UserResponse | null> {
+    if (!this.viewingAs()) return this.user();
+    this.#staffUser ??=
+      this.#cookies.get(COOKIES.refresh) || this.#cookies.get(COOKIES.account)
+        ? getMe(this.staffClient()).catch(() => null)
+        : Promise.resolve(null);
+    return this.#staffUser;
+  }
+
+  /**
+   * How this browser reaches a workspace right now: the person's own membership, a share-link guest
+   * session, or not at all. Call it after `ensure`, which is what mints or renews the token.
+   */
+  workspaceAccess(workspaceId: string): "member" | "guest" | null {
+    if (this.viewingAs()) return null;
+    const credential = this.#peek(workspace(workspaceId));
+    return credential === null ? null : credential.guest ? "guest" : "member";
   }
 
   /** Sign out: the API call may fail, the cookies go regardless. */
