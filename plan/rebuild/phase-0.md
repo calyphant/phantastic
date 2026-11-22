@@ -297,6 +297,7 @@ What the new contract changed in this plan:
     - Input: signed out on `/workspaces`, onboarding incomplete, a non-member on `/w/<id>`, a malformed workspace id, a missing connection, a non-staff user on `/admin`, and `/admin/support/session` without the cookie.
     - Expected: `/login?next=/workspaces`, `/welcome`, `/workspaces` with a notice, a 404, the connections page with a notice, a 404, and `/admin/support/access`.
     - Validates: 63, 70 to 73, and 86.
+    - Status: passed against temporary stub pages in commit `dd060e5` and removed after, since Phase 0 has no pages in the guarded areas. The first Phase 1 slice that adds the area's pages restores the suite with `git show dd060e5:e2e/guards.e2e.ts` and runs it against the real pages.
 94. **Run** `can.spec.ts` with an unknown role and a missing `capabilities`.
     - Expected: every write is blocked and every read is allowed.
     - Validates: 20 and 87.
@@ -316,6 +317,7 @@ What the new contract changed in this plan:
 99. **Run** shell e2e `e2e/shell.e2e.ts` at 1440, 900 and 390 px with axe.
     - Expected: a rail at 1440 px, a drawer at 900 px and below, the sidebar swapped on entering a connection, a bottom sheet for the panel at 390 px, no horizontal scroll, and axe clean.
     - Validates: 74 to 78 and 80 to 82.
+    - Status: passed against temporary stub pages in commit `dd060e5` and removed after, since Phase 0 has no pages in the guarded areas. The first Phase 1 slice that adds the area's pages restores the suite with `git show dd060e5:e2e/shell.e2e.ts` and runs it against the real pages.
 100.  **Run** the whole suite: `pnpm check`, `pnpm lint`, `pnpm knip`, `pnpm test:unit`, `pnpm test:e2e`, `pnpm check:i18n` and `pnpm routes:check`.
       - Expected: all green, and knip reports nothing unused.
       - Validates: every task.

@@ -5,7 +5,7 @@ import { signedInUser } from "#lib/testing/api/fixtures/users.ts";
 // Signs in through the console's own session endpoint against the mocked API (F15), so the
 // cookies land the way they do for a person: httpOnly, set by the server.
 
-export async function signIn(
+async function signIn(
   request: APIRequestContext,
   baseURL: string,
   email: string = signedInUser.email
