@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { handle, op, problem, sessionFresh } from "#lib/testing/api/handlers.ts";
@@ -70,6 +70,34 @@ describe("InviteDialog", () => {
     release();
     await expect.element(page.getByTestId("invite-link")).toBeVisible();
     expect(sent).toBe(1);
+  });
+
+  it("stays open while the invite is in flight, then shows the link (C25)", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      handle(op.inviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePost, async () => {
+        await gate;
+        return new HttpResponse(
+          JSON.stringify({
+            email: "x@example.org",
+            expires_at: "2026-12-01T00:00:00Z",
+            token: "tok-1",
+          }),
+          { status: 201, headers: { "content-type": "application/json" } }
+        );
+      })
+    );
+    render(Fixture, { workspaceId: WS, myRole: "owner" });
+    await open("x@example.org");
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await expect.element(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await expect.element(page.getByTestId("dialog-busy")).toBeVisible();
+    release();
+    await expect.element(page.getByTestId("invite-link")).toBeVisible();
+    await expect.element(page.getByTestId("dialog-busy")).not.toBeInTheDocument();
   });
 
   it("opens the plan prompt on the member limit", async () => {

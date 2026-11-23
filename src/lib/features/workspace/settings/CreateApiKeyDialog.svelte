@@ -48,6 +48,9 @@
   let formError = $state<string | null>(null);
   let created = $state<ApiKeyCreatedResponse | null>(null);
   let confirming = $state(false);
+  // A close asked for while the key is being created is refused (C25): closing would drop the
+  // only answer that carries the secret. The note says why until the flight ends.
+  let blocked = $state(false);
 
   const create = createIntentMutation(
     (body: { name: string; scope: ApiKeyScope; expires_at: string | null }) =>
@@ -66,8 +69,13 @@
     create.reset();
   }
 
-  /** The dialog may close only once a shown key is confirmed saved. */
+  /** The dialog may close only once a shown key is confirmed saved, and never mid-flight. */
   function onOpenChange(next: boolean) {
+    if (!next && create.pending) {
+      blocked = true;
+      return;
+    }
+    blocked = false;
     if (!next && created && !confirming) {
       confirming = true;
       open = true;
@@ -189,6 +197,11 @@
         </div>
         {#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
       </form>
+      {#if blocked && create.pending}
+        <p role="status" class="text-sm text-text-secondary" data-testid="dialog-busy">
+          {m.dialog_busy()}
+        </p>
+      {/if}
       <Dialog.Footer>
         <Dialog.Close>
           {#snippet child({ props })}

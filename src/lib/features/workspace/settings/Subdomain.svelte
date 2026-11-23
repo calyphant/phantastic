@@ -11,6 +11,7 @@
     type WorkspaceResolveResponse,
   } from "#lib/api/index.ts";
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
+  import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import Section from "#lib/components/page/Section.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -25,6 +26,8 @@
 
   // The subdomain (task 37). Once set it is read-only: only support changes it (teams.md). With
   // none, an owner on Team and above chooses "Choose for me" (`null`) or a label of 3 to 48.
+  // Because it cannot be undone from here, the form only validates; the request is sent from a
+  // confirmation that names what will be set (C39).
 
   let {
     workspaceId,
@@ -47,6 +50,9 @@
   let label = $state("");
   let fieldError = $state<string | null>(null);
   let formError = $state<string | null>(null);
+  let confirming = $state(false);
+  /** The value the confirmation was opened for, so an edit behind it cannot change what is sent. */
+  let pendingSubdomain = $state<string | null>(null);
 
   const set = createIntentMutation(
     (subdomain: string | null) =>
@@ -58,7 +64,7 @@
     }
   );
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
     if (set.pending) return;
     formError = null;
@@ -68,6 +74,13 @@
       return;
     }
     fieldError = null;
+    pendingSubdomain = subdomain;
+    confirming = true;
+  }
+
+  /** Sends the confirmed value. A refusal closes the confirmation and is shown on the form. */
+  async function apply() {
+    const subdomain = pendingSubdomain;
     try {
       const answer = await set.submit(subdomain);
       toast.success(m.subdomain_saved({ label: answer.subdomain ?? "" }));
@@ -81,7 +94,7 @@
       }
       const text = workspaceErrorText(error, { operation: "mutation", fields: ["subdomain"] });
       if (
-        mode === "custom" &&
+        subdomain !== null &&
         isApiError(error) &&
         (error.status === 409 || error.status === 422)
       ) {
@@ -152,3 +165,13 @@
     {/if}
   {/snippet}
 </Section>
+
+<ConfirmDialog
+  bind:open={confirming}
+  title={m.subdomain_confirm_title()}
+  target={pendingSubdomain ?? m.subdomain_auto()}
+  consequence={m.subdomain_once()}
+  confirmLabel={m.subdomain_save()}
+  destructive={false}
+  onConfirm={apply}
+/>

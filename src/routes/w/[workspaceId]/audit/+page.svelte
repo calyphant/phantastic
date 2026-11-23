@@ -7,7 +7,7 @@
   } from "@internationalized/date";
   import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
-  import { goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import type { AuditEntry, AuditPage, WorkspaceMemberItem } from "#lib/api/index.ts";
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
   import CodeView from "#lib/components/code/CodeView.svelte";
@@ -25,7 +25,12 @@
     isSupportEntry,
     renderEntry,
   } from "#lib/features/workspace/audit/entries.ts";
-  import { RESOURCE_TYPES, searchOf } from "#lib/features/workspace/audit/filters.ts";
+  import {
+    AUDIT_MAX_ROWS,
+    RESOURCE_TYPES,
+    auditCapped,
+    searchOf,
+  } from "#lib/features/workspace/audit/filters.ts";
   import { auditQuery } from "#lib/features/workspace/audit/queries.ts";
   import { membersQuery } from "#lib/features/workspace/members/queries.ts";
   import { workspaceMessages } from "#lib/features/workspace/messages.ts";
@@ -55,12 +60,21 @@
   );
 
   // The form's draft, starting from the URL's filters; applying writes it back to the URL,
-  // which the load reads.
+  // which the load reads. Every navigation (back, forward, a link) reseeds it from the URL, so
+  // the form never shows a filter the list is not using (C3).
   const initial = untrack(() => data.filters);
   let action = $state(initial.action ?? "");
   let resource = $state(initial.resource_type ?? "");
   let actor = $state(initial.actor_id ?? "");
   let since = $state<CalendarDate | undefined>(dayOf(initial.since));
+
+  afterNavigate(() => {
+    const filters = data.filters;
+    action = filters.action ?? "";
+    resource = filters.resource_type ?? "";
+    actor = filters.actor_id ?? "";
+    since = dayOf(filters.since);
+  });
 
   /** The local day of an ISO timestamp from the URL; a malformed one is no filter. */
   function dayOf(iso: string | null | undefined): CalendarDate | undefined {
@@ -250,6 +264,10 @@
     >
       {log.isFetchingNextPage ? m.auditpage_loading_more() : m.auditpage_more()}
     </Button>
+  {:else if log.status === "success" && log.data && auditCapped(log.data.pages)}
+    <p class="text-sm text-text-secondary" data-testid="audit-capped">
+      {m.auditpage_capped({ count: AUDIT_MAX_ROWS })}
+    </p>
   {:else if log.status === "success" && rows.length > 0}
     <p class="text-sm text-text-secondary" data-testid="audit-end">{m.auditpage_end()}</p>
   {/if}

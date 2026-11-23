@@ -34,27 +34,41 @@ test("rename, including a name that does not change", async ({ page, signedIn })
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Renamed workspace");
 });
 
-test("a subdomain is refused for the tier, taken, then set and locked", async ({
+test("a subdomain is confirmed first, refused for the tier, taken, then set and locked", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
   await page.goto(general(workspaces.owner.id));
+  // The subdomain cannot be changed once set (C39): the form asks before it sends anything.
+  const form = page.getByRole("main");
+  const set = async () => {
+    await form.getByRole("button", { name: "Set subdomain" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("It cannot be changed afterwards without support.");
+    await dialog.getByRole("button", { name: "Set subdomain" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await form.getByRole("button", { name: "Set subdomain" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Choose for me");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("subdomain-current")).toHaveCount(0);
+
   await page.getByLabel("Use my own label").check();
   const label = page.getByLabel("Label", { exact: true });
   await label.fill("lowtier");
-  await page.getByRole("button", { name: "Set subdomain" }).click();
+  await set();
   await expect(
     page.getByText("Subdomains are available on the Team plan and above.")
   ).toBeVisible();
   await label.fill("taken");
-  await page.getByRole("button", { name: "Set subdomain" }).click();
+  await set();
   await expect(page.getByText("That subdomain is taken. Try another.")).toBeVisible();
   await label.fill("acme");
-  await page.getByRole("button", { name: "Set subdomain" }).click();
+  await set();
   await expect(page.getByTestId("subdomain-current")).toContainText("acme");
   await expect(page.getByText("Contact support to change it.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Set subdomain" })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Set subdomain" })).toHaveCount(0);
 });
 
 test("the default schema is set and cleared; a viewer only reads it", async ({

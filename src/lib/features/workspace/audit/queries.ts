@@ -9,10 +9,11 @@ import {
 } from "#lib/api/index.ts";
 import type { Seed } from "#lib/features/account/queries.ts";
 import { workspaceKeys } from "../keys.ts";
+import { nextAuditOffset } from "./filters.ts";
 
 /**
  * The audit log as pages of 100 (D2). There is no total: another page is asked for while the last
- * one came back full. Seeded with the first page the server read for the same filters.
+ * one came back full, up to `AUDIT_MAX_ROWS`. Seeded with the first page the server read for the same filters.
  */
 export const auditQuery = (id: string, filters: AuditFilters, seed?: Seed<AuditPage>) => ({
   queryKey: workspaceKeys.audit(id, filters),
@@ -23,8 +24,7 @@ export const auditQuery = (id: string, filters: AuditFilters, seed?: Seed<AuditP
       signal
     ),
   initialPageParam: 0,
-  getNextPageParam: (last: AuditPage, pages: AuditPage[]) =>
-    last.hasMore ? pages.reduce((n, page) => n + page.entries.length, 0) : undefined,
+  getNextPageParam: (last: AuditPage, pages: AuditPage[]) => nextAuditOffset(last, pages),
   enabled: browser,
   ...(seed
     ? {

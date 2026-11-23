@@ -63,6 +63,20 @@ test("filters survive a reload, and the support view covers loaded rows only", a
   await expect(page.getByTestId("audit-row")).toHaveCount(20);
 });
 
+test("the filter form follows the URL on back and forward", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${audit}?action=connection.create`);
+  const action = page.getByLabel("Action", { exact: true });
+  await expect(action).toContainText("connection.create");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByTestId("audit-row")).toHaveCount(100);
+  await expect(action).not.toContainText("connection.create");
+  // Back is a client navigation: the list and the form must both show the filtered URL (C3).
+  await page.goBack();
+  await expect(page.getByTestId("audit-row")).toHaveCount(23);
+  await expect(action).toContainText("connection.create");
+});
+
 test("a viewer cannot open the audit log", async ({ page, signedIn }) => {
   void signedIn;
   const response = await page.goto(`/w/${workspaces.viewer.id}/audit`);

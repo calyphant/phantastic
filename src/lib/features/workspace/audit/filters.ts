@@ -1,4 +1,4 @@
-import type { AuditFilters } from "#lib/api/index.ts";
+import type { AuditFilters, AuditPage } from "#lib/api/index.ts";
 
 // The audit filters live in the URL (task 47), so a reload or a shared link keeps them. Each is an
 // exact match on the server (D2); `since` is the start of a local day as an ISO timestamp.
@@ -45,3 +45,27 @@ export const RESOURCE_TYPES = [
   "extension_catalog",
   "admin_diagnostics",
 ] as const;
+
+/**
+ * The most rows the audit page holds and renders (C28). Past it, Load more stops and the page asks
+ * for narrower filters, which the server applies exactly, rather than growing the list unbounded.
+ */
+export const AUDIT_MAX_ROWS = 1000;
+
+const loaded = (pages: readonly Pick<AuditPage, "entries">[]) =>
+  pages.reduce((n, page) => n + page.entries.length, 0);
+
+/** The offset of the next page, or `undefined` after a short page or at the row bound. */
+export function nextAuditOffset(
+  last: Pick<AuditPage, "hasMore">,
+  pages: readonly Pick<AuditPage, "entries">[]
+): number | undefined {
+  const count = loaded(pages);
+  return last.hasMore && count < AUDIT_MAX_ROWS ? count : undefined;
+}
+
+/** True when paging stopped at the bound while the server still had more. */
+export function auditCapped(pages: readonly Pick<AuditPage, "entries" | "hasMore">[]): boolean {
+  const last = pages.at(-1);
+  return last !== undefined && last.hasMore && loaded(pages) >= AUDIT_MAX_ROWS;
+}

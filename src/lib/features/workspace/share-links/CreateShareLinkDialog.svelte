@@ -47,6 +47,20 @@
     }
   );
 
+  // A close asked for while the link is being created is refused (C25): closing would drop the
+  // answer, and the one-time view of the link with it. The note says why until the flight ends.
+  let blocked = $state(false);
+  const closeRefused = $derived(blocked && create.pending);
+
+  function setOpen(next: boolean) {
+    if (!next && create.pending) {
+      blocked = true;
+      return;
+    }
+    blocked = false;
+    open = next;
+  }
+
   $effect(() => {
     if (open) return;
     label = "";
@@ -101,7 +115,7 @@
   }
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open={() => open, setOpen}>
   <Dialog.Trigger>
     {#snippet child({ props })}
       <Button {...props}><PlusIcon aria-hidden="true" />{m.links_create()}</Button>
@@ -150,6 +164,11 @@
           <p role="alert" class="text-sm text-destructive" data-testid="form-error">{formError}</p>
         {/if}
       </form>
+      {#if closeRefused}
+        <p role="status" class="text-sm text-text-secondary" data-testid="dialog-busy">
+          {m.dialog_busy()}
+        </p>
+      {/if}
       <Dialog.Footer>
         <Dialog.Close>
           {#snippet child({ props })}

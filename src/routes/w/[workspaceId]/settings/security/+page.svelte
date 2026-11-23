@@ -19,6 +19,7 @@
   import { workspaceKeys } from "#lib/features/workspace/keys.ts";
   import { workspaceErrorText, workspaceMessages } from "#lib/features/workspace/messages.ts";
   import CaBundle from "#lib/features/workspace/settings/CaBundle.svelte";
+  import { conformance, type Conformance } from "#lib/features/workspace/settings/conformance.ts";
   import { securityPolicyQuery } from "#lib/features/workspace/settings/queries.ts";
   import { seedOf, type Settled } from "#lib/features/workspace/settled.ts";
   import { m } from "#paraglide/messages.js";
@@ -27,6 +28,7 @@
   // The security policy (task 41, D12). Each toggle sends only its own field (the other `null`),
   // and the answer's `changed_fields` is reported. A policy binds future connection changes only;
   // the lists show which connections would not meet it now, from the connection list itself.
+  // That list is one page: past it, the page says what it could not check (C43).
 
   let { data }: PageProps = $props();
 
@@ -91,14 +93,22 @@
 </script>
 
 {#snippet nonconforming(
-  list: ConnectionResponse[],
+  result: Conformance<ConnectionResponse>,
   reason: (c: ConnectionResponse) => string | null,
   testid: string
 )}
+  {@const list = result.failing}
   <div class="flex flex-col gap-1.5" data-testid={testid}>
     <p class="text-xs font-medium text-text-secondary">{m.security_nonconforming()}</p>
+    {#if !result.complete}
+      <p class="text-sm text-text-secondary" data-testid="{testid}-partial">
+        {m.security_partial({ checked: result.checked, total: result.total })}
+      </p>
+    {/if}
     {#if list.length === 0}
-      <p class="text-sm text-text-secondary">{m.security_all_conform()}</p>
+      {#if result.complete}
+        <p class="text-sm text-text-secondary">{m.security_all_conform()}</p>
+      {/if}
     {:else}
       <ul class="flex flex-col gap-1 text-sm">
         {#each list as connection (connection.id)}
@@ -141,7 +151,7 @@
             {:else if connections.data}
               {#if row.field === "require_verify_full_on_connections"}
                 {@render nonconforming(
-                  connections.data.items.filter((c) => notVerifyFull(c) || sslUnknown(c)),
+                  conformance(connections.data, (c) => notVerifyFull(c) || sslUnknown(c)),
                   (c) =>
                     c.capabilities?.ssl_advisory
                       ? m.security_sslmode({ mode: c.capabilities.ssl_advisory.sslmode })
@@ -150,7 +160,7 @@
                 )}
               {:else}
                 {@render nonconforming(
-                  connections.data.items.filter(notPinned),
+                  conformance(connections.data, notPinned),
                   () => m.security_not_pinned(),
                   "nonconforming-pinned"
                 )}

@@ -68,6 +68,20 @@
     }
   );
 
+  // A close asked for while the invite is in flight is refused (C25): closing would drop the
+  // answer, and the one-time link with it. The note says why until the flight ends.
+  let blocked = $state(false);
+  const closeRefused = $derived(blocked && invite.pending);
+
+  function setOpen(next: boolean) {
+    if (!next && invite.pending) {
+      blocked = true;
+      return;
+    }
+    blocked = false;
+    open = next;
+  }
+
   $effect(() => {
     // Each opening starts clean, and closing drops the one-time link with everything else.
     if (open) return;
@@ -115,7 +129,7 @@
 </script>
 
 {#if roles.length > 0}
-  <Dialog.Root bind:open>
+  <Dialog.Root bind:open={() => open, setOpen}>
     <Dialog.Trigger>
       {#snippet child({ props })}
         <Button {...props}><UserPlusIcon aria-hidden="true" />{m.invite_open()}</Button>
@@ -174,6 +188,11 @@
             </p>
           {/if}
         </form>
+        {#if closeRefused}
+          <p role="status" class="text-sm text-text-secondary" data-testid="dialog-busy">
+            {m.dialog_busy()}
+          </p>
+        {/if}
         <Dialog.Footer>
           <Dialog.Close>
             {#snippet child({ props })}
