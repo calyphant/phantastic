@@ -1,11 +1,15 @@
+// The zod4 subpath, not the `adapters` barrel: the barrel re-exports every adapter, and Vine's
+// lazy import pulls Node's `node:dns` into the browser build (C50).
 import {
-  zod4,
-  zod4Client,
-  type ClientValidationAdapter,
-  type Infer,
-  type InferIn,
-  type ValidationAdapter,
+  zod as zod4,
+  zodClient as zod4Client,
   type ZodValidationSchema,
+} from "sveltekit-superforms/adapters/zod4";
+import type {
+  ClientValidationAdapter,
+  Infer,
+  InferIn,
+  ValidationAdapter,
 } from "sveltekit-superforms/adapters";
 
 // A form validates against the request body's generated zod schema (decision D4), so a limit the

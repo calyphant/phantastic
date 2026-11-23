@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getLocalTimeZone, today, type CalendarDate } from "@internationalized/date";
+  import type { CalendarDate } from "@internationalized/date";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { useQueryClient } from "@tanstack/svelte-query";
   import {
@@ -12,6 +12,7 @@
   } from "#lib/api/index.ts";
   import CopySecret from "#lib/components/copy-secret/CopySecret.svelte";
   import DatePicker from "#lib/components/date-picker/DatePicker.svelte";
+  import { endOfDayIso, isTodayOrPast } from "#lib/components/date-picker/local-date.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Dialog from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -85,12 +86,11 @@
     if (create.pending) return;
     formError = null;
     const next: typeof errors = {};
-    if (expiry && expiry.compare(today(getLocalTimeZone())) <= 0)
-      next.expiry = m.wskeys_expiry_past();
-    // The end of the chosen day in the viewer's zone, sent with its offset (users.md).
-    const expiresAt = expiry
-      ? new Date(expiry.add({ days: 1 }).toDate(getLocalTimeZone()).getTime() - 1000).toISOString()
-      : null;
+    if (expiry && isTodayOrPast(expiry)) next.expiry = m.wskeys_expiry_past();
+    // The end of the chosen day in the viewer's zone (users.md). The date rules live in
+    // `local-date.ts`: used only here, in a handler the server render drops, their import would
+    // survive in the SSR bundle as a bare side-effect import.
+    const expiresAt = expiry ? endOfDayIso(expiry) : null;
     const body = { name: name.trim(), scope, expires_at: expiresAt };
     if (!zCreateApiKeyRequest.safeParse(body).success && !next.expiry) {
       next.name = m.wskeys_name_invalid();

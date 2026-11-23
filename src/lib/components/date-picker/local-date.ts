@@ -1,4 +1,4 @@
-import { CalendarDate } from "@internationalized/date";
+import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
 
 type Part = "year" | "month" | "day";
 
@@ -50,4 +50,17 @@ export function parseLocalDate(text: string, locale: string): CalendarDate | nul
   const date = new CalendarDate(year, month, day);
   // CalendarDate constrains out-of-range days to the month's end; a changed day means it did not exist.
   return date.day === day && date.month === month ? date : null;
+}
+
+/** Whether a date is today or earlier in the given time zone (the viewer's by default). */
+export function isTodayOrPast(date: CalendarDate, timeZone: string = getLocalTimeZone()): boolean {
+  return date.compare(today(timeZone)) <= 0;
+}
+
+/**
+ * The last second of a date in the given time zone (the viewer's by default), as an ISO instant.
+ * An expiry picked as a day means "through that day" where the viewer is, not midnight UTC.
+ */
+export function endOfDayIso(date: CalendarDate, timeZone: string = getLocalTimeZone()): string {
+  return new Date(date.add({ days: 1 }).toDate(timeZone).getTime() - 1000).toISOString();
 }
