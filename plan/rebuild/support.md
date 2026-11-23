@@ -61,7 +61,7 @@ Rules:
 
 - Owner and admin. `GET /workspaces/{id}/support-access`: the last 50 requests and sessions, newest first, with ticket, status (`pending`, `active`, `revoked`, `denied`, `expired`), approved, ends and revoked times. No staff identity, code or reason is returned, and none is shown.
 - **Revoke** on `pending` and `active` rows (confirm). Revoking an active session ends it at once; the list is refetched. Repeating it is harmless.
-- An active session shows a banner on every workspace page for owners and admins: "Calyphant support has access until hh:mm, ticket T-1001", with "Revoke". It is driven by this list, read on entry and on focus.
+- An active session shows a banner (`WorkspaceSupportBanner`, apart from the staff-side `SupportSessionBanner`) on every workspace page for owners and admins: "Calyphant support has access until hh:mm, ticket T-1001", with "Revoke". It is driven by this list, read on entry and on focus.
 - The audit page shows support entries (`support.*`) with the actor "Calyphant support" and the ticket, and has a filter for them.
 - The page explains the rules in one paragraph: support asks, an owner or admin reads out the emailed code, sessions last an hour and never see data.
 

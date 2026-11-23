@@ -137,8 +137,8 @@ These are built and are not sliced again: the `w/[workspaceId]` layout and its g
 
 #### Closing slices
 
-51. **Correct** `plan/rebuild/workspace.md` (plan usage per role and no guest card, D1; the audit support view and paging, D2; API key scope, D3; the invite link shown once, D9; the two member-limit refusals, D10; Leave on settings/general, D11), `support.md` (the banner is `WorkspaceSupportBanner`), `routes.md` (the board as a user of `GET /billing/limits/{id}`, `GET /billing/workspace/{id}/ai-credits`, `GET /connections` and `GET /audit`, and the Phase 2 pages placed with `pnpm routes:check`) and `pages.md` (Phase 2 points to this file and lists its closing commits).
-52. **Record** two stale docs in `plan/rebuild/backend-questions.md`: `users.md` does not document `CreateApiKeyRequest.scope` or which role may create which scope (D3), and `billing.md` gives both `403` and `404` for an AI credits refusal while `openapi.json` declares only `403` (D13).
+51. **Correct** the plan files for the decisions. Done with this file: `workspace.md` (D1, D2, D3, D5, D9, D10, D11, D12, D13, D14 and the roles table), `support.md` (the banner is `WorkspaceSupportBanner`), `account.md` (the last-used workspace, D5), `routes.md` (the board as a user of `GET /audit`, `GET /billing/limits/{id}`, `GET /billing/workspace/{id}/ai-credits` and `GET /backups/storage/summary`, with their roles) and `pages.md` (Phase 2 points here). When the pages land, run `pnpm routes:check` and list the closing commits in `pages.md`.
+52. **Record** the two stale docs. Done with this file: questions 34 (`users.md` lacks `scope` and its role rule, D3) and 35 (`billing.md` gives `404` and `403` for the AI credit refusal, D13) in `backend-questions.md`.
 
 ### Verification tasks
 
