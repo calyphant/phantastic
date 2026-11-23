@@ -2146,7 +2146,12 @@ export const zBackupRestoreMeta = z.object({
   connection_id: z.uuid(),
   job_id: z.string(),
   restore_session_id: z.uuid().nullable(),
-  strategy: z.enum(["skip", "overwrite", "review"]).nullable(),
+  strategy: z
+    .union([
+      z.enum(["skip", "overwrite", "review"]),
+      z.enum(["handpick", "diff_and_reconcile", "rewind_then_restore"]),
+    ])
+    .nullable(),
 });
 
 /**
@@ -12562,6 +12567,10 @@ export const zSchemaChangedEvent = z.object({
       "sequence_created",
       "sequence_altered",
       "sequence_dropped",
+      "rls_enabled",
+      "rls_disabled",
+      "rls_forced",
+      "rls_no_force",
     ])
     .nullable(),
   connection_id: z.uuid(),
@@ -14611,7 +14620,7 @@ export const zTableEpochRow = z.object({
  * TableExportDiff
  */
 export const zTableExportDiff = z.object({
-  format: z.enum(["json", "sql"]),
+  format: z.enum(["json", "sql", "csv", "sse_stream"]),
   rows_exported: z.int(),
   truncated: z.boolean(),
 });
@@ -14621,7 +14630,7 @@ export const zTableExportDiff = z.object({
  */
 export const zTableExportMeta = z.object({
   connection_id: z.uuid(),
-  format: z.enum(["json", "sql"]),
+  format: z.enum(["json", "sql", "csv", "sse_stream"]),
   row_limit: z.int(),
   schema: z.string(),
   table: z.string(),
@@ -21140,6 +21149,11 @@ export const zXidWraparoundApiV1MonitoringConnectionIdXidGetResponse = zXidRespo
 export const zListUserNotificationsApiV1NotificationsGetQuery = z.object({
   unread_only: z.boolean().optional().default(false),
   include_deleted: z.boolean().optional().default(false),
+  deleted: z.enum(["exclude", "include", "only"]).nullish(),
+  pinned: z.boolean().nullish(),
+  sort: z.enum(["created_at", "deleted_at"]).optional().default("created_at"),
+  direction: z.enum(["asc", "desc"]).optional().default("desc"),
+  pinned_first: z.boolean().optional().default(true),
   workspace_id: z.uuid().nullish(),
   kind: zNotificationKind.nullish(),
   limit: z.int().gte(1).lte(200).optional().default(50),
@@ -23172,6 +23186,10 @@ export const zRedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostResponse =
 export const zListWorkspacesApiV1TeamsWorkspacesGetResponse = zWorkspaceListResponse;
 
 export const zCreateWorkspaceEndpointApiV1TeamsWorkspacesPostBody = zCreateWorkspaceRequest;
+
+export const zCreateWorkspaceEndpointApiV1TeamsWorkspacesPostHeaders = z.object({
+  "Idempotency-Key": z.string().max(160).nullish(),
+});
 
 /**
  * Successful Response
