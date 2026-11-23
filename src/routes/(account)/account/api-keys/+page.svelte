@@ -59,14 +59,14 @@
       list?.filter((k) => k.id !== id)
     );
 
-  async function revoke(signal: AbortSignal) {
+  // A sent revoke cannot be called back, so the dialog holds until it answers (cancellable=false).
+  async function revoke() {
     const key = target;
     if (!key) return;
     problem = null;
     try {
       await revokeApiKey(browserClient(ACCOUNT), key.id);
     } catch (error) {
-      if (signal.aborted) throw error;
       // Already gone: the list catches up and nothing is wrong (D13).
       if (!(isApiError(error) && error.status === 404)) {
         problem = errorText(presentError(error, accountMessages, { operation: "mutation" }));
@@ -157,6 +157,7 @@
 
 <ConfirmDialog
   bind:open
+  cancellable={false}
   title={m.keys_revoke_title()}
   target={target ? `${target.name} (${names.get(target.workspace_id) ?? m.state_unknown()})` : ""}
   consequence={m.keys_revoke_body()}

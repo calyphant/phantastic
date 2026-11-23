@@ -172,6 +172,31 @@ test("delete: an account that owns nothing is deleted and signed out", async ({
   await page.waitForURL("**/login**");
 });
 
+test("delete: the dialog holds while the delete is in flight, since it cannot be called back", async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page.request, baseURL!, superadmin.email);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/users/me", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await held;
+    return route.fulfill({ response: await route.fetch() });
+  });
+  await page.goto("/account/security");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("textbox").fill(superadmin.email);
+  await dialog.getByRole("button", { name: "Delete my account" }).click();
+  await expect(dialog.getByTestId("confirm-locked")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await page.waitForURL("**/login**");
+});
+
 test("preferences: only the changed keys are sent, and the theme applies at once", async ({
   page,
   signedIn,

@@ -89,6 +89,70 @@ test("a retry whose answer is lost too says to check the list", async ({ page, s
   await expect(page.getByTestId("workspace-row").filter({ hasText: "Analytics" })).toHaveCount(1);
 });
 
+test("closing after a lost answer keeps that attempt, so it never makes a second", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const keys: (string | null)[] = [];
+  let lost = false;
+  await page.route("**/api/v1/teams/workspaces", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(await route.request().headerValue("idempotency-key"));
+    const answer = await route.fetch();
+    if (!lost) {
+      lost = true;
+      return route.fulfill({ status: 502, body: "" });
+    }
+    return route.fulfill({ response: answer });
+  });
+  await page.goto("/workspaces");
+  await page.getByRole("button", { name: "New workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a workspace" });
+  await dialog.getByLabel("Name").fill("Analytics");
+  await dialog.getByRole("button", { name: "Create workspace" }).click();
+  await expect(dialog.getByTestId("form-error")).toContainText("could not tell");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  // Reopened, it offers the same attempt: same name, read-only, and its key on the retry.
+  await page.getByRole("button", { name: "New workspace" }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Analytics");
+  await expect(dialog.getByLabel("Name")).toHaveAttribute("readonly", "");
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog).toBeHidden();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  await page.reload();
+  await expect(page.getByTestId("workspace-row").filter({ hasText: "Analytics" })).toHaveCount(1);
+});
+
+test("the dialog cannot be closed while a create is in flight, and says why", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/teams/workspaces", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await held;
+    return route.fulfill({ response: await route.fetch() });
+  });
+  await page.goto("/workspaces");
+  await page.getByRole("button", { name: "New workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a workspace" });
+  await dialog.getByLabel("Name").fill("Analytics");
+  await dialog.getByRole("button", { name: "Create workspace" }).click();
+  await expect(dialog.getByTestId("create-pending")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("workspace-row").filter({ hasText: "Analytics" })).toHaveCount(1);
+});
+
 test("with no slot left, offers no create and sends nothing", async ({ page, baseURL }) => {
   await signIn(page.request, baseURL!, slotless.email);
   let posted = 0;

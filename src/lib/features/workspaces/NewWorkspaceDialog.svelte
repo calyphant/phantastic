@@ -1,6 +1,7 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import {
     ACCOUNT,
@@ -28,7 +29,10 @@
   // are read when the dialog opens; with none left nothing is sent and the way to buy one is
   // offered. The server still decides: a 403 from a race with another tab says the same.
   // Each attempt carries an Idempotency-Key, so when its answer is lost (a dropped connection, a
-  // 5xx) the person may try that same attempt again once without making a second workspace.
+  // 5xx) the person may try that same attempt again once without making a second workspace. That
+  // attempt outlives closing the dialog: a fresh one would carry a new key and could make a
+  // second workspace and spend a second slot (C14, C49). While a create is in flight the dialog
+  // cannot close, because closing cannot call the request back (C25).
 
   let { access }: { access: Access } = $props();
 
@@ -41,6 +45,12 @@
   // The last attempt failed without an answer that says what happened.
   let unknown = $state(false);
   const id = $props.id();
+
+  const getOpen = () => open;
+  function setOpen(next: boolean) {
+    if (!next && create.pending) return;
+    open = next;
+  }
 
   const slots = createQuery(() => slotsQuery(open));
   const noSlot = $derived(refused || slots.data?.workspace_slots_remaining === 0);
@@ -67,8 +77,14 @@
   );
 
   $effect(() => {
-    // Each opening starts clean: an earlier refusal or draft does not carry over.
+    // Each opening starts clean: an earlier refusal or draft does not carry over. An attempt whose
+    // outcome is unknown is kept, name and key, so reopening offers that same attempt again.
     if (open) return;
+    if (untrack(() => unknown)) {
+      // The list is read again on the way out, so the person can see whether it was made.
+      void queryClient.invalidateQueries({ queryKey: workspacesKeys.list() });
+      return;
+    }
     name = "";
     nameError = null;
     formError = null;
@@ -140,7 +156,7 @@
 </script>
 
 {#if access.allowed}
-  <Dialog.Root bind:open>
+  <Dialog.Root bind:open={getOpen, setOpen}>
     <Dialog.Trigger>
       {#snippet child({ props })}
         <Button {...props}><PlusIcon aria-hidden="true" />{m.workspaces_new()}</Button>
@@ -211,10 +227,17 @@
         </form>
       {/if}
 
+      {#if create.pending}
+        <p role="status" class="text-sm text-text-secondary" data-testid="create-pending">
+          {m.workspaces_creating_wait()}
+        </p>
+      {/if}
       <Dialog.Footer>
         <Dialog.Close>
           {#snippet child({ props })}
-            <Button variant="ghost" {...props}>{m.confirm_cancel()}</Button>
+            <Button variant="ghost" {...props} disabled={create.pending}
+              >{m.confirm_cancel()}</Button
+            >
           {/snippet}
         </Dialog.Close>
         {#if !noSlot && slots.status === "success" && unknown && create.canRetry}

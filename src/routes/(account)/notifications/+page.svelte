@@ -201,6 +201,7 @@
 
 <ConfirmDialog
   bind:open={removeOpen}
+  cancellable={false}
   title={m.notif_delete_title()}
   target={removing?.title ?? ""}
   consequence={m.notif_delete_body()}
@@ -212,6 +213,7 @@
 
 <ConfirmDialog
   bind:open={emptyOpen}
+  cancellable={false}
   title={m.notif_empty_archive_title()}
   target={m.notif_tab_archive()}
   consequence={m.notif_empty_archive_body()}

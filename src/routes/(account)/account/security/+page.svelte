@@ -166,13 +166,13 @@
     (owned.data ?? []).filter((w) => w.role === "owner").map((w) => w.name)
   );
 
-  async function removeAccount(signal: AbortSignal) {
+  // A sent delete cannot be called back, so the dialog holds until it answers (cancellable=false).
+  async function removeAccount() {
     deleteProblem = null;
     blocked = false;
     try {
       await deleteMe(browserClient(ACCOUNT));
     } catch (error) {
-      if (signal.aborted) throw error;
       if (isApiError(error) && error.status === 409) blocked = true;
       else
         deleteProblem = errorText(presentError(error, accountMessages, { operation: "mutation" }));
@@ -366,6 +366,7 @@
 
 <TypedConfirmDialog
   bind:open={deleteOpen}
+  cancellable={false}
   title={m.security_delete_confirm_title()}
   target={data.user.email}
   consequence={m.security_delete_confirm_body()}
