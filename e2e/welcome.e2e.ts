@@ -37,6 +37,15 @@ test("Later leaves, and the next visit comes back", async ({ page, baseURL }) =>
   expect(new URL(page.url()).pathname).toBe("/welcome");
 });
 
+test("a saved name shows in the header at once", async ({ page, baseURL }) => {
+  await signIn(page.request, baseURL!, onboardingIncomplete.email);
+  await page.goto("/welcome");
+  await page.getByLabel("Name").fill("Renamed Person");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("name-done")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu for Renamed Person" })).toBeVisible();
+});
+
 test("saving the name, then Done, ends the first run", async ({ page, baseURL }) => {
   await signIn(page.request, baseURL!, onboardingIncomplete.email);
   await page.goto("/welcome");

@@ -1,14 +1,13 @@
 <script lang="ts">
   import CheckIcon from "@lucide/svelte/icons/check";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { goto } from "$app/navigation";
+  import { goto, invalidateAll } from "$app/navigation";
   import {
     ACCOUNT,
     browserClient,
     completeOnboarding,
     isApiError,
     updateMe,
-    type UserResponse,
   } from "#lib/api/index.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import Section from "#lib/components/page/Section.svelte";
@@ -51,7 +50,6 @@
   let nameError = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let focusStep = $state<"name" | "connection" | null>(null);
-  let user = $state<UserResponse | null>(null);
 
   // The step a 409 names takes focus, so the person sees what is still to do.
   $effect(() => {
@@ -65,9 +63,12 @@
     {
       idempotent: false,
       onSuccess: async (next) => {
-        user = next;
         queryClient.setQueryData(accountKeys.me(), next);
-        await queryClient.invalidateQueries({ queryKey: accountKeys.onboarding() });
+        // The header names the person from the layout's `load`; it is read again, not copied (C3).
+        await Promise.all([
+          invalidateAll(),
+          queryClient.invalidateQueries({ queryKey: accountKeys.onboarding() }),
+        ]);
       },
     }
   );
@@ -197,7 +198,7 @@
             {/if}
           </div>
         </form>
-        <AvatarPicker user={user ?? data.user} {access} onchange={(next) => (user = next)} />
+        <AvatarPicker user={data.user} {access} onchange={() => void invalidateAll()} />
       </div>
     </Section>
   </div>
