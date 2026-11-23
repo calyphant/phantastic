@@ -137,7 +137,7 @@ These are built and are not sliced again: the `w/[workspaceId]` layout and its g
 
 #### Closing slices
 
-51. **Correct** the plan files for the decisions. Done with this file: `workspace.md` (D1, D2, D3, D5, D9, D10, D11, D12, D13, D14 and the roles table), `support.md` (the banner is `WorkspaceSupportBanner`), `account.md` (the last-used workspace, D5), `routes.md` (the board as a user of `GET /audit`, `GET /billing/limits/{id}`, `GET /billing/workspace/{id}/ai-credits` and `GET /backups/storage/summary`, with their roles) and `pages.md` (Phase 2 points here). When the pages land, run `pnpm routes:check` and list the closing commits in `pages.md`.
+51. **Correct** the plan files for the decisions. Done with this file: `workspace.md` (D1, D2, D3, D5, D9, D10, D11, D12, D13, D14 and the roles table), `support.md` (the banner is `WorkspaceSupportBanner`), `account.md` (the last-used workspace, D5), `routes.md` (the board as a user of `GET /audit`, `GET /billing/limits/{id}`, `GET /billing/workspace/{id}/ai-credits` and `GET /backups/storage/summary`, with their roles) and `pages.md` (Phase 2 points here). The pages landed in a59d56a; `pnpm routes:check` passes and `pages.md` names the commit.
 52. **Record** the two stale docs. Done: questions 34 and 35 in `backend-questions.md`, both answered in b7811a9 (`users.md` documents scope, `billing.md` and `openapi.json` separate the AI credit refusals), applied in D3 and D13, and the client regenerated.
 
 ### Verification tasks
