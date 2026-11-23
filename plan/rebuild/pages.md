@@ -163,6 +163,8 @@ Each task is one change that ends with its checks green (`pnpm check`, `pnpm lin
 
 ### Phase 1: account and entry
 
+Sliced and built in [phase-1.md](./phase-1.md): 1.1 in `bf4a3d2`, 1.2 to 1.5 in `849d285`. Entering a workspace from `/workspaces` closes with 2.1, which builds the workspace home it opens; the guard and shell suites were restored on the Phase 1 pages in 1.3.
+
 | #   | Task                                                                           | Done when                                                                         |
 | --- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | 1.1 | Login, register, verify email, forgot and reset password, change-email confirm | E2E for each, including the single credential-failure message (C11)               |
@@ -173,23 +175,23 @@ Each task is one change that ends with its checks green (`pnpm check`, `pnpm lin
 
 ### Phase 2: workspace
 
-| #   | Task                                                                                   | Done when                                                              |
-| --- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 2.1 | Board with summary cards, plan usage, members, activity                                | Tests: "and N more", error never zero, refetch on socket events        |
-| 2.2 | Members: roster, invite, roles, remove, transfer, leave, pending invites               | E2E per action; roles above the actor are hidden                       |
-| 2.3 | Invite accept and share links with guest entry                                         | E2E: guest sees no write controls; revoked link ends the guest session |
-| 2.4 | Settings: general (rename, subdomain once, default schema, delete), security, API keys | E2E; SUBDOMAIN_LOCKED shows the support message                        |
-| 2.5 | Audit with support entries filter                                                      | Tests for filters and paging                                           |
-| 2.6 | Support access page and the active-session banner                                      | E2E: revoke ends the banner                                            |
+| #   | Task                                                                                   | Done when                                                                                                                                                                                             |
+| --- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1 | Board with summary cards, plan usage, members, activity                                | Tests: "and N more", error never zero, refetch on socket events. Phase 1 legs: Enter from `/workspaces`, the last-used workspace after sign-in, and the guard e2e for a non-member and a malformed id |
+| 2.2 | Members: roster, invite, roles, remove, transfer, leave, pending invites               | E2E per action; roles above the actor are hidden                                                                                                                                                      |
+| 2.3 | Invite accept and share links with guest entry                                         | E2E: guest sees no write controls; revoked link ends the guest session                                                                                                                                |
+| 2.4 | Settings: general (rename, subdomain once, default schema, delete), security, API keys | E2E; SUBDOMAIN_LOCKED shows the support message. Phase 1 leg: the account API keys page links here                                                                                                    |
+| 2.5 | Audit with support entries filter                                                      | Tests for filters and paging                                                                                                                                                                          |
+| 2.6 | Support access page and the active-session banner                                      | E2E: revoke ends the banner                                                                                                                                                                           |
 
 ### Phase 3: connections
 
-| #   | Task                                                | Done when                                                             |
-| --- | --------------------------------------------------- | --------------------------------------------------------------------- |
-| 3.1 | Connection list and cards                           | Tests for status badges and "Needs attention" filter                  |
-| 3.2 | New connection: form, TLS errors, test, create      | E2E for each TLS code row in [connections.md](./connections.md)       |
-| 3.3 | Overview with lifecycle, baseline banner and events | Fake-socket test: `connection_lifecycle_changed` turns the banner off |
-| 3.4 | Connection settings                                 | E2E: re-onboard needs reason and typed confirm                        |
+| #   | Task                                                | Done when                                                                                                                                                                                             |
+| --- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.1 | Connection list and cards                           | Tests for status badges and "Needs attention" filter. Phase 1 legs: the guard e2e for a missing connection, the shell's connection sidebar and bottom-sheet panel, and the `/welcome` connection step |
+| 3.2 | New connection: form, TLS errors, test, create      | E2E for each TLS code row in [connections.md](./connections.md)                                                                                                                                       |
+| 3.3 | Overview with lifecycle, baseline banner and events | Fake-socket test: `connection_lifecycle_changed` turns the banner off                                                                                                                                 |
+| 3.4 | Connection settings                                 | E2E: re-onboard needs reason and typed confirm                                                                                                                                                        |
 
 ### Phase 4: tables and spreadsheet
 

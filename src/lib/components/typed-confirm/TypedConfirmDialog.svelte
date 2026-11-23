@@ -17,6 +17,7 @@
     confirmLabel,
     expected,
     confirmDisabled = false,
+    cancellable = true,
     onConfirm,
     children,
   }: {
@@ -29,6 +30,8 @@
     expected: string;
     /** Holds the action back for another reason too (an expired token). */
     confirmDisabled?: boolean;
+    /** See `ConfirmDialog`: `false` holds the dialog open while work that cannot stop runs. */
+    cancellable?: boolean;
     onConfirm: (signal: AbortSignal) => Promise<void> | void;
     children?: Snippet;
   } = $props();
@@ -51,6 +54,7 @@
   {consequence}
   {confirmLabel}
   confirmDisabled={!matches || confirmDisabled}
+  {cancellable}
   initialFocus={() => field}
   {onConfirm}
 >

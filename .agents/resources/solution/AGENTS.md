@@ -63,7 +63,7 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 
 ## Entries
 
-- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click or hover on a server-rendered control opens nothing and the next step times out → it landed before hydration; retry the gesture inside `expect(...).toPass()` until its result shows.
+- [e2e-click-before-hydration.md](e2e-click-before-hydration.md): An e2e click, hover or form submit on a server-rendered page does nothing or posts natively → it landed before hydration; the `page` fixture waits for `html[data-hydrated]`, and a script-handled form also gets a server action.
 - [svelte5-effect-self-reference-loop.md](svelte5-effect-self-reference-loop.md) — an `$effect` reads a piece of state, writes it back (even via an untracked call), and loops forever; freezes the tab, no console error until Svelte's depth guard fires.
 - [unguarded-abort-signal-plumbing.md](unguarded-abort-signal-plumbing.md) — a mutation modal's `AbortSignal` is threaded through the UI state machine but silently dropped at the API-client call, so "cancel" doesn't cancel anything and the UI compensates by locking the user in instead.
 - [raw-timestamp-rendered-without-formatting.md](raw-timestamp-rendered-without-formatting.md) — a raw ISO timestamp gets interpolated straight into UI text because there's no shared date-formatting utility to reach for instead.
@@ -88,6 +88,7 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 - [nav-links-to-pages-that-do-not-exist.md](nav-links-to-pages-that-do-not-exist.md): a nav link opens the not-found page → the link list was written before the routes and no test checks that each link resolves.
 - [overlay-input-not-focused-on-tap.md](overlay-input-not-focused-on-tap.md): an overlay opens but no keyboard → the input was not focusable during the tap, or an effect closed it inside the same `flushSync`.
 - [stale-deploy-chunk-load-failure.md](stale-deploy-chunk-load-failure.md): "Failed to fetch dynamically imported module" after a deploy → an old tab asks for a removed hashed chunk and a failed preload is reported although nothing is shown.
+- [superforms-novalidate-skips-client-check.md](superforms-novalidate-skips-client-check.md): a server-action superForm with client validators still posts an invalid form → superforms skips its check on a `novalidate` non-SPA form; run it in `onSubmit` with `checkBeforeSend`.
 - [superforms-spa-form-defaults-and-blur-validation.md](superforms-spa-form-defaults-and-blur-validation.md): a superForm re-runs the page's load on submit, throws in a component test, or drops the first press of the send button → `SPA: true` keeps `applyAction` and `invalidateAll` on, and blur validation moves the button.
 - [svelte-number-input-binding-type-coercion.md](svelte-number-input-binding-type-coercion.md): typing in a number input crashes the page → `bind:value` coerces to a number or null, so `.trim()` throws inside `$derived`.
 - [svelte5-competing-effects-revert-bindable-state.md](svelte5-competing-effects-revert-bindable-state.md): clicks revert immediately → two effects sync a local `$state` and a `$bindable` prop and the first snaps state back.
@@ -96,3 +97,5 @@ An entry is a record of the best known fix, not of the first one. Moderate it:
 - [bits-child-snippet-props-spread-overrides-handler.md](bits-child-snippet-props-spread-overrides-handler.md): a handler inside a bits-ui `child` snippet never runs → `{...props}` written after it replaces it; spread first.
 - [hidden-tooltip-swallows-escape.md](hidden-tooltip-swallows-escape.md): Escape does nothing the first time in a drawer or dialog → a tooltip mounted with `hidden` still opens on focus and takes the key; mount it only while it can show.
 - [share-preview-shows-theme-script.md](share-preview-shows-theme-script.md): A link preview shows JavaScript instead of the page's words → no Open Graph tags, so the scraper read the inline theme script first; render `SiteMeta` and keep head scripts after it.
+- [e2e-parallel-workers-share-mock-state.md](e2e-parallel-workers-share-mock-state.md): a writing e2e test fails one run in two with a 404 → two Playwright workers reset and edit the one stateful mock at once; run one worker.
+- [msw-static-path-shadowed-by-param-route.md](msw-static-path-shadowed-by-param-route.md): a mocked fixed path (`/notifications/trash`) answers like its sibling → an earlier handler with a path parameter matched it first; register the fixed path first.

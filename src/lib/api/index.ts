@@ -11,7 +11,20 @@ export {
   type NextAction,
 } from "./errors";
 // Request-body schemas for forms (decision D4), added as each form is built.
-export { zAccessRequestBody } from "./generated/zod.gen";
+export {
+  zAccessRequestBody,
+  zChangePasswordRequest,
+  zCreateWorkspaceRequest,
+  zEmailChangeConfirmRequest,
+  zEmailChangeRequest,
+  zLoginRequest,
+  zPasswordResetConfirm,
+  zPasswordResetRequest,
+  zRegisterRequest,
+  zResendVerificationRequest,
+  zUpdateProfileRequest,
+  zVerifyEmailRequest,
+} from "./generated/zod.gen";
 export { apiBase } from "./config";
 export { publicClient } from "./public";
 export { createApiClient, type Client } from "./client";
@@ -41,18 +54,30 @@ export {
   keepSessionFresh,
   leaveWorkspace,
   onImpersonationEnded,
+  onNetworkFailure,
   onRoleRefused,
   onSessionEnded,
   openShareLink,
+  setOfflineGate,
   signIn,
   signOut,
   stopImpersonation,
+  type OfflineGate,
   type ShareAccess,
 } from "./browser";
 export * from "./auth";
 export * from "./staff";
 export { getConnection, listConnections, type ConnectionPage } from "./connections";
-export { listWorkspaces, type WorkspaceSummary } from "./teams";
+export {
+  createWorkspace,
+  listWorkspaces,
+  type CreateWorkspaceRequest,
+  type WorkspaceCreatedResponse,
+  type WorkspaceSummary,
+} from "./teams";
+export { getWorkspaceSlots, type WorkspaceSlotBalanceResponse } from "./billing";
+export * from "./users";
+export * from "./notifications";
 export type {
   InsufficientRoleDetail,
   ApplyMode,
@@ -66,6 +91,7 @@ export type {
   GovernancePolicyResponse,
   MessageWarning,
   MigrationResponse,
+  PlanCode,
   PlanLimits,
   RestoreJobResponse,
   RestoreSessionState,

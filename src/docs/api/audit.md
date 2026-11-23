@@ -128,7 +128,7 @@ Fields that are optional inside a `diff` or `meta` are marked `?` below. They ar
 | `backup.create` | `backup` | none | `connection_id`, `format`, `schema_only` |
 | `backup.delete` | `backup` | none | `connection_id`, `label`, `size_bytes`, `format` |
 | `backup.recreate_tables` | `backup` | none | `connection_id`, `tables`, `status` |
-| `backup.restore` | `backup` | none | `connection_id`, `job_id`, `strategy`, `restore_session_id?`, `conflict_strategy?` |
+| `backup.restore` | `backup` | none | `connection_id`, `job_id`, `strategy` (`skip`, `overwrite`, `review`, or for a restore session `handpick`, `diff_and_reconcile`, `rewind_then_restore`), `restore_session_id?`, `conflict_strategy?` |
 | `connection.create` | `connection` | none | `name` |
 | `connection.delete` | `connection` | none | none |
 | `migration.applied` | `migration` | none | `connection_id`, `version`, `label`, `generated_by`, `checksum`, `force_apply` |
@@ -146,7 +146,7 @@ Fields that are optional inside a `diff` or `meta` are marked `?` below. They ar
 | `support.action_refused` | `connection` | none | `actor`, `ticket`, `action`, `reason` |
 | `support.code_rejected` | `support_access_grant` | none | `actor`, `reason` |
 | `support.session_ended` | `support_access_grant` | none | `actor`, `ticket`, `ended_by` |
-| `table.export` | `table` | `format`, `rows_exported`, `truncated` | `table`, `schema`, `format`, `row_limit`, `connection_id` |
+| `table.export` | `table` | `format` (`json`, `sql`, `csv`, `sse_stream`), `rows_exported`, `truncated` | `table`, `schema`, `format`, `row_limit`, `connection_id` |
 | `table_row.insert`, `table_row.update`, `table_row.delete`, `table_row.undo` | `table_row` | `before`, `after` | `connection_id`, `table`, `schema`, `pk_column`, `snapshot_format` |
 
 #### Rows this contract does not classify
@@ -192,4 +192,5 @@ New writes never produce this. A producer hands over a typed payload for a liste
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-23 | Fixed | No | `table.export` records are now written for CSV and SSE stream exports (`format` `csv`, `sse_stream`); they failed validation and were silently dropped. `backup.restore` accepts the restore-session strategies in `strategy`; starting a restore from a session failed after the job was queued. |
 | 2026-11-22 | Contract | No | `403`s carry codes: `INSUFFICIENT_ROLE`, `WORKSPACE_CONTEXT_REQUIRED`, `SHARE_GUEST_FORBIDDEN`. They documented `FORBIDDEN` but returned a bare message. See [Coded 403s](./teams.md#coded-403s). |

@@ -157,3 +157,15 @@ export function presentError(
     requestId,
   };
 }
+
+/** One line for a form-level notice, whatever the kind; a field error's own lines go on fields. */
+export function errorText(presented: PresentedError): string {
+  switch (presented.kind) {
+    case "session-ended":
+      return m.error_session_ended();
+    case "fields":
+      return presented.form.join(" ") || m.error_invalid();
+    default:
+      return presented.message;
+  }
+}

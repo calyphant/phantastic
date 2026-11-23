@@ -79,7 +79,7 @@ List the authenticated user's notifications with pagination, filtering, and pinn
 
 ### Frontend intent
 
-Render the notification inbox. Default call on inbox open shows active (non-archived) notifications. Pass `include_deleted=true` to render the Archive/Trash view. Pinned items always float to the top regardless of date.
+Render the notification inbox. Default call on inbox open shows active (non-archived) notifications, pinned first. The Archive tab sends `deleted=only`, the Pinned tab sends `pinned=true`, and `sort`/`direction` let a tab order rows by creation time or archive time. Each tab is one request: no client-side filtering across pages.
 
 ### Authentication
 
@@ -92,7 +92,12 @@ Query parameters:
 | Parameter | Type | Required | Default | Constraints | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `unread_only` | boolean | No | `false` | — | Filter to unread notifications only |
-| `include_deleted` | boolean | No | `false` | — | Include soft-deleted (archived) notifications |
+| `include_deleted` | boolean | No | `false` | — | Older spelling of `deleted=include`. Ignored when `deleted` is sent. |
+| `deleted` | string | No | `exclude` | `exclude`, `include` or `only` | `exclude`: live rows only. `only`: archived rows only (the Archive tab). `include`: live and archived rows together. |
+| `pinned` | boolean | No | — | — | `true`: pinned rows only. `false`: unpinned rows only. Omit for both. |
+| `sort` | string | No | `created_at` | `created_at` or `deleted_at` | Timestamp to order by. `deleted_at` orders by archive time; live rows have none and always sort last. |
+| `direction` | string | No | `desc` | `asc` or `desc` | Sort direction. |
+| `pinned_first` | boolean | No | `true` | — | Float pinned rows above the rest before applying `sort`. Send `false` for a flat ordering. |
 | `workspace_id` | UUID | No | — | — | Scope results to a single workspace. Omit for the full cross-workspace inbox. |
 | `kind` | string | No | — | Must be a valid `NotificationKind` (see Event Matrix) | Scope results to a single event type. Invalid values return 422. |
 | `limit` | integer | No | `50` | `1–200` | Page size. Values outside range return 422. |
@@ -140,10 +145,11 @@ Headers:
 ### Backend behavior
 
 - Filters by `user_id` from the authenticated token.
-- Default query excludes soft-deleted notifications (`deleted_at IS NULL`).
-- Ordering: `is_pinned DESC`, `created_at DESC`.
+- Default query excludes soft-deleted notifications (`deleted_at IS NULL`). `deleted=only` keeps only rows with `deleted_at` set; `deleted=include` applies no `deleted_at` condition.
+- `pinned` adds an `is_pinned` condition on top of the other filters.
+- Ordering: `is_pinned DESC` (unless `pinned_first=false`), then the `sort` timestamp in `direction` with missing values last, then `id` so pages stay stable when timestamps match.
 - Backed by composite index for consistent sub-10ms performance. `workspace_id`/`kind` filters add a plain (non-composite) index lookup on top.
-- `X-Total-Count`/`X-Has-More` are computed from a second `COUNT(*)` query using the same filters (minus `limit`/`offset`).
+- `X-Total-Count`/`X-Has-More` are computed from a second `COUNT(*)` query using the same filters, including `deleted` and `pinned` (minus `limit`/`offset`, `sort`, `direction` and `pinned_first`).
 
 ### Frontend behavior
 
@@ -669,6 +675,19 @@ High-priority events (`priority: "High"`) bypass in-app rate limits and repeat s
 ---
 
 ## Changelog
+
+### 2026-11-23 NON-BREAKING
+
+#### Added
+
+- `GET /`: `deleted` (`exclude`, `include`, `only`) so the Archive tab can ask for archived rows alone. `include_deleted` keeps working and means `deleted=include`.
+- `GET /`: `pinned` filter, so the Pinned tab no longer relies on sort order.
+- `GET /`: `sort` (`created_at`, `deleted_at`), `direction` and `pinned_first` to order by creation or archive time. Defaults reproduce the previous ordering.
+
+#### Frontend Migration
+
+- Archive tab: replace `include_deleted=true` plus client-side filtering with `deleted=only` (add `sort=deleted_at` to order by most recently archived).
+- Pinned tab: send `pinned=true` instead of reading the unfiltered list until the first unpinned row.
 
 
 ### 2026-11-19 NON-BREAKING

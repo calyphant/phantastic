@@ -1,7 +1,7 @@
 ---
 name: e2e-click-before-hydration
-description: e2e click or hover on a server-rendered control opens nothing, the next step times out, about one run in four
-tags: playwright, e2e, hydration, flaky, click, hover, dropdown, menu, toPass, ssr
+description: e2e click, hover or form submit on a server-rendered page does nothing or posts natively, the next step times out → it landed before hydration
+tags: playwright, e2e, hydration, flaky, click, hover, dropdown, menu, toPass, ssr, form, submit, native post, data-hydrated
 ---
 
 **Symptom.** `locator.click: Test timeout of 30000ms exceeded` while waiting for a `menuitem` right
@@ -14,20 +14,30 @@ button's handler. A click in that gap lands on inert HTML and opens nothing; Pla
 for a menu that will never appear. A heavier page widens the gap, which is why it surfaced when the
 site header gained the product menu.
 
-**Fix.** Retry the opening gesture until its result is visible, then act on the result:
+**Fix.** Wait for hydration once, in the fixture, instead of retrying each gesture. The root layout
+marks the document when it mounts (`document.documentElement.dataset.hydrated = ""` in
+`src/routes/+layout.svelte`), and the `page` fixture in `e2e/fixtures/session.ts` wraps `goto` to
+wait for it:
 
 ```ts
-const item = page.getByRole("menuitem", { name });
-await expect(async () => {
-  await page.getByRole("button", { name: /Change language$/ }).click();
-  await expect(item).toBeVisible({ timeout: 1_000 });
-}).toPass();
-await item.click();
+page.goto = async (url, options) => {
+  const response = await goto(url, options);
+  await page.locator("html[data-hydrated]").waitFor({ state: "attached" });
+  return response;
+};
 ```
 
-For a hover-opened menu, move the mouse away first inside the retry so each attempt is a fresh hover
-(`e2e/site.e2e.ts`, the product menu test).
+Specs import `test` from `./fixtures/session.ts`. The old fix (retry the gesture inside
+`expect(...).toPass()`) only covered gestures someone remembered to wrap; typing into a form and
+pressing submit before hydration still failed (the form posted natively). A spec that means to
+test the page without script opens its own context with `javaScriptEnabled: false`.
+
+The product side matters too: a form that only works through script breaks for a person on a slow
+connection in the same gap. A form whose submit is handled in the browser (an SPA superform) also
+gets a server action at its `action` URL that does the same thing, as `/login` does with
+`?/login`, carrying any query (`next`) the action needs.
 
 **Where it recurs.** Any e2e step that opens something (dropdown, popover, dialog, menu) on a
 server-rendered page as the first action after `goto`. Steps that only follow links or submit
-native forms are safe: those work without script.
+native forms are safe: those work without script. A form submitted before hydration is not safe when the page handles the submit in script
+only (SPA mode): it posts to the page's URL, which may have no matching action.

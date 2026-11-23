@@ -5,10 +5,12 @@
   let {
     typed = false,
     expected = "Users",
+    cancellable = true,
     onConfirm,
   }: {
     typed?: boolean;
     expected?: string;
+    cancellable?: boolean;
     onConfirm: (signal: AbortSignal) => Promise<void> | void;
   } = $props();
 
@@ -25,6 +27,7 @@
     consequence="Every row is deleted. This cannot be undone."
     confirmLabel="Drop table"
     {expected}
+    {cancellable}
     {onConfirm}
   />
 {:else}
@@ -34,6 +37,7 @@
     target="nightly-2026-11-20"
     consequence="The file is removed from storage. This cannot be undone."
     confirmLabel="Delete backup"
+    {cancellable}
     {onConfirm}
   />
 {/if}

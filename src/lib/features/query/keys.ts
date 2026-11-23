@@ -13,6 +13,7 @@ export type Area =
   | "import"
   | "migrations"
   | "monitoring"
+  | "notifications"
   | "query"
   | "schema"
   | "support"

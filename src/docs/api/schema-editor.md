@@ -4432,6 +4432,11 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-23
+
+**Fixed**
+- The RLS endpoints now deliver their `schema_changed` events. `rls_enabled`, `rls_disabled`, `rls_forced` and `rls_no_force` were rejected by the frame contract, so no frame reached the client.
+
 ### 2026-11-22
 
 **Changed**

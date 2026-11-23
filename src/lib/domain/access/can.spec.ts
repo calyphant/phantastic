@@ -152,7 +152,8 @@ describe("can, plan limits", () => {
 describe("can, unknown role", () => {
   for (const role of [undefined, null, "billing", "", "constructor", "__proto__"]) {
     it.each(actions)(`${JSON.stringify(role)}: %s`, (action, rule) => {
-      const open = !rule.write && rule.min === "viewer";
+      // An account action has no workspace role to know, so an unknown one does not matter.
+      const open = rule.account === true || (!rule.write && rule.min === "viewer");
       expect(codeOf(action, as(role))).toBe(open ? "allowed" : "disabled:role_unknown");
     });
   }
@@ -169,5 +170,28 @@ describe("can, precedence", () => {
     expect(codeOf("workspace.delete", as("viewer", { impersonating: true }))).toBe(
       "disabled:impersonation_read_only"
     );
+  });
+});
+
+describe("can, account actions (task 6, D7)", () => {
+  const ACCOUNT_ACTIONS = [
+    "account.profile",
+    "account.security",
+    "account.preferences",
+    "account.api_keys",
+    "account.delete",
+    "notifications.write",
+  ] as const satisfies readonly Action[];
+
+  it.each(ACCOUNT_ACTIONS)("%s: allowed for an account session with no workspace role", (a) => {
+    expect(codeOf(a, { role: null })).toBe("allowed");
+  });
+
+  it.each(ACCOUNT_ACTIONS)("%s: hidden for a guest", (a) => {
+    expect(codeOf(a, { role: null, guest: true })).toBe("hidden:guest");
+  });
+
+  it.each(ACCOUNT_ACTIONS)("%s: disabled while impersonating", (a) => {
+    expect(codeOf(a, { role: null, impersonating: true })).toBe("disabled:impersonation_read_only");
   });
 });

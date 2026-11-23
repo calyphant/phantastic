@@ -13,7 +13,6 @@
   import ConnectionBanners from "#lib/features/shell/ConnectionBanners.svelte";
   import ConnectionSwitcher from "#lib/features/shell/ConnectionSwitcher.svelte";
   import { navFor } from "#lib/features/shell/nav.ts";
-  import OfflineBanner from "#lib/features/shell/OfflineBanner.svelte";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import SocketBanner from "#lib/features/shell/SocketBanner.svelte";
   import { pageTitle } from "#lib/features/shell/title.ts";
@@ -113,7 +112,12 @@
   {sections}
   {crumbs}
   account={data.user
-    ? { name: data.user.full_name, email: data.user.email, staff: Boolean(data.user.is_superadmin) }
+    ? {
+        name: data.user.full_name,
+        email: data.user.email,
+        staff: Boolean(data.user.is_superadmin),
+        self: !data.impersonating,
+      }
     : null}
 >
   {#snippet sidebarHeader()}
@@ -152,7 +156,6 @@
     {/if}
   {/snippet}
   {#snippet sources()}
-    <OfflineBanner />
     {#if socket}
       <SocketBanner socket={socket.socket} />
     {/if}

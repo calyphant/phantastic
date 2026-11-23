@@ -25,7 +25,7 @@
     sidebarHeader?: Snippet;
     crumbs: Crumb[];
     switchers?: Snippet;
-    account: { name: string; email: string; staff: boolean } | null;
+    account: { name: string; email: string; staff: boolean; self?: boolean } | null;
     /** Components that register banners from the area's own state. */
     sources?: Snippet;
     children: Snippet;

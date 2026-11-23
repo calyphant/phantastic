@@ -7174,7 +7174,14 @@ export type BackupRestoreMeta = {
   /**
    * Strategy
    */
-  strategy: "skip" | "overwrite" | "review" | null;
+  strategy:
+    | "skip"
+    | "overwrite"
+    | "review"
+    | "handpick"
+    | "diff_and_reconcile"
+    | "rewind_then_restore"
+    | null;
 };
 
 /**
@@ -31093,6 +31100,10 @@ export type SchemaChangedEvent = {
     | "sequence_created"
     | "sequence_altered"
     | "sequence_dropped"
+    | "rls_enabled"
+    | "rls_disabled"
+    | "rls_forced"
+    | "rls_no_force"
     | null;
   /**
    * Connection Id
@@ -35026,7 +35037,7 @@ export type TableExportDiff = {
   /**
    * Format
    */
-  format: "json" | "sql";
+  format: "json" | "sql" | "csv" | "sse_stream";
   /**
    * Rows Exported
    */
@@ -35048,7 +35059,7 @@ export type TableExportMeta = {
   /**
    * Format
    */
-  format: "json" | "sql";
+  format: "json" | "sql" | "csv" | "sse_stream";
   /**
    * Row Limit
    */
@@ -52710,6 +52721,26 @@ export type ListUserNotificationsApiV1NotificationsGetData = {
      */
     include_deleted?: boolean;
     /**
+     * Deleted
+     */
+    deleted?: "exclude" | "include" | "only" | null;
+    /**
+     * Pinned
+     */
+    pinned?: boolean | null;
+    /**
+     * Sort
+     */
+    sort?: "created_at" | "deleted_at";
+    /**
+     * Direction
+     */
+    direction?: "asc" | "desc";
+    /**
+     * Pinned First
+     */
+    pinned_first?: boolean;
+    /**
      * Workspace Id
      */
     workspace_id?: string | null;
@@ -60595,6 +60626,12 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetResponse =
 
 export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostData = {
   body: CreateWorkspaceRequest;
+  headers?: {
+    /**
+     * Idempotency-Key
+     */
+    "Idempotency-Key"?: string | null;
+  };
   path?: never;
   query?: never;
   url: "/api/v1/teams/workspaces";
@@ -60615,6 +60652,10 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `code` is `IDEMPOTENCY_KEY_REUSED` when the `Idempotency-Key` already created a workspace with a different name.
+   */
+  409: unknown;
   /**
    * Validation Error
    */

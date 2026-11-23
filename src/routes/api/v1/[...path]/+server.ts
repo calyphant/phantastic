@@ -12,6 +12,9 @@ const FORWARD_RESPONSE = [
   "retry-after",
   "x-request-id",
   "cache-control",
+  // Notification paging (notifications.md); the browser cannot page the inbox without them.
+  "x-total-count",
+  "x-has-more",
 ];
 
 /**

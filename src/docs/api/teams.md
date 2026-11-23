@@ -22,7 +22,7 @@ Most routes require `Authorization: Bearer <token>`. Route sections state whethe
 | --- | --- | --- |
 | `Authorization` | Route-specific | `Bearer <token>` for authenticated Teams routes. Omit for public share-link redemption routes. |
 | `Content-Type` | Yes (JSON body mutations) | `application/json` when sending a request body. |
-| `Idempotency-Key` | Route-specific | Optional retry key for share-link redemption. Route sections document exact behavior. |
+| `Idempotency-Key` | Route-specific | Optional retry key for workspace creation and share-link redemption. Route sections document exact behavior. |
 
 ### Error Codes
 
@@ -223,9 +223,20 @@ Create a new workspace for the authenticated interactive account user and make t
 - Creates one active workspace with `billing_tier` defaulting to `explorer`, no subdomain, and the authenticated user as `created_by`.
 - Creates the initial workspace membership for the authenticated user with role `owner` in the same service flow.
 - Commits the workspace and owner membership before returning `201`.
+- Accepts an optional `Idempotency-Key` header (max 160 characters; blank or whitespace-only values are treated as omitted). The key is scoped to the caller. The first request with a key creates the workspace and remembers the key for 24 hours; a retry with the same key and the same `name` returns the original `201` body and creates nothing, even if the first create used the caller's last workspace slot. Keys are deleted after 24 hours, so a retry later than that creates a new workspace. Without a key every request creates a workspace.
+- A key reused with a different `name` returns `409` with `code: "IDEMPOTENCY_KEY_REUSED"` and creates nothing.
+- Concurrent requests with one key create one workspace; the others receive the same response.
 - Does not create invites, share links, API keys, notifications, billing subscriptions, or workspace-scoped JWTs.
 
 ### Request
+
+Headers:
+
+| Header | Required | Notes |
+| --- | --- | --- |
+| `Idempotency-Key` | No | Retry key, max 160 characters. Send the same value when retrying a create whose outcome is unknown (timeout, dropped connection). Use a fresh value for each new workspace. |
+
+Body:
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -267,7 +278,8 @@ Status: `201`
 | `401` | The authorization header is missing, the JWT is expired/invalid/revoked, the token type is not `access`, or the account is inactive/deleted/unverified. |
 | `403` | The bearer credential is a valid API key, workspace-scoped JWT, or share-link guest session, but this route requires an interactive account-scoped access token. |
 | `403` | The caller has reached their purchased workspace-slot limit (`active_owned_workspace_count >= workspace_slots_total`). |
-| `422` | Request body validation fails, including missing `name`, non-string `name`, empty `name`, or `name` longer than 120 characters. |
+| `409` | `Idempotency-Key` was already used to create a workspace with a different `name` (`code: "IDEMPOTENCY_KEY_REUSED"`). |
+| `422` | Request body validation fails, including missing `name`, non-string `name`, empty `name`, or `name` longer than 120 characters, or `Idempotency-Key` is longer than 160 characters. |
 | `500` | API-key authentication cannot validate current key state because the database is not ready, workspace persistence fails unexpectedly, or slug uniqueness collides unexpectedly. |
 | `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
 
@@ -287,6 +299,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `401` | `"Invalid or expired share guest session."` | The bearer credential falls through to share-link authentication but does not validate. |
 | `403` | `"Interactive account access token required for workspace creation."` | A valid API key or workspace-scoped JWT attempts to create a workspace. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session attempts to create a workspace. |
+| `409` | `{"code": "IDEMPOTENCY_KEY_REUSED", "message": "This Idempotency-Key was already used to create a different workspace."}` | The key created a workspace with a different `name` within the last 24 hours. |
 | `403` | `"Workspace slot limit reached (X/Y). Purchase an additional workspace slot to create more workspaces."` | Caller already owns `workspace_slots_total` active workspaces; `X` is `active_owned_workspace_count` and `Y` is `workspace_slots_total` at the time of the request. |
 | `422` | FastAPI validation error array | Body shape or `name` validation fails. |
 | `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
@@ -2461,6 +2474,7 @@ Some events close affected sockets instead of only delivering a message:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-23 | Contract | No | `POST /workspaces` accepts an optional `Idempotency-Key`. A retry with the same key and name returns the original workspace instead of creating another and using a second slot; keys expire after 24 hours; a key reused with a different name returns `409` `IDEMPOTENCY_KEY_REUSED`. |
 | 2026-11-22 | Contract | No | Coded `403`s extended to every domain: admin, AI, audit, extensions, monitoring, query, support, users and billing, with the typed `403` declared on every authenticated route. |
 | 2026-11-22 | Contract | No | Every other `403` now carries a `code` too, published as `ForbiddenErrorResponse` with the closed `ForbiddenCode` enum; see [Coded 403s](#coded-403s). Messages are unchanged. |
 | 2026-11-22 | Contract | No | Role refusals carry `detail.allowed_roles`. Migration force-apply refusals moved from `409` to this `403` body. |

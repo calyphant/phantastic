@@ -28,15 +28,19 @@ describe("home page", () => {
     expect(SITE_CHAPTERS.flatMap((chapter) => chapter.domains)).toEqual(SITE_DOMAINS);
   });
 
-  it("links each domain to its page and offers no sign-up page this build does not have", async () => {
+  it("links each domain to its page, and to sign-up and sign-in now that they exist", async () => {
     const { container } = render(Home);
-    // /login and /register are a later slice; until they land the page links only to its own
-    // sections and the domain pages.
+    // The calls to action appear once the pages are in the build (Phase 1.1): in the hero and
+    // again at the close.
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual([
       "#security",
+      "/register",
+      "/login",
       ...SITE_DOMAINS.map((domain) => `/product/${domain.id}`),
       "/product/security",
+      "/register",
+      "/login",
     ]);
     expect(SITE_DOMAINS.map(domainHref)).toEqual(SITE_DOMAINS.map((d) => `/product/${d.id}`));
   });

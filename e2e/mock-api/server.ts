@@ -23,7 +23,10 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
   });
 }
 
+const LOG = process.env.MOCK_LOG === "1";
+
 createServer(async (incoming, outgoing) => {
+  if (LOG) console.log(`${Date.now()} ${incoming.method} ${incoming.url}`);
   try {
     const response =
       (await getResponse(handlers, await toRequest(incoming))) ??

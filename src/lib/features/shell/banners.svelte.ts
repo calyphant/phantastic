@@ -16,7 +16,6 @@ export const BANNER_ORDER = [
   "drift_detected",
   "pending_changes",
   "plan_limit",
-  "offline",
   "socket_reconnecting",
 ] as const;
 

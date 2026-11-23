@@ -99,6 +99,9 @@ export function can(action: Action, ctx: AccessContext): Access {
     return disabled({ code: "impersonation_read_only", label: m.access_impersonation() });
   }
 
+  // The person's own account has no workspace role to rank.
+  if (rule.account) return ALLOWED;
+
   if (!isRole(ctx.role)) {
     // A role the console does not know may be newer than this build or may be missing. Viewer
     // reads stay open (every member has them); anything more waits for a role it can rank.

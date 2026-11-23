@@ -7,6 +7,9 @@ declare global {
       caches: CacheStorage;
       cf?: IncomingRequestCfProperties;
     }
+    namespace Superforms {
+      type Message = import("#lib/features/auth/outcome.ts").FormMessage;
+    }
     interface Locals {
       session: import("#lib/server/session.ts").Session;
     }

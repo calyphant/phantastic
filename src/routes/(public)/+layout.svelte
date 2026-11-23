@@ -1,18 +1,25 @@
 <script lang="ts">
-  import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
+  import SiteFooter from "#lib/features/site/SiteFooter.svelte";
+  import SiteHeader from "#lib/features/site/SiteHeader.svelte";
   import { m } from "#paraglide/messages.js";
-  import { localizeHref } from "#paraglide/runtime.js";
 
-  // Pages that need no session (sign-in, invites, share links, recovery emails): the name and the
-  // language, and nothing that reads a session (F1).
+  // Pages that need no session (sign-in, invites, share links, recovery emails) wear the public
+  // site's header and footer, so arriving from the home page to sign in is the same place (F1).
+  // Nothing here reads a session.
   let { children } = $props();
 </script>
 
-<header class="flex items-center justify-between border-b px-4 py-3">
-  <a href={localizeHref("/")} class="font-semibold">{m.app_name()}</a>
-  <LocaleSwitcher />
-</header>
+<a
+  href="#content"
+  class="sr-only z-(--z-tooltip) rounded-md bg-surface px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+>
+  {m.site_skip()}
+</a>
 
-<main class="mx-auto max-w-3xl px-4 py-10">
+<SiteHeader />
+
+<main id="content" tabindex="-1" class="outline-none">
   {@render children()}
 </main>
+
+<SiteFooter />

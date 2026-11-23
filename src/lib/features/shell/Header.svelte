@@ -12,7 +12,9 @@
   import * as Breadcrumb from "#lib/components/ui/breadcrumb/index.ts";
   import * as Sidebar from "#lib/components/ui/sidebar/index.ts";
   import { m } from "#paraglide/messages.js";
+  import Bell from "#lib/features/notifications/Bell.svelte";
   import AccountMenu from "./AccountMenu.svelte";
+  import { pageExists } from "./routes.ts";
 
   // The bar over every signed-in page (F1): the sidebar toggle (the drawer on narrow screens),
   // where you are, the switchers for the level, the language, and the account menu. On a phone
@@ -26,7 +28,13 @@
     crumbs: Crumb[];
     switchers?: Snippet;
     /** The signed-in person; `null` for a share-link guest, who has no account to show. */
-    account: { name: string; email: string; staff: boolean } | null;
+    account: {
+      name: string;
+      email: string;
+      staff: boolean;
+      /** The person acts as themself (not a staff member viewing as them): writes are theirs. */
+      self?: boolean;
+    } | null;
   } = $props();
 </script>
 
@@ -56,8 +64,17 @@
     <div class="hidden items-center gap-1 sm:flex">{@render switchers()}</div>
   {/if}
   <LocaleSwitcher />
+  <!-- The inbox is the person's own; a share-link guest has none (D13). -->
+  {#if account && pageExists("/(account)/notifications")}
+    <Bell canWrite={account.self ?? false} />
+  {/if}
   {#if account}
-    <AccountMenu name={account.name} email={account.email} staff={account.staff} />
+    <AccountMenu
+      name={account.name}
+      email={account.email}
+      staff={account.staff}
+      savesTheme={account.self ?? false}
+    />
   {:else}
     <span class="rounded-md border px-2 py-0.5 text-xs text-muted-foreground">
       {m.shell_guest()}

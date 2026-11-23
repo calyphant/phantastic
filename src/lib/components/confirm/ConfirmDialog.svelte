@@ -8,7 +8,9 @@
   // One confirmation for every irreversible or costly action (F8). It names what is acted on and
   // what will happen, puts the action last in reading order, and opens on Cancel so a stray Enter
   // never confirms. The work runs through `onConfirm` here, so a second click cannot send it twice
-  // and closing the dialog cancels it.
+  // and closing the dialog cancels it. Work the server cannot take back once it is sent (a delete
+  // whose request has left) passes `cancellable={false}`: the dialog then holds until it settles and
+  // says why, because a Cancel that changes nothing would be a lie (C15).
 
   let {
     open = $bindable(false),
@@ -18,6 +20,7 @@
     confirmLabel,
     destructive = true,
     confirmDisabled = false,
+    cancellable = true,
     initialFocus,
     onConfirm,
     children,
@@ -34,6 +37,11 @@
     destructive?: boolean;
     /** Holds the action back, for a step the caller adds (a typed name, an expired token). */
     confirmDisabled?: boolean;
+    /**
+     * Whether closing the dialog can stop the work. `false` when `onConfirm` cannot pass the
+     * signal on to its request: Cancel, Escape and outside clicks then do nothing until it settles.
+     */
+    cancellable?: boolean;
     /** What takes focus on open instead of Cancel, when it is safe (a field that gates the action). */
     initialFocus?: () => HTMLElement | null | undefined;
     /**
@@ -48,6 +56,14 @@
   let cancel = $state<HTMLButtonElement | null>(null);
   let flight = $state<AbortController | null>(null);
   const busy = $derived(flight !== null);
+  // Work that cannot be stopped holds the dialog open until it settles (C15, C25).
+  const locked = $derived(busy && !cancellable);
+
+  const getOpen = () => open;
+  function setOpen(next: boolean) {
+    if (!next && locked) return;
+    open = next;
+  }
 
   async function confirm() {
     if (flight || confirmDisabled) return;
@@ -74,7 +90,7 @@
   });
 </script>
 
-<AlertDialog.Root bind:open>
+<AlertDialog.Root bind:open={getOpen, setOpen}>
   <AlertDialog.Content
     onOpenAutoFocus={(event) => {
       event.preventDefault();
@@ -91,8 +107,15 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     {@render children?.()}
+    {#if locked}
+      <p role="status" class="text-sm text-text-secondary" data-testid="confirm-locked">
+        {m.confirm_cannot_stop()}
+      </p>
+    {/if}
     <AlertDialog.Footer>
-      <AlertDialog.Cancel bind:ref={cancel}>{m.confirm_cancel()}</AlertDialog.Cancel>
+      <AlertDialog.Cancel bind:ref={cancel} disabled={locked}
+        >{m.confirm_cancel()}</AlertDialog.Cancel
+      >
       <Button
         variant={destructive ? "destructive" : "default"}
         disabled={confirmDisabled || busy}

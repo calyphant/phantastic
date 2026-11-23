@@ -78,6 +78,42 @@ describe("ConfirmDialog", () => {
     await expect.element(page.getByTestId("open")).toHaveTextContent("false");
     expect(signal?.aborted).toBe(true);
   });
+
+  it("holds open while work that cannot be stopped runs, and says why (C15)", async () => {
+    const flight = deferred();
+    let signal: AbortSignal | undefined;
+    await render(Fixture, {
+      cancellable: false,
+      onConfirm: (s: AbortSignal) => {
+        signal = s;
+        return flight.promise;
+      },
+    });
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete backup" }));
+    await expect.element(dialog.getByTestId("confirm-locked")).toBeVisible();
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    await expect.element(cancel).toBeDisabled();
+    (cancel.element() as HTMLButtonElement).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByTestId("open")).toHaveTextContent("true");
+    expect(signal?.aborted).toBe(false);
+    flight.resolve();
+    await expect.element(page.getByTestId("open")).toHaveTextContent("false");
+  });
+
+  it("can be closed again once work that cannot be stopped has failed", async () => {
+    const flight = deferred();
+    await render(Fixture, { cancellable: false, onConfirm: () => flight.promise });
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete backup" }));
+    flight.reject(new Error("refused"));
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    await expect.element(cancel).toBeEnabled();
+    await expect.element(dialog.getByTestId("confirm-locked")).not.toBeInTheDocument();
+    await userEvent.click(cancel);
+    await expect.element(page.getByTestId("open")).toHaveTextContent("false");
+  });
 });
 
 describe("TypedConfirmDialog", () => {

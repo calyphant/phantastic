@@ -3,6 +3,9 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testMatch: "**/*.e2e.{ts,js}",
   forbidOnly: !!process.env.CI,
+  // One worker: the mocked API keeps what tests write (accounts, notifications, workspaces) in one
+  // process, and each test resets it first. Two tests at once would reset and edit each other's.
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {

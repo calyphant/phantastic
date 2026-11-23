@@ -39,6 +39,34 @@ export function onRoleRefused(listener: (workspaceId: string) => void): () => vo
   return () => roleRefusedListeners.delete(listener);
 }
 
+const networkFailureListeners = new Set<Listener>();
+
+/**
+ * Called when a call through the proxy got no answer at all (the request never arrived or its
+ * answer was lost), so the connectivity monitor can check whether the site is still reachable.
+ * A call the caller aborted is not a network failure.
+ */
+export function onNetworkFailure(listener: Listener): () => void {
+  networkFailureListeners.add(listener);
+  return () => networkFailureListeners.delete(listener);
+}
+
+/** Resolves when a call may be sent; rejects with the signal's reason if it is aborted first. */
+export type OfflineGate = (signal: AbortSignal) => Promise<void>;
+
+let offlineGate: OfflineGate | null = null;
+
+/**
+ * While the site is offline, calls are held here and sent once it is back, so work started just
+ * before the connection dropped carries on instead of failing (the page is blocked meanwhile).
+ * Holding is not a retry (C14): nothing was sent. A call that was already on the wire when the
+ * connection dropped fails as usual, because whether it arrived is unknown. One gate per tab;
+ * `null` removes it.
+ */
+export function setOfflineGate(gate: OfflineGate | null): void {
+  offlineGate = gate;
+}
+
 const proxyFetch = createProxyFetch({
   onEnd: notifyEnded,
   onRoleRefused: (workspaceId) => roleRefusedListeners.forEach((listener) => listener(workspaceId)),
@@ -63,10 +91,19 @@ export function browserClient(scope: Scope = ACCOUNT): Client {
     used.set(key, scope);
     client = createApiClient({
       baseUrl: globalThis.location?.origin ?? "",
-      fetch: (input, init) => {
+      fetch: async (input, init) => {
         const request = new Request(input, init);
         if (scope.kind === "workspace") request.headers.set(WORKSPACE_HEADER, scope.workspaceId);
-        return proxyFetch(request, scope);
+        if (offlineGate) await offlineGate(request.signal);
+        try {
+          return await proxyFetch(request, scope);
+        } catch (error) {
+          // `fetch` rejects with a TypeError when no answer came back at all.
+          if (error instanceof TypeError && !request.signal.aborted) {
+            networkFailureListeners.forEach((listener) => listener());
+          }
+          throw error;
+        }
       },
     });
     clients.set(key, client);

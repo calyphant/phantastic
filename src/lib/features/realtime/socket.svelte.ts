@@ -33,6 +33,11 @@ export interface SocketOptions {
   /** The access is gone: clear the workspace session and leave, with this notice. */
   onKill: (notice: NoticeCode) => void;
   onToast: (meta: UiToastMeta) => void;
+  /**
+   * Whether the site can be reached. While it cannot, a reconnect waits for `wake()` instead of
+   * spending the ladder on a connection that cannot open. The default is always reachable.
+   */
+  isOnline?: () => boolean;
   /** Seams for specs; the defaults are the browser's. */
   connect?: (url: string) => WebSocket;
   refresh?: (scope: Scope) => Promise<Response>;
@@ -85,6 +90,19 @@ export class WorkspaceSocket {
   /** Leave the workspace: close for good, without reconnecting. */
   close(): void {
     this.#stop();
+  }
+
+  /**
+   * The site is reachable again: a reconnect that is waiting goes now, from the start of the
+   * ladder, because the wait was the connection's fault and not the server's.
+   */
+  wake(): void {
+    if (this.#stopped || this.status !== "reconnecting") return;
+    if (this.#socket || this.#opening) return;
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#attempt = 0;
+    void this.#open();
   }
 
   async #open(): Promise<void> {
@@ -196,6 +214,8 @@ export class WorkspaceSocket {
         if (this.status === "reconnecting") this.reconnectingLong = true;
       }, RECONNECTING_BANNER_MS);
     }
+    // Offline, the next try waits for `wake()`: no timer, so nothing runs until the site is back.
+    if (!(this.#options.isOnline?.() ?? true)) return;
     const wait = backoffDelay(code, this.#attempt, this.#options.random ?? Math.random);
     this.#attempt += 1;
     this.#timer = setTimeout(() => void this.#open(), wait);
