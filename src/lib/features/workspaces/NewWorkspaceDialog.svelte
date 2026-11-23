@@ -7,6 +7,7 @@
     browserClient,
     createWorkspace,
     isApiError,
+    newIdempotencyKey,
     type WorkspaceSummary,
   } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -26,6 +27,8 @@
   // A new workspace takes one of the person's workspace slots (teams.md, billing.md). The slots
   // are read when the dialog opens; with none left nothing is sent and the way to buy one is
   // offered. The server still decides: a 403 from a race with another tab says the same.
+  // Each attempt carries an Idempotency-Key, so when its answer is lost (a dropped connection, a
+  // 5xx) the person may try that same attempt again once without making a second workspace.
 
   let { access }: { access: Access } = $props();
 
@@ -35,6 +38,8 @@
   let nameError = $state<string | null>(null);
   let formError = $state<string | null>(null);
   let refused = $state(false);
+  // The last attempt failed without an answer that says what happened.
+  let unknown = $state(false);
   const id = $props.id();
 
   const slots = createQuery(() => slotsQuery(open));
@@ -44,9 +49,10 @@
   );
 
   const create = createIntentMutation(
-    (body: { name: string }) => createWorkspace(browserClient(ACCOUNT), body),
+    (body: { name: string }, intent) =>
+      createWorkspace(browserClient(ACCOUNT), body, intent.idempotencyKey ?? newIdempotencyKey()),
     {
-      idempotent: false,
+      idempotent: true,
       onSuccess: async (created) => {
         queryClient.setQueryData<WorkspaceSummary[]>(workspacesKeys.list(), (list) => [
           ...(list ?? []),
@@ -67,6 +73,7 @@
     nameError = null;
     formError = null;
     refused = false;
+    unknown = false;
     create.reset();
   });
 
@@ -76,17 +83,43 @@
     return null;
   }
 
-  async function submit(event: SubmitEvent) {
+  /** No answer, or a 5xx: the workspace may or may not exist. */
+  const outcomeUnknown = (error: unknown) =>
+    !isApiError(error) || error.status === 0 || error.status >= 500;
+
+  function submit(event: SubmitEvent) {
     event.preventDefault();
+    // Enter after a lost answer repeats that attempt, never a second create beside it.
+    if (unknown && create.canRetry) {
+      void settle(() => create.retry());
+      return;
+    }
     const value = name.trim();
     nameError = check(value);
     if (nameError || noSlot || create.pending) return;
+    void settle(() => create.submit({ name: value }));
+  }
+
+  async function settle(send: () => Promise<{ name: string }>) {
     formError = null;
+    unknown = false;
     try {
-      const created = await create.submit({ name: value });
+      const created = await send();
       open = false;
       toast.success(m.workspaces_created({ name: created.name }));
     } catch (error) {
+      if (outcomeUnknown(error) && create.canRetry) {
+        unknown = true;
+        formError = m.workspaces_create_unknown();
+        return;
+      }
+      if (outcomeUnknown(error)) {
+        // The one retry was lost too. A new press would carry a new key, so the list is read
+        // again and the person checks it before creating another.
+        formError = m.workspaces_create_still_unknown();
+        void queryClient.invalidateQueries({ queryKey: workspacesKeys.list() });
+        return;
+      }
       if (isApiError(error) && error.status === 403 && error.code === "ENTITLEMENT_EXCEEDED") {
         refused = true;
         void slots.refetch();
@@ -157,6 +190,7 @@
             bind:value={name}
             maxlength={120}
             autocomplete="off"
+            readonly={unknown}
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? `${id}-name-error` : `${id}-slots`}
           />
@@ -169,7 +203,11 @@
               {m.workspaces_slots_left({ count: slots.data.workspace_slots_remaining })}
             </p>
           {/if}
-          {#if formError}<p role="alert" class="text-sm text-destructive">{formError}</p>{/if}
+          {#if formError}
+            <p role="alert" class="text-sm text-destructive" data-testid="form-error">
+              {formError}
+            </p>
+          {/if}
         </form>
       {/if}
 
@@ -179,7 +217,16 @@
             <Button variant="ghost" {...props}>{m.confirm_cancel()}</Button>
           {/snippet}
         </Dialog.Close>
-        {#if !noSlot && slots.status === "success"}
+        {#if !noSlot && slots.status === "success" && unknown && create.canRetry}
+          <Button
+            variant="outline"
+            onclick={() => void settle(() => create.retry())}
+            disabled={create.pending}
+            aria-busy={create.pending}
+          >
+            {m.state_retry()}
+          </Button>
+        {:else if !noSlot && slots.status === "success"}
           <Button
             type="submit"
             form="{id}-form"

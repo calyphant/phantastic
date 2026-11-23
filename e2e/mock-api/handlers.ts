@@ -65,10 +65,24 @@ const inbox = (userId: string): NotificationResponse[] => {
 };
 
 /** Pinned first, then newest first, as `GET /notifications` sorts (notifications.md). */
-const sortRows = (rows: NotificationResponse[]) =>
-  [...rows].sort(
-    (a, b) => Number(b.is_pinned) - Number(a.is_pinned) || b.created_at.localeCompare(a.created_at)
-  );
+/** The list order (notifications.md): pinned first unless asked not to, then the sort timestamp
+ * with missing values last, then id. */
+function sortRows(rows: NotificationResponse[], q: URLSearchParams) {
+  const field = q.get("sort") === "deleted_at" ? "deleted_at" : "created_at";
+  const asc = q.get("direction") === "asc";
+  const pinnedFirst = q.get("pinned_first") !== "false";
+  return [...rows].sort((a, b) => {
+    if (pinnedFirst && a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+    const x = a[field];
+    const y = b[field];
+    if (x !== y) {
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return asc ? x.localeCompare(y) : y.localeCompare(x);
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
 
 /** One row action: 404 when the row is gone or not in the state the action needs (D13). */
 function rowAction(
@@ -411,6 +425,20 @@ export const handlers = [
         detail: [{ loc: ["body", "name"], msg: "Name must be 1 to 120 characters." }],
       } as never);
     }
+    const key = request.headers.get("idempotency-key")?.trim();
+    const replay = key ? state.creates.get(`${sub}:${key}`) : undefined;
+    if (replay) {
+      if (replay.name !== name) {
+        return problem(409, {
+          code: "IDEMPOTENCY_KEY_REUSED",
+          error: "This Idempotency-Key was already used to create a different workspace.",
+        });
+      }
+      return new Response(JSON.stringify(replay), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    }
     if (slotsOf(sub).workspace_slots_remaining <= 0) {
       return problem(403, {
         code: "ENTITLEMENT_EXCEEDED",
@@ -430,6 +458,7 @@ export const handlers = [
     };
     state.workspaces.set(id, created);
     state.owners.set(id, sub);
+    if (key) state.creates.set(`${sub}:${key}`, created);
     let mine = state.memberOf.get(sub);
     if (!mine) state.memberOf.set(sub, (mine = new Set()));
     mine.add(id);
@@ -448,8 +477,13 @@ export const handlers = [
     const q = url.searchParams;
     const limit = Math.min(Number(q.get("limit") ?? 50) || 50, 100);
     const offset = Number(q.get("offset") ?? 0) || 0;
-    let rows = sortRows(inbox(sub));
-    if (q.get("include_deleted") !== "true") rows = rows.filter((n) => n.deleted_at === null);
+    let rows = sortRows(inbox(sub), q);
+    const deleted =
+      q.get("deleted") ?? (q.get("include_deleted") === "true" ? "include" : "exclude");
+    if (deleted === "exclude") rows = rows.filter((n) => n.deleted_at === null);
+    if (deleted === "only") rows = rows.filter((n) => n.deleted_at !== null);
+    const pinned = q.get("pinned");
+    if (pinned !== null) rows = rows.filter((n) => n.is_pinned === (pinned === "true"));
     if (q.get("unread_only") === "true") rows = rows.filter((n) => !n.read);
     const kind = q.get("kind");
     if (kind) rows = rows.filter((n) => n.kind === kind);

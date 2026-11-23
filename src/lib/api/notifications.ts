@@ -11,18 +11,31 @@ import {
   softDeleteUserNotificationApiV1NotificationsNotificationIdDelete,
   toggleNotificationPinApiV1NotificationsNotificationIdPinPatch,
 } from "./generated/sdk.gen";
-import type { NotificationKind, NotificationResponse } from "./generated/types.gen";
+import type {
+  ListUserNotificationsApiV1NotificationsGetData,
+  NotificationKind,
+  NotificationResponse,
+} from "./generated/types.gen";
 
 export type { NotificationKind, NotificationResponse };
 
-export interface NotificationFilter {
-  unread_only?: boolean;
-  include_deleted?: boolean;
-  workspace_id?: string | null;
-  kind?: NotificationKind | null;
-  limit?: number;
-  offset?: number;
-}
+/**
+ * The list query the console sends. `include_deleted` is left out on purpose: it is the older
+ * spelling of `deleted=include` (notifications.md), and `deleted` says which rows outright.
+ */
+export type NotificationFilter = Pick<
+  NonNullable<ListUserNotificationsApiV1NotificationsGetData["query"]>,
+  | "unread_only"
+  | "deleted"
+  | "pinned"
+  | "sort"
+  | "direction"
+  | "pinned_first"
+  | "workspace_id"
+  | "kind"
+  | "limit"
+  | "offset"
+>;
 
 export interface NotificationPage {
   items: NotificationResponse[];
@@ -43,8 +56,8 @@ function flagHeader(value: string | null): boolean | null {
 }
 
 /**
- * `GET /notifications`. The paging headers are documented in notifications.md but not declared in
- * `openapi.json`, so they are read off the raw response here and nowhere else.
+ * `GET /notifications`. `openapi.json` declares the paging headers, but the generator types
+ * bodies only, so they are read off the raw response here and nowhere else.
  */
 export async function listNotifications(
   client: Client,

@@ -43,6 +43,8 @@ export interface MockState {
   preferences: Map<string, PreferencesResponse>;
   apiKeys: Map<string, ApiKeyItem[]>;
   notifications: Map<string, NotificationResponse[]>;
+  /** Workspace creates by `user:Idempotency-Key`, so a retry returns the first one (teams.md). */
+  creates: Map<string, WorkspaceSummary>;
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -63,6 +65,7 @@ function fresh(): MockState {
     preferences: new Map(),
     apiKeys: new Map([[signedInUser.id, clone(apiKeys)]]),
     notifications: new Map([[signedInUser.id, notificationRows()]]),
+    creates: new Map(),
   };
 }
 

@@ -19,18 +19,49 @@ export const unreadQuery = () => ({
   staleTime: 15_000,
 });
 
-/** The request for a tab. Pinned reads the unfiltered list (pinned rows come first, D8). */
+/**
+ * The request for a tab: each tab asks for its own rows (notifications.md, D8). Archive is
+ * ordered by when each row was archived, newest first; the others keep pinned rows on top.
+ */
 export function requestFor(filter: InboxFilter): NotificationFilter {
-  return {
-    unread_only: filter.tab === "unread",
-    include_deleted: filter.tab === "archive",
+  const base: NotificationFilter = {
     workspace_id: filter.workspaceId,
     kind: filter.kind,
     limit: PAGE_SIZE,
   };
+  switch (filter.tab) {
+    case "archive":
+      return {
+        ...base,
+        deleted: "only",
+        sort: "deleted_at",
+        direction: "desc",
+        pinned_first: false,
+      };
+    case "pinned":
+      return { ...base, deleted: "exclude", pinned: true };
+    case "unread":
+      return { ...base, deleted: "exclude", unread_only: true };
+    default:
+      return { ...base, deleted: "exclude" };
+  }
 }
 
-/** Rows a tab shows out of what the API sent: the archive keeps archived rows only (D8). */
+/**
+ * The offset of the next page, or `undefined` at the end. `hasMore` decides when the API sent it;
+ * without it the list pages until an empty page (C43).
+ */
+export function nextOffset(last: NotificationPage, offset: number): number | undefined {
+  if (last.hasMore === false) return undefined;
+  if (last.hasMore === null && last.items.length === 0) return undefined;
+  return offset + last.items.length;
+}
+
+/**
+ * The cached rows that still belong to a tab. The API sends each tab only its rows; an action
+ * changes a row in the cache before the list is read again, and this hides one that has left the
+ * tab (archived, unpinned, restored) in the meantime.
+ */
 export function rowsFor(
   tab: InboxFilter["tab"],
   rows: NotificationResponse[]
@@ -45,26 +76,11 @@ export function rowsFor(
   }
 }
 
-/**
- * The offset of the next page, or `undefined` at the end. `hasMore` decides when the API sent it;
- * without it the list pages until an empty page (C43). Pinned stops at the first unpinned row.
- */
-export function nextOffset(
-  tab: InboxFilter["tab"],
-  last: NotificationPage,
-  offset: number
-): number | undefined {
-  if (tab === "pinned" && last.items.some((n) => !n.is_pinned)) return undefined;
-  if (last.hasMore === false) return undefined;
-  if (last.hasMore === null && last.items.length === 0) return undefined;
-  return offset + last.items.length;
-}
-
 export const inboxQuery = (filter: InboxFilter) => ({
   queryKey: notificationsKeys.list(filter),
   queryFn: ({ signal, pageParam }: { signal: AbortSignal; pageParam: number }) =>
     listNotifications(browserClient(ACCOUNT), { ...requestFor(filter), offset: pageParam }, signal),
   initialPageParam: 0,
   getNextPageParam: (last: NotificationPage, _all: NotificationPage[], offset: number) =>
-    nextOffset(filter.tab, last, offset),
+    nextOffset(last, offset),
 });

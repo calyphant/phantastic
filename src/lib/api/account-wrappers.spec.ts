@@ -154,12 +154,14 @@ describe("users wrappers (task 2)", () => {
 });
 
 describe("workspace wrappers (task 24)", () => {
-  it("reads the slots and creates a workspace with only a name", async () => {
+  it("reads the slots and creates a workspace with a name and its retry key", async () => {
     const c = capture();
+    const keys: (string | null)[] = [];
     server.use(
       handle(op.workspaceSlotsApiV1BillingWorkspaceSlotsGet, () => slotsLeft),
       handle(op.createWorkspaceEndpointApiV1TeamsWorkspacesPost, async ({ request }) => {
         await c.take(request);
+        keys.push(request.headers.get("idempotency-key"));
         return HttpResponse.json(
           { id: "w1", name: "New", slug: "new-1", billing_tier: "explorer", subdomain: null },
           { status: 201 }
@@ -167,8 +169,9 @@ describe("workspace wrappers (task 24)", () => {
       })
     );
     expect((await getWorkspaceSlots(client)).workspace_slots_remaining).toBe(2);
-    expect((await createWorkspace(client, { name: "New" })).id).toBe("w1");
+    expect((await createWorkspace(client, { name: "New" }, "k-1")).id).toBe("w1");
     expect(c.seen[0]!.body).toEqual({ name: "New" });
+    expect(keys).toEqual(["k-1"]);
   });
 });
 
@@ -205,9 +208,23 @@ describe("notifications wrappers (task 3)", () => {
         return HttpResponse.json([]);
       })
     );
-    await listNotifications(client, { unread_only: true, kind: "backup_failed", limit: 10 });
+    await listNotifications(client, {
+      unread_only: true,
+      kind: "backup_failed",
+      limit: 10,
+      deleted: "only",
+      pinned: true,
+      sort: "deleted_at",
+      direction: "desc",
+      pinned_first: false,
+    });
     const query = new URL(url).searchParams;
     expect(query.get("unread_only")).toBe("true");
+    expect(query.get("deleted")).toBe("only");
+    expect(query.get("pinned")).toBe("true");
+    expect(query.get("sort")).toBe("deleted_at");
+    expect(query.get("direction")).toBe("desc");
+    expect(query.get("pinned_first")).toBe("false");
     expect(query.get("kind")).toBe("backup_failed");
     expect(query.get("limit")).toBe("10");
   });

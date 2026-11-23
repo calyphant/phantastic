@@ -45,9 +45,22 @@ test("archive with Undo puts the row back", async ({ page, signedIn }) => {
 test("the archive tab deletes one for good and empties the rest", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/notifications");
+  // The tab asks for archived rows alone, newest archived first: one request, no paging (D8).
+  const asked: URLSearchParams[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (r.method() === "GET" && url.pathname === "/api/v1/notifications") {
+      asked.push(url.searchParams);
+    }
+  });
   await page.getByRole("tab", { name: "Archive" }).click();
   const rows = page.getByTestId("notification");
   await expect(rows).toHaveCount(10);
+  await expect(page.getByTestId("notif-count")).toHaveText("Notifications: 10");
+  const archive = asked.filter((q) => q.get("deleted") === "only");
+  expect(archive).toHaveLength(1);
+  expect(archive[0]!.get("sort")).toBe("deleted_at");
+  expect(asked.every((q) => !q.has("include_deleted"))).toBe(true);
   await page.getByRole("button", { name: "Delete Notification 101 permanently" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
   await expect(rows).toHaveCount(9);
@@ -84,8 +97,13 @@ test("pinned and unread tabs, an unknown kind, and links that leave the site", a
     "href",
     "/account/profile?from=8"
   );
+  const pinnedAsk = page.waitForRequest(
+    (r) => new URL(r.url()).searchParams.get("pinned") === "true"
+  );
   await page.getByRole("tab", { name: "Pinned" }).click();
+  await pinnedAsk;
   await expect(page.getByTestId("notification")).toHaveCount(3);
+  await expect(page.getByTestId("notif-count")).toHaveText("Notifications: 3");
   await page.getByRole("tab", { name: "Unread" }).click();
   await expect(page.getByTestId("notif-count")).toHaveText("Notifications: 73");
 });

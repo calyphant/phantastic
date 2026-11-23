@@ -35,20 +35,40 @@ describe("lookOf (task 39)", () => {
 });
 
 describe("tabs and paging (task 38, D8)", () => {
-  it("asks for the right rows per tab", () => {
+  it("asks the API for each tab's own rows", () => {
     const base = { workspaceId: null, kind: null };
+    expect(requestFor({ tab: "all", ...base })).toMatchObject({ deleted: "exclude" });
+    expect(requestFor({ tab: "all", ...base })).not.toHaveProperty("pinned");
     expect(requestFor({ tab: "unread", ...base })).toMatchObject({
+      deleted: "exclude",
       unread_only: true,
-      include_deleted: false,
     });
-    expect(requestFor({ tab: "archive", ...base })).toMatchObject({ include_deleted: true });
     expect(requestFor({ tab: "pinned", ...base })).toMatchObject({
-      unread_only: false,
-      include_deleted: false,
+      deleted: "exclude",
+      pinned: true,
+    });
+    expect(requestFor({ tab: "archive", ...base })).toEqual({
+      workspace_id: null,
+      kind: null,
+      limit: 50,
+      deleted: "only",
+      sort: "deleted_at",
+      direction: "desc",
+      pinned_first: false,
+    });
+    for (const tab of ["all", "unread", "pinned", "archive"] as const) {
+      expect(requestFor({ tab, ...base })).not.toHaveProperty("include_deleted");
+    }
+  });
+
+  it("carries the workspace and kind filters on every tab", () => {
+    expect(requestFor({ tab: "pinned", workspaceId: "w1", kind: "backup_failed" })).toMatchObject({
+      workspace_id: "w1",
+      kind: "backup_failed",
     });
   });
 
-  it("keeps archived rows only in the archive and pinned rows only in pinned", () => {
+  it("hides a cached row that an action moved out of its tab", () => {
     expect(rowsFor("archive", rows).every((n) => n.deleted_at !== null)).toBe(true);
     expect(rowsFor("archive", rows)).toHaveLength(10);
     expect(rowsFor("pinned", rows).map((n) => n.id)).toEqual(["n-000", "n-001", "n-002"]);
@@ -56,17 +76,12 @@ describe("tabs and paging (task 38, D8)", () => {
   });
 
   it("pages by offset until hasMore is false", () => {
-    expect(nextOffset("all", page(), 0)).toBe(50);
-    expect(nextOffset("all", page(rows.slice(100), false), 100)).toBeUndefined();
+    expect(nextOffset(page(), 0)).toBe(50);
+    expect(nextOffset(page(rows.slice(100), false), 100)).toBeUndefined();
   });
 
   it("without the header, pages until an empty page", () => {
-    expect(nextOffset("all", page(rows.slice(0, 50), null), 0)).toBe(50);
-    expect(nextOffset("all", page([], null), 120)).toBeUndefined();
-  });
-
-  it("stops the pinned tab at the first unpinned row", () => {
-    expect(nextOffset("pinned", page(rows.slice(0, 3)), 0)).toBe(3);
-    expect(nextOffset("pinned", page(rows.slice(0, 50)), 0)).toBeUndefined();
+    expect(nextOffset(page(rows.slice(0, 50), null), 0)).toBe(50);
+    expect(nextOffset(page([], null), 120)).toBeUndefined();
   });
 });

@@ -26,17 +26,20 @@ export async function listWorkspaces(
 
 /**
  * `POST /teams/workspaces`. A 403 `ENTITLEMENT_EXCEEDED` means no workspace slot is left (another
- * tab may have used the last one). The route takes no `Idempotency-Key`, so a retry is the
- * person's own new attempt, never an automatic one (C14).
+ * tab may have used the last one). `idempotencyKey` is the attempt's key: a retry with the same key
+ * and name returns the first workspace instead of making a second and spending another slot; the
+ * same key with another name is a 409 `IDEMPOTENCY_KEY_REUSED` (teams.md, C14).
  */
 export async function createWorkspace(
   client: Client,
-  body: CreateWorkspaceRequest
+  body: CreateWorkspaceRequest,
+  idempotencyKey: string
 ): Promise<WorkspaceCreatedResponse> {
   const { data } = await createWorkspaceEndpointApiV1TeamsWorkspacesPost({
     client,
     throwOnError: true,
     body,
+    headers: { "Idempotency-Key": idempotencyKey },
   });
   return data;
 }

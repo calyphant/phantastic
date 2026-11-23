@@ -1064,5 +1064,8 @@
   "notif_delete_title": "Delete this notification for good?",
   "notif_delete_body": "It cannot be restored afterwards.",
   "notif_delete": "Delete permanently",
-  "notif_unknown_kind": "Other"
+  "notif_unknown_kind": "Other",
+  "workspaces_create_unknown": "We could not tell whether the workspace was created. Trying again will not create a second one.",
+  "account_error_key_reused": "That attempt already created a workspace with another name. Refresh the list to see it.",
+  "workspaces_create_still_unknown": "We still could not tell whether the workspace was created. Check the list before you create it again."
 }

@@ -11,6 +11,7 @@ export const accountMessages: AreaMessages = {
   ENTITLEMENT_EXCEEDED: m.account_error_no_slot,
   ACCOUNT_TOKEN_REQUIRED: m.account_error_account_token,
   SHARE_GUEST_FORBIDDEN: m.account_error_guest,
+  IDEMPOTENCY_KEY_REUSED: m.account_error_key_reused,
 };
 
 /** The bare `detail` strings the docs list, which the console branches on (auth.md, users.md). */

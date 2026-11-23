@@ -1064,5 +1064,8 @@
   "notif_delete_title": "Diese Benachrichtigung endgültig löschen?",
   "notif_delete_body": "Sie kann danach nicht wiederhergestellt werden.",
   "notif_delete": "Endgültig löschen",
-  "notif_unknown_kind": "Sonstiges"
+  "notif_unknown_kind": "Sonstiges",
+  "workspaces_create_unknown": "Wir konnten nicht feststellen, ob der Workspace angelegt wurde. Ein erneuter Versuch legt keinen zweiten an.",
+  "account_error_key_reused": "Dieser Versuch hat bereits einen Workspace mit einem anderen Namen angelegt. Aktualisiere die Liste, um ihn zu sehen.",
+  "workspaces_create_still_unknown": "Wir konnten weiterhin nicht feststellen, ob der Workspace angelegt wurde. Prüfe die Liste, bevor du ihn erneut anlegst."
 }

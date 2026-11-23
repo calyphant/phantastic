@@ -61,14 +61,8 @@
       pages.flatMap((page) => page.items)
     )
   );
-  // The total of the first page's answer; the archive and pinned tabs count what they show.
-  const total = $derived(
-    tab === "all" || tab === "unread"
-      ? (pages[0]?.total ?? null)
-      : list.hasNextPage
-        ? null
-        : rows.length
-  );
+  // The API counts with the tab's own filters, so every tab shows the first page's total.
+  const total = $derived(pages[0]?.total ?? null);
   let now = $state(Date.now());
 
   onMount(() => watchUnread(queryClient));
@@ -76,15 +70,6 @@
   $effect(() => {
     void list.dataUpdatedAt;
     now = Date.now();
-  });
-
-  // The archive and pinned tabs read the unfiltered list and keep only their rows (D8), so a page
-  // may hold none of them. A page that added nothing is followed by the next, until a row shows
-  // or the list ends; the API pages it, so each step is one bounded request.
-  $effect(() => {
-    if (tab !== "archive" || !list.hasNextPage || list.isFetching) return;
-    const last = pages.at(-1);
-    if (last && rowsFor(tab, last.items).length === 0) void list.fetchNextPage();
   });
 
   let removing = $state<NotificationResponse | null>(null);
@@ -176,7 +161,7 @@
 </div>
 
 <div id="{id}-panel" role="tabpanel" aria-labelledby="{id}-tab-{tab}">
-  {#if list.status === "pending" || (rows.length === 0 && list.isFetchingNextPage)}
+  {#if list.status === "pending"}
     <div class="flex flex-col gap-2" aria-busy="true" aria-label={m.notif_loading()}>
       {#each [0, 1, 2, 3, 4] as index (index)}<Skeleton class="h-14 w-full" />{/each}
     </div>
