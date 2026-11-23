@@ -1,6 +1,6 @@
 # Route ledger
 
-Every operation in `openapi.json` and where it lands in the console. One row per operation. The plan is complete when no row is `Undecided`. `pnpm routes:check` fails when an operation is missing from this file, listed twice, or no longer exists in the schema.
+Every operation in `openapi.json` and where it lands in the console, except the `/internal/*` routes: the scheduler and workers call those, the console never does, and the check skips them, so they have no rows. One row per operation. The plan is complete when no row is `Undecided`. `pnpm routes:check` fails when an operation is missing from this file, listed twice, or no longer exists in the schema.
 
 Paths are shown without the `/api/v1` prefix. Edit the Used in, Surface and Note cells by hand; keep the first cell as it is, because the check matches on it. `pnpm routes:check` also prints the count per surface and the list of undecided rows.
 
@@ -313,14 +313,6 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /extensions/{connection_id}/installed`           | /w/[workspaceId]/c/[connectionId]/schema/extensions; /w/[workspaceId]/c/[connectionId] overview | Page    |                    |
 | `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   |                    |
 | `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   | schema-change flow |
-
-## internal (1)
-
-The `/internal/sync/*` sweeps are left out on purpose: the scheduler calls them, the console never does, and `scripts/check-route-ledger.mjs` skips them, so a new one needs no row here.
-
-| Operation                   | Used in | Surface  | Note                                       |
-| --------------------------- | ------- | -------- | ------------------------------------------ |
-| `POST /internal/tasks/pull` | none    | Not used | worker-facing, not in the generated client |
 
 ## migrations (74)
 

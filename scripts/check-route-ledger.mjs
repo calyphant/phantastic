@@ -19,10 +19,10 @@ const SURFACES = new Set([
 ]);
 const METHODS = ["get", "post", "put", "patch", "delete"];
 
-// Backend sweeps the scheduler calls. They are never part of the console's API layer (the
-// generated client drops the `internal` tag too), so the ledger neither needs nor may list them:
-// a new one in openapi.json is skipped, not reported missing.
-const EXCLUDED = /^\/internal\/sync\//;
+// Internal routes (the scheduler's sweeps, the worker's task pull) are never part of the
+// console's API layer (the generated client drops the `internal` tag too), so the ledger neither
+// needs nor may list them: a new one in openapi.json is skipped, not reported missing.
+const EXCLUDED = /^\/internal\//;
 
 const spec = JSON.parse(readFileSync("openapi.json", "utf8"));
 const expected = new Set();
@@ -48,7 +48,7 @@ for (const line of readFileSync("plan/rebuild/routes.md", "utf8").split("\n")) {
   if (!match || cells.length !== 6) continue;
   const operation = match[1];
   if (EXCLUDED.test(operation.split(" ")[1])) {
-    problems.push(`internal sweep listed (excluded from the ledger): ${operation}`);
+    problems.push(`internal route listed (excluded from the ledger): ${operation}`);
     continue;
   }
   const surface = cells[3];
@@ -70,7 +70,7 @@ for (const [surface, count] of [...tally].sort((a, b) => b[1] - a[1])) {
   console.log(`${String(count).padStart(4)}  ${surface}`);
 }
 console.log(`${String(expected.size).padStart(4)}  operations in openapi.json`);
-console.log(`${String(skipped).padStart(4)}  internal sweeps skipped (/internal/sync/*)`);
+console.log(`${String(skipped).padStart(4)}  internal routes skipped (/internal/*)`);
 if (undecided.length > 0) {
   console.log(`\nUndecided (${undecided.length}):`);
   for (const row of undecided) console.log(`  ${row}`);
