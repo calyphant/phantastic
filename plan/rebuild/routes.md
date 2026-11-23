@@ -314,42 +314,13 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   |                    |
 | `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   | schema-change flow |
 
-## internal (31)
+## internal (1)
 
-| Operation                                                         | Used in | Surface  | Note                                       |
-| ----------------------------------------------------------------- | ------- | -------- | ------------------------------------------ |
-| `POST /internal/sync/apply-due-account-email-changes`             | none    | Not used | backend sweep                              |
-| `POST /internal/sync/archive-notifications-lifecycle`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-expired-invoice-pdfs`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-migration-retention-records`         | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-monitoring-snapshots`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-old-backups`                         | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/clear-stale-migration-operation-leases`      | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-migration-governance-notifications` | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-monthly-invoice-digest`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-notification-outbox`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-scheduled-backups`                  | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/drain-slow-queries`                          | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/enqueue-migration-approval-reminders`        | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-invites`                              | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-migration-approval-requests`          | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-staged-restore-snapshots`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-workspace-create-keys`                | none    | Not used | backend sweep                              |
-| `POST /internal/sync/fulfill-pending-plan-transitions`            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/garbage-collect-scratch-schemas`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/keep-alive-pings`                            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/mark-abandoned-migration-promotion-runs`     | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/monitoring-snapshots`                        | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/notify-ended-support-sessions`               | none    | Not used | backend sweep                              |
-| `POST /internal/sync/prune-migration-projection-cache`            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/prune-notification-outbox`                   | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/reap-zombie-mutations`                       | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/reconcile-storage-quotas`                    | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/refresh-extension-catalog`                   | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/renew-due-subscriptions`                     | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/scan-connection-drift`                       | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/weekly-backup-health-checks`                 | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/tasks/pull`                                       | none    | Not used | worker-facing, not in the generated client |
+The `/internal/sync/*` sweeps are left out on purpose: the scheduler calls them, the console never does, and `scripts/check-route-ledger.mjs` skips them, so a new one needs no row here.
+
+| Operation                   | Used in | Surface  | Note                                       |
+| --------------------------- | ------- | -------- | ------------------------------------------ |
+| `POST /internal/tasks/pull` | none    | Not used | worker-facing, not in the generated client |
 
 ## migrations (74)
 
