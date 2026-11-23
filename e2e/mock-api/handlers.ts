@@ -129,17 +129,31 @@ const detailProblem = (status: number, detail: unknown, retryAfter?: number) =>
 
 /** Sign-up always answers the same; this one signs up an account that is not verified yet. */
 export const PENDING_EMAIL = "pending@example.com";
+/** An account an operator disabled: the right password still cannot enter (auth.md). */
+export const INACTIVE_EMAIL = "inactive@example.com";
+
+/** A login 403 as openapi.json `ForbiddenErrorResponse` declares it: `detail` is an object. */
+const loginRefused = (code: string, message: string, extra: Record<string, unknown> = {}) =>
+  problem(403, {
+    code,
+    error: message,
+    detail: { code, message, ...extra },
+    request_id: "mock",
+  } as never);
 
 export const handlers = [
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
     const user = userByEmail(body.email);
     if (body.email === PENDING_EMAIL && body.password === PASSWORD) {
-      return problem(403, {
-        code: "ACCOUNT_PENDING_VERIFICATION",
-        error: "Account is pending verification. Please check your email.",
-        detail: { requires_verification: true },
-      } as never);
+      return loginRefused(
+        "ACCOUNT_PENDING_VERIFICATION",
+        "Account is pending verification. Please check your email.",
+        { requires_verification: true }
+      );
+    }
+    if (body.email === INACTIVE_EMAIL && body.password === PASSWORD) {
+      return loginRefused("ACCOUNT_INACTIVE", "Account is inactive.");
     }
     if (!user || body.password !== state.passwords.get(user.id)) {
       return problem(401, { code: "INVALID_CREDENTIALS", error: "Invalid email or password" });

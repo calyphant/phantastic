@@ -116,8 +116,14 @@ export const actions: Actions = {
     }
     try {
       await logoutAll(locals.session.client(ACCOUNT));
-    } catch {
-      // The refresh token is dead or about to be either way (D11); the local session ends too.
+    } catch (error) {
+      // Only a 401 means this session is already over. Any other failure (a 429, no connection)
+      // left every token alive, so this one stays and the page says it did not happen (C12, D2).
+      if (isApiError(error) && error.status === 401) {
+        locals.session.endLocally();
+        redirect(303, localizeHref("/login"));
+      }
+      return failed(form, error);
     }
     locals.session.endLocally();
     redirect(303, localizeHref("/login"));

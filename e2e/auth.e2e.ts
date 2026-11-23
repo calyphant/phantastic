@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/session.ts";
-import { PASSWORD, PENDING_EMAIL } from "./mock-api/handlers.ts";
+import { INACTIVE_EMAIL, PASSWORD, PENDING_EMAIL } from "./mock-api/handlers.ts";
 
 // The public auth pages in a real browser, against the mocked API (F15).
 
@@ -57,6 +57,15 @@ test.describe("sign in", () => {
     await page.getByRole("button", { name: "Resend verification email" }).click();
     await expect(page.getByText("Sent again.")).toBeVisible();
     await expect(page.getByRole("button", { name: /Resend in \d+ s/ })).toBeDisabled();
+  });
+
+  test("a disabled account is told so, with the right password", async ({ page }) => {
+    await page.goto("/login");
+    await page.fill("#f-email", INACTIVE_EMAIL);
+    await page.fill("#pw-password", PASSWORD);
+    await page.click("button[type=submit]");
+    await expect(page.getByText("This account is disabled. Contact support.")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/login");
   });
 
   test("signs in and goes to the workspaces", async ({ page }) => {

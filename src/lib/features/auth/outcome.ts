@@ -2,7 +2,8 @@ import { isApiError } from "#lib/api/index.ts";
 import { m } from "#paraglide/messages.js";
 
 // What a failed auth call means to the person. The server's own text is never shown (F4); an
-// answer is classified by status and, where the route docs name one, its exact `detail` string.
+// answer is classified by status, by `code` for a 403, and otherwise by the exact `detail` string
+// the route docs name.
 // Credential failures all read the same (C11).
 
 export type AuthOutcome =
@@ -36,10 +37,17 @@ export function outcomeOf(error: unknown): AuthOutcome {
   if (status === 503) return { kind: "unavailable" };
   if (status === 401) return { kind: "credentials" };
   if (status === 403) {
-    if (typeof detail === "object" && detail !== null && "requires_verification" in detail) {
-      return { kind: "pending-verification" };
+    // Every 403 carries a `code` (openapi.json `ForbiddenErrorResponse`); its `detail` is an
+    // object, so the account state is read from the code and never from the message.
+    switch (error.code) {
+      case "ACCOUNT_PENDING_VERIFICATION":
+      case "ACCOUNT_NOT_VERIFIED":
+        return { kind: "pending-verification" };
+      case "ACCOUNT_INACTIVE":
+        return { kind: "inactive" };
+      default:
+        return { kind: "failed" };
     }
-    return text(detail) === "Account is inactive." ? { kind: "inactive" } : { kind: "failed" };
   }
   if (status === 409) return { kind: "in-progress" };
   if (status === 400) {
