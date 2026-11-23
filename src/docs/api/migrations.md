@@ -6489,7 +6489,12 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-23 NON-BREAKING
 
+**Fixed**
+- Projected policies from pending migrations report `source` `visual_editor` or `database`, as the schema documents. They reported `migration`, which is not in the enum.
+- Rewind simulation no longer fails when the live database is reachable.
+- Idempotent rewind and rollback requests record their response, so a retry replays it.
 
 ### 2026-11-22 BREAKING
 

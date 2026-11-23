@@ -3174,6 +3174,11 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-23 NON-BREAKING
+
+**Fixed**
+- `POST` subscription cancel now cancels. It used a member-checked billing call without an acting user and always returned the "could not cancel" error. User hard delete and workspace force delete cancel subscriptions the same way.
+- Subscription detail returns `plan_code` (it read a column that does not exist and failed).
 
 ### 2026-11-22 NON-BREAKING
 
