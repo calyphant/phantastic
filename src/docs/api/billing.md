@@ -56,7 +56,7 @@ All routes require `Authorization: Bearer <access_token>`.
 | `payment_instrument_access_denied` | 403 | — | `{}` | Caller is not an interactive `access_token` user (e.g. share-link or API-key principal). |
 | `card_fingerprint_owner_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already belongs to another user. |
 | `card_fingerprint_payload_conflict` | 409 | `provider_card_fingerprint` | `{}` | Provider card fingerprint already exists with a different payload. |
-| `not_found` | 404 | — | `{}` | Caller is not a workspace member or not an owner/admin. Returns 404 to prevent workspace enumeration. |
+| `not_found` | 404 | — | `{}` | Caller is not a workspace member or not an owner/admin. Returns 404 to prevent workspace enumeration. Exception: `GET /workspace/{workspace_id}/ai-credits` answers a member below admin with `403 INSUFFICIENT_ROLE` and keeps `404` for non-members. |
 | `billing_account_not_found` | 404 | — | `{}` | `GET` billing-account route called before any billing account exists for that workspace/user. `PATCH` never returns this — it creates the account instead. |
 | `billing_profile_incomplete` | 400 | — | `{"missing_fields": ["legal_name", ...]}` | Invoice PDF generation requested before `legal_name`, `address_line1`, and `country` are all set on the relevant billing account. |
 | `invoice_pdf_generation_failed` | 500 | — | `{}` | An unexpected error occurred while rendering or uploading the invoice PDF. Not returned for slow generation — that returns `200` with `status: "pending"` instead. |
@@ -3514,7 +3514,17 @@ Call this route when rendering the AI credits section of the workspace settings.
 
 ### Authentication
 
-Bearer token required. Caller must be a workspace owner or admin. Returns 404 if the caller is not a member or not an owner/admin.
+Bearer token required. Caller must be a workspace owner or admin. Each case answers as follows:
+
+| Case | Status | Body |
+| --- | --- | --- |
+| Workspace does not exist | `404` | `code: "not_found"` |
+| Workspace exists but is inactive | `404` | `code: "not_found"` |
+| Workspace exists and is active, caller is not a member | `404` | `code: "not_found"` |
+| Caller is a member below admin (`editor` or `viewer`) | `403` | `code: "INSUFFICIENT_ROLE"`, `required_role: "admin"`, `current_role` set to the caller's role |
+| Caller is an `owner` or `admin` | `200` | The balance below |
+
+The first three answers are identical on purpose: a caller outside the workspace cannot tell whether it exists, so the route cannot be used to discover workspace IDs. A member already knows the workspace exists, so a role refusal says why.
 
 ### Request
 
@@ -3563,8 +3573,11 @@ Status: `200`
 | --- | --- |
 | `200` | AI credit balances retrieved successfully. |
 | `401` | Authentication required. |
-| `403` | Caller is not owner or admin in target workspace. |
-| `404` | Workspace not found. |
+| `403` | `INSUFFICIENT_ROLE`: caller is a member of the workspace with role `editor` or `viewer`. |
+| `403` | Another ForbiddenCode from the auth layer, for example `ACCOUNT_NOT_VERIFIED` on an API key. |
+| `404` | `not_found`: workspace does not exist. |
+| `404` | `not_found`: workspace exists but is inactive. Same body as above. |
+| `404` | `not_found`: workspace is active but the caller is not a member. Same body as above, so the caller cannot tell the three apart. |
 
 ## POST /workspace/{workspace_id}/ai-credits/refills/checkout
 
@@ -4272,6 +4285,7 @@ Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-23 | Contract | No | `GET /workspace/{workspace_id}/ai-credits` now tells the two refusals apart: a non-member still gets `404 not_found`, a member below admin now gets `403 INSUFFICIENT_ROLE` (was `404`). `404` is now declared in openapi.json. |
 | 2026-11-22 | Contract | No | Every authenticated route declares its `403` as the shared typed union; billing's own `403` codes (`payment_instrument_access_denied`, `operator_required`, `billing_account_inactive`) are unchanged and included in it. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Contract | No | `POST /webhooks/flutterwave` declares its `{status}` acknowledgement (`ok`, or `accepted` with `202`). Wire shape unchanged. |
 | 2026-11-19 | Added | No | `GET /workspaces/{id}/ai-credits` gains `manual_adjustment_remaining`, and `total_remaining` includes it. Credits granted by support were never counted or spent before; they now are, after the monthly allocation and before paid refills. |
