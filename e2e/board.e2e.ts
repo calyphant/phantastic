@@ -28,7 +28,7 @@ test("an owner sees every card, with the exact count and 'and N more'", async ({
   const usage = page.getByTestId("card-usage");
   await expect(usage.getByTestId("usage-connections")).toContainText("3 of 10");
   await expect(usage.getByTestId("usage-members")).toContainText("4 of 5");
-  await expect(usage.getByTestId("usage-storage")).toBeVisible();
+  await expect(usage.getByTestId("usage-storage-managed")).toBeVisible();
   await expect(usage.getByTestId("usage-ai")).toContainText("1,840");
   await expect(page.getByTestId("card-members").getByTestId("pending-invites")).toHaveText(
     "2 pending invitations"
@@ -43,7 +43,7 @@ test("a viewer sees no storage, AI credits, invites or activity (D1)", async ({
   void signedIn;
   await page.goto(board(workspaces.viewer.id));
   await expect(page.getByTestId("card-usage").getByTestId("usage-members")).toBeVisible();
-  await expect(page.getByTestId("usage-storage")).toHaveCount(0);
+  await expect(page.locator("[data-testid^=usage-storage]")).toHaveCount(0);
   await expect(page.getByTestId("usage-ai")).toHaveCount(0);
   await expect(page.getByTestId("pending-invites")).toHaveCount(0);
   await expect(page.getByTestId("card-activity")).toHaveCount(0);

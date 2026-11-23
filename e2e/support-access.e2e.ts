@@ -22,6 +22,26 @@ test("an active grant shows the banner on the board and members; Revoke ends it"
   await expect(page.getByText(BANNER)).toHaveCount(0);
 });
 
+test("a failed grant read says support access is unknown, and Retry recovers", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  // A failed read is not "no access" (C24, C47): the banner says the state is unknown.
+  await page.route("**/api/v1/workspaces/*/support-access", (route) =>
+    route.fulfill({ status: 503, json: { detail: "Service unavailable." } })
+  );
+  await page.goto(`/w/${workspaces.owner.id}`);
+  const unknown = page.getByText("We could not check whether Calyphant support has access");
+  // Reads retry twice on a 5xx before they fail.
+  await expect(unknown).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(BANNER)).toHaveCount(0);
+  await page.unroute("**/api/v1/workspaces/*/support-access");
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText(BANNER)).toBeVisible();
+  await expect(unknown).toHaveCount(0);
+});
+
 test("pending and active rows offer Revoke; the others do not", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(`/w/${workspaces.owner.id}/settings/support-access`);

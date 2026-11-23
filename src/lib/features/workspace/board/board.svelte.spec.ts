@@ -114,6 +114,44 @@ describe("board cards", () => {
     expect(page.getByTestId("usage-ai").elements()).toHaveLength(0);
   });
 
+  it("measures each storage pool against its own limit (backups.md)", async () => {
+    const GB = 1024 ** 3;
+    worker.use(
+      handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, () => summaryFor([])),
+      // Managed usage is under the plan's 50 GB; the bucket is over the 20 GB cap the workspace set.
+      handle(op.getStorageSummaryApiV1BackupsStorageSummaryGet, () => ({
+        calyphant: { backup_count: 14, total_bytes: 12 * GB, oldest: null, newest: null },
+        external: { backup_count: 9, total_bytes: 30 * GB, oldest: null, newest: null },
+        over_limit: true,
+        storage_limit_bytes: 20 * GB,
+      }))
+    );
+    render(Fixture, { workspaceId: WS, showStorage: true });
+    const managed = page.getByTestId("usage-storage-managed");
+    const external = page.getByTestId("usage-storage-external");
+    await expect.element(managed).toHaveTextContent("12 GB of 50 GB");
+    await expect.element(external).toHaveTextContent("30 GB of 20 GB");
+    await expect.element(external).toHaveTextContent("Over the limit you set for your bucket");
+    expect(managed.element().textContent).not.toContain("Over");
+    // The pools are never added together against one limit.
+    expect(document.body.textContent).not.toContain("42 GB");
+  });
+
+  it("shows no bucket figure when the workspace has none", async () => {
+    worker.use(
+      handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, () => summaryFor([])),
+      handle(op.getStorageSummaryApiV1BackupsStorageSummaryGet, () => ({
+        calyphant: { backup_count: 1, total_bytes: 1024, oldest: null, newest: null },
+        external: { backup_count: 0, total_bytes: 0, oldest: null, newest: null },
+        over_limit: false,
+        storage_limit_bytes: null,
+      }))
+    );
+    render(Fixture, { workspaceId: WS, showStorage: true });
+    await expect.element(page.getByTestId("usage-storage-managed")).toBeVisible();
+    expect(page.getByTestId("usage-storage-external").elements()).toHaveLength(0);
+  });
+
   it("a guest board has the roster only", async () => {
     render(Fixture, { workspaceId: WS, guest: true });
     await expect.element(page.getByText("Ada Lovelace")).toBeVisible();

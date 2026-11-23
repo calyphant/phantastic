@@ -26,7 +26,10 @@
   // Plan usage (task 18, D1): each figure is shown only to the roles its route allows. Members
   // and connections are any member's; storage is admin and above (backups.md); AI credits owner
   // and admin (billing.md). A refused figure (403 or 404) is hidden, never shown as zero, and a
-  // limit this build cannot read is Unknown (C43). Guests never see this card.
+  // limit this build cannot read is Unknown (C43). Guests never see this card. Backup storage is
+  // two pools with two limits (backups.md): Calyphant's against the plan's
+  // `max_backup_storage_bytes`, and the workspace's own bucket against the `storage_limit_bytes`
+  // it set, which `over_limit` describes. They are never added together.
 
   let {
     workspaceId,
@@ -75,7 +78,9 @@
   testid: string,
   used: string | null,
   limit: string | null,
-  ratio: number | null
+  ratio: number | null,
+  uncapped = false,
+  over = false
 )}
   <div class="flex flex-col gap-1.5" data-testid={testid}>
     <div class="flex items-baseline justify-between gap-2 text-sm">
@@ -83,6 +88,8 @@
       <span class="tabular-nums">
         {#if used === null}
           <Unknown />
+        {:else if uncapped}
+          {m.board_usage_storage_uncapped({ used })}
         {:else if limit === null}
           {used} / <Unknown />
         {:else}
@@ -92,6 +99,9 @@
     </div>
     {#if ratio !== null}
       <Progress value={ratio} max={100} aria-label={label} />
+    {/if}
+    {#if over}
+      <p class="text-xs text-destructive">{m.board_usage_storage_over()}</p>
     {/if}
   </div>
 {/snippet}
@@ -126,17 +136,27 @@
         )}
       {/if}
       {#if showStorage && storage.data && !refused(storage.error)}
-        {@const used = storage.data.calyphant.total_bytes + storage.data.external.total_bytes}
-        {@const cap = storage.data.storage_limit_bytes ?? null}
+        {@const managed = storage.data.calyphant.total_bytes}
+        {@const managedLimit = limitOf(plan, "max_backup_storage_bytes")}
         {@render figure(
-          m.board_usage_storage(),
-          "usage-storage",
-          formatBytes(used, locale),
-          cap === null ? null : formatBytes(cap, locale),
-          cap === null ? null : percent(used, cap)
+          m.board_usage_storage_managed(),
+          "usage-storage-managed",
+          formatBytes(managed, locale),
+          managedLimit === null ? null : formatBytes(managedLimit, locale),
+          managedLimit === null ? null : percent(managed, managedLimit)
         )}
-        {#if storage.data.over_limit}
-          <p class="text-xs text-destructive">{m.board_usage_storage_over()}</p>
+        {@const external = storage.data.external.total_bytes}
+        {@const cap = storage.data.storage_limit_bytes ?? null}
+        {#if storage.data.external.backup_count > 0 || cap !== null}
+          {@render figure(
+            m.board_usage_storage_external(),
+            "usage-storage-external",
+            formatBytes(external, locale),
+            cap === null ? null : formatBytes(cap, locale),
+            cap === null ? null : percent(external, cap),
+            cap === null,
+            storage.data.over_limit
+          )}
         {/if}
       {/if}
       {#if showAiCredits && credits.data && !refused(credits.error)}
