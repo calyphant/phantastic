@@ -60,7 +60,7 @@ export function nextOffset(last: NotificationPage, offset: number): number | und
 /**
  * The cached rows that still belong to a tab. The API sends each tab only its rows; an action
  * changes a row in the cache before the list is read again, and this hides one that has left the
- * tab (archived, unpinned, restored) in the meantime.
+ * tab (archived, unpinned, restored, read) in the meantime.
  */
 export function rowsFor(
   tab: InboxFilter["tab"],
@@ -71,6 +71,8 @@ export function rowsFor(
       return rows.filter((n) => n.deleted_at !== null);
     case "pinned":
       return rows.filter((n) => n.is_pinned && n.deleted_at === null);
+    case "unread":
+      return rows.filter((n) => !n.read && n.deleted_at === null);
     default:
       return rows.filter((n) => n.deleted_at === null);
   }

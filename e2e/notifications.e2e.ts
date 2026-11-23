@@ -21,6 +21,32 @@ test("the bell shows the unread count and the latest rows", async ({ page, signe
   await expect(bell).toBeFocused();
 });
 
+test("an unread count that cannot be read shows as unknown, not as zero", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  // A 4xx is not retried, so the count fails at once.
+  await page.route("**/api/v1/notifications/unread-count", (route) =>
+    route.fulfill({ status: 429, contentType: "application/json", body: '{"detail":"Slow down."}' })
+  );
+  await page.goto("/workspaces");
+  const bell = page.getByTestId("bell");
+  await expect(bell).toHaveAccessibleName("Notifications, unread count unavailable");
+  await expect(page.getByTestId("bell-unknown")).toBeVisible();
+  await expect(page.getByTestId("bell-badge")).toHaveCount(0);
+});
+
+test("a row marked read leaves the Unread tab at once", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto("/notifications");
+  await page.getByRole("tab", { name: "Unread" }).click();
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "Mark Notification 1 as read" }).click();
+  await expect(panel.getByRole("button", { name: "Mark Notification 1 as unread" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Mark Notification 1 as read" })).toHaveCount(0);
+});
+
 test("mark one read from the bell, then all", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/workspaces");

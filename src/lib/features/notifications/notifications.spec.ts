@@ -73,6 +73,12 @@ describe("tabs and paging (task 38, D8)", () => {
     expect(rowsFor("archive", rows)).toHaveLength(10);
     expect(rowsFor("pinned", rows).map((n) => n.id)).toEqual(["n-000", "n-001", "n-002"]);
     expect(rowsFor("all", rows).some((n) => n.deleted_at !== null)).toBe(false);
+    const unread = rowsFor("unread", rows);
+    expect(unread.length).toBeGreaterThan(0);
+    expect(unread.every((n) => !n.read && n.deleted_at === null)).toBe(true);
+    // A row marked read in the cache leaves the Unread tab before the list is read again.
+    const marked = rows.map((n) => (n.id === unread[0]!.id ? { ...n, read: true } : n));
+    expect(rowsFor("unread", marked).some((n) => n.id === unread[0]!.id)).toBe(false);
   });
 
   it("pages by offset until hasMore is false", () => {

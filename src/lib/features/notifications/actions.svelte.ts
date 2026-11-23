@@ -20,8 +20,9 @@ import { m } from "#paraglide/messages.js";
 import { isoNow, notificationsKeys } from "./keys.ts";
 
 // Every notification action (task 40): shown at once in every cached list, put back if the API
-// refuses, and followed by a fresh unread count. A 404 means the row is gone or not in the state
-// the action needs, so it leaves the cache quietly (D13). One flight per row and action.
+// refuses, and followed by a fresh read of the lists and the unread count, so what stays on screen
+// is the API's (C3). A 404 means the row is gone or not in the state the action needs, so it
+// leaves the cache quietly (D13). One flight per row and action.
 
 type Pages = InfiniteData<NotificationPage, number>;
 type Edit = (row: NotificationResponse) => NotificationResponse | null;
@@ -52,13 +53,8 @@ export function createNotificationActions(
   const toasts = new SvelteSet<string | number>();
   const client = () => browserClient(ACCOUNT);
 
-  /** Apply `edit` to every cached row with this id; `null` removes it. Returns what to restore. */
-  function edit(id: string | null, change: Edit) {
-    // The cache's own entries, so a rollback puts back exactly what each list held.
-    const before = queryClient
-      .getQueryCache()
-      .findAll({ queryKey: notificationsKeys.lists() })
-      .map((query) => [query, query.state.data] as const);
+  /** Change every cached row in the lists with `change`, keeping the pages around them. */
+  function mapRows(change: (row: NotificationResponse) => NotificationResponse | null) {
     queryClient.setQueriesData<Pages>({ queryKey: notificationsKeys.lists() }, (data) =>
       data
         ? {
@@ -66,7 +62,6 @@ export function createNotificationActions(
             pages: data.pages.map((page) => ({
               ...page,
               items: page.items.flatMap((row) => {
-                if (id !== null && row.id !== id) return [row];
                 const next = change(row);
                 return next ? [next] : [];
               }),
@@ -74,13 +69,33 @@ export function createNotificationActions(
           }
         : data
     );
-    return () => {
-      for (const [query, data] of before) query.setData(data);
-    };
+  }
+
+  function readLists() {
+    void queryClient.invalidateQueries({ queryKey: notificationsKeys.lists() });
+  }
+
+  /**
+   * Apply `edit` to every cached row with this id (every row for `null`); `null` from `edit`
+   * removes it. Returns the undo, which puts back only the rows this action changed: actions on
+   * other rows may have landed meanwhile, and a snapshot of whole lists would erase them. A row the
+   * action removed comes back with the read of the lists that ends every action (`settle`).
+   */
+  function edit(id: string | null, change: Edit) {
+    // A plain lookup, not reactive state: only the undo below reads it.
+    const changed: Record<string, NotificationResponse> = Object.create(null);
+    mapRows((row) => {
+      if (id !== null && row.id !== id) return row;
+      const next = change(row);
+      if (next !== row) changed[row.id] = row;
+      return next;
+    });
+    return () => mapRows((row) => changed[row.id] ?? row);
   }
 
   function settle() {
     void queryClient.invalidateQueries({ queryKey: notificationsKeys.unread() });
+    readLists();
   }
 
   async function run(
@@ -110,11 +125,8 @@ export function createNotificationActions(
   }
 
   async function doRestore(row: NotificationResponse) {
-    await run(
-      `${row.id}:restore`,
-      { id: row.id, edit: (r) => ({ ...r, deleted_at: null }) },
-      () => restore(client(), row.id),
-      () => void queryClient.invalidateQueries({ queryKey: notificationsKeys.lists() })
+    await run(`${row.id}:restore`, { id: row.id, edit: (r) => ({ ...r, deleted_at: null }) }, () =>
+      restore(client(), row.id)
     );
   }
 
@@ -130,13 +142,10 @@ export function createNotificationActions(
       run(`${row.id}:read`, { id: row.id, edit: (r) => ({ ...r, read: false }) }, () =>
         markUnread(client(), row.id)
       ),
+    // The API sorts pinned rows first; the read of the lists after it brings the new order.
     pin: (row, pinned) =>
-      run(
-        `${row.id}:pin`,
-        { id: row.id, edit: (r) => ({ ...r, is_pinned: pinned }) },
-        () => setPinned(client(), row.id, pinned),
-        // The API sorts pinned rows first, so the order is read again.
-        () => void queryClient.invalidateQueries({ queryKey: notificationsKeys.lists() })
+      run(`${row.id}:pin`, { id: row.id, edit: (r) => ({ ...r, is_pinned: pinned }) }, () =>
+        setPinned(client(), row.id, pinned)
       ),
     archive: (row) =>
       run(
@@ -151,18 +160,14 @@ export function createNotificationActions(
             onAutoClose: () => toasts.delete(id),
           });
           toasts.add(id);
-          void queryClient.invalidateQueries({ queryKey: notificationsKeys.lists() });
         }
       ),
     restore: doRestore,
     remove: (row) =>
       run(`${row.id}:remove`, { id: row.id, edit: () => null }, () => hardDelete(client(), row.id)),
     emptyArchive: () =>
-      run(
-        "archive:empty",
-        { id: null, edit: (r) => (r.deleted_at ? null : r) },
-        () => emptyTrash(client()),
-        () => void queryClient.invalidateQueries({ queryKey: notificationsKeys.lists() })
+      run("archive:empty", { id: null, edit: (r) => (r.deleted_at ? null : r) }, () =>
+        emptyTrash(client())
       ),
     // Archived rows stay as they are (D13).
     readAll: () =>

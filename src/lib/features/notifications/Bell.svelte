@@ -35,6 +35,8 @@
   );
 
   const count = $derived(unread.data ?? 0);
+  // A count that could not be read is unknown, never zero (C24, C43): the bell says so.
+  const countUnknown = $derived(unread.status === "error" && unread.data === undefined);
   const badge = $derived(count > 99 ? "99+" : String(count));
 
   onMount(() => watchUnread(queryClient));
@@ -53,11 +55,21 @@
         variant="ghost"
         size="icon"
         class="relative"
-        aria-label={count > 0 ? m.notif_bell_unread({ count: badge }) : m.notif_bell()}
+        aria-label={countUnknown
+          ? m.notif_bell_unknown()
+          : count > 0
+            ? m.notif_bell_unread({ count: badge })
+            : m.notif_bell()}
         data-testid="bell"
       >
         <BellIcon />
-        {#if count > 0}
+        {#if countUnknown}
+          <span
+            class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full border bg-muted px-1 text-center text-[10px] leading-4 font-semibold text-foreground"
+            aria-hidden="true"
+            data-testid="bell-unknown">?</span
+          >
+        {:else if count > 0}
           <span
             class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] leading-4 font-semibold text-destructive-foreground"
             aria-hidden="true"
@@ -76,7 +88,7 @@
   >
     <div class="flex items-center justify-between gap-2 border-b px-3 py-2">
       <h2 class="text-sm font-medium">{m.notif_title()}</h2>
-      {#if canWrite && count > 0}
+      {#if canWrite && (count > 0 || countUnknown)}
         <Button
           variant="ghost"
           size="xs"
