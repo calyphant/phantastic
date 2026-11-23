@@ -13,6 +13,12 @@ export {
 // Request-body schemas for forms (decision D4), added as each form is built.
 export {
   zAccessRequestBody,
+  zCreateShareLinkRequest,
+  zInviteRequest,
+  zRenameWorkspaceRequest,
+  zUpdateSubdomainRequest,
+  zUpdateWorkspaceDefaultSchemaRequest,
+  zCreateApiKeyRequest,
   zChangePasswordRequest,
   zCreateWorkspaceRequest,
   zEmailChangeConfirmRequest,
@@ -64,15 +70,12 @@ export {
 } from "./browser";
 export * from "./auth";
 export * from "./staff";
-export { getConnection, listConnections, type ConnectionPage } from "./connections";
-export {
-  createWorkspace,
-  listWorkspaces,
-  type CreateWorkspaceRequest,
-  type WorkspaceCreatedResponse,
-  type WorkspaceSummary,
-} from "./teams";
-export { getWorkspaceSlots, type WorkspaceSlotBalanceResponse } from "./billing";
+export * from "./connections";
+export * from "./teams";
+export * from "./billing";
+export * from "./backups";
+export * from "./audit";
+export * from "./support-access";
 export * from "./users";
 export * from "./notifications";
 export type {

@@ -77,3 +77,17 @@ test("the proxy sends upstream exactly the segments it checked (task 83)", async
     expect(error).toMatch(/^GET \/api\/v1\/users\//);
   }
 });
+
+// Phase 2 closes the workspace guard legs (phase-1.md, "Deferred closures").
+test("a non-member is turned away from a workspace with a notice", async ({ page, signedIn }) => {
+  void signedIn;
+  const { invitedWorkspace } = await import("#lib/testing/api/fixtures/teams.ts");
+  await page.goto(`/w/${invitedWorkspace.id}`);
+  await expect(page).toHaveURL(/\/workspaces$/);
+});
+
+test("a malformed workspace id is a 404", async ({ page, signedIn }) => {
+  void signedIn;
+  const response = await page.goto("/w/not-a-uuid");
+  expect(response?.status()).toBe(404);
+});

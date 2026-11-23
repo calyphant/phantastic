@@ -45,7 +45,7 @@
     try {
       await signOut();
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
-      await goto(localizeHref("/"), { invalidateAll: true });
+      await goto(localizeHref("/"), { refreshAll: true });
     } finally {
       signingOut = false;
     }

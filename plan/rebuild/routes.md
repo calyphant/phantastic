@@ -334,6 +334,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /internal/sync/expire-invites`                              | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/expire-migration-approval-requests`          | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/expire-staged-restore-snapshots`             | none    | Not used | worker-facing, not in the generated client |
+| `POST /internal/sync/expire-workspace-create-keys`                | none    | Not used | backend sweep                              |
 | `POST /internal/sync/fulfill-pending-plan-transitions`            | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/garbage-collect-scratch-schemas`             | none    | Not used | worker-facing, not in the generated client |
 | `POST /internal/sync/keep-alive-pings`                            | none    | Not used | worker-facing, not in the generated client |

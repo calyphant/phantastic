@@ -5,13 +5,14 @@ import { resendAction, trimmed } from "#lib/features/auth/actions.server.ts";
 import { safeNext } from "#lib/features/auth/next.ts";
 import { outcomeOf } from "#lib/features/auth/outcome.ts";
 import { loginSchema } from "#lib/features/auth/schemas.ts";
-import { localizeHref } from "#paraglide/runtime.js";
+import { landingPath } from "#lib/server/landing.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
   const next = safeNext(url.searchParams.get("next"));
-  // Someone already signed in has nothing to do here.
-  if (await locals.session.user()) redirect(303, next ?? localizeHref("/workspaces"));
+  // Someone already signed in has nothing to do here: they go where sign-in lands (D5). The page
+  // comes back here after a sign-in in the browser, so this is also that sign-in's landing.
+  if (await locals.session.user()) redirect(303, await landingPath(locals.session, cookies, next));
   return { next };
 };
 
@@ -21,7 +22,7 @@ export const actions: Actions = {
    * loaded (a slow connection, or none). Once the script runs, the form signs in through
    * `/api/session/login` and this action is not used.
    */
-  login: async ({ request, url, fetch, locals }) => {
+  login: async ({ request, url, fetch, locals, cookies }) => {
     const form = await superValidate(
       trimmed(await request.formData(), "email"),
       loginSchema.server
@@ -37,7 +38,7 @@ export const actions: Actions = {
       const outcome = outcomeOf(error);
       return fail(outcome.kind === "rate-limited" ? 429 : 400, { email, outcome });
     }
-    redirect(303, safeNext(url.searchParams.get("next")) ?? localizeHref("/workspaces"));
+    redirect(303, await landingPath(locals.session, cookies, url.searchParams.get("next")));
   },
   resend: resendAction,
 };

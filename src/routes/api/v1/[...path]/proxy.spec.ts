@@ -159,3 +159,35 @@ describe("/api/v1 proxy: response headers (task 4)", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 });
+
+describe("/api/v1 proxy: Phase 2 workspace paths (task 13)", () => {
+  const withWorkspace = { ...staffOnly, [workspaceCookie(WS)]: WS_TOKEN };
+  const GRANT = "66666666-6666-4666-8666-666666666661";
+
+  it.each([
+    `teams/workspaces/${WS}/members`,
+    "audit",
+    `workspaces/${WS}/support-access/${GRANT}/revoke`,
+    "users/me/api-keys",
+    "backups/storage/summary",
+    `billing/limits/${WS}`,
+    `billing/workspace/${WS}/ai-credits`,
+  ])("sends the workspace token on %s", async (path) => {
+    const { response, sent, urls } = await proxy(path, withWorkspace, WS);
+    expect(response.status).toBe(200);
+    expect(sent).toEqual([`Bearer ${WS_TOKEN}`]);
+    expect(urls).toEqual([`/api/v1/${path}`]);
+  });
+
+  it("sends the account token to accept an invite", async () => {
+    const { sent, urls } = await proxy("teams/invites/tok/accept", staffOnly);
+    expect(sent).toEqual([`Bearer ${STAFF}`]);
+    expect(urls).toEqual(["/api/v1/teams/invites/tok/accept"]);
+  });
+
+  it("refuses a path outside the allowlist under a workspace scope", async () => {
+    const { response, urls } = await proxy("internal/audit/export", withWorkspace, WS);
+    expect(response.status).toBe(404);
+    expect(urls).toEqual([]);
+  });
+});

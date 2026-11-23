@@ -1,6 +1,7 @@
 import type { Client } from "./client";
 import {
   completeMyOnboardingApiV1UsersMeOnboardingCompletePost,
+  createUserApiKeyApiV1UsersMeApiKeysPost,
   deleteAccountApiV1UsersMeDelete,
   deleteCustomAvatarApiV1UsersMeAvatarDelete,
   getAvatarOptionsApiV1UsersAvatarOptionsGet,
@@ -13,7 +14,9 @@ import {
   uploadCustomAvatarApiV1UsersMeAvatarPost,
 } from "./generated/sdk.gen";
 import type {
+  ApiKeyCreatedResponse,
   ApiKeyItem,
+  CreateApiKeyRequest,
   NotificationPreferencesResponse,
   OnboardingResponse,
   PlatformAvatarResponse,
@@ -24,7 +27,9 @@ import type {
 } from "./generated/types.gen";
 
 export type {
+  ApiKeyCreatedResponse,
   ApiKeyItem,
+  CreateApiKeyRequest,
   NotificationPreferencesResponse,
   OnboardingResponse,
   PlatformAvatarResponse,
@@ -150,4 +155,22 @@ export async function revokeApiKey(client: Client, keyId: string): Promise<void>
     throwOnError: true,
     path: { key_id: keyId },
   });
+}
+
+/**
+ * `POST /users/me/api-keys`, with the workspace's own token: the key belongs to that workspace.
+ * `workspace_id` repeats it as a check the server compares against the token (users.md). `scope`
+ * is a ceiling, not a grant: each use acts as the lower of the scope and the owner's live role
+ * (D3). The answer's `key` is the only time the secret is returned.
+ */
+export async function createApiKey(
+  client: Client,
+  body: CreateApiKeyRequest
+): Promise<ApiKeyCreatedResponse> {
+  const { data } = await createUserApiKeyApiV1UsersMeApiKeysPost({
+    client,
+    throwOnError: true,
+    body,
+  });
+  return data;
 }

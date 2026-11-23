@@ -582,3 +582,29 @@ describe("Session", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("Session, last-used workspace (task 14, D5)", () => {
+  it("remembers a workspace and forgets it when leaving that one only", () => {
+    const { cookies, jar } = fakeCookies();
+    const session = new Session(cookies, backend(() => json(500, {})).fetchFn);
+    session.rememberWorkspace(WS_A);
+    expect(session.rememberedWorkspace()).toBe(WS_A);
+    session.leaveWorkspace(WS_B);
+    expect(jar.get(COOKIES.lastWorkspace)).toBe(WS_A);
+    session.leaveWorkspace(WS_A);
+    expect(jar.has(COOKIES.lastWorkspace)).toBe(false);
+  });
+
+  it("keeps it through sign-out, since it holds no credential", async () => {
+    const { cookies, jar } = fakeCookies({
+      [COOKIES.account]: token(3600),
+      [COOKIES.refresh]: "r1",
+      [COOKIES.lastWorkspace]: WS_A,
+    });
+    await new Session(
+      cookies,
+      backend(() => new Response(null, { status: 204 })).fetchFn
+    ).signOut();
+    expect([...jar.keys()]).toEqual([COOKIES.lastWorkspace]);
+  });
+});

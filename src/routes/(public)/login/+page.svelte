@@ -42,8 +42,10 @@
         $form.password = "";
         return;
       }
+      // With no `next`, this page's own load sends the signed-in person where sign-in lands: the
+      // last-used workspace when it is still theirs, else `/workspaces` (D5).
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- `next` is validated, and the default is localised
-      await goto(data.next ?? localizeHref("/workspaces"), { invalidateAll: true });
+      await goto(data.next ?? localizeHref("/login"), { refreshAll: true, replace: true });
     },
   });
 

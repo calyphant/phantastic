@@ -1,4 +1,12 @@
-import { ACCOUNT, isWorkspaceId, listWorkspaces, workspace } from "#lib/api/index.ts";
+import {
+  ACCOUNT,
+  GUEST_SESSION_ENDED,
+  getDefaultSchema,
+  isApiError,
+  isWorkspaceId,
+  listWorkspaces,
+  workspace,
+} from "#lib/api/index.ts";
 import { WORKSPACE_ROLE } from "#lib/features/access/freshness.ts";
 import { away, toLogin, unavailable } from "#lib/server/guards.ts";
 import { error } from "@sveltejs/kit";
@@ -24,6 +32,20 @@ export const load: LayoutServerLoad = async ({ locals, params, url, cookies, dep
   const access = locals.session.workspaceAccess(params.workspaceId);
   if (access === null) unavailable();
   if (access === "guest") {
+    // A guest session has no refresh and `ensure` cannot test it, so one cheap read the guest may
+    // make proves it still holds: a revoked link ends here, with its notice, rather than as a
+    // board of failed cards. The live case is the socket's `share_link_revoked` kill event.
+    try {
+      await getDefaultSchema(
+        locals.session.client(workspace(params.workspaceId)),
+        params.workspaceId
+      );
+    } catch (failure) {
+      if (isApiError(failure) && failure.code === GUEST_SESSION_ENDED) {
+        locals.session.leaveWorkspace(params.workspaceId);
+        away(cookies, "/", "share_link_revoked");
+      }
+    }
     // A guest holds no account, so there is no user, workspace list or role to read.
     return {
       workspaceId: params.workspaceId,
@@ -42,6 +64,8 @@ export const load: LayoutServerLoad = async ({ locals, params, url, cookies, dep
     listWorkspaces(locals.session.client(ACCOUNT)).catch(() => null),
   ]);
   const summary = mine?.find((ws) => ws.id === params.workspaceId) ?? null;
+  // Sign-in lands here next time (D5). Only a member is remembered, never a guest.
+  locals.session.rememberWorkspace(params.workspaceId);
   return {
     workspaceId: params.workspaceId,
     access,

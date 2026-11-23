@@ -7,7 +7,7 @@
   import { onRoleRefused, type ConnectionResponse } from "#lib/api/index.ts";
   import { createRoleRefresh } from "#lib/features/access/freshness.ts";
   import { subscribe } from "#lib/features/realtime/dispatch.ts";
-  import { connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
+  import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
   import { acquireSocket, type SocketHandle } from "#lib/features/realtime/registry.ts";
   import AppShell from "#lib/features/shell/AppShell.svelte";
   import ConnectionBanners from "#lib/features/shell/ConnectionBanners.svelte";
@@ -17,6 +17,7 @@
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import SocketBanner from "#lib/features/shell/SocketBanner.svelte";
   import { pageTitle } from "#lib/features/shell/title.ts";
+  import WorkspaceSupportBanner from "#lib/features/shell/WorkspaceSupportBanner.svelte";
   import WorkspaceSwitcher from "#lib/features/shell/WorkspaceSwitcher.svelte";
   import { m } from "#paraglide/messages.js";
   import type { LayoutProps } from "./$types";
@@ -163,6 +164,11 @@
     {/if}
     {#if connection}
       <ConnectionBanners {connection} />
+    {/if}
+    {#if data.access === "member" && can("support_access.manage", { role: data.role }).allowed}
+      {#key data.workspaceId}
+        <WorkspaceSupportBanner workspaceId={data.workspaceId} />
+      {/key}
     {/if}
   {/snippet}
   {@render children()}

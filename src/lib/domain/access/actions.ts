@@ -65,6 +65,13 @@ export const ACTIONS = {
   "workspace.ca_bundle": write("owner"),
   "workspace.transfer": write("owner"),
   "workspace.delete": write("owner"),
+  // teams.md, `DELETE /workspaces/{id}/leave`: any member; a sole owner is refused with a 400
+  "workspace.leave": write("viewer"),
+  // users.md, "API key scope": any member may create a key, whose scope is only a ceiling (D3)
+  "workspace.api_keys": write("viewer"),
+
+  // plan/rebuild/support.md, "Workspace side" (owner and admin list and revoke grants)
+  "support_access.manage": write("admin"),
 
   // plan/rebuild/connections.md, "Settings" and the lifecycle table; the minimum roles are from
   // the authorization matrix in src/docs/api/connections.md, which the plan does not tabulate
@@ -132,3 +139,16 @@ export const ACTIONS = {
 } as const satisfies Record<string, ActionRule>;
 
 export type Action = keyof typeof ACTIONS;
+
+/**
+ * The roles ranked strictly below `role`, highest first: what an actor may invite to, change a
+ * member to, or act on (teams.md allows only roles below the caller's own). A role this build
+ * does not rank gets none, so an unknown role can never hand out one (fails closed).
+ */
+export function rolesBelow(role: string | null | undefined): WorkspaceRole[] {
+  if (typeof role !== "string" || !Object.hasOwn(ROLE_RANK, role)) return [];
+  const rank = ROLE_RANK[role as WorkspaceRole];
+  return (Object.keys(ROLE_RANK) as WorkspaceRole[])
+    .filter((r) => ROLE_RANK[r] < rank)
+    .sort((a, b) => ROLE_RANK[b] - ROLE_RANK[a]);
+}

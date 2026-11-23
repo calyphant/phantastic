@@ -107,7 +107,7 @@
       await finish.submit();
       // The guard reads the profile again on the way, and lets the person through.
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
-      await goto(localizeHref("/workspaces"), { invalidateAll: true });
+      await goto(localizeHref("/workspaces"), { refreshAll: true });
     } catch (error) {
       const next = nextStepOf(error);
       if (next) {
