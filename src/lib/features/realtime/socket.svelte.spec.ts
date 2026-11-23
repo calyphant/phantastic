@@ -214,6 +214,45 @@ describe("WorkspaceSocket, refresh before reconnect", () => {
   });
 });
 
+describe("WorkspaceSocket, offline", () => {
+  it("waits without a timer while offline and reconnects at once on wake", async () => {
+    let online = true;
+    const { socket, sockets } = await connected({ isOnline: () => online });
+    // A failed reconnect climbs the ladder, then the connection drops entirely.
+    sockets.latest().serverClose(1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    sockets.latest().failHandshake();
+    online = false;
+    await vi.advanceTimersByTimeAsync(2_000);
+    sockets.latest().failHandshake();
+    const before = sockets.all.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(sockets.all).toHaveLength(before);
+    expect(socket.status).toBe("reconnecting");
+    online = true;
+    socket.wake();
+    await settle();
+    expect(sockets.all).toHaveLength(before + 1);
+    sockets.latest().open();
+    expect(socket.status).toBe("connected");
+    // The wait after the next drop starts the ladder again.
+    sockets.latest().serverClose(1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets.all).toHaveLength(before + 2);
+  });
+
+  it("wake does nothing while connected, connecting or stopped", async () => {
+    const { socket, sockets } = await connected();
+    socket.wake();
+    await settle();
+    expect(sockets.all).toHaveLength(1);
+    socket.close();
+    socket.wake();
+    await settle();
+    expect(sockets.all).toHaveLength(1);
+  });
+});
+
 describe("WorkspaceSocket, status", () => {
   it("is reconnecting at once and shows the banner after 5 seconds", async () => {
     const { socket, sockets } = await connected();

@@ -54,12 +54,15 @@ export {
   keepSessionFresh,
   leaveWorkspace,
   onImpersonationEnded,
+  onNetworkFailure,
   onRoleRefused,
   onSessionEnded,
   openShareLink,
+  setOfflineGate,
   signIn,
   signOut,
   stopImpersonation,
+  type OfflineGate,
   type ShareAccess,
 } from "./browser";
 export * from "./auth";

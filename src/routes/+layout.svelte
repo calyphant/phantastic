@@ -5,10 +5,13 @@
   import favicon from "#lib/assets/favicon.svg";
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
-  import { invalidateAll } from "$app/navigation";
+  import { beforeNavigate, invalidateAll } from "$app/navigation";
   import { onMount } from "svelte";
   import { Toaster, toast } from "svelte-sonner";
   import { keepSessionFresh, onImpersonationEnded } from "#lib/api/index.ts";
+  import { connectivity } from "#lib/features/connectivity/connectivity.svelte.ts";
+  import { holdWhileOffline } from "#lib/features/connectivity/hold.ts";
+  import OfflineOverlay from "#lib/features/connectivity/OfflineOverlay.svelte";
   import { createQueryClient } from "#lib/features/query/client.ts";
   import { NOTICES } from "#lib/notices.ts";
   import type { LayoutProps } from "./$types";
@@ -26,6 +29,17 @@
   // about to be sent the old-fashioned way.
   onMount(() => {
     document.documentElement.dataset.hydrated = "";
+  });
+
+  // Offline, the whole site stops and then carries on where it was, with no reload: calls wait,
+  // queries and mutations pause, and the page is covered (`OfflineOverlay`). Browser only.
+  const monitor = connectivity();
+  onMount(() => holdWhileOffline(monitor, queryClient));
+
+  // A page change needs the server, so it waits for the connection too; the address bar and the
+  // page then still agree. Leaving the site is the browser's business.
+  beforeNavigate((navigation) => {
+    if (!monitor.online && navigation.type !== "leave") navigation.cancel();
   });
 
   // A staff member's view as another user ended mid-page: reload, so the server answers as them
@@ -47,6 +61,8 @@
 </svelte:head>
 
 <Toaster />
+
+<OfflineOverlay {monitor} />
 
 <!-- Each area brings its own frame: the public pages a bare one, signed-in areas the shell. -->
 <QueryClientProvider client={queryClient}>

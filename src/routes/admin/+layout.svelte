@@ -4,7 +4,6 @@
   import AppShell from "#lib/features/shell/AppShell.svelte";
   import ImpersonationBanner from "#lib/features/shell/ImpersonationBanner.svelte";
   import { navFor } from "#lib/features/shell/nav.ts";
-  import OfflineBanner from "#lib/features/shell/OfflineBanner.svelte";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import SupportSessionBanner from "#lib/features/shell/SupportSessionBanner.svelte";
   import { pageTitle } from "#lib/features/shell/title.ts";
@@ -64,7 +63,6 @@
         secondsRemaining={data.supportSession.secondsRemaining}
       />
     {/if}
-    <OfflineBanner />
   {/snippet}
   {@render children()}
 </AppShell>

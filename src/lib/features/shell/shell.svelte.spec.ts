@@ -191,9 +191,9 @@ describe("AppShell", () => {
 describe("BannerStack", () => {
   it("orders by the fixed list whatever the registration order, and unregisters", () => {
     const stack = new BannerStack();
-    const offline = stack.register({
+    const limit = stack.register({
       id: "o",
-      kind: "offline",
+      kind: "plan_limit",
       tone: "warning",
       title: "o",
       dismissible: false,
@@ -205,8 +205,8 @@ describe("BannerStack", () => {
       title: "i",
       dismissible: false,
     });
-    expect(stack.visible.map((b) => b.kind)).toEqual(["impersonation", "offline"]);
-    offline();
+    expect(stack.visible.map((b) => b.kind)).toEqual(["impersonation", "plan_limit"]);
+    limit();
     expect(stack.visible.map((b) => b.kind)).toEqual(["impersonation"]);
     stack.dismiss("i");
     expect(stack.visible).toHaveLength(1);

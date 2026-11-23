@@ -6,7 +6,6 @@
   import AppShell from "#lib/features/shell/AppShell.svelte";
   import ImpersonationBanner from "#lib/features/shell/ImpersonationBanner.svelte";
   import { navFor } from "#lib/features/shell/nav.ts";
-  import OfflineBanner from "#lib/features/shell/OfflineBanner.svelte";
   import { pageTitle } from "#lib/features/shell/title.ts";
   import { m } from "#paraglide/messages.js";
   import type { LayoutProps } from "./$types";
@@ -58,7 +57,6 @@
         serverNow={data.impersonation.serverNow}
       />
     {/if}
-    <OfflineBanner />
   {/snippet}
   {@render children()}
 </AppShell>

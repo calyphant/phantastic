@@ -94,6 +94,8 @@
   --z-dropdown: 450;
   --z-toast: 500;
   --z-tooltip: 600;
+  /* The offline cover: it stops the whole page, so it sits above every other layer. */
+  --z-blocking: 700;
 
   /* shadcn-svelte, remapped onto the tokens above so its components share this palette */
   --radius: 0.625rem;

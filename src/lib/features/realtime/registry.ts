@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
 import { browser } from "$app/env";
 import { leaveWorkspace, type UiToastMeta } from "#lib/api/index.ts";
+import { connectivity } from "#lib/features/connectivity/connectivity.svelte.ts";
 import type { NoticeCode } from "#lib/notices.ts";
 import { createDispatcher, type Dispatcher } from "./dispatch.ts";
 import { createInvalidator, type Invalidator } from "./invalidation.ts";
@@ -15,7 +16,10 @@ export interface AcquireOptions {
   /** Seams for specs; the defaults leave the workspace and use the toaster. */
   onKill?: (workspaceId: string, notice: NoticeCode) => void;
   onToast?: (meta: UiToastMeta) => void;
-  socket?: Pick<SocketOptions, "connect" | "refresh" | "random" | "now" | "report" | "isBrowser">;
+  socket?: Pick<
+    SocketOptions,
+    "connect" | "refresh" | "random" | "now" | "report" | "isBrowser" | "isOnline"
+  >;
 }
 
 export interface SocketHandle {
@@ -30,6 +34,8 @@ interface Held {
   dispatcher: Dispatcher;
   invalidator: Invalidator;
   count: number;
+  /** Stops waking the socket when the connection returns. */
+  unwatch: () => void;
 }
 
 // One socket per workspace for the whole tab (C18). Browser only: never filled on the server.
@@ -66,7 +72,9 @@ export function acquireSocket(options: AcquireOptions): SocketHandle {
     const invalidator = createInvalidator(options.queryClient, options.workspaceId);
     const dispatcher = createDispatcher(invalidator);
     const onKill = options.onKill ?? ((id, notice) => void leave(id, notice));
+    const monitor = connectivity();
     const socket = new WorkspaceSocket({
+      isOnline: () => monitor.online,
       ...options.socket,
       isBrowser,
       workspaceId: options.workspaceId,
@@ -80,7 +88,13 @@ export function acquireSocket(options: AcquireOptions): SocketHandle {
       },
       onToast: options.onToast ?? showToast,
     });
-    entry = { socket, dispatcher, invalidator, count: 0 };
+    // Back online, a waiting reconnect goes at once (the socket parks while offline).
+    const unwatch = isBrowser
+      ? monitor.subscribe((online) => {
+          if (online) socket.wake();
+        })
+      : () => {};
+    entry = { socket, dispatcher, invalidator, count: 0, unwatch };
     if (isBrowser) held.set(options.workspaceId, entry);
     socket.start();
   }
@@ -104,6 +118,7 @@ function drop(workspaceId: string): void {
   const entry = held.get(workspaceId);
   if (!entry) return;
   held.delete(workspaceId);
+  entry.unwatch();
   entry.socket.close();
   entry.invalidator.dispose();
 }
