@@ -913,13 +913,13 @@
   "account_err_same_password": "Wählen Sie ein anderes Passwort als Ihr aktuelles.",
   "security_title": "Sicherheit",
   "security_lead": "Ihr Passwort, Ihre Anmeldeadresse und wo Sie angemeldet sind.",
-  "security_password_title": "Passwort ändern",
+  "security_password_title": "Passwort",
   "security_password_lead": "Ihre anderen Geräte werden abgemeldet. Dieses bleibt angemeldet.",
   "security_current_password": "Aktuelles Passwort",
   "security_new_password": "Neues Passwort",
   "security_password_submit": "Passwort ändern",
   "security_password_done": "Passwort geändert. Ihre anderen Geräte wurden abgemeldet.",
-  "security_email_title": "E-Mail-Adresse ändern",
+  "security_email_title": "E-Mail-Adresse",
   "security_email_lead": "Sie melden sich als {email} an. Wir senden einen Link an die neue Adresse; erst danach ändert sich etwas.",
   "security_new_email": "Neue E-Mail-Adresse",
   "security_email_submit": "Bestätigungslink senden",
@@ -1067,5 +1067,6 @@
   "notif_unknown_kind": "Sonstiges",
   "workspaces_create_unknown": "Wir konnten nicht feststellen, ob der Workspace angelegt wurde. Ein erneuter Versuch legt keinen zweiten an.",
   "account_error_key_reused": "Dieser Versuch hat bereits einen Workspace mit einem anderen Namen angelegt. Aktualisiere die Liste, um ihn zu sehen.",
-  "workspaces_create_still_unknown": "Wir konnten weiterhin nicht feststellen, ob der Workspace angelegt wurde. Prüfe die Liste, bevor du ihn erneut anlegst."
+  "workspaces_create_still_unknown": "Wir konnten weiterhin nicht feststellen, ob der Workspace angelegt wurde. Prüfe die Liste, bevor du ihn erneut anlegst.",
+  "security_email_open": "E-Mail-Adresse ändern"
 }

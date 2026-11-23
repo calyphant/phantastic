@@ -104,6 +104,9 @@ test.describe("create an account", () => {
   test("the password field shows requirements and a strength bar, and blocks a weak one", async ({
     page,
   }) => {
+    // The check runs in the browser: nothing is posted while a field fails it.
+    let posted = 0;
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/register") && posted++);
     await page.goto("/register");
     await page.fill("#f-full_name", "Ada Lovelace");
     await page.fill("#f-email", "ada@example.com");
@@ -116,6 +119,8 @@ test.describe("create an account", () => {
     await page.click("button[type=submit]");
     await expect(page.getByTestId("password-error")).toHaveText(/does not meet every requirement/);
     await expect(page.getByText("Check your email")).toHaveCount(0);
+    await expect(page.locator("#pw-password")).toBeFocused();
+    expect(posted).toBe(0);
   });
 
   test("the generator makes a 12 character Aa1# password and uses it", async ({
@@ -175,6 +180,16 @@ test.describe("create an account", () => {
 });
 
 test.describe("password reset", () => {
+  test("a malformed address is caught before anything is sent", async ({ page }) => {
+    let posted = 0;
+    page.on("request", (r) => r.method() === "POST" && posted++);
+    await page.goto("/forgot-password");
+    await page.fill("#f-email", "ada@@example");
+    await page.click("button[type=submit]");
+    await expect(page.getByText(/valid email address/)).toBeVisible();
+    expect(posted).toBe(0);
+  });
+
   test("any address gets the same answer", async ({ page }) => {
     await page.goto("/forgot-password");
     await page.fill("#f-email", "nobody@example.com");
@@ -194,10 +209,13 @@ test.describe("password reset", () => {
   }) => {
     await page.goto(`/reset-password?token=${GOOD}`);
     await expect.poll(() => new URL(page.url()).search).toBe("");
+    let posted = 0;
+    page.on("request", (r) => r.method() === "POST" && posted++);
     await page.fill("#pw-new_password", "Tr1cky#Horse9");
     await page.fill("#pw-confirm", "Tr1cky#Horse8");
     await page.click("button[type=submit]");
     await expect(page.getByTestId("confirm-error")).toHaveText("The passwords do not match.");
+    expect(posted).toBe(0);
     await page.fill("#pw-confirm", "Tr1cky#Horse9");
     await page.click("button[type=submit]");
     await expect(page.getByRole("heading", { name: "Password updated" })).toBeVisible();

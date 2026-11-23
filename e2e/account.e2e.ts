@@ -21,12 +21,57 @@ test("profile: a new name is saved and the header shows it", async ({ page, sign
   await expect(page.getByTestId("profile-form").getByLabel("Name")).toHaveValue("Ada King");
 });
 
+test("security: the password and email forms start closed and Cancel closes them", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto("/account/security");
+  // Each opener is a native <summary>: a disclosure that also works without JavaScript.
+  await expect(page.getByTestId("password-form")).toBeHidden();
+  await expect(page.getByTestId("email-form")).toBeHidden();
+  const opener = page.locator("summary", { hasText: "Change password" });
+  await opener.click();
+  const form = page.getByTestId("password-form");
+  await expect(form).toBeVisible();
+  // Opening moves focus into the form, past the hidden username field.
+  await expect(form.locator("#pw-old_password")).toBeFocused();
+  await form.locator("#pw-old_password").fill("draft");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toBeHidden();
+  await expect(opener).toBeFocused();
+  // The draft went with it.
+  await opener.click();
+  await expect(form.locator("#pw-old_password")).toHaveValue("");
+});
+
+test("security: without the page's script the form opens and an error keeps it open", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  await signIn(context.request, baseURL!);
+  const page = await context.newPage();
+  await page.goto("/account/security");
+  await page.locator("summary", { hasText: "Change password" }).click();
+  const form = page.getByTestId("password-form");
+  await form.locator("#pw-old_password").fill("not my password");
+  await form.locator("#pw-new_password").fill("Tr1cky#Horse9!");
+  await form.locator("#pw-confirm").fill("Tr1cky#Horse9!");
+  await form.locator("button[type=submit]").click();
+  // The server renders the page again; the form it answered starts open, with the error.
+  await expect(form).toBeVisible();
+  await expect(form.getByText("That is not your current password.")).toBeVisible();
+  await context.close();
+});
+
 test("security: a wrong current password is a field error, not a sign-out", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
   await page.goto("/account/security");
+  await page.locator("summary", { hasText: "Change password" }).click();
   const form = page.getByTestId("password-form");
   await form.locator("#pw-old_password").fill("not my password");
   await form.locator("#pw-new_password").fill("Tr1cky#Horse9!");
@@ -43,6 +88,7 @@ test("security: a mismatch is caught in the browser", async ({ page, signedIn })
     if (r.method() === "POST" && r.url().includes("/account/security")) posted++;
   });
   await page.goto("/account/security");
+  await page.locator("summary", { hasText: "Change password" }).click();
   const form = page.getByTestId("password-form");
   await form.locator("#pw-old_password").fill(PASSWORD);
   await form.locator("#pw-new_password").fill("Tr1cky#Horse9!");
@@ -55,12 +101,15 @@ test("security: a mismatch is caught in the browser", async ({ page, signedIn })
 test("security: changing the password keeps this tab signed in", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/account/security");
+  await page.locator("summary", { hasText: "Change password" }).click();
   const form = page.getByTestId("password-form");
   await form.locator("#pw-old_password").fill(PASSWORD);
   await form.locator("#pw-new_password").fill("Tr1cky#Horse9!");
   await form.locator("#pw-confirm").fill("Tr1cky#Horse9!");
   await form.getByRole("button", { name: "Change password" }).click();
-  await expect(form.getByText(/Password changed/)).toBeVisible();
+  await expect(page.getByText(/Password changed/)).toBeVisible();
+  // A finished change closes the form again.
+  await expect(form).toBeHidden();
   await page.goto("/account/profile");
   expect(new URL(page.url()).pathname).toBe("/account/profile");
 });
@@ -68,11 +117,13 @@ test("security: changing the password keeps this tab signed in", async ({ page, 
 test("security: an email change sends a link and the address stays", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto("/account/security");
+  await page.locator("summary", { hasText: "Change email" }).click();
   const form = page.getByTestId("email-form");
   await form.getByLabel("New email").fill("ada.new@example.com");
   await form.locator("#pw-current_password").fill(PASSWORD);
   await form.getByRole("button", { name: "Send confirmation link" }).click();
-  await expect(form.getByText(/confirmation link is on its way/)).toBeVisible();
+  await expect(page.getByText(/confirmation link is on its way/)).toBeVisible();
+  await expect(form).toBeHidden();
   await expect(page.getByText(`You sign in as ${signedInUser.email}`)).toBeVisible();
 });
 

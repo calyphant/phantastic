@@ -913,13 +913,13 @@
   "account_err_same_password": "Choose a password different from your current one.",
   "security_title": "Security",
   "security_lead": "Your password, your sign-in address and where you are signed in.",
-  "security_password_title": "Change password",
+  "security_password_title": "Password",
   "security_password_lead": "Your other devices will be signed out. This one stays signed in.",
   "security_current_password": "Current password",
   "security_new_password": "New password",
   "security_password_submit": "Change password",
   "security_password_done": "Password changed. Your other devices were signed out.",
-  "security_email_title": "Change email",
+  "security_email_title": "Email address",
   "security_email_lead": "You sign in as {email}. We send a link to the new address; nothing changes until you open it.",
   "security_new_email": "New email",
   "security_email_submit": "Send confirmation link",
@@ -1067,5 +1067,6 @@
   "notif_unknown_kind": "Other",
   "workspaces_create_unknown": "We could not tell whether the workspace was created. Trying again will not create a second one.",
   "account_error_key_reused": "That attempt already created a workspace with another name. Refresh the list to see it.",
-  "workspaces_create_still_unknown": "We still could not tell whether the workspace was created. Check the list before you create it again."
+  "workspaces_create_still_unknown": "We still could not tell whether the workspace was created. Check the list before you create it again.",
+  "security_email_open": "Change email"
 }

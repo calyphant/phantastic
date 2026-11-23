@@ -27,3 +27,5 @@ tags: superforms, superForm, SPA, applyAction, invalidateAll, page.form, validat
 
 - Any SPA-mode `superForm` that only calls the API client: `grep -rn "superForm(" src`.
 - Any new component test that renders a component containing `superForm`.
+- Not only SPA mode and not only the send button: the security page's server-action forms lost their Cancel click the same way (type a draft, press Cancel, the blur error moves Cancel down). Any button below a field's error slot is exposed.
+- On those server-action forms `submit-only` is not the fix: with it, a form the client schema refuses (a password confirmation mismatch) was still posted to the action. There the buttons call `preventDefault()` on `pointerdown`, so pressing one does not blur the field and nothing moves before the click; the submit still runs the full check (`keepFocus` in `src/lib/features/forms/keep-focus.ts`, used on the security and auth forms).

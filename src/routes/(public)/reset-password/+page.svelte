@@ -10,17 +10,24 @@
   import { newPasswordMessage, resetSchema } from "#lib/features/auth/schemas.ts";
   import SiteMeta from "#lib/features/site/SiteMeta.svelte";
   import { pageTitle } from "#lib/features/shell/title.ts";
+  import { checkBeforeSend } from "#lib/features/forms/check-before-send.ts";
+  import { keepFocus } from "#lib/features/forms/keep-focus.ts";
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
-  // svelte-ignore state_referenced_locally
-  const { form, errors, enhance, submitting, message } = superForm(data.form, {
-    validators: resetSchema.client,
-    resetForm: false,
-  });
+  const check = checkBeforeSend();
+  const superform = check.attach(
+    // svelte-ignore state_referenced_locally
+    superForm(data.form, {
+      validators: resetSchema.client,
+      onSubmit: check.onSubmit,
+      resetForm: false,
+    })
+  );
+  const { form, errors, enhance, submitting, message } = superform;
 
   onMount(dropTokenFromUrl);
 
@@ -70,7 +77,13 @@
         autocomplete="new-password"
         error={confirmError}
       />
-      <Button type="submit" size="lg" class="h-10 w-full" disabled={$submitting}>
+      <Button
+        type="submit"
+        size="lg"
+        class="h-10 w-full"
+        disabled={$submitting}
+        onpointerdown={keepFocus}
+      >
         {$submitting ? m.auth_working() : m.auth_reset_submit()}
       </Button>
     </form>

@@ -1,13 +1,15 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
   import { superForm } from "sveltekit-superforms";
+  import { tick } from "svelte";
+  import { get } from "svelte/store";
   import { goto } from "$app/navigation";
   import { ACCOUNT, browserClient, deleteMe, isApiError, signOut } from "#lib/api/index.ts";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import Section from "#lib/components/page/Section.svelte";
   import TypedConfirmDialog from "#lib/components/typed-confirm/TypedConfirmDialog.svelte";
-  import { Button } from "#lib/components/ui/button/index.ts";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
   import { can } from "#lib/domain/access/can.ts";
   import { accountMessages } from "#lib/features/account/messages.ts";
   import { emailChangeSchema, passwordSchema } from "#lib/features/account/schemas.ts";
@@ -23,6 +25,8 @@
   import { errorText, presentError } from "#lib/features/errors/present.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import { workspacesQuery } from "#lib/features/workspaces/queries.ts";
+  import { checkBeforeSend } from "#lib/features/forms/check-before-send.ts";
+  import { keepFocus } from "#lib/features/forms/keep-focus.ts";
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
   import type { PageProps } from "./$types";
@@ -39,20 +43,40 @@
     can("account.delete", { role: null, impersonating: !!data.impersonation })
   );
 
-  // svelte-ignore state_referenced_locally
-  const password = superForm(data.password, {
-    validators: passwordSchema.client,
-    resetForm: true,
-    invalidateAll: false,
-  });
+  // The password and email forms start closed behind a button, so the page reads as four short
+  // groups. Each is a native <details>: it opens without JavaScript too, and the server-rendered
+  // page after a refused no-JS submit comes back open because the form has errors.
+  let pwOpener = $state<HTMLElement | null>(null);
+  let emOpener = $state<HTMLElement | null>(null);
+
+  const passwordCheck = checkBeforeSend();
+  const password = passwordCheck.attach(
+    // svelte-ignore state_referenced_locally
+    superForm(data.password, {
+      validators: passwordSchema.client,
+      onSubmit: passwordCheck.onSubmit,
+      resetForm: true,
+      invalidateAll: false,
+      onUpdated: ({ form }) => {
+        if (form.message?.kind === "done") pwOpen = false;
+      },
+    })
+  );
   const { form: pwForm, errors: pwErrors, submitting: pwBusy, message: pwMessage } = password;
 
-  // svelte-ignore state_referenced_locally
-  const email = superForm(data.email, {
-    validators: emailChangeSchema.client,
-    resetForm: false,
-    invalidateAll: false,
-  });
+  const emailCheck = checkBeforeSend();
+  const email = emailCheck.attach(
+    // svelte-ignore state_referenced_locally
+    superForm(data.email, {
+      validators: emailChangeSchema.client,
+      onSubmit: emailCheck.onSubmit,
+      resetForm: false,
+      invalidateAll: false,
+      onUpdated: ({ form }) => {
+        if (form.message?.kind === "sent") emOpen = false;
+      },
+    })
+  );
   const { form: emForm, errors: emErrors, submitting: emBusy, message: emMessage } = email;
 
   // svelte-ignore state_referenced_locally
@@ -91,6 +115,43 @@
   const emSent = $derived($emMessage?.kind === "sent");
   const emProblem = $derived($emMessage && !emSent ? outcomeText($emMessage) : null);
   const outProblem = $derived($outMessage ? outcomeText($outMessage) : null);
+
+  /** Any field error the form holds. */
+  const anyError = (errors: Record<string, unknown>) =>
+    Object.values(errors).some((v) => (Array.isArray(v) ? v.length > 0 : Boolean(v)));
+  // A form the server answered with something to fix (a no-JS submit renders the page again)
+  // starts open. After that only the person opens and closes it: a check still running when
+  // Cancel is pressed must not hold the form open.
+  const answered = (message: { kind: string } | undefined, ok: string) =>
+    message !== undefined && message.kind !== ok;
+  let pwOpen = $state(anyError(get(pwErrors)) || answered(get(pwMessage), "done"));
+  let emOpen = $state(anyError(get(emErrors)) || answered(get(emMessage), "sent"));
+
+  /** Opening moves focus into the form; the opener is hidden while it is open. */
+  async function opened(event: Event) {
+    const details = event.currentTarget as HTMLDetailsElement;
+    if (!details.open) return;
+    await tick();
+    details.querySelector<HTMLInputElement>("input:not([hidden])")?.focus();
+  }
+
+  /** Cancel drops the draft and its errors, closes, and gives focus back to the opener. */
+  async function cancel(which: "password" | "email") {
+    if (which === "password") {
+      password.reset();
+      pwOpen = false;
+    } else {
+      email.reset();
+      emOpen = false;
+    }
+    await tick();
+    (which === "password" ? pwOpener : emOpener)?.focus();
+  }
+
+  const opener = [
+    buttonVariants({ variant: "outline" }),
+    "w-fit cursor-pointer list-none group-open:hidden [&::-webkit-details-marker]:hidden",
+  ];
 
   let logoutOpen = $state(false);
   let logoutForm = $state<HTMLFormElement | null>(null);
@@ -137,95 +198,132 @@
   {/if}
 
   <Section title={m.security_password_title()} description={m.security_password_lead()}>
-    <form
-      method="POST"
-      action="?/password"
-      use:password.enhance
-      novalidate
-      class="flex flex-col gap-4"
-      data-testid="password-form"
+    {#if pwDone && !pwOpen}
+      <FormNotice tone="success">{m.security_password_done()}</FormNotice>
+    {/if}
+    <details
+      class="group"
+      bind:open={pwOpen}
+      ontoggle={(event) => void opened(event)}
+      data-testid="password-details"
     >
-      {#if pwDone}<FormNotice tone="success">{m.security_password_done()}</FormNotice>{/if}
-      {#if pwProblem}<FormNotice tone="error">{pwProblem}</FormNotice>{/if}
-      <input
-        type="text"
-        name="username"
-        autocomplete="username"
-        value={data.user.email}
-        hidden
-        readonly
-      />
-      <PasswordField
-        bind:value={$pwForm.old_password}
-        name="old_password"
-        label={m.security_current_password()}
-        mode="current"
-        autocomplete="current-password"
-        error={oldError}
-      />
-      <PasswordField
-        bind:value={$pwForm.new_password}
-        name="new_password"
-        label={m.security_new_password()}
-        mode="new"
-        email={data.user.email}
-        generator
-        autocomplete="new-password"
-        error={newError}
-        onuse={(value) => ($pwForm.confirm = value)}
-      />
-      <PasswordField
-        bind:value={$pwForm.confirm}
-        name="confirm"
-        label={m.auth_confirm_password()}
-        mode="current"
-        autocomplete="new-password"
-        error={confirmError}
-      />
-      <Button type="submit" class="self-start" disabled={!access.allowed || $pwBusy}>
-        {$pwBusy ? m.account_saving() : m.security_password_submit()}
-      </Button>
-    </form>
+      <summary bind:this={pwOpener} class={opener}>{m.security_password_submit()}</summary>
+      <form
+        method="POST"
+        action="?/password"
+        use:password.enhance
+        novalidate
+        class="flex flex-col gap-4"
+        data-testid="password-form"
+      >
+        {#if pwProblem}<FormNotice tone="error">{pwProblem}</FormNotice>{/if}
+        <input
+          type="text"
+          name="username"
+          autocomplete="username"
+          value={data.user.email}
+          hidden
+          readonly
+        />
+        <PasswordField
+          bind:value={$pwForm.old_password}
+          name="old_password"
+          label={m.security_current_password()}
+          mode="current"
+          autocomplete="current-password"
+          error={oldError}
+        />
+        <PasswordField
+          bind:value={$pwForm.new_password}
+          name="new_password"
+          label={m.security_new_password()}
+          mode="new"
+          email={data.user.email}
+          generator
+          autocomplete="new-password"
+          error={newError}
+          onuse={(value) => ($pwForm.confirm = value)}
+        />
+        <PasswordField
+          bind:value={$pwForm.confirm}
+          name="confirm"
+          label={m.auth_confirm_password()}
+          mode="current"
+          autocomplete="new-password"
+          error={confirmError}
+        />
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" disabled={!access.allowed || $pwBusy} onpointerdown={keepFocus}>
+            {$pwBusy ? m.account_saving() : m.security_password_submit()}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onpointerdown={keepFocus}
+            onclick={() => void cancel("password")}
+          >
+            {m.confirm_cancel()}
+          </Button>
+        </div>
+      </form>
+    </details>
   </Section>
 
   <Section
     title={m.security_email_title()}
     description={m.security_email_lead({ email: data.user.email })}
   >
-    <form
-      method="POST"
-      action="?/email"
-      use:email.enhance
-      novalidate
-      class="flex flex-col gap-4"
-      data-testid="email-form"
+    {#if emSent && !emOpen}
+      <FormNotice tone="success">{m.security_email_sent({ email: $emForm.new_email })}</FormNotice>
+    {/if}
+    <details
+      class="group"
+      bind:open={emOpen}
+      ontoggle={(event) => void opened(event)}
+      data-testid="email-details"
     >
-      {#if emSent}
-        <FormNotice tone="success">{m.security_email_sent({ email: $emForm.new_email })}</FormNotice
-        >
-      {/if}
-      {#if emProblem}<FormNotice tone="error">{emProblem}</FormNotice>{/if}
-      <TextField
-        bind:value={$emForm.new_email}
-        name="new_email"
-        label={m.security_new_email()}
-        kind="email"
-        autocomplete="email"
-        maxlength={255}
-        error={emEmailError}
-      />
-      <PasswordField
-        bind:value={$emForm.current_password}
-        name="current_password"
-        label={m.security_current_password()}
-        mode="current"
-        autocomplete="current-password"
-        error={emPasswordError}
-      />
-      <Button type="submit" class="self-start" disabled={!access.allowed || $emBusy}>
-        {$emBusy ? m.account_saving() : m.security_email_submit()}
-      </Button>
-    </form>
+      <summary bind:this={emOpener} class={opener}>{m.security_email_open()}</summary>
+      <form
+        method="POST"
+        action="?/email"
+        use:email.enhance
+        novalidate
+        class="flex flex-col gap-4"
+        data-testid="email-form"
+      >
+        {#if emProblem}<FormNotice tone="error">{emProblem}</FormNotice>{/if}
+        <TextField
+          bind:value={$emForm.new_email}
+          name="new_email"
+          label={m.security_new_email()}
+          kind="email"
+          autocomplete="email"
+          maxlength={255}
+          error={emEmailError}
+        />
+        <PasswordField
+          bind:value={$emForm.current_password}
+          name="current_password"
+          label={m.security_current_password()}
+          mode="current"
+          autocomplete="current-password"
+          error={emPasswordError}
+        />
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" disabled={!access.allowed || $emBusy} onpointerdown={keepFocus}>
+            {$emBusy ? m.account_saving() : m.security_email_submit()}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onpointerdown={keepFocus}
+            onclick={() => void cancel("email")}
+          >
+            {m.confirm_cancel()}
+          </Button>
+        </div>
+      </form>
+    </details>
   </Section>
 
   <Section title={m.security_sessions_title()} description={m.security_sessions_lead()}>
