@@ -82,9 +82,9 @@ These are built and are not sliced again: the `w/[workspaceId]` layout and its g
     - `AsyncView` for loading, empty and error on each tab.
 23. **Add** `src/lib/features/workspace/members/InviteDialog.svelte` (admin and owner): `email` up to 255 characters and `role` from `rolesBelow(myRole)` (default `viewer`), one flight through `createIntentMutation`.
     - `201`: the accept link is shown once with `CopySecret` (D9), and the invites query is refetched. The token is never written to the cache.
-    - `403 ENTITLEMENT_EXCEEDED`: `PlanLimitPrompt` (D10). `403 INSUFFICIENT_ROLE`: `onRoleRefused`. `429` and `503`: the form keeps its values and waits for `retryAfter`.
+    - `403 ENTITLEMENT_EXCEEDED`: `PlanLimitPrompt` (D10). `403 INSUFFICIENT_ROLE`: `onRoleRefused`. `429` and `503`: the form keeps its values and waits for `retryAfter`, or 30 seconds when the answer carries no `Retry-After` (`createWait`), then the action is enabled again.
     - Done when the browser spec covers success with the link, the plan limit, the rate limit, a duplicate press (one request) and the role options for an admin and an owner.
-24. **Add** `src/lib/features/workspace/members/InviteRows.svelte`: Resend on `pending` and `expired` rows (`429` disables it until `retryAfter`; `404` removes the row) and Revoke on `pending` rows through `ConfirmDialog` (`204` and `404` both remove the row). Rows whose role is at or above the viewer's have no actions.
+24. **Add** `src/lib/features/workspace/members/InviteRows.svelte`: Resend on `pending` and `expired` rows (`429` and `503` disable it until `retryAfter`, or 30 seconds without the header; `404` removes the row) and Revoke on `pending` rows through `ConfirmDialog` (`204` and `404` both remove the row). Rows whose role is at or above the viewer's have no actions.
 25. **Add** `src/lib/features/workspace/members/RoleMenu.svelte`: shown only on rows ranked below the viewer, offering `rolesBelow(myRole)`, sending `PATCH .../members/{id}` with `role` only. `403 INSUFFICIENT_ROLE` calls `onRoleRefused` and refetches the roster; `404` removes the row.
 26. **Add** `src/lib/features/workspace/members/RemoveMember.svelte`: `ConfirmDialog` naming the member; `204` and `404` remove the row; `403` reloads the role.
 27. **Add** `src/lib/features/workspace/members/TransferOwnershipDialog.svelte` (owner only): pick a member other than the owner, then `TypedConfirmDialog` with that member's name, stating "You will become an admin". On `200` it invalidates `WORKSPACE_ROLE` and the members key (D14). A `400` shows its mapped message.
@@ -143,7 +143,7 @@ These are built and are not sliced again: the `w/[workspaceId]` layout and its g
 ### Verification tasks
 
 53. **Verify** that no bearer secret reaches a log, Sentry, storage, a query key or a URL the console builds (tasks 23, 29 to 33, 42, 43).
-    - Check: the invite token, share token, `share_url`, `guest_session_token`, API `key` and CA PEM live only in component state or `CopySecret`; `/share` and `/invite` send `no-referrer`; the share token leaves the address bar before the press.
+    - Check: the invite token, share token, `share_url`, API `key` and CA PEM live only in component state or `CopySecret`. `guest_session_token` never reaches the browser at all: `/api/session/share` stores it in the httpOnly guest cookie (`src/lib/server/session.ts`) and answers with `workspace_id`, `access` and `expires_at` only. `/share` and `/invite` send `no-referrer`; the share token leaves the address bar before the press.
     - Method: `trail grep "token"` and `trail grep "share_url"` over the Phase 2 files, and read each `console`, `goto` and cache write.
 54. **Verify** that every Phase 2 write control asks `can()` before it renders, and that guests and impersonation get none (tasks 8, 22 to 27, 29 to 31, 36 to 43, 48, 49).
     - Check: each action name matches workspace.md "Roles" and the route's minimum role in its domain doc.

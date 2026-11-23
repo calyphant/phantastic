@@ -63,7 +63,8 @@
     void queryClient.invalidateQueries({ queryKey: workspaceKeys.invites(workspaceId) });
   };
 
-  // Resend: one flight per row, and a 429 holds that row's button until `Retry-After` passes.
+  // Resend: one flight per row, and a 429 or 503 holds that row's button until `Retry-After`
+  // passes, or 30 seconds when the answer has no such header (`createWait`).
   let resending = $state<string | null>(null);
   const waits = new SvelteMap<string, ReturnType<typeof createWait>>();
   const waitOf = (inviteId: string) => waits.get(inviteId);
