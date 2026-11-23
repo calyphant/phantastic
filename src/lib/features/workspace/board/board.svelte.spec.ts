@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import {
@@ -20,7 +20,23 @@ import Fixture from "./board.fixture.svelte";
 
 const WS = workspaces.owner.id;
 
+// A card's reads and the roster's avatar loads can still be in flight when a test's last assertion
+// passes. Under a shuffled order the shared `afterEach` then drops the handlers under them and msw
+// reports unhandled requests, so each test waits for its own requests to finish first.
+const inFlight = new Set<string>();
+const onStart = ({ requestId }: { requestId: string }) => void inFlight.add(requestId);
+const onEnd = ({ requestId }: { requestId: string }) => void inFlight.delete(requestId);
+
+afterEach(async () => {
+  await expect.poll(() => inFlight.size).toBe(0);
+  worker.events.removeListener("request:start", onStart);
+  worker.events.removeListener("request:end", onEnd);
+});
+
 beforeEach(() => {
+  inFlight.clear();
+  worker.events.on("request:start", onStart);
+  worker.events.on("request:end", onEnd);
   worker.use(
     sessionFresh(),
     // The fixture roster's avatars: no picture, so the initials show.
@@ -57,11 +73,18 @@ describe("board cards", () => {
   });
 
   it("shows a loading state first", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
     worker.use(
-      handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, () => new Promise(() => {}))
+      handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, async () => {
+        await held;
+        return summaryFor([]);
+      })
     );
     render(Fixture, { workspaceId: WS });
     expect(document.querySelector("[data-slot=loading-state]")).not.toBeNull();
+    // Released so the read ends before the handlers are dropped.
+    release();
   });
 
   it("fails one card while the others render, and never shows zero", async () => {
