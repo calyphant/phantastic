@@ -179,9 +179,12 @@ export function grantsFor(workspaceId: string): DomainsSupportRouterGrantRespons
     revoked_at: null,
     ...extra,
   });
+  // The live grants are dated from now: the banner hides a grant whose end has passed, so a
+  // fixed date made every test that expects the banner fail once that date went by.
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
   return [
-    grant(1, "active", { approved_at: "2026-11-23T08:00:00Z", expires_at: "2026-11-23T20:00:00Z" }),
-    grant(2, "pending", { expires_at: "2026-11-24T08:00:00Z" }),
+    grant(1, "active", { approved_at: hours(-2), expires_at: hours(12) }),
+    grant(2, "pending", { expires_at: hours(24) }),
     grant(3, "revoked", {
       approved_at: "2026-11-10T08:00:00Z",
       expires_at: "2026-11-10T20:00:00Z",
