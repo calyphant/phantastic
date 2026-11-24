@@ -34,7 +34,7 @@ interface Helpers {
 }
 
 type Caller =
-  | { kind: "member"; workspaceId: string; role: WorkspaceRole }
+  | { kind: "member"; workspaceId: string; role: WorkspaceRole; sub: string }
   | { kind: "guest"; workspaceId: string };
 
 type Code = ConnectionErrorResponse["code"];
@@ -179,7 +179,7 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
     if (claims.sub.startsWith("guest:")) return { kind: "guest", workspaceId };
     const role = dataOf(workspaceId).members.find((m) => m.user_id === claims.sub)?.role;
     if (!role) return h.unauthorized();
-    return { kind: "member", workspaceId, role };
+    return { kind: "member", workspaceId, role, sub: claims.sub };
   }
 
   const guestRefused = () =>
@@ -407,6 +407,9 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       };
       const saved = parsed.host.includes("broken") ? failedBaseline(created) : created;
       state.connections.push(saved);
+      // The first-run checklist's connection step is done once a connection is saved.
+      const steps = state.onboarding.get(who.sub);
+      if (steps) steps.connection = true;
       return json(201, saved);
     }),
 
@@ -637,9 +640,44 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       return new HttpResponse(null, { status: 204 });
     }),
 
+    // One connection made from the ready fixture with the given fields, in any workspace.
+    http.post("*/__mock/connections/add", async ({ request }) => {
+      const fields = (await request.json()) as Partial<ConnectionResponse> & {
+        id: string;
+        workspace_id: string;
+      };
+      state.connections.push({ ...structuredClone(readWriteConnection), ...fields });
+      return new HttpResponse(null, { status: 204 });
+    }),
+
     http.post("*/__mock/limits", async ({ request }) => {
       const { can_keep_alive } = (await request.json()) as { can_keep_alive: boolean };
       state.canKeepAlive = can_keep_alive;
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    // Set the workspace security policy directly (D2's two policy refusals).
+    http.post("*/__mock/policy", async ({ request }) => {
+      const { workspaceId, ...policy } = (await request.json()) as {
+        workspaceId: string;
+        require_verify_full_on_connections?: boolean;
+        require_ca_bundle_pinned?: boolean;
+      };
+      Object.assign(dataOf(workspaceId).policy, policy);
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    // Reopen a person's first run at the given steps, for the /welcome connection leg.
+    http.post("*/__mock/onboarding", async ({ request }) => {
+      const { userId, name, connection } = (await request.json()) as {
+        userId: string;
+        name: boolean;
+        connection: boolean;
+      };
+      const user = state.users.get(userId);
+      if (!user) return new HttpResponse(null, { status: 404 });
+      user.onboarding_completed_at = null;
+      state.onboarding.set(userId, { name, connection });
       return new HttpResponse(null, { status: 204 });
     }),
 

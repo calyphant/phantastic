@@ -188,7 +188,7 @@ Sliced in [phase-2.md](./phase-2.md), with the decisions that settle where this 
 
 ### Phase 3: connections
 
-Sliced in [phase-3.md](./phase-3.md), with the decisions that settle where [connections.md](./connections.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the three backend questions they raised (36 to 38).
+Sliced in [phase-3.md](./phase-3.md), with the decisions that settle where [connections.md](./connections.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the three backend questions they raised (36 to 38). Built in 0dad88d ("Add the Phase 3 connection foundations") and 6e56947 ("Add the connection list, new-connection form, overview and settings"), with the e2e files `connections`, `new-connection`, `overview` and `connection-settings` and `pnpm routes:check` green.
 
 | #   | Task                                                | Done when                                                                                                                                                                                             |
 | --- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

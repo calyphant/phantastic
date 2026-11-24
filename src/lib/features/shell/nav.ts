@@ -132,6 +132,8 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           label: m.nav_connections,
           icon: DatabaseIcon,
           route: `${WS}/connections`,
+          // The new-connection form is part of the list's section (task 39: its tab title).
+          section: `${WS}/connections`,
           action: "connections.read",
         },
         {

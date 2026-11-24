@@ -1,0 +1,246 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import type { ConnectionResponse } from "#lib/api/index.ts";
+import { readOnlyConnection, readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
+import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
+import { expectAxeClean, expectNoSidewaysScroll, WIDTHS } from "./axe.ts";
+import { expect, resetMock, test } from "./fixtures/session.ts";
+
+// Connection settings (task 37): rename with a 409, the default schema, keep-alive with and
+// without the plan (and paused), each TLS switch with both policy refusals, the CA bundle, re-
+// onboard, delete, and the controls an editor and a viewer do not get.
+
+const MOCK = "http://localhost:4174";
+const WS = workspaces.owner.id;
+const settings = (id: string, ws = WS) => `/w/${ws}/c/${id}/settings`;
+const files = "e2e/fixtures/files";
+
+const patch = (request: APIRequestContext, id: string, data: object) =>
+  request.post(`${MOCK}/__mock/connections/${id}/patch`, { data });
+const policy = (request: APIRequestContext, data: object) =>
+  request.post(`${MOCK}/__mock/policy`, { data: { workspaceId: WS, ...data } });
+
+const confirmIn = (page: Page) => page.getByRole("alertdialog");
+
+test.beforeEach(async ({ request }) => resetMock(request));
+
+test("rename refuses a duplicate on the name field, then saves", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("settings-name").fill("Replica");
+  await page.getByTestId("settings-general-save").click();
+  await expect(page.getByTestId("settings-name-error")).toContainText("already exists");
+  await page.getByTestId("settings-name").fill("Primary");
+  await page.getByTestId("settings-general-save").click();
+  // The answer reaches the sidebar and the breadcrumb at once (D17).
+  await expect(page.getByRole("navigation", { name: "Main" })).toContainText("Primary");
+  await expect(page.getByTestId("settings-general-save")).toBeDisabled();
+});
+
+test("a default schema the server refuses shows its reason", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("settings-schema").fill("missing");
+  await page.getByTestId("settings-general-save").click();
+  await expect(page.getByTestId("settings-general-error")).toContainText(
+    'Reason: Schema "missing" does not exist.'
+  );
+});
+
+test("keep-alive saves when the plan has it", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("settings-keep-alive").click();
+  await page.getByTestId("keep-alive-save").click();
+  await expect(page.getByTestId("keep-alive-status")).toHaveText("On, every 5 min");
+});
+
+test("keep-alive is locked without the plan, and paused when it was on", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await request.post(`${MOCK}/__mock/limits`, { data: { can_keep_alive: false } });
+  await page.goto(settings(readWriteConnection.id));
+  await expect(page.getByTestId("settings-keep-alive")).toBeDisabled();
+  await expect(page.getByTestId("keep-alive-section")).toContainText("not part of the Team plan");
+  await patch(request, readWriteConnection.id, { keep_alive_enabled: true });
+  await page.goto(settings(readWriteConnection.id));
+  await expect(page.getByTestId("keep-alive-status")).toHaveText("Paused on this plan");
+});
+
+test("TLS switches up directly and down after a confirmation", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  await expect(page.getByTestId("switch-verify-full")).toHaveCount(0);
+  await page.getByTestId("switch-require").click();
+  await expect(confirmIn(page)).toContainText("no longer verified");
+  await confirmIn(page).getByRole("button", { name: "Switch to require" }).click();
+  await expect(page.getByTestId("settings-tls-mode")).toContainText("require");
+  await expect(page.getByTestId("ssl-advisory")).toHaveAttribute("data-severity", "warning");
+  await page.getByTestId("switch-verify-full").click();
+  await expect(page.getByTestId("settings-tls-mode")).toContainText("verify-full");
+});
+
+test("the verify-full policy refuses a weaker mode", async ({ page, request, signedIn }) => {
+  void signedIn;
+  await policy(request, { require_verify_full_on_connections: true });
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("switch-verify-ca").click();
+  await confirmIn(page).getByRole("button", { name: "Switch to verify-ca" }).click();
+  await expect(confirmIn(page)).toContainText("requires verify-full");
+  await confirmIn(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("tls-problem")).toHaveAttribute("data-kind", "policy");
+});
+
+test("the pinning policy refuses verify-full without a CA, and a refused switch says why", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await patch(request, readWriteConnection.id, { ssl_mode: "require" });
+  await policy(request, { require_ca_bundle_pinned: true });
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("switch-verify-full").click();
+  await expect(page.getByTestId("tls-problem")).toHaveAttribute("data-kind", "pinning");
+  await policy(request, { require_ca_bundle_pinned: false });
+  await patch(request, readWriteConnection.id, { host: "db.private-ca.example.com" });
+  // `goto` waits for hydration (fixtures/session.ts); a bare reload would click a dead button.
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("switch-verify-full").click();
+  await expect(page.getByTestId("tls-problem")).toHaveAttribute("data-kind", "refused");
+  await expect(page.getByTestId("tls-problem")).toContainText("Reason: TLS verification failed");
+});
+
+test("the CA bundle refuses a bad file and a large one, pins a good one, and removes it", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  const section = page.getByTestId("ca-bundle-section");
+  await section.getByTestId("ca-file").setInputFiles(`${files}/not-a-cert.pem`);
+  await page.getByTestId("ca-upload").click();
+  await expect(section.getByTestId("ca-error")).toContainText("not a PEM-encoded");
+  await section.getByTestId("ca-file").setInputFiles({
+    name: "big.pem",
+    mimeType: "application/x-pem-file",
+    buffer: Buffer.alloc(33 * 1024, "a"),
+  });
+  await expect(section.getByTestId("ca-error")).toHaveText("The file is larger than 32 KiB.");
+  await expect(page.getByTestId("ca-upload")).toBeDisabled();
+  await section.getByTestId("ca-file").setInputFiles(`${files}/ca.pem`);
+  await page.getByTestId("ca-upload").click();
+  await expect(page.getByTestId("ca-current").getByTestId("fingerprint")).toHaveText(/^sha256:/);
+  await page.getByTestId("ca-remove").click();
+  await expect(confirmIn(page)).toContainText("falls back to the system and provider");
+  await confirmIn(page).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByTestId("ca-current")).toContainText("No CA bundle");
+});
+
+test("removing the CA under the pinning policy is refused with the policy", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await patch(request, readWriteConnection.id, {
+    ca_bundle_fingerprint: "sha256:" + "ab".repeat(32),
+  });
+  await policy(request, { require_ca_bundle_pinned: true });
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("ca-remove").click();
+  await confirmIn(page).getByRole("button", { name: "Remove" }).click();
+  await expect(confirmIn(page).getByTestId("ca-remove-problem")).toContainText(
+    "requires a pinned CA"
+  );
+});
+
+test("re-onboard checks the reason, reports a 409 from a refetch, and succeeds", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("reonboard-reason").fill("short");
+  await page.getByTestId("reonboard-open").click();
+  await expect(page.getByTestId("reonboard-error")).toContainText("8 to 2000");
+  await page.getByTestId("reonboard-reason").fill("        ");
+  await page.getByTestId("reonboard-open").click();
+  await expect(page.getByTestId("reonboard-error")).toBeVisible();
+
+  await patch(request, readWriteConnection.id, { host: "db.broken.example.com" });
+  await page.getByTestId("reonboard-reason").fill("The DBA team migrated it by hand.");
+  await page.getByTestId("reonboard-open").click();
+  await confirmIn(page).getByRole("textbox").fill("Production");
+  await confirmIn(page).getByRole("button", { name: "Re-onboard" }).click();
+  await expect(page.getByTestId("reonboard-failure")).toContainText(
+    "the schema changed during the read"
+  );
+
+  await patch(request, readWriteConnection.id, { host: "db.example.com" });
+  await page.getByTestId("reonboard-open").click();
+  await confirmIn(page).getByRole("textbox").fill("Production");
+  await confirmIn(page).getByRole("button", { name: "Re-onboard" }).click();
+  await expect(page.locator("[data-sonner-toast]").first()).toContainText("fresh baseline");
+});
+
+test("delete needs the exact name, then the connection leaves the list", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(settings(readOnlyConnection.id));
+  await page.getByTestId("delete-open").click();
+  const dialog = confirmIn(page);
+  const action = dialog.getByRole("button", { name: "Delete connection" });
+  await dialog.getByRole("textbox").fill("replica");
+  await expect(action).toBeDisabled();
+  await dialog.getByRole("textbox").fill("Replica");
+  await action.click();
+  await page.waitForURL(`**/w/${WS}/connections`);
+  await expect(page.getByTestId("connection-card")).toHaveCount(2);
+  await expect(page.getByText("Replica")).toHaveCount(0);
+});
+
+test("an editor gets no CA, re-onboard or delete; a viewer changes nothing", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const make = (ws: string, id: string): Partial<ConnectionResponse> => ({ id, workspace_id: ws });
+  const editor = make(workspaces.editor.id, "77777777-0000-4000-8000-0000000000e2");
+  const viewer = make(workspaces.viewer.id, "77777777-0000-4000-8000-0000000000d2");
+  await request.post(`${MOCK}/__mock/connections/add`, { data: editor });
+  await request.post(`${MOCK}/__mock/connections/add`, { data: viewer });
+
+  await page.goto(settings(editor.id!, workspaces.editor.id));
+  await expect(page.getByTestId("settings-general-save")).toBeVisible();
+  await expect(page.getByTestId("ca-bundle-section")).toHaveCount(0);
+  await expect(page.getByTestId("reonboard-section")).toHaveCount(0);
+  await expect(page.getByTestId("delete-open")).toHaveCount(0);
+  await expect(page.getByTestId("trust-owner-note")).toBeVisible();
+
+  await page.goto(settings(viewer.id!, workspaces.viewer.id));
+  await expect(page.getByTestId("settings-general-save")).toHaveCount(0);
+  await expect(page.getByTestId("keep-alive-save")).toHaveCount(0);
+  await expect(page.getByTestId("switch-require")).toHaveCount(0);
+  await expect(page.getByTestId("delete-open")).toHaveCount(0);
+});
+
+for (const width of WIDTHS) {
+  test(`settings are axe clean with no sideways scroll at ${width} px`, async ({
+    page,
+    signedIn,
+  }) => {
+    void signedIn;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(settings(readWriteConnection.id));
+    await expect(page.getByTestId("tls-section")).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await expectAxeClean(page);
+  });
+}

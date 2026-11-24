@@ -135,9 +135,9 @@
           {#if canEdit && mode !== "verify-full"}
             <Button
               size="sm"
-              variant="outline"
               disabled={switcher.pending || wait.waiting}
               onclick={() => choose("verify-full")}
+              data-testid="switch-verify-full"
             >
               {m.conn_tls_switch_verify_full()}
             </Button>

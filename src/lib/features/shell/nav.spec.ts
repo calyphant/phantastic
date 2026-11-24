@@ -138,3 +138,35 @@ describe("Phase 1 account pages (task 50)", () => {
     expect(shown).not.toContain("billing");
   });
 });
+
+describe("Phase 3 connection pages (task 38)", () => {
+  // The route tree as built, so this fails if a Phase 3 page goes missing or one lands early.
+  const shown = (level: NavLevel, access: AccessContext) =>
+    navFor(level, { params, access, current: null }).flatMap((s) => s.items.map((i) => i.id));
+
+  it("shows the workspace's Connections entry", () => {
+    expect(shown("workspace", owner)).toContain("connections");
+    expect(shown("workspace", guest)).toContain("connections");
+  });
+
+  it("shows the connection's Overview and Settings, Settings only to members", () => {
+    expect(shown("connection", owner)).toEqual(expect.arrayContaining(["overview", "settings"]));
+    expect(shown("connection", guest)).toContain("overview");
+    expect(shown("connection", guest)).not.toContain("settings");
+  });
+
+  it("keeps the later phases' connection pages hidden until theirs exist", () => {
+    for (const id of ["tables", "schema", "query", "migrations", "backups", "monitoring"]) {
+      expect(shown("connection", owner), id).not.toContain(id);
+    }
+  });
+
+  it("keeps Connections current on the new-connection form", () => {
+    const items = navFor("workspace", {
+      params,
+      access: owner,
+      current: "/w/[workspaceId]/connections/new",
+    }).flatMap((s) => s.items);
+    expect(items.find((i) => i.current)?.id).toBe("connections");
+  });
+});

@@ -72,7 +72,7 @@ export function createDispatcher(invalidator: Invalidator): Dispatcher {
       for (const [handler, entry] of handlers.get(event.event) ?? []) {
         if (matches(event, entry.scope)) handler(event);
       }
-      invalidator.event(event.event);
+      invalidator.event(event.event, event);
     },
     unknown() {
       // A newer server sent something this build cannot read: refetch rather than miss it.

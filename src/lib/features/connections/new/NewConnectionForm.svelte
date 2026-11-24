@@ -149,7 +149,8 @@
       case "CA_BUNDLE_INVALID_PEM":
       case "CA_BUNDLE_REJECTED":
         caError = connectionErrorText(error);
-        showCa = true;
+        // A test's refusal shows in the fallback's own file field; a save's opens the form's.
+        if (operation === "save") showCa = true;
         return;
       case "CONNECTION_CONFLICT":
         nameError = connectionErrorText(error);
@@ -188,16 +189,19 @@
 
   async function runTest(next?: { url?: string; pem?: string | null }) {
     if (busy) return;
+    // A fallback writes its mode into the field, so the person sees exactly what is sent.
     if (next?.url !== undefined) url = next.url;
-    if (next?.pem !== undefined) pem = next.pem;
     clearAnswers();
     if (!checkUrl()) return;
-    const sent = { url, pem };
+    // A candidate PEM becomes the form's only once a test with it answers, so a refused file
+    // leaves the last result (and its choices) on screen with the error beside it.
+    const sent = { url, pem: next?.pem !== undefined ? next.pem : pem };
     try {
       const answer = await test.submit({
         url: sent.url,
         ...(sent.pem ? { ca_bundle_pem: sent.pem } : {}),
       });
+      pem = sent.pem;
       tested = { ...sent, result: answer };
     } catch (error) {
       place(error, "test");

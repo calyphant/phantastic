@@ -1,5 +1,5 @@
 /** `ca_bundle_pem` and `UploadConnectionCaBundleRequest.pem`: 27 to 32768 characters (UTF-8). */
-export const PEM_MIN = 27;
+const PEM_MIN = 27;
 export const PEM_MAX_BYTES = 32 * 1024;
 
 export type PemProblem = "too_small" | "too_large";

@@ -3,8 +3,9 @@ import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import { expect, resetMock, signIn, test } from "./fixtures/session.ts";
 
 // Every layout guard (F13) that has a page to guard, against the production build and the mocked
-// API (task 93, restored in Phase 1 task 30). The workspace, connection and staff guards come
-// back with their pages (phase-1.md, "Deferred closures").
+// API (task 93, restored in Phase 1 task 30). The workspace guard is in board.e2e.ts, the
+// connection guard in connections.e2e.ts (Phase 3 task 16), and the staff guard comes back with its
+// pages (phase-1.md, "Deferred closures").
 
 const pathOf = (url: string) => {
   const parsed = new URL(url);
