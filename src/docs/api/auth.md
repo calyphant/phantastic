@@ -477,8 +477,8 @@ Status: `200 OK`
 - On `200`, store the token pair and move the user into the authenticated account shell.
 - Do not assume a workspace is selected after login. Prompt for workspace selection or use the workspace list flow before calling workspace-scoped routes.
 - On `401`, show a generic invalid-credentials message. Do not say whether the email exists.
-- On `403` with `code` `ACCOUNT_PENDING_VERIFICATION` or `ACCOUNT_NOT_VERIFIED` (both also carry `detail.requires_verification: true`), show a check-your-email verification state and offer `POST /resend-verification`.
-- On `403` with `code` `ACCOUNT_INACTIVE`, show an account-disabled/support path.
+- On `403` with `requires_verification: true`, show a check-your-email verification state and offer `POST /resend-verification`.
+- On `403 Account is inactive.`, show an account-disabled/support path.
 - On `429`, slow down or temporarily disable login submission for that email/client combination.
 - Enforce `email <= 255` and password length `8–128` in the form before submitting. Backend validation remains authoritative.
 
@@ -488,7 +488,7 @@ Status: `200 OK`
 | --- | --- |
 | `200 OK` | Login succeeded. The response contains an account-scoped access token, a refresh token, and `token_type`. |
 | `401 Unauthorized` | The email/password pair is invalid, the account does not exist, or a pending registration exists but the password is wrong. Detail: `"Invalid email or password."` |
-| `403 Forbidden` | The password was correct but the account cannot enter the app: pending verification, legacy unverified permanent user, or inactive account. The body is a coded 403 (`ForbiddenErrorResponse`): `code` is `ACCOUNT_PENDING_VERIFICATION` or `ACCOUNT_NOT_VERIFIED` (with `detail.requires_verification: true`), or `ACCOUNT_INACTIVE` for disabled accounts. `detail` is always an object; see Error Response Shape. |
+| `403 Forbidden` | The password was correct but the account cannot enter the app: pending verification, legacy unverified permanent user, or inactive account. Detail is an object with `requires_verification: true` for pending/unverified accounts (see Error Response Shape), or `"Account is inactive."` for disabled accounts. |
 | `422 Unprocessable Entity` | The JSON body is malformed, `email` is missing or invalid, `email` is longer than 255 chars, `password` is missing, `password` is shorter than 8 chars, or `password` is longer than 128 chars. |
 | `429 Too Many Requests` | Login attempts are temporarily rate-limited for this client IP and email. Detail: `"Too many login attempts."` |
 | `503 Service Unavailable` | Redis-backed login rate limiting is unavailable, so login fails closed before user lookup or password verification. Detail: `"Login temporarily unavailable. Please try again shortly."` |
@@ -549,20 +549,6 @@ Legacy unverified permanent accounts use a different message after password owne
 }
 ```
 
-A disabled account, after password ownership is proven:
-
-```json
-{
-  "error": "Account is inactive.",
-  "code": "ACCOUNT_INACTIVE",
-  "detail": {
-    "code": "ACCOUNT_INACTIVE",
-    "message": "Account is inactive."
-  },
-  "request_id": "6c1f..."
-}
-```
-
 Rate-limit failures use string `detail` values:
 
 ```json
@@ -581,7 +567,7 @@ Redis rate-limit unavailability returns:
 
 **Error Codes**
 
-Every `403` carries a `code` (`ACCOUNT_PENDING_VERIFICATION`, `ACCOUNT_NOT_VERIFIED`, `ACCOUNT_INACTIVE`); branch on it, not on `detail.message`. Other statuses carry no stable `code` yet: branch on the HTTP status and the `detail` strings above.
+This route does not return a stable application-level `code` field yet. The frontend must branch on HTTP status, `detail`, and `detail.requires_verification` only.
 
 ---
 
@@ -1419,7 +1405,6 @@ This route does not return a stable application-level `code` field yet. The fron
 
 | Date   | Type | Breaking | Summary |
 | ------ | ---- | -------- | ------- |
-| 2026-11-23 | Fixed | No | `POST /login`: the status table, frontend behavior and Error Codes now describe the inactive-account `403` as the coded body (`ACCOUNT_INACTIVE`, object `detail`) that `openapi.json` declares, instead of a string `detail`. |
 | 2026-11-22 | Contract | No | Every `403` now carries a `code`: `ACCOUNT_INACTIVE`, `ACCOUNT_PENDING_VERIFICATION` and `ACCOUNT_NOT_VERIFIED` on login (an unverified account's API key also gets `ACCOUNT_NOT_VERIFIED` on any route), `SHARE_GUEST_FORBIDDEN` on change-password, change-email and logout, and `INSUFFICIENT_ROLE` when `POST /refresh` names a workspace the caller is not a member of. Messages are unchanged in `error` and `detail.message`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-06-29 | Added | No | Added `POST /logout` for single-session logout (revokes one refresh token) and `POST /logout/all` for global logout (bumps auth version to invalidate all tokens across all devices). Both routes are authenticated, reject share guest sessions, and return `204 No Content`. |
 | 2026-06-29 | Fixed | No | Added exact `detail` strings to all status code tables across all routes. Added missing `"Account already exists and is verified."` 400 case to `POST /verify-email`. Added missing legacy unverified `"Account is not verified. Please check your email."` 403 detail to `POST /login`. Fixed `POST /refresh` to distinguish `"Refresh token has been revoked."` (auth-version mismatch) from `"Refresh token has already been used or revoked."` (Redis JTI replay). Added missing `"User not found or inactive."` 401 detail to `POST /refresh`. Added share-guest 403 detail strings to `POST /change-password` and `POST /change-email/request`. Added error response shapes to `POST /verify-email` and `POST /change-email/confirm`. |

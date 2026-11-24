@@ -18974,7 +18974,18 @@
           "last_error_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "enum": [
+                  "INTROSPECTION_TIMEOUT",
+                  "INTROSPECTION_UNAVAILABLE",
+                  "TARGET_SCHEMA_MISSING",
+                  "INTROSPECTION_INCOMPLETE",
+                  "INTROSPECTION_INCONSISTENT",
+                  "MISSING_EXPLICIT_BASELINE_MARKER",
+                  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+                  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+                  "CONNECTION_NOT_FOUND",
+                  "UNCLASSIFIED"
+                ],
                 "type": "string"
               },
               {
@@ -19618,6 +19629,143 @@
         "title": "ConnectionDeletedAuditEntry",
         "type": "object"
       },
+      "ConnectionErrorDetail": {
+        "additionalProperties": false,
+        "description": "``detail`` of a connection refusal.",
+        "properties": {
+          "code": {
+            "enum": [
+              "CONNECTION_NOT_FOUND",
+              "CONNECTION_CONFLICT",
+              "CA_BUNDLE_TOO_LARGE",
+              "SSL_MODE_UNSPECIFIED",
+              "SSL_MODE_INVALID_ACKNOWLEDGMENT",
+              "SSL_MODE_SWITCH_REFUSED",
+              "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+              "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+              "CA_BUNDLE_INVALID_PEM",
+              "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE",
+              "CA_BUNDLE_REJECTED",
+              "CA_BUNDLE_REMOVAL_REFUSED",
+              "CONNECTION_TEST_FAILED",
+              "CONNECTION_UPDATE_INVALID",
+              "CONNECTION_URL_REJECTED",
+              "CONNECTION_URL_IDENTITY_MISMATCH",
+              "CONNECTION_UNREACHABLE"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "recommended_sslmode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SSLMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on SSL_MODE_UNSPECIFIED and SSL_MODE_INVALID_ACKNOWLEDGMENT: the mode to re-submit with."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ConnectionErrorDetail",
+        "type": "object"
+      },
+      "ConnectionErrorEnvelope": {
+        "description": "The standard error body for every other failure on these routes, such as request\nvalidation. ``detail`` is an array of field errors for validation failures.",
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ],
+        "title": "ConnectionErrorEnvelope",
+        "type": "object"
+      },
+      "ConnectionErrorResponse": {
+        "description": "Body of a connection refusal. ``code`` repeats ``detail.code``.",
+        "properties": {
+          "code": {
+            "enum": [
+              "CONNECTION_NOT_FOUND",
+              "CONNECTION_CONFLICT",
+              "CA_BUNDLE_TOO_LARGE",
+              "SSL_MODE_UNSPECIFIED",
+              "SSL_MODE_INVALID_ACKNOWLEDGMENT",
+              "SSL_MODE_SWITCH_REFUSED",
+              "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+              "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+              "CA_BUNDLE_INVALID_PEM",
+              "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE",
+              "CA_BUNDLE_REJECTED",
+              "CA_BUNDLE_REMOVAL_REFUSED",
+              "CONNECTION_TEST_FAILED",
+              "CONNECTION_UPDATE_INVALID",
+              "CONNECTION_URL_REJECTED",
+              "CONNECTION_URL_IDENTITY_MISMATCH",
+              "CONNECTION_UNREACHABLE"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ConnectionErrorDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "ConnectionErrorResponse",
+        "type": "object"
+      },
       "ConnectionLifecycleChangedEvent": {
         "additionalProperties": false,
         "description": "A connection's status or lifecycle state changed. ``entity_id`` is the connection id. Refetch it.",
@@ -19812,6 +19960,16 @@
             "title": "Slug",
             "type": "string"
           },
+          "ssl_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SSLMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/ConnectionStatus"
           },
@@ -19840,6 +19998,7 @@
           "capabilities",
           "baseline_state",
           "ca_bundle_fingerprint",
+          "ssl_mode",
           "created_at"
         ],
         "title": "ConnectionResponse",
@@ -20441,6 +20600,20 @@
             ],
             "description": "Explicit acknowledgment of the sslmode when the URL omits it.",
             "title": "Acknowledged Sslmode"
+          },
+          "ca_bundle_pem": {
+            "anyOf": [
+              {
+                "description": "PEM-encoded X.509 CA bundle (one or more certificates).",
+                "maxLength": 32768,
+                "minLength": 27,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Bundle Pem"
           },
           "default_schema": {
             "anyOf": [
@@ -44200,6 +44373,11 @@
             "title": "Can Emergency Force Rewind",
             "type": "boolean"
           },
+          "can_keep_alive": {
+            "description": "True when the plan allows 24/7 background keep-alive pings on a connection.",
+            "title": "Can Keep Alive",
+            "type": "boolean"
+          },
           "can_require_approvals": {
             "title": "Can Require Approvals",
             "type": "boolean"
@@ -44340,6 +44518,7 @@
           "max_concurrent_backup_jobs",
           "max_monthly_egress_bytes",
           "can_schedule_backups",
+          "can_keep_alive",
           "min_backup_interval_seconds",
           "workspace_members",
           "saved_queries",
@@ -45841,6 +46020,17 @@
               }
             ],
             "title": "Can Emergency Force Rewind"
+          },
+          "can_keep_alive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Keep Alive"
           },
           "can_require_approvals": {
             "anyOf": [
@@ -67859,6 +68049,20 @@
       },
       "TestConnectionRequest": {
         "properties": {
+          "ca_bundle_pem": {
+            "anyOf": [
+              {
+                "description": "PEM-encoded X.509 CA bundle (one or more certificates).",
+                "maxLength": 32768,
+                "minLength": 27,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Bundle Pem"
+          },
           "url": {
             "description": "PostgreSQL connection URL",
             "format": "multi-host-uri",
@@ -67956,7 +68160,7 @@
           "error_code": {
             "anyOf": [
               {
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "const": "SSL_VERIFY_FULL_FAILED",
                 "type": "string"
               },
               {
@@ -100360,15 +100564,87 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Create Connection Api V1 Connections Post"
+                }
+              }
+            },
+            "description": "CONNECTION_CONFLICT (ConnectionErrorResponse): the name, slug or database endpoint is already in use.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 413 Create Connection Api V1 Connections Post"
+                }
+              }
+            },
+            "description": "CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Create Connection Api V1 Connections Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -100670,15 +100946,55 @@
               }
             }
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 413 Test Connection Api V1 Connections Test Post"
+                }
+              }
+            },
+            "description": "CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Test Connection Api V1 Connections Test Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -100810,6 +101126,38 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Delete Connection Api V1 Connections  Connection Id  Delete"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -100970,6 +101318,38 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Get Connection Api V1 Connections  Connection Id  Get"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -101179,15 +101559,87 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Update Connection Api V1 Connections  Connection Id  Patch"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Update Connection Api V1 Connections  Connection Id  Patch"
+                }
+              }
+            },
+            "description": "CONNECTION_CONFLICT (ConnectionErrorResponse): the name, slug or database endpoint is already in use.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Update Connection Api V1 Connections  Connection Id  Patch"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -101375,6 +101827,38 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Reonboard Connection Baseline Api V1 Connections  Connection Id  Baseline Reonboard Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -101522,6 +102006,38 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Retry Connection Baseline Api V1 Connections  Connection Id  Baseline Retry Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -101699,15 +102215,55 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -101893,15 +102449,87 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 413 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post"
+                }
+              }
+            },
+            "description": "CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -102040,6 +102668,38 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Connection Presence Heartbeat Api V1 Connections  Connection Id  Heartbeat Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -102217,6 +102877,38 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Ping Connection Api V1 Connections  Connection Id  Ping Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -102364,6 +103056,38 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Refresh Connection Api V1 Connections  Connection Id  Refresh Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -102575,15 +103299,55 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 404 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post"
+                }
+              }
+            },
+            "description": "CONNECTION_NOT_FOUND (ConnectionErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -102615,6 +103379,38 @@
                   "type": "integer"
                 }
               },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 500 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post"
+                }
+              }
+            },
+            "description": "CONNECTION_URL_IDENTITY_MISMATCH (ConnectionErrorResponse): a bug, not a user error.",
+            "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
                 "schema": {
