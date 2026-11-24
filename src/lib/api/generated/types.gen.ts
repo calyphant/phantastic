@@ -45074,9 +45074,13 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
   /**
    * Response 403 Ai Credits Api V1 Billing Workspace  Workspace Id  Ai Credits Get
    *
-   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   * Two cases. (1) `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse): the caller is a member with role `editor` or `viewer`; `required_role` is `admin` and `current_role` is their role. (2) Another ForbiddenCode (ForbiddenErrorResponse) from the auth layer, such as `ACCOUNT_NOT_VERIFIED` on an API key. A non-member never gets 403; see 404.
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `not_found` in three cases with the same body: (1) the workspace does not exist; (2) it exists but is inactive; (3) it is active but the caller is not a member. The answers are identical so a caller outside the workspace cannot learn whether it exists. A member below admin gets 403 instead.
+   */
+  404: unknown;
   /**
    * Validation Error
    */

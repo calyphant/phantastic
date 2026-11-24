@@ -15,8 +15,8 @@ test("lists every workspace with its role and plan", async ({ page, signedIn }) 
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({ hasText: workspaces.owner.name })).toContainText("Owner");
   await expect(rows.filter({ hasText: workspaces.viewer.name })).toContainText("Team");
-  // The workspace home is Phase 2's; until it exists there is no Enter (D6).
-  await expect(page.getByRole("button", { name: /^Enter/ })).toHaveCount(0);
+  // The workspace home exists (Phase 2), so each row offers Enter.
+  await expect(page.getByRole("button", { name: /^Enter/ })).toHaveCount(4);
 });
 
 test("creates a workspace with a slot left, and shows it", async ({ page, signedIn }) => {

@@ -10,6 +10,7 @@ import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
+import { workspaceHandlers } from "./workspace-handlers.ts";
 
 // The backend as e2e sees it: the typed handlers from `src/lib/testing/api` over the shared
 // fixtures (F15, C2). The production build's server code calls this from another process, which
@@ -142,6 +143,14 @@ const loginRefused = (code: string, message: string, extra: Record<string, unkno
   } as never);
 
 export const handlers = [
+  http.all("*", ({ request }) =>
+    state.failing.has(new URL(request.url).pathname)
+      ? HttpResponse.json({ detail: "Temporarily unavailable." }, { status: 503 })
+      : undefined
+  ),
+  // First, so `GET /connections/summary` is not read as a connection id by the route below.
+  ...workspaceHandlers({ token, claimsOf, unauthorized, detailProblem, connections: CONNECTIONS }),
+
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
     const user = userByEmail(body.email);
@@ -406,6 +415,12 @@ export const handlers = [
   }),
 
   handle(op.listUserApiKeysApiV1UsersMeApiKeysGet, ({ request }) => {
+    // A workspace token lists that workspace's keys; an account token lists them all (users.md).
+    const claims = claimsOf(request);
+    if (claims?.sub && claims.workspace_id && state.users.has(claims.sub)) {
+      const keys = state.apiKeys.get(claims.sub) ?? [];
+      return { api_keys: keys.filter((k) => k.workspace_id === claims.workspace_id) };
+    }
     const sub = accountSub(request);
     return sub ? { api_keys: state.apiKeys.get(sub) ?? [] } : unauthorized();
   }),
@@ -588,6 +603,15 @@ export const handlers = [
       }
     }
     return { updated };
+  }),
+
+  // Test control: a path answers 503 until the next reset or until it is healed. `page.route`
+  // reaches only the browser; this also fails the reads a page's server `load` makes.
+  http.post("*/__mock/fail", async ({ request }) => {
+    const { path, on } = (await request.json()) as { path: string; on: boolean };
+    if (on) state.failing.add(path);
+    else state.failing.delete(path);
+    return new HttpResponse(null, { status: 204 });
   }),
 
   // Test control: every e2e spec starts from the fixtures.

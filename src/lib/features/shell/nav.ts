@@ -39,7 +39,8 @@ import { pageExists, pathOf, type RouteId } from "./routes.ts";
 // them all. An entry names its page by route id; it is shown only when that page exists and, in a
 // workspace, when `can()` lets the viewer read what it leads to.
 
-export type NavLevel = "account" | "workspace" | "connection" | "admin" | "support_session";
+export type NavLevel =
+  "account" | "workspace" | "workspace_settings" | "connection" | "admin" | "support_session";
 
 export interface NavEntry {
   id: string;
@@ -51,6 +52,8 @@ export interface NavEntry {
   action?: Action;
   /** Not for share-link guests, who hold no membership. */
   memberOnly?: true;
+  /** The entry stays current on every page under this route (a section with its own tabs). */
+  section?: RouteId;
 }
 
 export interface NavGroup {
@@ -156,8 +159,67 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           id: "settings",
           label: m.nav_settings,
           icon: SettingsIcon,
-          route: `${WS}/settings`,
+          // `settings` itself only redirects to its first tab.
+          route: `${WS}/settings/general`,
+          section: `${WS}/settings`,
           memberOnly: true,
+        },
+      ],
+    },
+  ],
+  // The settings tabs (task 35). The later ones appear when their pages exist (Phases 6, 8, 9).
+  workspace_settings: [
+    {
+      id: "main",
+      entries: [
+        {
+          id: "general",
+          label: m.settings_general,
+          icon: SettingsIcon,
+          route: `${WS}/settings/general`,
+          memberOnly: true,
+        },
+        {
+          id: "security",
+          label: m.settings_security,
+          icon: ShieldIcon,
+          route: `${WS}/settings/security`,
+          action: "workspace.security_policy",
+        },
+        {
+          id: "api-keys",
+          label: m.settings_api_keys,
+          icon: KeyRoundIcon,
+          route: `${WS}/settings/api-keys`,
+          action: "workspace.api_keys",
+        },
+        {
+          id: "support-access",
+          label: m.settings_support_access,
+          icon: LifeBuoyIcon,
+          route: `${WS}/settings/support-access`,
+          action: "support_access.manage",
+        },
+        {
+          id: "environments",
+          label: m.settings_environments,
+          icon: GitBranchIcon,
+          route: `${WS}/settings/environments`,
+          action: "migration.governance",
+        },
+        {
+          id: "backup-storage",
+          label: m.settings_backup_storage,
+          icon: ArchiveIcon,
+          route: `${WS}/settings/backup-storage`,
+          action: "backups.admin",
+        },
+        {
+          id: "billing",
+          label: m.settings_billing,
+          icon: CreditCardIcon,
+          route: `${WS}/settings/billing`,
+          action: "billing.manage",
         },
       ],
     },
@@ -409,7 +471,9 @@ export function navFor(
           label: entry.label(),
           icon: entry.icon,
           href: pathOf(entry.route, ctx.params),
-          current: ctx.current === entry.route,
+          current:
+            ctx.current === entry.route ||
+            (entry.section !== undefined && (ctx.current?.startsWith(entry.section) ?? false)),
         })),
     }))
     .filter((section) => section.items.length > 0);

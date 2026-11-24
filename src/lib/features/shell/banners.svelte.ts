@@ -11,6 +11,7 @@ export const BANNER_ORDER = [
   "impersonation",
   "support_session",
   "staff_support_session",
+  "workspace_support_access",
   "read_only_connection",
   "baseline_required",
   "drift_detected",

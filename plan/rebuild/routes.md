@@ -1,6 +1,6 @@
 # Route ledger
 
-Every operation in `openapi.json` and where it lands in the console. One row per operation. The plan is complete when no row is `Undecided`. `pnpm routes:check` fails when an operation is missing from this file, listed twice, or no longer exists in the schema.
+Every operation in `openapi.json` and where it lands in the console, except the `/internal/*` routes: the scheduler and workers call those, the console never does, and the check skips them, so they have no rows. One row per operation. The plan is complete when no row is `Undecided`. `pnpm routes:check` fails when an operation is missing from this file, listed twice, or no longer exists in the schema.
 
 Paths are shown without the `/api/v1` prefix. Edit the Used in, Surface and Note cells by hand; keep the first cell as it is, because the check matches on it. `pnpm routes:check` also prints the count per surface and the list of undecided rows.
 
@@ -178,9 +178,9 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## audit (1)
 
-| Operation    | Used in                | Surface | Note            |
-| ------------ | ---------------------- | ------- | --------------- |
-| `GET /audit` | /w/[workspaceId]/audit | Page    | owner and admin |
+| Operation    | Used in                            | Surface | Note                                                 |
+| ------------ | ---------------------------------- | ------- | ---------------------------------------------------- |
+| `GET /audit` | /w/[workspaceId]/audit; board card | Page    | owner and admin; no total, more while a page is full |
 
 ## auth (12)
 
@@ -217,7 +217,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `DELETE /backups/storage`                                             | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
 | `PATCH /backups/storage/credentials`                                  | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
 | `PATCH /backups/storage/limit`                                        | /w/[workspaceId]/settings/backup-storage                     | Page       | BYO-S3                                                   |
-| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       |                                                          |
+| `GET /backups/storage/summary`                                        | /w/[workspaceId]/settings/backup-storage; board card         | Page       | admin and owner                                          |
 | `GET /backups/{connection_id}`                                        | /w/[workspaceId]/c/[connectionId]/backups; board card        | Page       | bounded polling for running jobs                         |
 | `POST /backups/{connection_id}`                                       | /w/[workspaceId]/c/[connectionId]/backups                    | Dialog     | 409 admission payload with suggested_deletions           |
 | `POST /backups/{connection_id}/diff`                                  | /w/[workspaceId]/c/[connectionId]/backups (backup drawer)    | Tab        |                                                          |
@@ -237,52 +237,52 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 
 ## billing (44)
 
-| Operation                                                            | Used in                                              | Surface    | Note                                                     |
-| -------------------------------------------------------------------- | ---------------------------------------------------- | ---------- | -------------------------------------------------------- |
-| `GET /billing/billing-account`                                       | /account/billing                                     | Page       | personal billing account                                 |
-| `PATCH /billing/billing-account`                                     | /account/billing                                     | Page       | personal billing account                                 |
-| `POST /billing/checkout`                                             | /w/[workspaceId]/settings/billing/checkout           | Page       | card fields validated client side, passed through unread |
-| `POST /billing/checkout/{checkout_intent_id}/authorize`              | /w/[workspaceId]/settings/billing/checkout           | Page       | card fields validated client side, passed through unread |
-| `GET /billing/invoices`                                              | /account/billing                                     | Tab        |                                                          |
-| `GET /billing/invoices/{invoice_id}`                                 | /account/billing                                     | Tab        |                                                          |
-| `GET /billing/invoices/{invoice_id}/pdf`                             | /account/billing                                     | Tab        |                                                          |
-| `GET /billing/limits/{workspace_id}`                                 | access module; /w/[workspaceId]/settings/billing     | Background | plan limits for every gated action                       |
-| `GET /billing/me/{workspace_id}`                                     | /w/[workspaceId]/settings/billing; Shell: plan badge | Page       |                                                          |
-| `GET /billing/payment-instruments`                                   | /account/billing                                     | Tab        |                                                          |
-| `POST /billing/payment-instruments`                                  | /account/billing                                     | Dialog     | tokenized only                                           |
-| `GET /billing/payment-instruments/{instrument_id}`                   | /account/billing                                     | Tab        |                                                          |
-| `DELETE /billing/payment-instruments/{instrument_id}`                | /account/billing                                     | Dialog     |                                                          |
-| `GET /billing/plans`                                                 | /w/[workspaceId]/settings/billing/plans              | Page       |                                                          |
-| `GET /billing/products`                                              | /w/[workspaceId]/settings/billing/plans              | Page       |                                                          |
-| `GET /billing/products/{product_type}/{product_code}`                | /w/[workspaceId]/settings/billing/plans              | Page       |                                                          |
-| `POST /billing/purchase-intents`                                     | /w/[workspaceId]/settings/billing/checkout           | Page       |                                                          |
-| `GET /billing/purchase-intents/{intent_id}`                          | /w/[workspaceId]/settings/billing/checkout           | Page       |                                                          |
-| `GET /billing/rollout-controls`                                      | /admin/billing/rollout                               | Page       | superadmin                                               |
-| `POST /billing/rollout-controls`                                     | /admin/billing/rollout                               | Dialog     | New control                                              |
-| `GET /billing/rollout-controls/{key}`                                | /admin/billing/rollout/[key]                         | Page       |                                                          |
-| `PATCH /billing/rollout-controls/{key}`                              | /admin/billing/rollout/[key]                         | Dialog     |                                                          |
-| `GET /billing/rollout-controls/{key}/audit`                          | /admin/billing/rollout/[key]                         | Tab        | audit trail                                              |
-| `POST /billing/webhooks/flutterwave`                                 | none                                                 | Not used   | provider callback                                        |
-| `GET /billing/workspace-slots`                                       | /account/billing                                     | Tab        | workspace slots                                          |
-| `POST /billing/workspace-slots/checkout`                             | /account/billing/checkout                            | Page       |                                                          |
-| `GET /billing/workspace-slots/ledger`                                | /account/billing                                     | Tab        | workspace slots                                          |
-| `GET /billing/workspace/{workspace_id}/ai-credits`                   | /w/[workspaceId]/settings/billing                    | Tab        | AI credits                                               |
-| `GET /billing/workspace/{workspace_id}/ai-credits/grants`            | /w/[workspaceId]/settings/billing                    | Tab        | AI credits                                               |
-| `POST /billing/workspace/{workspace_id}/ai-credits/refills/checkout` | /w/[workspaceId]/settings/billing/checkout           | Page       |                                                          |
-| `GET /billing/workspace/{workspace_id}/ai-credits/usage`             | /w/[workspaceId]/settings/billing                    | Tab        | AI credits                                               |
-| `GET /billing/workspace/{workspace_id}/billing-account`              | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `PATCH /billing/workspace/{workspace_id}/billing-account`            | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/invoices`                     | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/invoices/{invoice_id}`        | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/invoices/{invoice_id}/pdf`    | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/payments`                     | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/payments/{payment_id}`        | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/purchase-intents`             | /w/[workspaceId]/settings/billing                    | Tab        |                                                          |
-| `GET /billing/workspace/{workspace_id}/subscription`                 | /w/[workspaceId]/settings/billing                    | Page       |                                                          |
-| `POST /billing/workspace/{workspace_id}/subscription/cancel`         | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
-| `POST /billing/workspace/{workspace_id}/subscription/downgrade`      | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
-| `POST /billing/workspace/{workspace_id}/subscription/resume`         | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
-| `POST /billing/workspace/{workspace_id}/subscription/upgrade`        | /w/[workspaceId]/settings/billing                    | Dialog     |                                                          |
+| Operation                                                            | Used in                                                      | Surface    | Note                                                     |
+| -------------------------------------------------------------------- | ------------------------------------------------------------ | ---------- | -------------------------------------------------------- |
+| `GET /billing/billing-account`                                       | /account/billing                                             | Page       | personal billing account                                 |
+| `PATCH /billing/billing-account`                                     | /account/billing                                             | Page       | personal billing account                                 |
+| `POST /billing/checkout`                                             | /w/[workspaceId]/settings/billing/checkout                   | Page       | card fields validated client side, passed through unread |
+| `POST /billing/checkout/{checkout_intent_id}/authorize`              | /w/[workspaceId]/settings/billing/checkout                   | Page       | card fields validated client side, passed through unread |
+| `GET /billing/invoices`                                              | /account/billing                                             | Tab        |                                                          |
+| `GET /billing/invoices/{invoice_id}`                                 | /account/billing                                             | Tab        |                                                          |
+| `GET /billing/invoices/{invoice_id}/pdf`                             | /account/billing                                             | Tab        |                                                          |
+| `GET /billing/limits/{workspace_id}`                                 | access module; /w/[workspaceId]/settings/billing; board card | Background | plan limits for every gated action; members only         |
+| `GET /billing/me/{workspace_id}`                                     | /w/[workspaceId]/settings/billing; Shell: plan badge         | Page       |                                                          |
+| `GET /billing/payment-instruments`                                   | /account/billing                                             | Tab        |                                                          |
+| `POST /billing/payment-instruments`                                  | /account/billing                                             | Dialog     | tokenized only                                           |
+| `GET /billing/payment-instruments/{instrument_id}`                   | /account/billing                                             | Tab        |                                                          |
+| `DELETE /billing/payment-instruments/{instrument_id}`                | /account/billing                                             | Dialog     |                                                          |
+| `GET /billing/plans`                                                 | /w/[workspaceId]/settings/billing/plans                      | Page       |                                                          |
+| `GET /billing/products`                                              | /w/[workspaceId]/settings/billing/plans                      | Page       |                                                          |
+| `GET /billing/products/{product_type}/{product_code}`                | /w/[workspaceId]/settings/billing/plans                      | Page       |                                                          |
+| `POST /billing/purchase-intents`                                     | /w/[workspaceId]/settings/billing/checkout                   | Page       |                                                          |
+| `GET /billing/purchase-intents/{intent_id}`                          | /w/[workspaceId]/settings/billing/checkout                   | Page       |                                                          |
+| `GET /billing/rollout-controls`                                      | /admin/billing/rollout                                       | Page       | superadmin                                               |
+| `POST /billing/rollout-controls`                                     | /admin/billing/rollout                                       | Dialog     | New control                                              |
+| `GET /billing/rollout-controls/{key}`                                | /admin/billing/rollout/[key]                                 | Page       |                                                          |
+| `PATCH /billing/rollout-controls/{key}`                              | /admin/billing/rollout/[key]                                 | Dialog     |                                                          |
+| `GET /billing/rollout-controls/{key}/audit`                          | /admin/billing/rollout/[key]                                 | Tab        | audit trail                                              |
+| `POST /billing/webhooks/flutterwave`                                 | none                                                         | Not used   | provider callback                                        |
+| `GET /billing/workspace-slots`                                       | /account/billing                                             | Tab        | workspace slots                                          |
+| `POST /billing/workspace-slots/checkout`                             | /account/billing/checkout                                    | Page       |                                                          |
+| `GET /billing/workspace-slots/ledger`                                | /account/billing                                             | Tab        | workspace slots                                          |
+| `GET /billing/workspace/{workspace_id}/ai-credits`                   | /w/[workspaceId]/settings/billing; board card                | Tab        | AI credits; owner and admin                              |
+| `GET /billing/workspace/{workspace_id}/ai-credits/grants`            | /w/[workspaceId]/settings/billing                            | Tab        | AI credits                                               |
+| `POST /billing/workspace/{workspace_id}/ai-credits/refills/checkout` | /w/[workspaceId]/settings/billing/checkout                   | Page       |                                                          |
+| `GET /billing/workspace/{workspace_id}/ai-credits/usage`             | /w/[workspaceId]/settings/billing                            | Tab        | AI credits                                               |
+| `GET /billing/workspace/{workspace_id}/billing-account`              | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `PATCH /billing/workspace/{workspace_id}/billing-account`            | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/invoices`                     | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/invoices/{invoice_id}`        | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/invoices/{invoice_id}/pdf`    | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/payments`                     | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/payments/{payment_id}`        | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/purchase-intents`             | /w/[workspaceId]/settings/billing                            | Tab        |                                                          |
+| `GET /billing/workspace/{workspace_id}/subscription`                 | /w/[workspaceId]/settings/billing                            | Page       |                                                          |
+| `POST /billing/workspace/{workspace_id}/subscription/cancel`         | /w/[workspaceId]/settings/billing                            | Dialog     |                                                          |
+| `POST /billing/workspace/{workspace_id}/subscription/downgrade`      | /w/[workspaceId]/settings/billing                            | Dialog     |                                                          |
+| `POST /billing/workspace/{workspace_id}/subscription/resume`         | /w/[workspaceId]/settings/billing                            | Dialog     |                                                          |
+| `POST /billing/workspace/{workspace_id}/subscription/upgrade`        | /w/[workspaceId]/settings/billing                            | Dialog     |                                                          |
 
 ## connections (15)
 
@@ -313,42 +313,6 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /extensions/{connection_id}/installed`           | /w/[workspaceId]/c/[connectionId]/schema/extensions; /w/[workspaceId]/c/[connectionId] overview | Page    |                    |
 | `GET /extensions/{connection_id}/{extension_name}`    | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   |                    |
 | `DELETE /extensions/{connection_id}/{extension_name}` | /w/[workspaceId]/c/[connectionId]/schema/extensions                                             | Panel   | schema-change flow |
-
-## internal (31)
-
-| Operation                                                         | Used in | Surface  | Note                                       |
-| ----------------------------------------------------------------- | ------- | -------- | ------------------------------------------ |
-| `POST /internal/sync/apply-due-account-email-changes`             | none    | Not used | backend sweep                              |
-| `POST /internal/sync/archive-notifications-lifecycle`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-expired-invoice-pdfs`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-migration-retention-records`         | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-monitoring-snapshots`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/cleanup-old-backups`                         | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/clear-stale-migration-operation-leases`      | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-migration-governance-notifications` | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-monthly-invoice-digest`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-notification-outbox`                | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/dispatch-scheduled-backups`                  | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/drain-slow-queries`                          | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/enqueue-migration-approval-reminders`        | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-invites`                              | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-migration-approval-requests`          | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/expire-staged-restore-snapshots`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/fulfill-pending-plan-transitions`            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/garbage-collect-scratch-schemas`             | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/keep-alive-pings`                            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/mark-abandoned-migration-promotion-runs`     | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/monitoring-snapshots`                        | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/notify-ended-support-sessions`               | none    | Not used | backend sweep                              |
-| `POST /internal/sync/prune-migration-projection-cache`            | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/prune-notification-outbox`                   | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/reap-zombie-mutations`                       | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/reconcile-storage-quotas`                    | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/refresh-extension-catalog`                   | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/renew-due-subscriptions`                     | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/scan-connection-drift`                       | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/sync/weekly-backup-health-checks`                 | none    | Not used | worker-facing, not in the generated client |
-| `POST /internal/tasks/pull`                                       | none    | Not used | worker-facing, not in the generated client |
 
 ## migrations (74)
 

@@ -145,7 +145,10 @@ where they are applied; this list must change with them.
   exposure.)
 - **C11.** Credential failures use one message for every cause. No account enumeration.
 - **C42.** A machine credential never exceeds its owner. The API key form requests an explicit
-  scope (read, write, admin), defaults to read, and never offers a scope above the user's role.
+  scope (read, write, admin) and defaults to read. The scope is a ceiling the backend enforces on
+  every use as the lower of the scope and the owner's live workspace role (`users.md`, "API key
+  scope"), so the form may offer every scope but must show, for the user's own role, what each
+  scope will act as. It never implies that a scope grants more than that role.
 
 ### Mutations and workflows
 

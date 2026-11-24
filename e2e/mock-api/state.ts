@@ -1,5 +1,9 @@
 import type {
   ApiKeyItem,
+  PendingInviteItem,
+  ShareLinkResponse,
+  SupportGrant,
+  WorkspaceMemberItem,
   NotificationResponse,
   PreferencesResponse,
   UserResponse,
@@ -10,7 +14,14 @@ import {
   defaultPreferences,
   notificationRows,
 } from "#lib/testing/api/fixtures/account.ts";
-import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
+import {
+  grantsFor,
+  invitedWorkspace,
+  invitesFor,
+  rosterFor,
+  shareLinksFor,
+  workspaces,
+} from "#lib/testing/api/fixtures/teams.ts";
 import {
   onboardingIncomplete,
   signedInUser,
@@ -20,6 +31,19 @@ import {
 
 /** Every e2e user may sign in with this password unless a test changed theirs. */
 export const PASSWORD = "correct horse battery staple";
+
+/** One workspace's own data, made from the fixtures the first time a test touches it. */
+export interface WorkspaceData {
+  members: WorkspaceMemberItem[];
+  /** Invites with the accept token the list never returns (teams.md). */
+  invites: (PendingInviteItem & { token: string })[];
+  shareLinks: ShareLinkResponse[];
+  grants: SupportGrant[];
+  policy: { require_verify_full_on_connections: boolean; require_ca_bundle_pinned: boolean };
+  caFingerprint: string | null;
+  defaultSchema: string | null;
+  subdomain: string | null;
+}
 
 interface Onboarding {
   name: boolean;
@@ -45,6 +69,12 @@ export interface MockState {
   notifications: Map<string, NotificationResponse[]>;
   /** Workspace creates by `user:Idempotency-Key`, so a retry returns the first one (teams.md). */
   creates: Map<string, WorkspaceSummary>;
+  /** Phase 2: each workspace's roster, invites, links, grants and settings. */
+  data: Map<string, WorkspaceData>;
+  /** Share-link redemptions by Idempotency-Key, so a retry spends no second use. */
+  redemptions: Map<string, { workspace_id: string; guest_session_token: string }>;
+  /** Paths a test made answer `503`, for the server's reads and the browser's alike. */
+  failing: Set<string>;
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -59,13 +89,18 @@ function fresh(): MockState {
       [slotless.id, new Set([workspaces.owner.id])],
       [onboardingIncomplete.id, new Set([workspaces.owner.id])],
     ]),
-    workspaces: new Map(Object.values(workspaces).map((w) => [w.id, clone(w)])),
+    workspaces: new Map(
+      [...Object.values(workspaces), invitedWorkspace].map((w) => [w.id, clone(w)])
+    ),
     owners: new Map(),
     onboarding: new Map([[onboardingIncomplete.id, { name: false, connection: true }]]),
     preferences: new Map(),
     apiKeys: new Map([[signedInUser.id, clone(apiKeys)]]),
     notifications: new Map([[signedInUser.id, notificationRows()]]),
     creates: new Map(),
+    data: new Map(),
+    redemptions: new Map(),
+    failing: new Set(),
   };
 }
 
@@ -75,14 +110,39 @@ export function resetState(): void {
   state = fresh();
 }
 
-/** The workspaces a user belongs to, with the role they hold there. */
+/** The workspace's data, made from the fixtures for the role the signed-in user holds there. */
+export function dataOf(workspaceId: string): WorkspaceData {
+  let found = state.data.get(workspaceId);
+  if (!found) {
+    const role = state.workspaces.get(workspaceId)?.role ?? "viewer";
+    found = {
+      members: rosterFor(role),
+      invites: invitesFor().map((invite, i) => ({ ...invite, token: `invite-${i}` })),
+      shareLinks: shareLinksFor(workspaceId),
+      grants: grantsFor(workspaceId),
+      policy: { require_verify_full_on_connections: false, require_ca_bundle_pinned: false },
+      caFingerprint: null,
+      defaultSchema: null,
+      subdomain: null,
+    };
+    state.data.set(workspaceId, found);
+  }
+  return found;
+}
+
+/**
+ * The workspaces a user belongs to, with the role they hold there: the roster's role once a test
+ * has touched the workspace (a transfer or a role change), the fixture's otherwise.
+ */
 export function workspacesOf(userId: string): WorkspaceSummary[] {
   const mine = state.memberOf.get(userId) ?? new Set<string>();
   return [...state.workspaces.values()]
     .filter((w) => mine.has(w.id))
     .map((w) => {
       const owner = state.owners.get(w.id);
-      return owner ? { ...w, role: owner === userId ? "owner" : "viewer" } : w;
+      if (owner) return { ...w, role: owner === userId ? "owner" : "viewer" };
+      const held = state.data.get(w.id)?.members.find((m) => m.user_id === userId)?.role;
+      return held ? { ...w, role: held } : w;
     });
 }
 

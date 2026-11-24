@@ -5,7 +5,7 @@ import {
   readWriteConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
-import { ACTIONS, ROLE_RANK, type Action, type ActionRule } from "./actions.ts";
+import { ACTIONS, ROLE_RANK, rolesBelow, type Action, type ActionRule } from "./actions.ts";
 import { can, connectionAccess, type AccessContext } from "./can.ts";
 
 const writable = connectionAccess(readWriteConnection);
@@ -56,6 +56,10 @@ describe("can, by role", () => {
     ["connections.delete", "editor", "hidden:role_required"],
     ["restore.rewind", "editor", "hidden:role_required"],
     ["billing.manage", "editor", "hidden:role_required"],
+    ["workspace.leave", "viewer", "allowed"],
+    ["workspace.api_keys", "viewer", "allowed"],
+    ["support_access.manage", "editor", "hidden:role_required"],
+    ["support_access.manage", "admin", "allowed"],
   ] as const)("%s as %s: %s", (action, role, expected) => {
     expect(codeOf(action, as(role))).toBe(expected);
   });
@@ -193,5 +197,43 @@ describe("can, account actions (task 6, D7)", () => {
 
   it.each(ACCOUNT_ACTIONS)("%s: disabled while impersonating", (a) => {
     expect(codeOf(a, { role: null, impersonating: true })).toBe("disabled:impersonation_read_only");
+  });
+});
+
+describe("Phase 2 workspace actions (D4)", () => {
+  const PHASE_2 = ["workspace.leave", "workspace.api_keys", "support_access.manage"] as const;
+
+  it.each(PHASE_2)("%s: hidden for a guest", (action) => {
+    expect(codeOf(action, as(null, { guest: true }))).toBe("hidden:guest");
+  });
+
+  it.each(PHASE_2)("%s: disabled while impersonating", (action) => {
+    expect(codeOf(action, as("owner", { impersonating: true }))).toBe(
+      "disabled:impersonation_read_only"
+    );
+  });
+});
+
+describe("rolesBelow", () => {
+  it.each([
+    ["owner", ["admin", "editor", "viewer"]],
+    ["admin", ["editor", "viewer"]],
+    ["editor", ["viewer"]],
+    ["viewer", []],
+  ] as const)("%s may hand out %j", (role, expected) => {
+    expect(rolesBelow(role)).toEqual(expected);
+  });
+
+  it.each([null, undefined, "", "superuser", "constructor"])(
+    "gives nothing for an unknown role %j (fails closed)",
+    (role) => {
+      expect(rolesBelow(role)).toEqual([]);
+    }
+  );
+
+  it("never includes the actor's own role or a higher one", () => {
+    for (const role of Object.keys(ROLE_RANK) as (keyof typeof ROLE_RANK)[]) {
+      for (const below of rolesBelow(role)) expect(ROLE_RANK[below]).toBeLessThan(ROLE_RANK[role]);
+    }
   });
 });

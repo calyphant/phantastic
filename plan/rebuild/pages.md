@@ -175,6 +175,8 @@ Sliced and built in [phase-1.md](./phase-1.md): 1.1 in `bf4a3d2`, 1.2 to 1.5 in 
 
 ### Phase 2: workspace
 
+Sliced in [phase-2.md](./phase-2.md), with the decisions that settle where this plan disagreed with `openapi.json` and the API docs. Built in a59d56a ("Build the Phase 2 workspace pages"), with `pnpm routes:check` green.
+
 | #   | Task                                                                                   | Done when                                                                                                                                                                                             |
 | --- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2.1 | Board with summary cards, plan usage, members, activity                                | Tests: "and N more", error never zero, refetch on socket events. Phase 1 legs: Enter from `/workspaces`, the last-used workspace after sign-in, and the guard e2e for a non-member and a malformed id |

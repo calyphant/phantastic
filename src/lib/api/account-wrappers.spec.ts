@@ -5,6 +5,7 @@ import {
   changePassword,
   completeOnboarding,
   createApiClient,
+  createApiKey,
   createWorkspace,
   deleteMe,
   emptyTrash,
@@ -275,5 +276,48 @@ describe("notifications wrappers (task 3)", () => {
     expect(await emptyTrash(client)).toBe(3);
     expect(await markAllRead(client)).toBe(7);
     expect(hits).toEqual(["read", "unread", "pin", "archive", "restore", "hard"]);
+  });
+});
+
+describe("createApiKey (Phase 2, task 2)", () => {
+  const created = {
+    id: "k1",
+    key: "caly_secret",
+    name: "CI",
+    preview: "caly_…cret",
+    scope: "read" as const,
+    warning: "Store this key now.",
+    workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  };
+
+  it("sends the minimum body", async () => {
+    const c = capture();
+    server.use(
+      handle(op.createUserApiKeyApiV1UsersMeApiKeysPost, async ({ request }) => {
+        await c.take(request);
+        return created;
+      })
+    );
+    expect((await createApiKey(client, { name: "CI" })).key).toBe("caly_secret");
+    expect(c.seen[0]!.body).toEqual({ name: "CI" });
+    expect(c.seen[0]!.method).toBe("POST");
+  });
+
+  it("sends a full body with scope, expiry and the workspace check", async () => {
+    const c = capture();
+    server.use(
+      handle(op.createUserApiKeyApiV1UsersMeApiKeysPost, async ({ request }) => {
+        await c.take(request);
+        return { ...created, scope: "admin" as const };
+      })
+    );
+    const body = {
+      name: "Deploy",
+      scope: "admin" as const,
+      expires_at: "2027-01-01T00:00:00+00:00",
+      workspace_id: created.workspace_id,
+    };
+    expect((await createApiKey(client, body)).scope).toBe("admin");
+    expect(c.seen[0]!.body).toEqual(body);
   });
 });

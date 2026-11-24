@@ -841,6 +841,7 @@ Status: `200 OK`
       "name": "Production CI",
       "preview": "caly_L4m9xA2pQ8z...",
       "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+      "scope": "write",
       "last_used_at": "2026-06-05T09:15:30+00:00",
       "expires_at": "2026-12-31T23:59:59+00:00",
       "created_at": "2026-06-01T12:00:00+00:00"
@@ -864,6 +865,7 @@ Empty result:
 | `api_keys[].name` | string | User-supplied display name for the key. |
 | `api_keys[].preview` | string | Non-secret display preview generated from the key prefix. This is not usable for authentication. |
 | `api_keys[].workspace_id` | UUID string | Workspace scope persisted on the API-key record. |
+| `api_keys[].scope` | `"read"` \| `"write"` \| `"admin"` | Ceiling on what the key may do. Keys issued before scopes existed read `admin`. See [API key scope](#api-key-scope). |
 | `api_keys[].last_used_at` | ISO 8601 datetime string \| null | Last recorded API-key use. `null` means no successful use has been recorded or the best-effort telemetry update has not run yet. |
 | `api_keys[].expires_at` | ISO 8601 datetime string \| null | Expiration timestamp. `null` means the key does not expire automatically. Expired records may still be listed while active. |
 | `api_keys[].created_at` | ISO 8601 datetime string | API-key creation timestamp. |
@@ -934,11 +936,11 @@ Bearer token required. Account user required (share-link guest sessions rejected
 - Requires `Authorization: Bearer <access_token>` or a valid Calyphant API key accepted by the shared auth dependency.
 - Requires the authenticated credential to include a workspace context.
 - Rejects share-link guest sessions because share-link guests are synthetic workspace viewers, not account users.
-- Accepts a JSON body with `name`, optional `expires_at`, and optional `workspace_id` only; unknown fields are rejected.
+- Accepts a JSON body with `name`, optional `expires_at`, optional `workspace_id` and optional `scope` only; unknown fields are rejected.
 - Requires `name` to be 1–120 characters.
 - Requires `expires_at`, when provided, to be a future datetime.
 - If `workspace_id` is provided, it must match the authenticated workspace context exactly.
-- Rechecks that the authenticated user is still a member of the active workspace before creating the key.
+- Rechecks that the authenticated user is still a member of the active workspace before creating the key. Any member may create a key of any scope; see [API key scope](#api-key-scope).
 - Generates a new raw key, stores only its hash plus preview metadata, commits the API-key row, and returns the raw key once.
 - Does not mutate user profile, preferences, auth versions, workspace state, or existing API keys.
 
@@ -949,12 +951,14 @@ Bearer token required. Account user required (share-link guest sessions rejected
 | `name` | string | Yes | Minimum 1 character; maximum 120 characters. | Human-readable label shown in key-management UI. |
 | `expires_at` | ISO 8601 datetime string | No | Must include a timezone offset and must be in the future if provided. Accepted timezone-aware values are normalized to UTC before persistence. | `null` or omitted means the key does not expire automatically. |
 | `workspace_id` | UUID string | No | Must equal the authenticated workspace context if provided. | Optional client echo of the intended workspace scope. The backend always uses the authenticated workspace after verification. |
+| `scope` | `"read"` \| `"write"` \| `"admin"` | No | One of the three values. Default `"read"`. | Ceiling on what the key may do. It never lifts the key above its owner's workspace role. See [API key scope](#api-key-scope). |
 
 ```json
 {
   "name": "Production CI",
   "expires_at": "2026-12-31T23:59:59+00:00",
-  "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671"
+  "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "scope": "write"
 }
 ```
 
@@ -975,6 +979,7 @@ Status: `201 Created`
   "id": "0f9f5a2d-4e1e-4e7f-b4b9-01c1f8a2c4d6",
   "name": "Production CI",
   "workspace_id": "47cc8f3c-0224-49f6-b352-4ef25fef1671",
+  "scope": "write",
   "key": "caly_Zxk9Vq1pR2s3T4u5V6w7X8y9Z0a1B2c3D4e5F6g7H8i",
   "preview": "caly_Zxk9Vq1p...",
   "warning": "Save this key now. It will not be shown again."
@@ -988,6 +993,7 @@ Status: `201 Created`
 | `id` | UUID string | Stable API-key record identifier used for future revocation. |
 | `name` | string | Stored display name. |
 | `workspace_id` | UUID string | Verified workspace scope persisted on the key. |
+| `scope` | `"read"` \| `"write"` \| `"admin"` | Scope stored on the key; `"read"` when the request omitted it. |
 | `key` | string | Raw API key secret. Display once, copy once, and treat as credential material. |
 | `preview` | string | Non-secret display preview stored for recognition. Not usable for authentication. |
 | `warning` | string | Human-facing reminder that the raw key cannot be retrieved later. |
@@ -999,7 +1005,7 @@ Status: `201 Created`
 | `201` | The bearer credential is valid, the request body is valid, workspace scope is verified, and the key is created. |
 | `400` | The credential is valid but has no workspace context, so the backend cannot determine the new key's workspace scope. |
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, uses the wrong JWT token type, or is an invalid/expired API key. |
-| `403` | The credential is valid but represents a share-link guest session, the requested `workspace_id` differs from the authenticated workspace, the user is not a member of the active workspace, or API-key access is suspended because the account is not verified. |
+| `403` | The credential is valid but represents a share-link guest session, the requested `workspace_id` differs from the authenticated workspace, the user is not a member of the active workspace (`INSUFFICIENT_ROLE`), or API-key access is suspended because the account is not verified. |
 | `422` | The request body is malformed, missing `name`, contains unknown fields, has an invalid `name`, has an invalid UUID/datetime shape, sends timezone-less `expires_at`, or sends `expires_at` that is not in the future. |
 | `500` | API-key authentication cannot validate current key state because the database is not ready, or key persistence fails unexpectedly. |
 | `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
@@ -1025,7 +1031,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session tries to create an account API key. |
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds at lookup but the owning account is not verified. |
 | `403` | `"API key scope cannot differ from the authenticated workspace."` | `workspace_id` is present and differs from the authenticated workspace context. |
-| `403` | `"Not a member of the requested workspace."` | Current membership/active-workspace verification fails before persistence. |
+| `403` | `{"code": "INSUFFICIENT_ROLE", "message": "Not a member of the requested workspace.", "required_role": "viewer", "current_role": null, ...}` | Current membership/active-workspace verification fails before persistence. This is the only `INSUFFICIENT_ROLE` the route returns: it means "not a member", never "role too low for this scope". |
 | `422` | FastAPI validation error array | The body is malformed, missing required fields, contains unknown fields, has invalid field types, violates `name` length, sends timezone-less `expires_at`, or sends `expires_at` that is not in the future. |
 | `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
 | `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
@@ -1045,6 +1051,33 @@ Users routes do not currently expose a stable application error-code enum. The f
 ### Domain behavior
 
 `POST /me/api-keys` creates a machine credential for the authenticated account user inside the current workspace boundary. The raw secret is transient output: it exists to cross the backend/frontend boundary exactly once, then the backend's durable state becomes hash-plus-preview metadata. This keeps API-key management reversible for revocation and recognition while making credential recovery impossible by design. Workspace scope is derived from authenticated context, not client authority; the optional `workspace_id` field can confirm intent but cannot expand or redirect the scope.
+
+### API key scope
+
+A key carries two limits, and a request with it succeeds only if both allow it:
+
+1. **Scope**, fixed when the key is created: `read`, `write` or `admin`.
+2. **The owner's workspace role**, read from the membership table on every request.
+
+The effective permission is the lower of the two. Scopes map to roles as `read` = viewer, `write` = editor, `admin` = admin and owner.
+
+**Who may create each scope.** Any member of the workspace (`viewer`, `editor`, `admin` or `owner`) may create a key of any scope. Creation does not compare the scope with the caller's role, because a scope above the role grants nothing: a viewer's `admin` key still acts as a viewer.
+
+| Owner's role | `read` key acts as | `write` key acts as | `admin` key acts as |
+| --- | --- | --- | --- |
+| `viewer` | viewer | viewer | viewer |
+| `editor` | viewer | editor | editor |
+| `admin` | viewer | editor | admin |
+| `owner` | viewer | editor | owner |
+
+**When each check runs.**
+
+- At creation: only membership. A non-member gets `403 INSUFFICIENT_ROLE` with `current_role: null`.
+- On every use: the key must be active and unexpired, and its owner must still be a member of an active workspace, or authentication fails with `401`. The route then checks the owner's current role (`403 INSUFFICIENT_ROLE`) and the key's scope (`403 API_KEY_SCOPE_INSUFFICIENT`).
+- Because the role is read live, a role change takes effect on existing keys at once: demoting the owner narrows every key they hold, and promoting them widens a key up to its scope without reissuing it. Removing the owner from the workspace makes their keys stop authenticating.
+- The scope never changes after creation. To change it, create a new key and revoke the old one.
+
+> ⚠️ The scope check runs on routes that run statements or change schema, data, migrations, backups, monitoring or audit settings (the routes that declare `API_KEY_SCOPE_INSUFFICIENT`). `POST /me/api-keys` does not check the calling key's scope, so a request authenticated with a `read` key can create an `admin` key; that key is still capped by the owner's role.
 
 ---
 
@@ -1150,6 +1183,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-23 | Documentation | No | Documented the API key `scope` field (`read`, `write`, `admin`, default `read`) on `POST /me/api-keys` and `GET /me/api-keys`, and the rule: any member may create any scope, the effective permission is the lower of scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". See [API key scope](#api-key-scope). |
 | 2026-11-22 | Contract | No | `403`s carry codes: `SHARE_GUEST_FORBIDDEN`, `ACCOUNT_TOKEN_REQUIRED` (account deletion), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (API key creation). See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Added | No | `GET /me/onboarding` and `POST /me/onboarding/complete`. Onboarding is derived from a chosen name and a connection in a workspace the user belongs to; the Done button stamps `onboarded`, `onboarded_at` and `onboarding_completed_at`. |
 | 2026-09-14 | Contract | No | `DELETE /me` now returns `409` and blocks deletion when the caller is the sole active owner of one or more active workspaces, mirroring the existing sole-owner block on `DELETE /workspaces/{workspace_id}/leave` in the Teams domain. |

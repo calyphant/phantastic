@@ -181,7 +181,7 @@
     // The account is gone; its session goes with it.
     await signOut();
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
-    await goto(localizeHref("/login"), { invalidateAll: true });
+    await goto(localizeHref("/login"), { refreshAll: true });
   }
 
   const workspaceHref = (id: string) =>

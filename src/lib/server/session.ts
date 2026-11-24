@@ -43,7 +43,15 @@ export const COOKIES = {
    * session, which it never replaces.
    */
   impersonate: "caly_impersonate",
+  /**
+   * The workspace this browser entered last as a member: its id only, so sign-in can land there
+   * (D5). It outlives sign-out on purpose and is only followed when the id is in the signed-in
+   * person's own workspace list, so it never opens anything they cannot reach.
+   */
+  lastWorkspace: "caly_last_ws",
 } as const;
+
+const LAST_WORKSPACE_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * The impersonation cookie outlives its token by this much, so a request after the token's end is
@@ -281,6 +289,17 @@ export class Session {
     this.#cookies.delete(expiryCookie(scope), { path: "/" });
   }
 
+  /** Remember the workspace a member just entered, for the next sign-in (D5). */
+  rememberWorkspace(workspaceId: string): void {
+    if (this.#cookies.get(COOKIES.lastWorkspace) === workspaceId) return;
+    this.#cookies.set(COOKIES.lastWorkspace, workspaceId, cookieOptions(LAST_WORKSPACE_SECONDS));
+  }
+
+  /** The workspace id the last-used cookie names, unchecked: compare it with the person's list. */
+  rememberedWorkspace(): string | null {
+    return this.#cookies.get(COOKIES.lastWorkspace) ?? null;
+  }
+
   /**
    * Forget everything this browser holds for one workspace: its token, a guest session, and the
    * share-link mapping that would resume one. Used after a kill event (`workspace_deleted`,
@@ -289,6 +308,9 @@ export class Session {
    */
   leaveWorkspace(workspaceId: string): void {
     this.#drop(workspace(workspaceId));
+    if (this.#cookies.get(COOKIES.lastWorkspace) === workspaceId) {
+      this.#cookies.delete(COOKIES.lastWorkspace, { path: "/" });
+    }
     this.#cookies.delete(guestCookie(workspaceId), { path: "/" });
     for (const { name, value } of this.#cookies.getAll()) {
       if (name.startsWith(SHARE_PREFIX) && value === workspaceId) {
@@ -299,7 +321,11 @@ export class Session {
 
   #clear(): void {
     for (const { name } of this.#cookies.getAll()) {
-      if (name.startsWith(OWN_PREFIX)) this.#cookies.delete(name, { path: "/" });
+      // The last-used workspace holds no credential and is checked against the next sign-in's
+      // own list, so it stays (D5).
+      if (name.startsWith(OWN_PREFIX) && name !== COOKIES.lastWorkspace) {
+        this.#cookies.delete(name, { path: "/" });
+      }
     }
     this.#ended = true;
     this.#user = null;
