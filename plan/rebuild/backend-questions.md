@@ -57,8 +57,10 @@ Nothing is open.
 34. **API key scope** (asked in Phase 2): `scope` is a ceiling. Any member may create any scope; each use acts as the lower of the scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". `users.md` documents it under "API key scope". Applied in phase-2.md D3 and [workspace.md](./workspace.md).
 35. **AI credit refusal status** (asked in Phase 2): a member below admin gets `403 INSUFFICIENT_ROLE`; a non-member, a missing and an inactive workspace get the same `404 not_found`. `openapi.json` declares both. Applied in phase-2.md D13.
 
-## Open (Phase 3, connections)
+## Answered on 2026-11-24 (29df9d3)
 
-36. **Pinning a CA when verify-full fails on add**: `connections.md` says to save the connection "with the failing sslmode still applied" and then `POST /connections/{id}/ca-bundle`, but `POST /connections` runs the test first and refuses a failed verify-full with `422`, so there is no connection to upload to. Should create accept a `ca_bundle_pem` (tested with it), or `POST /test` accept one? Until then the console saves with `verify-ca` or `require`, pins the CA on settings and switches to `verify-full` there. ([phase-3.md](./phase-3.md) D4)
-37. **The stored sslmode**: `ConnectionResponse` has no `sslmode`; only `capabilities.ssl_advisory.sslmode` names `require` or `verify-ca`, and no advisory can mean `verify-full`, `disable`, `allow` or `prefer`. Could the response carry the stored mode (never the URL)? Until then the console shows Unknown. ([phase-3.md](./phase-3.md) D5)
-38. **The keep-alive entitlement**: the refusal is `403 ENTITLEMENT_EXCEEDED` "for free tier (`explorer`) users", but no `PlanLimits` field or documented `features` string names it, and it is unclear whether the tier is the workspace's or the user's. Could `features` carry a `keep_alive` entry? Until then the console disables the switch when the workspace's `limits.tier` is `explorer` and lets the `403` decide. ([phase-3.md](./phase-3.md) D8)
+36. **Pinning a CA when verify-full fails on add**: `POST /connections/test` and `POST /connections` take `ca_bundle_pem` (owner only, with `verify-ca` or `verify-full` in the URL); create pins it in the same transaction, so nothing is saved first. Both probes also trust the workspace CA bundle. Applied in phase-3.md D4.
+37. **The stored sslmode**: every `ConnectionResponse` carries `ssl_mode`, read from the stored URL; `null` is Unknown. Applied in phase-3.md D5.
+38. **The keep-alive entitlement**: `limits.can_keep_alive` is the 30th plan limit, checked on the workspace's plan (not the user's), and the sweep stops pinging a workspace that downgrades. Applied in phase-3.md D8.
+
+The same change made every connection refusal a typed `ConnectionErrorResponse` with a closed `code` enum, applied in phase-3.md D2 and D18.
