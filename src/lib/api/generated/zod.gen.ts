@@ -3303,8 +3303,18 @@ export const zConnectionBaselineState = z.object({
   last_attempt_status: z.enum(["valid_snapshot", "failed"]).nullish(),
   last_error: z.string().nullish(),
   last_error_code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "INTROSPECTION_TIMEOUT",
+      "INTROSPECTION_UNAVAILABLE",
+      "TARGET_SCHEMA_MISSING",
+      "INTROSPECTION_INCOMPLETE",
+      "INTROSPECTION_INCONSISTENT",
+      "MISSING_EXPLICIT_BASELINE_MARKER",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "CONNECTION_NOT_FOUND",
+      "UNCLASSIFIED",
+    ])
     .nullish(),
   lifecycle_state: zConnectionLifecycleState,
   migration_id: z.string().nullish(),
@@ -3456,6 +3466,7 @@ export const zCreateBackupRequest = z.object({
  */
 export const zCreateConnectionRequest = z.object({
   acknowledged_sslmode: z.string().nullish(),
+  ca_bundle_pem: z.string().min(27).max(32768).nullish(),
   default_schema: z
     .string()
     .min(1)
@@ -5955,6 +5966,19 @@ export const zBulkUpdateConflict = z.object({
 export const zBulkUpdateResultItem = z.object({
   pk: zJsonValue,
   status: z.enum(["updated", "not_found"]),
+});
+
+/**
+ * ConnectionErrorEnvelope
+ *
+ * The standard error body for every other failure on these routes, such as request
+ * validation. ``detail`` is an array of field errors for validation failures.
+ */
+export const zConnectionErrorEnvelope = z.object({
+  code: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/),
+  detail: zJsonValue.optional(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -8622,6 +8646,7 @@ export const zPlanLimits = z.object({
   backup_retention_days: z.int(),
   backups: z.int(),
   can_emergency_force_rewind: z.boolean(),
+  can_keep_alive: z.boolean(),
   can_require_approvals: z.boolean(),
   can_rewind: z.boolean(),
   can_run_shadow_restore: z.boolean(),
@@ -9021,6 +9046,7 @@ export const zProductLimitResponse = z.object({
   backup_retention_days: z.int().nullish(),
   backups: z.int().nullish(),
   can_emergency_force_rewind: z.boolean().nullish(),
+  can_keep_alive: z.boolean().nullish(),
   can_require_approvals: z.boolean().nullish(),
   can_rewind: z.boolean().nullish(),
   can_run_shadow_restore: z.boolean().nullish(),
@@ -12311,6 +12337,65 @@ export const zSslMode = z.enum([
 ]);
 
 /**
+ * ConnectionErrorDetail
+ *
+ * ``detail`` of a connection refusal.
+ */
+export const zConnectionErrorDetail = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "CONNECTION_CONFLICT",
+    "CA_BUNDLE_TOO_LARGE",
+    "SSL_MODE_UNSPECIFIED",
+    "SSL_MODE_INVALID_ACKNOWLEDGMENT",
+    "SSL_MODE_SWITCH_REFUSED",
+    "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+    "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+    "CA_BUNDLE_INVALID_PEM",
+    "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "CONNECTION_TEST_FAILED",
+    "CONNECTION_UPDATE_INVALID",
+    "CONNECTION_URL_REJECTED",
+    "CONNECTION_URL_IDENTITY_MISMATCH",
+    "CONNECTION_UNREACHABLE",
+  ]),
+  message: z.string(),
+  recommended_sslmode: zSslMode.nullish(),
+});
+
+/**
+ * ConnectionErrorResponse
+ *
+ * Body of a connection refusal. ``code`` repeats ``detail.code``.
+ */
+export const zConnectionErrorResponse = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "CONNECTION_CONFLICT",
+    "CA_BUNDLE_TOO_LARGE",
+    "SSL_MODE_UNSPECIFIED",
+    "SSL_MODE_INVALID_ACKNOWLEDGMENT",
+    "SSL_MODE_SWITCH_REFUSED",
+    "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
+    "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
+    "CA_BUNDLE_INVALID_PEM",
+    "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "CONNECTION_TEST_FAILED",
+    "CONNECTION_UPDATE_INVALID",
+    "CONNECTION_URL_REJECTED",
+    "CONNECTION_URL_IDENTITY_MISMATCH",
+    "CONNECTION_UNREACHABLE",
+  ]),
+  detail: zConnectionErrorDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * SaveQueryRequest
  */
 export const zSaveQueryRequest = z.object({
@@ -13840,6 +13925,7 @@ export const zConnectionResponse = z.object({
   pg_version: z.string().nullable(),
   port: z.int().nullable(),
   slug: z.string(),
+  ssl_mode: zSslMode.nullable(),
   status: zConnectionStatus,
   workspace_id: z.uuid(),
 });
@@ -14872,6 +14958,7 @@ export const zTempUserCreatedAuditEntry = z.object({
  * TestConnectionRequest
  */
 export const zTestConnectionRequest = z.object({
+  ca_bundle_pem: z.string().min(27).max(32768).nullish(),
   url: z
     .string()
     .min(1)
@@ -14889,10 +14976,7 @@ export const zTestConnectionResponse = z.object({
   database: z.string().nullish(),
   effective_sslmode: zSslMode.nullish(),
   error: z.string().nullish(),
-  error_code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
-    .nullish(),
+  error_code: z.literal("SSL_VERIFY_FULL_FAILED").nullish(),
   host: z.string().nullish(),
   pg_version: z.string().nullish(),
   pg_version_num: z.int().nullish(),

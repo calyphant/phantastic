@@ -32,6 +32,7 @@ export const readWriteConnection: ConnectionResponse = {
     retry_available: false,
   },
   ca_bundle_fingerprint: null,
+  ssl_mode: "verify-full",
   keep_alive_enabled: false,
   keep_alive_interval_seconds: 300,
   last_connected_at: "2026-01-04T11:00:00Z",
