@@ -28,6 +28,8 @@
   const mode = $derived(tlsModeOf(connection));
   const blocker = $derived(blockerOf(connection));
   const sleepy = $derived(connection.status === "sleeping" || connection.status === "unreachable");
+  /** The last Wake up answer, kept here because the button goes once the database is awake. */
+  let woke = $state<string | null>(null);
   const readOnly = $derived(connection.capabilities?.privileges?.is_read_only ?? true);
 </script>
 
@@ -75,6 +77,9 @@
   {/if}
 
   {#if sleepy && canWake}
-    <WakeButton {workspaceId} connectionId={connection.id} />
+    <WakeButton {workspaceId} connectionId={connection.id} onresult={(text) => (woke = text)} />
+  {/if}
+  {#if woke}
+    <p role="status" class="text-xs text-text-secondary" data-testid="wake-result">{woke}</p>
   {/if}
 </article>

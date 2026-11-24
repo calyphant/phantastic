@@ -18,7 +18,17 @@
     workspaceId,
     connectionId,
     size = "sm",
-  }: { workspaceId: string; connectionId: string; size?: "sm" | "default" } = $props();
+    onresult,
+  }: {
+    workspaceId: string;
+    connectionId: string;
+    size?: "sm" | "default";
+    /**
+     * Where the answer goes when the caller shows it: a woken connection stops being sleeping and
+     * the caller removes this button, so the line must outlive it.
+     */
+    onresult?: (text: string) => void;
+  } = $props();
 
   const queryClient = useQueryClient();
   const wait = createWait();
@@ -41,6 +51,7 @@
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
       result = { ok: false, text: connectionErrorText(error) };
     }
+    onresult?.(result.text);
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: connectionsKeys.detail(workspaceId, connectionId),
@@ -67,8 +78,10 @@
       {m.conn_wake()}
     {/if}
   </Button>
-  <p role="status" class="text-xs text-text-secondary" data-testid="wake-result">
-    {#if result}{result.text}{/if}
-    {#if wait.waiting}{m.conn_wait({ seconds: wait.seconds })}{/if}
-  </p>
+  {#if !onresult || wait.waiting}
+    <p role="status" class="text-xs text-text-secondary" data-testid="wake-result">
+      {#if result && !onresult}{result.text}{/if}
+      {#if wait.waiting}{m.conn_wait({ seconds: wait.seconds })}{/if}
+    </p>
+  {/if}
 </div>

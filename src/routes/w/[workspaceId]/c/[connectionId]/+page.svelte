@@ -45,6 +45,8 @@
   const locale = $derived(getLocale());
   const now = Date.now();
   const lastConnected = $derived(formatRelative(connection.last_connected_at, now, locale));
+  /** The last Wake up answer, kept past the button, which goes once the database is awake. */
+  let woke = $state<string | null>(null);
   const yes = (flag: boolean) => (flag ? m.conn_yes() : m.conn_no());
 </script>
 
@@ -52,7 +54,14 @@
   {#snippet actions()}
     <div class="flex flex-wrap items-start gap-2">
       {#if sleepy && allowed("connections.ping")}
-        <WakeButton workspaceId={data.workspaceId} connectionId={connection.id} />
+        <WakeButton
+          workspaceId={data.workspaceId}
+          connectionId={connection.id}
+          onresult={(text) => (woke = text)}
+        />
+      {/if}
+      {#if woke}
+        <p role="status" class="text-xs text-text-secondary" data-testid="wake-result">{woke}</p>
       {/if}
       {#if allowed("connections.refresh")}
         <RefreshButton workspaceId={data.workspaceId} connectionId={connection.id} />
