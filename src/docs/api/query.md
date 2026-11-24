@@ -161,7 +161,7 @@ Every non-read statement that gets past these checks is written to the audit log
 
 - Resolves the connection URL from the workspace-scoped connection cache.
 - Acquires a connection from the tenant-specific asyncpg pool.
-- Sets `statement_timeout` on the session to the user's tier limit.
+- Sets `statement_timeout` on the session to the workspace plan's `query_timeout_seconds` limit.
 - For SELECT-like queries (SELECT, WITH, TABLE, VALUES), wraps in `SELECT * FROM (...) LIMIT max_rows+1` to prevent full-table memory load.
 - DBA commands (VACUUM, REINDEX, etc.) are executed without the LIMIT wrapper.
 - Detects truncation by checking if `max_rows+1` rows were returned.
@@ -286,7 +286,7 @@ Emitted when the stream encounters an error. The stream closes after this event.
 - Acquires a connection from the tenant-specific asyncpg pool.
 - Fetches the backend PID and registers it in Redis keyed to the requesting user (for cancel ownership verification).
 - Opens a server-side cursor inside a `REPEATABLE READ` read-only transaction.
-- Sets `statement_timeout` on the transaction to the user's tier limit.
+- Sets `statement_timeout` on the transaction to the workspace plan's `query_timeout_seconds` limit.
 - Streams chunks via the cursor. Between chunks, checks for client disconnect.
 - On client disconnect, sends `pg_cancel_backend(pid)` to kill the running query.
 - On ASGI cancellation (server shutdown), also cancels the backend query.
@@ -437,7 +437,7 @@ Status: `200`
 - Strips SQL comments (`/* */` and `--`) before checking for multi-statement payloads. Rejects input containing multiple statements.
 - Wraps the SQL in `EXPLAIN (FORMAT JSON, ANALYZE, BUFFERS) <sql>` as appropriate.
 - For `EXPLAIN ANALYZE`: executes inside a transaction that is rolled back to prevent side effects.
-- Enforces `statement_timeout` from the user's tier on both the JSON and text plan fetches.
+- Enforces `statement_timeout` from the workspace plan on both the JSON and text plan fetches.
 - On timeout during EXPLAIN ANALYZE, triggers the abuse tripwire (counts as a timeout strike).
 
 ### Frontend behavior
@@ -584,7 +584,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Sets `statement_timeout` from the user's tier entitlement before preparing the query.
+- Sets `statement_timeout` from the workspace plan's entitlement before preparing the query.
 - Uses `pg_conn.prepare(sql)` to resolve column metadata without fetching any rows.
 - Runs inside a rolled-back transaction to prevent side effects.
 - Looks up OIDs in `pg_catalog.pg_type` to resolve human-readable type names.

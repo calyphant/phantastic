@@ -1500,4 +1500,4 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 
 - None required. No field added, removed, or retyped. If any frontend code was pattern-matching on the literal warning string mentioning `pg_extension_owner` (against the documented guidance not to), update it to check the `can_manage_extensions` boolean instead.
 
-The frontend heartbeat (`POST /{id}/heartbeat`) is a separate mechanism for free-tier users: it keeps the database awake only while the Calyphant tab is open, without requiring a paid plan.
+The frontend heartbeat (`POST /{id}/heartbeat`) is a separate mechanism for workspaces on plans without `limits.can_keep_alive`: it keeps the database awake only while the Calyphant tab is open, without requiring a plan that includes background keep-alive.
