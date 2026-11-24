@@ -5,6 +5,7 @@
   import { invalidate } from "$app/navigation";
   import { page } from "$app/state";
   import { onRoleRefused, type ConnectionResponse } from "#lib/api/index.ts";
+  import { createConnectionDetail } from "#lib/features/connections/detail.svelte.ts";
   import { createRoleRefresh } from "#lib/features/access/freshness.ts";
   import { subscribe } from "#lib/features/realtime/dispatch.ts";
   import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
@@ -26,7 +27,17 @@
 
   let { data, children }: LayoutProps = $props();
 
-  const connection = $derived(page.data.connection as ConnectionResponse | undefined);
+  // The open connection is a query seeded from the guard's read (D17), so a socket refetch or a
+  // mutation's answer reaches the sidebar, the breadcrumb and the banners without a reload.
+  const detail = createConnectionDetail(() => {
+    const seed = page.data.connection as ConnectionResponse | undefined;
+    return {
+      workspaceId: data.workspaceId,
+      connectionId: page.params.connectionId ?? null,
+      seed: seed ? { data: seed, loadedAt: Number(page.data.connectionLoadedAt ?? 0) } : null,
+    };
+  });
+  const connection = $derived(detail.current);
   const params = $derived({ workspaceId: data.workspaceId, connectionId: connection?.id });
   const access = $derived<AccessContext>({
     role: data.role,

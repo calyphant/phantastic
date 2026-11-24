@@ -15,7 +15,8 @@ export const load: LayoutServerLoad = async ({ locals, params, cookies, parent }
       locals.session.workspaceClient(params.workspaceId),
       params.connectionId
     );
-    return { connection };
+    // When it was read, so the detail query seeded from it knows how fresh it is (D17).
+    return { connection, connectionLoadedAt: Date.now() };
   } catch (failure) {
     if (!isApiError(failure)) unavailable();
     if (failure.status === 404 || failure.status === 422) {

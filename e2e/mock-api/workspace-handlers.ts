@@ -21,7 +21,7 @@ export interface Helpers {
   claimsOf(request: { headers: Headers }): { sub?: string; workspace_id?: string | null } | null;
   unauthorized(): Response;
   detailProblem(status: number, detail: unknown, retryAfter?: number): Response;
-  connections: readonly ConnectionResponse[];
+  connections: () => readonly ConnectionResponse[];
 }
 
 /** Who calls a workspace route: a member with a role, or a share-link guest. */
@@ -525,7 +525,8 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const who = need(info, "viewer", { guest: true, path: false });
       if (who instanceof Response) return who;
       // The replica reports a weaker TLS mode, so the security page has one to list (D12).
-      const items = h.connections
+      const items = h
+        .connections()
         .filter((c) => c.workspace_id === who.workspaceId)
         .map((c) =>
           c.name === "Replica" && c.capabilities
@@ -544,7 +545,17 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
               }
             : c
         );
-      return { items, total: items.length, limit: 100, offset: 0 } as never;
+      // Newest first, a page at a time, as the backend pages it (D13).
+      const q = new URL(info.request.url).searchParams;
+      const limit = Number(q.get("limit") ?? 50);
+      const offset = Number(q.get("offset") ?? 0);
+      const ordered = [...items].reverse();
+      return {
+        items: ordered.slice(offset, offset + limit),
+        total: ordered.length,
+        limit,
+        offset,
+      } as never;
     }),
 
     handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, (info) => {
@@ -552,14 +563,20 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       if (who instanceof Response) return who;
       if (who.kind === "guest") return guestRefused();
       return summaryFor(
-        h.connections.filter((c) => c.workspace_id === who.workspaceId).map((c) => c.id)
+        h
+          .connections()
+          .filter((c) => c.workspace_id === who.workspaceId)
+          .map((c) => c.id)
       );
     }),
 
     handle(op.limitsApiV1BillingLimitsWorkspaceIdGet, (info) => {
       const who = member(info, "viewer");
       if (who instanceof Response) return who;
-      return teamLimits;
+      return {
+        ...teamLimits,
+        limits: { ...teamLimits.limits, can_keep_alive: state.canKeepAlive },
+      };
     }),
 
     handle(op.aiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGet, (info) => {
@@ -579,7 +596,7 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const who = member(info, "admin", false);
       if (who instanceof Response) return who;
       const q = new URL(info.request.url).searchParams;
-      const connection = h.connections.find((c) => c.workspace_id === who.workspaceId);
+      const connection = h.connections().find((c) => c.workspace_id === who.workspaceId);
       let rows = auditFor(who.workspaceId, connection?.id ?? who.workspaceId);
       const action = q.get("action");
       const resource = q.get("resource_type");

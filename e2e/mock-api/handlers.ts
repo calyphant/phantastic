@@ -1,15 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { handle, op, problem } from "#lib/testing/api/handlers.ts";
-import {
-  baselineRequiredConnection,
-  readOnlyConnection,
-  readWriteConnection,
-} from "#lib/testing/api/fixtures/connections.ts";
 import { avatarOptions } from "#lib/testing/api/fixtures/account.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
+import { connectionHandlers } from "./connection-handlers.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
 // The backend as e2e sees it: the typed handlers from `src/lib/testing/api` over the shared
@@ -17,7 +13,6 @@ import { workspaceHandlers } from "./workspace-handlers.ts";
 // the in-process msw of the unit specs cannot reach (task 79).
 
 export { PASSWORD };
-const CONNECTIONS = [readWriteConnection, readOnlyConnection, baselineRequiredConnection];
 const userByEmail = (email: string) => [...state.users.values()].find((u) => u.email === email);
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -149,7 +144,14 @@ export const handlers = [
       : undefined
   ),
   // First, so `GET /connections/summary` is not read as a connection id by the route below.
-  ...workspaceHandlers({ token, claimsOf, unauthorized, detailProblem, connections: CONNECTIONS }),
+  ...workspaceHandlers({
+    token,
+    claimsOf,
+    unauthorized,
+    detailProblem,
+    connections: () => state.connections,
+  }),
+  ...connectionHandlers({ claimsOf, unauthorized }),
 
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
@@ -191,12 +193,6 @@ export const handlers = [
     const sub = accountSub(request);
     if (!sub) return unauthorized();
     return { workspaces: workspacesOf(sub) };
-  }),
-
-  handle(op.getConnectionApiV1ConnectionsConnectionIdGet, ({ request, params }) => {
-    if (!claimsOf(request)?.workspace_id) return unauthorized();
-    const found = CONNECTIONS.find((c) => c.id === params.connection_id);
-    return found ?? problem(404, { code: "CONNECTION_NOT_FOUND", error: "Connection not found" });
   }),
 
   handle(op.registerApiV1AuthRegisterPost, async ({ request }) => {

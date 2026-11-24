@@ -1,5 +1,6 @@
 import type {
   ApiKeyItem,
+  ConnectionResponse,
   PendingInviteItem,
   ShareLinkResponse,
   SupportGrant,
@@ -9,6 +10,11 @@ import type {
   UserResponse,
   WorkspaceSummary,
 } from "#lib/api/index.ts";
+import {
+  baselineRequiredConnection,
+  readOnlyConnection,
+  readWriteConnection,
+} from "#lib/testing/api/fixtures/connections.ts";
 import {
   apiKeys,
   defaultPreferences,
@@ -75,6 +81,12 @@ export interface MockState {
   redemptions: Map<string, { workspace_id: string; guest_session_token: string }>;
   /** Paths a test made answer `503`, for the server's reads and the browser's alike. */
   failing: Set<string>;
+  /** Phase 3: every workspace's connections, newest last; tests create, change and delete them. */
+  connections: ConnectionResponse[];
+  /** Heartbeats received, by connection id, so a test can count them. */
+  heartbeats: Map<string, number>;
+  /** `limits.can_keep_alive` as the workspace plan says it (D8); a test can turn it off. */
+  canKeepAlive: boolean;
 }
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -101,6 +113,9 @@ function fresh(): MockState {
     data: new Map(),
     redemptions: new Map(),
     failing: new Set(),
+    connections: [readWriteConnection, readOnlyConnection, baselineRequiredConnection].map(clone),
+    heartbeats: new Map(),
+    canKeepAlive: true,
   };
 }
 
