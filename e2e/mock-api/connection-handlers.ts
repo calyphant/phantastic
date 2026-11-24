@@ -556,20 +556,21 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
           return coded(422, "CONNECTION_UPDATE_INVALID", "reason must not be blank.");
         }
         if (connection.host?.includes("broken")) {
-          // The undeclared 409 body (D9): the console must refetch instead of reading it.
-          const failed = replace(failedBaseline(connection));
-          return json(409, failed);
+          // Validation failed: the lineage stays, the failure is recorded, and the answer is the
+          // undeclared 409 body (D9), which the console must refetch instead of reading.
+          const kept = replace({
+            ...connection,
+            baseline_state: {
+              ...connection.baseline_state,
+              last_attempt_status: "failed",
+              last_error: "Baseline introspection failed: the schema changed during the read.",
+              last_error_code: "INTROSPECTION_INCONSISTENT",
+            },
+          });
+          return json(409, kept);
         }
-        return replace({
-          ...connection,
-          lifecycle_state: "baseline_required",
-          baseline_state: {
-            is_ready: false,
-            lifecycle_state: "baseline_required",
-            last_attempt_status: null,
-            retry_available: false,
-          },
-        });
+        // A fresh baseline replaces the lineage, and the connection is ready again.
+        return replace(ready(connection));
       }
     ),
 
