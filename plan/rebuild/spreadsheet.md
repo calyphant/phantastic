@@ -10,7 +10,9 @@ The structure views (Columns, Indexes, Constraints, Relationships, Security, Def
 
 - **Schema table page** `/schema/[schema]/[table]`: the full page, one tab per view. A "Browse data" link goes to the spreadsheet.
 - **Structure panel** on the spreadsheet: a slide-in panel that pushes the grid aside, with the same tabs and an "Open in Schema" link. The grid keeps its filters, selection and unsaved edits while it is open.
-- **Column header menu** on the spreadsheet: rename, change type, add index on this column, mask, use as display column. Structural actions open the shared schema-change panel.
+- **Column header menu** on the spreadsheet: sort, filter, hide, use as display column, mask or unmask, and rename, change type and add index on this column. Structural actions open the shared schema-change panel.
+
+The Structure panel and the structural column-menu items (rename, change type, add index) are built with the Schema table page in Phase 5, so each tab and editor exists once; Phase 4 ships the menu's sort, filter, hide, display column and masking ([phase-4.md](./phase-4.md) D19).
 
 Both places read `GET /schema/{id}/tables/{table}` through one query, so they never disagree. Masked (sensitive) columns are set in the Security tab; the display column is set from the Columns tab. Both are owner and admin only, and both change what the grid shows.
 
@@ -97,11 +99,11 @@ Chosen from each column's metadata in `GET /schema/{id}/tables/{table}`: `data_t
 - `GET /tables/{id}/display-columns` is loaded once per connection. It maps `"schema.table"` to the column a dropdown shows.
 - The dropdown searches the referenced table with `rows/query`: `ilike` on the display column, or on the key when none is set (`ilike` casts any type to text), 20 rows, sorted by the display column. Typing is debounced by at least 300 ms; `rows/query` allows 300 requests a minute per user.
 - With a display column, an option reads "label (key)". Without one, it shows the key alone, and owners and admins see "Set a display column" linking to the referenced table's Columns tab. The console does not guess a label.
-- Setting a display column: `PUT /tables/{id}/display-columns` from the column menu, owner and admin only. A masked column cannot be chosen (422 `DISPLAY_COLUMN_SENSITIVE`). Masking the display column clears it; the response's `display_column_cleared` is shown as a notice.
+- Setting a display column: `PUT /tables/{id}/display-columns` from the column menu, owner and admin only. A masked column cannot be chosen (422 `DISPLAY_COLUMN_SENSITIVE`). Masking the display column clears it; the response's `display_column_cleared` (a boolean in `openapi.json`, a name in tables.md) is shown as a notice naming the column the console held.
 
 ## Grid states
 
-The grid holds fetched rows in TanStack Query and unsaved edits in a separate layer keyed by the row's lock key (below). A refetch, including one triggered by another user's change over the socket, never overwrites a cell being edited.
+The grid holds fetched rows in TanStack Query, a window of at most 10 pages of 200 rows over `total` (C28), and unsaved edits in a separate layer keyed by the row's lock key (below). The socket carries no event for row data, so another member's change arrives by refetch: the visible rows are read again when a `row_lock_released` frame names this table (another member saved or cancelled), on window focus, on Refresh and after one's own write. A refetch never overwrites a cell being edited. Offset paging sorts by the chosen columns and then the key, so pages neither repeat nor skip rows; a table without a key says its rows can.
 
 **Row identity.** Locks from `GET .../locks`, the socket and 409 `RowLockConflict` name rows by one canonical string (Lock keys in `tables.md`): integer, text and uuid as text (uuid lowercase); numeric without trailing zeros; `timestamptz` in UTC as `+00:00`; `timestamp`, `date`, `time` in ISO 8601; a composite key as a JSON array of those parts. The grid computes the same string for each row to match locks and to key the edit layer.
 
@@ -115,33 +117,32 @@ The grid holds fetched rows in TanStack Query and unsaved edits in a separate la
 | Cannot write                             | `READ_ONLY_CONNECTION`, or role viewer or share-link guest                   | Grid read-only, with the reason                                |
 | Pending schema changes                   | `pending_schema_changes` from `GET .../pk`                                   | Banner for this table                                          |
 | Structure changed underneath             | 409 `STALE_SCHEMA`, 400 `UNKNOWN_COLUMN`, or a `schema_changed` socket event | Writes blocked until refresh; structure and rows refetched     |
-| Connection asleep or unreachable         | connection `status`, or 503 from a lock call                                 | Banner with "Wake up" (`POST /connections/{id}/ping`)          |
+| Connection asleep or unreachable         | connection `status`, or 503 from `rows/query`, `GET .../pk` or a lock call   | Banner with "Wake up" (`POST /connections/{id}/ping`)          |
 
 **Row**
 
-| State                        | Source                                                                                                      | What the user sees                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Clean                        |                                                                                                             |                                                                                        |
-| Being edited by me           | lock claimed                                                                                                | Row marked; heartbeat running                                                          |
-| Lock lost                    | renew returns `renewed: false`                                                                              | Notice that the lock lapsed; the edit stays, and `row_version` still protects the save |
-| Being edited by someone else | `GET .../locks`, `row_lock_claimed` / `row_lock_released` events, 409 `RowLockConflict`                     | Who (`holder.user_email`) and since when; editing disabled                             |
-| Unsaved edits                | edit layer                                                                                                  | Changed cells marked; save and discard                                                 |
-| Saving                       | request in flight                                                                                           | Row busy; second submit blocked                                                        |
-| Saved                        | 200                                                                                                         | Toast with undo                                                                        |
-| Undone                       | undo 200                                                                                                    | Row replaced by `restored_row`; any `skipped_columns` named as not restored            |
-| Conflict                     | 409 `StaleRowError`                                                                                         | Per-column mine against live; choose                                                   |
-| Rejected                     | 400 `INVALID_VALUE`, 422 or 409 constraint violation, 409 foreign key error                                 | Error on the field                                                                     |
-| Deleting                     | delete with `confirmed=false`, then `true` and the `confirm_token` (409 `CONFIRMATION_REQUIRED` without it) | Preview, then confirm. A token is single use, so a failed confirm needs a new preview  |
+| State                        | Source                                                                                                                                     | What the user sees                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Clean                        |                                                                                                                                            |                                                                                                                                 |
+| Being edited by me           | lock claimed                                                                                                                               | Row marked; heartbeat running                                                                                                   |
+| Lock lost                    | renew returns `renewed: false`                                                                                                             | Notice that the lock lapsed; the edit stays, and `row_version` still protects the save                                          |
+| Being edited by someone else | `GET .../locks`, `row_lock_claimed` / `row_lock_released` events, a claim answering `conflict: true` or 409, 409 `RowLockConflict` on save | Who (`holder.user_email`) and since when; editing disabled                                                                      |
+| Unsaved edits                | edit layer                                                                                                                                 | Changed cells marked; save and discard                                                                                          |
+| Saving                       | request in flight                                                                                                                          | Row busy; second submit blocked                                                                                                 |
+| Saved                        | 200                                                                                                                                        | Toast with undo, for one's own update only; withdrawn when a fresh read shows the row changed since (undo has no version check) |
+| Undone                       | undo 200                                                                                                                                   | Row replaced by `restored_row`; any `skipped_columns` named as not restored                                                     |
+| Conflict                     | 409 `StaleRowError`                                                                                                                        | Per-column mine against live; choose                                                                                            |
+| Rejected                     | 400 `INVALID_VALUE`, 422 or 409 constraint violation, 409 foreign key error                                                                | Error on the field                                                                                                              |
+| Deleting                     | delete with `confirmed=false`, then `true` and the `confirm_token` (409 `CONFIRMATION_REQUIRED` without it)                                | Preview, then confirm. A token is single use, so a failed confirm needs a new preview                                           |
 
 **Cell**: masked, computed (not writable), invalid input, unsaved edit.
 
 **Bulk and export**
 
-| State                                                      | Source                                                                     |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Selection, preview with per-row conflicts, running, result | `rows/bulk-update`, `rows/bulk-delete` with `confirmed=false`, then `true` |
-| Output cut off at the plan's limit                         | `X-Export-Truncated-At` header on export                                   |
-| Loading all rows, with progress and cancel                 | `GET .../stream` (SSE)                                                     |
+| State                                                      | Source                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selection, preview with per-row conflicts, running, result | `rows/bulk-update`, `rows/bulk-delete` with `confirmed=false`, then `true`                                                                                                                                                                          |
+| Output cut off at the plan's limit                         | `export_max_rows` against the row estimate, shown before the download: a native download cannot read `X-Export-Truncated-At`. Export reads the whole table, without the grid's filters and sort, through a same-origin server route that streams it |
 
 ## Answered backend questions
 

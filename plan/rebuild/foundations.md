@@ -140,7 +140,7 @@ Confirmation tokens live only in the dialog's state, are dropped when the input 
 ## F9. Forms and validation
 
 - superforms with formsnap over the shadcn form primitives. Validation in the browser uses the generated zod schemas (`src/lib/api/generated/zod.gen.ts`, re-exported through `#lib/api/index.ts`), so lengths, patterns and enums come from `openapi.json` and are never restated by hand. The backend's `422` is the final word.
-- Field editors for Postgres values (date and time with a calendar, intervals, enums as selects, foreign keys as a searchable picker using display columns, JSON with a code editor, arrays, ranges) live in `src/lib/features/values` and are shared by the row panel, import mapping and query parameters (see [spreadsheet.md](./spreadsheet.md)).
+- Field editors for Postgres values (date and time with a calendar, intervals, enums as selects, foreign keys as a searchable picker using display columns, JSON with a code editor, arrays, ranges) live in `src/lib/features/values` and are shared by the row panel, import mapping and query parameters (see [spreadsheet.md](./spreadsheet.md)). `editorFor` in `src/lib/domain/values/editor-kind.ts` picks each one from the column's `ColumnInfo` (`type_kind`, `base_type`, `is_array`, the `element_*` fields), the table's foreign keys and the enums list, never from the type name alone ([phase-4.md](./phase-4.md) D24).
 - Drafts that matter (row edits, SQL, migration bodies) survive navigation inside the session; leaving with unsaved changes asks first.
 
 ## F10. Formatting and values

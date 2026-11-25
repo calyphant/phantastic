@@ -199,30 +199,32 @@ Sliced in [phase-3.md](./phase-3.md), with the decisions that settle where [conn
 
 ### Phase 4: tables and spreadsheet
 
-| #   | Task                                                           | Done when                                                                |
-| --- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 4.1 | Tables list with the schema dropdown                           | Tests: default schema, else `public`                                     |
-| 4.2 | Grid read: virtualised rows, paging, sort, filter, grid states | Browser tests with 100k-row fixture stay bounded (C28)                   |
-| 4.3 | Row panel: edit and new row with field editors and validation  | Tests per error family landing on fields (CHECK, FK, NOT NULL, 413, 429) |
-| 4.4 | Locks and inline cell edits                                    | Tests: lock lifecycle, conflict, teardown                                |
-| 4.5 | Bulk edit and delete, composite keys, PK_MISMATCH refetch      | Tests for `pks` and `pk_columns` bodies                                  |
-| 4.6 | Structure panel and column menu through the schema-change flow | Tests: same query as the Schema page, flow states                        |
-| 4.7 | Export                                                         | E2E download                                                             |
+Sliced in [phase-4.md](./phase-4.md), with the decisions that settle where [spreadsheet.md](./spreadsheet.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (39 to 45). Phase 0's 0.13 (value field editors) was never built and lands here as phase-4.md tasks 29 to 38, because the row panel is its first user. The Structure panel and the structural column-menu items move to 5.3 and 5.4, so the structure tabs are built once (phase-4.md D19).
+
+| #   | Task                                                           | Done when                                                                                      |
+| --- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 4.1 | Tables list with the schema dropdown                           | Tests: default schema, else `public`                                                           |
+| 4.2 | Grid read: virtualised rows, paging, sort, filter, grid states | Browser tests with 100k-row fixture stay bounded (C28)                                         |
+| 4.3 | Row panel: edit and new row with field editors and validation  | Tests per error family landing on fields (CHECK, FK, NOT NULL, 413, 429)                       |
+| 4.4 | Locks and inline cell edits                                    | Tests: lock lifecycle, conflict, teardown                                                      |
+| 4.5 | Bulk edit and delete, composite keys, PK_MISMATCH refetch      | Tests for `pks` and `pk_columns` bodies                                                        |
+| 4.6 | Column menu: sort, filter, hide, display column and masking    | Tests: owner and admin only, not blocked by a read-only connection; unmask needs typed confirm |
+| 4.7 | Export                                                         | E2E download                                                                                   |
 
 ### Phase 5: schema
 
-| #    | Task                                                                       | Done when                                                                      |
-| ---- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 5.1  | Schema list, projected toggle, pending banner, unknowns                    | Tests for `Unknown` rendering and the banner                                   |
-| 5.2  | Diagram (elkjs, xyflow)                                                    | Browser test: layout of a fixture with cycles; keyboard focus on nodes         |
-| 5.3  | Table page tabs, read side                                                 | Tests per tab                                                                  |
-| 5.4  | Column, index, constraint and relationship editors                         | Tests: each body matches the generated request type; flow through preview      |
-| 5.5  | Security tab: RLS, policy editor from capabilities, grants, masked columns | Tests: depth and length limits; security-decreasing changes need typed confirm |
-| 5.6  | New table bundle                                                           | Test: one request with every part                                              |
-| 5.7  | Types and sequences                                                        | Tests; enum value drop shown disabled                                          |
-| 5.8  | Access matrix                                                              | Tests for summary counts and Unknown cells                                     |
-| 5.9  | Compare (connection, SQL, backup file) and save as migration               | Bounded poll tests; 429 pauses the button                                      |
-| 5.10 | Extensions                                                                 | Tests per [extensions.md](./extensions.md)                                     |
+| #    | Task                                                                                                             | Done when                                                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 5.1  | Schema list, projected toggle, pending banner, unknowns                                                          | Tests for `Unknown` rendering and the banner                                   |
+| 5.2  | Diagram (elkjs, xyflow)                                                                                          | Browser test: layout of a fixture with cycles; keyboard focus on nodes         |
+| 5.3  | Table page tabs, read side, and the Structure panel beside the grid with Open in Schema                          | Tests per tab; the panel and the page read one query                           |
+| 5.4  | Column, index, constraint and relationship editors, and the grid column menu's rename, change type and add index | Tests: each body matches the generated request type; flow through preview      |
+| 5.5  | Security tab: RLS, policy editor from capabilities, grants, masked columns                                       | Tests: depth and length limits; security-decreasing changes need typed confirm |
+| 5.6  | New table bundle                                                                                                 | Test: one request with every part                                              |
+| 5.7  | Types and sequences                                                                                              | Tests; enum value drop shown disabled                                          |
+| 5.8  | Access matrix                                                                                                    | Tests for summary counts and Unknown cells                                     |
+| 5.9  | Compare (connection, SQL, backup file) and save as migration                                                     | Bounded poll tests; 429 pauses the button                                      |
+| 5.10 | Extensions                                                                                                       | Tests per [extensions.md](./extensions.md)                                     |
 
 ### Phase 6: migrations
 
