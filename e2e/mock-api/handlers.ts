@@ -6,6 +6,7 @@ import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
 import { connectionHandlers } from "./connection-handlers.ts";
+import { closeAll, emit, snapshot } from "./socket-hub.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
 // The backend as e2e sees it: the typed handlers from `src/lib/testing/api` over the shared
@@ -614,6 +615,23 @@ export const handlers = [
     else state.failing.delete(path);
     return new HttpResponse(null, { status: 204 });
   }),
+
+  // Test controls for the workspace socket (`socket-hub.ts`): push a frame, close with a code,
+  // and read how many sockets are open and what their browsers sent.
+  http.post("*/__mock/ws/emit", async ({ request }) => {
+    const { workspaceId, frame } = (await request.json()) as {
+      workspaceId: string;
+      frame: unknown;
+    };
+    return HttpResponse.json({ sent: emit(workspaceId, frame) });
+  }),
+  http.post("*/__mock/ws/close", async ({ request }) => {
+    const { workspaceId, code } = (await request.json()) as { workspaceId: string; code: number };
+    return HttpResponse.json({ closed: closeAll(workspaceId, code) });
+  }),
+  http.get("*/__mock/ws/:workspaceId", ({ params }) =>
+    HttpResponse.json(snapshot(String(params.workspaceId)))
+  ),
 
   // Test control: every e2e spec starts from the fixtures.
   http.post("*/__mock/reset", () => {

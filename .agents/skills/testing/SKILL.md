@@ -13,6 +13,8 @@ description: Write and run tests for the console. Use when adding features, fixi
 | Pure logic, server code, API wrappers, rune modules | `foo.spec.ts` next to it | Vitest `server` project (node) |
 | User flows | `e2e/*.e2e.ts` | Playwright against a production build |
 
+The e2e mock (`e2e/mock-api`) also serves the workspace socket (`socket-hub.ts`): `POST /__mock/ws/emit` pushes a frame through the bridge, `POST /__mock/ws/close` closes with a code, and `GET /__mock/ws/{workspaceId}` reads the open count and what the browser sent. `e2e/realtime.e2e.ts` shows the pattern: wait for `open > 0` before emitting.
+
 Commands: `pnpm test:unit`, `pnpm test:e2e`, `pnpm test`; `pnpm exec vitest --run <paths>` for a subset. Every test has an assertion (`requireAssertions` is on).
 
 ## Practices
