@@ -1,15 +1,12 @@
 import { http, HttpResponse } from "msw";
 import { handle, op, problem } from "#lib/testing/api/handlers.ts";
-import {
-  baselineRequiredConnection,
-  readOnlyConnection,
-  readWriteConnection,
-} from "#lib/testing/api/fixtures/connections.ts";
 import { avatarOptions } from "#lib/testing/api/fixtures/account.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
+import { connectionHandlers } from "./connection-handlers.ts";
+import { closeAll, emit, snapshot } from "./socket-hub.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
 // The backend as e2e sees it: the typed handlers from `src/lib/testing/api` over the shared
@@ -17,7 +14,6 @@ import { workspaceHandlers } from "./workspace-handlers.ts";
 // the in-process msw of the unit specs cannot reach (task 79).
 
 export { PASSWORD };
-const CONNECTIONS = [readWriteConnection, readOnlyConnection, baselineRequiredConnection];
 const userByEmail = (email: string) => [...state.users.values()].find((u) => u.email === email);
 
 const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -149,7 +145,14 @@ export const handlers = [
       : undefined
   ),
   // First, so `GET /connections/summary` is not read as a connection id by the route below.
-  ...workspaceHandlers({ token, claimsOf, unauthorized, detailProblem, connections: CONNECTIONS }),
+  ...workspaceHandlers({
+    token,
+    claimsOf,
+    unauthorized,
+    detailProblem,
+    connections: () => state.connections,
+  }),
+  ...connectionHandlers({ claimsOf, unauthorized }),
 
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
@@ -175,7 +178,12 @@ export const handlers = [
     const sub = body.refresh_token.replace(/^refresh:/, "");
     if (!state.users.has(sub)) return unauthorized();
     if (body.workspace_id && !state.memberOf.get(sub)?.has(body.workspace_id)) {
-      return problem(403, { code: "forbidden", error: "Not a member of this active workspace." });
+      return problem(403, {
+        code: "FORBIDDEN",
+        error: "Not a member of this active workspace.",
+        detail: { code: "FORBIDDEN", message: "Not a member of this active workspace." },
+        request_id: "mock",
+      });
     }
     return pairFor(sub, body.workspace_id);
   }),
@@ -191,12 +199,6 @@ export const handlers = [
     const sub = accountSub(request);
     if (!sub) return unauthorized();
     return { workspaces: workspacesOf(sub) };
-  }),
-
-  handle(op.getConnectionApiV1ConnectionsConnectionIdGet, ({ request, params }) => {
-    if (!claimsOf(request)?.workspace_id) return unauthorized();
-    const found = CONNECTIONS.find((c) => c.id === params.connection_id);
-    return found ?? problem(404, { code: "CONNECTION_NOT_FOUND", error: "Connection not found" });
   }),
 
   handle(op.registerApiV1AuthRegisterPost, async ({ request }) => {
@@ -613,6 +615,23 @@ export const handlers = [
     else state.failing.delete(path);
     return new HttpResponse(null, { status: 204 });
   }),
+
+  // Test controls for the workspace socket (`socket-hub.ts`): push a frame, close with a code,
+  // and read how many sockets are open and what their browsers sent.
+  http.post("*/__mock/ws/emit", async ({ request }) => {
+    const { workspaceId, frame } = (await request.json()) as {
+      workspaceId: string;
+      frame: unknown;
+    };
+    return HttpResponse.json({ sent: emit(workspaceId, frame) });
+  }),
+  http.post("*/__mock/ws/close", async ({ request }) => {
+    const { workspaceId, code } = (await request.json()) as { workspaceId: string; code: number };
+    return HttpResponse.json({ closed: closeAll(workspaceId, code) });
+  }),
+  http.get("*/__mock/ws/:workspaceId", ({ params }) =>
+    HttpResponse.json(snapshot(String(params.workspaceId)))
+  ),
 
   // Test control: every e2e spec starts from the fixtures.
   http.post("*/__mock/reset", () => {

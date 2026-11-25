@@ -21,7 +21,7 @@ export interface Helpers {
   claimsOf(request: { headers: Headers }): { sub?: string; workspace_id?: string | null } | null;
   unauthorized(): Response;
   detailProblem(status: number, detail: unknown, retryAfter?: number): Response;
-  connections: readonly ConnectionResponse[];
+  connections: () => readonly ConnectionResponse[];
 }
 
 /** Who calls a workspace route: a member with a role, or a share-link guest. */
@@ -39,7 +39,15 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
     const workspaceId = claims?.workspace_id;
     if (!claims?.sub || !workspaceId) return h.unauthorized();
     if (pathWorkspace && pathWorkspace !== workspaceId) {
-      return problem(403, { code: "forbidden", error: "Token is not scoped to this workspace." });
+      return problem(403, {
+        code: "WORKSPACE_SCOPE_MISMATCH",
+        error: "Token is not scoped to this workspace.",
+        detail: {
+          code: "WORKSPACE_SCOPE_MISMATCH",
+          message: "Token is not scoped to this workspace.",
+        },
+        request_id: "mock",
+      });
     }
     if (claims.sub.startsWith(GUEST)) {
       const linkToken = claims.sub.slice(GUEST.length);
@@ -493,7 +501,9 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const token = String(info.params.token);
       const key = info.request.headers.get("idempotency-key") ?? "";
       const replay = state.redemptions.get(`${token}:${key}`);
-      if (replay) return { ...replay, expires_at: null, redemption: { expires_at: null } } as never;
+      if (replay) {
+        return { ...replay, redemption: { ...replay.redemption, idempotent_replay: true } };
+      }
       for (const workspaceId of state.workspaces.keys()) {
         const data = dataOf(workspaceId);
         const link = data.shareLinks.find((l) => l.token === token);
@@ -506,16 +516,23 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
           break;
         }
         link.use_count += 1;
+        // The whole `ShareLinkRedemptionResponse`: the link as it now stands, the guest token
+        // and the redemption record.
         const answer = {
-          workspace_id: workspaceId,
+          ...link,
           guest_session_token: h.token(`${GUEST}${token}`, workspaceId),
+          token_type: "bearer" as const,
+          redemption: {
+            id: crypto.randomUUID(),
+            redeemed_at: new Date().toISOString(),
+            expires_at: link.expires_at ?? null,
+            idempotency_key: key || null,
+            idempotent_replay: false,
+            resumed_session: false,
+          },
         };
         state.redemptions.set(`${token}:${key}`, answer);
-        return {
-          ...answer,
-          expires_at: link.expires_at ?? null,
-          redemption: { expires_at: link.expires_at ?? null },
-        } as never;
+        return answer;
       }
       return h.detailProblem(404, "Share link not found or exhausted.");
     }),
@@ -525,7 +542,8 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const who = need(info, "viewer", { guest: true, path: false });
       if (who instanceof Response) return who;
       // The replica reports a weaker TLS mode, so the security page has one to list (D12).
-      const items = h.connections
+      const items = h
+        .connections()
         .filter((c) => c.workspace_id === who.workspaceId)
         .map((c) =>
           c.name === "Replica" && c.capabilities
@@ -544,7 +562,17 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
               }
             : c
         );
-      return { items, total: items.length, limit: 100, offset: 0 } as never;
+      // Newest first, a page at a time, as the backend pages it (D13).
+      const q = new URL(info.request.url).searchParams;
+      const limit = Number(q.get("limit") ?? 50);
+      const offset = Number(q.get("offset") ?? 0);
+      const ordered = [...items].reverse();
+      return {
+        items: ordered.slice(offset, offset + limit),
+        total: ordered.length,
+        limit,
+        offset,
+      } as never;
     }),
 
     handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, (info) => {
@@ -552,14 +580,20 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       if (who instanceof Response) return who;
       if (who.kind === "guest") return guestRefused();
       return summaryFor(
-        h.connections.filter((c) => c.workspace_id === who.workspaceId).map((c) => c.id)
+        h
+          .connections()
+          .filter((c) => c.workspace_id === who.workspaceId)
+          .map((c) => c.id)
       );
     }),
 
     handle(op.limitsApiV1BillingLimitsWorkspaceIdGet, (info) => {
       const who = member(info, "viewer");
       if (who instanceof Response) return who;
-      return teamLimits;
+      return {
+        ...teamLimits,
+        limits: { ...teamLimits.limits, can_keep_alive: state.canKeepAlive },
+      };
     }),
 
     handle(op.aiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGet, (info) => {
@@ -579,7 +613,7 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const who = member(info, "admin", false);
       if (who instanceof Response) return who;
       const q = new URL(info.request.url).searchParams;
-      const connection = h.connections.find((c) => c.workspace_id === who.workspaceId);
+      const connection = h.connections().find((c) => c.workspace_id === who.workspaceId);
       let rows = auditFor(who.workspaceId, connection?.id ?? who.workspaceId);
       const action = q.get("action");
       const resource = q.get("resource_type");
@@ -628,7 +662,15 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
         workspace_id?: string | null;
       }>(info);
       if (req.workspace_id && req.workspace_id !== who.workspaceId) {
-        return problem(403, { code: "forbidden", error: "Token is not scoped to this workspace." });
+        return problem(403, {
+          code: "WORKSPACE_SCOPE_MISMATCH",
+          error: "Token is not scoped to this workspace.",
+          detail: {
+            code: "WORKSPACE_SCOPE_MISMATCH",
+            message: "Token is not scoped to this workspace.",
+          },
+          request_id: "mock",
+        });
       }
       const id = crypto.randomUUID();
       const key = `caly_${id.replace(/-/g, "")}`;

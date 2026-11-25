@@ -85,7 +85,7 @@ It is published in `openapi.json` as `ForbiddenErrorResponse` (with `ForbiddenDe
 
 | Code | When |
 | --- | --- |
-| `ENTITLEMENT_EXCEEDED` | A plan limit: workspace slots (`POST /teams/workspaces`), subdomains below Team tier, the member limit when inviting, 24/7 keep-alive on the free tier (connection create and update), the table limit (schema create table), backup scheduling, and the backup restore and rewind ceilings. |
+| `ENTITLEMENT_EXCEEDED` | A plan limit: workspace slots (`POST /teams/workspaces`), subdomains below Team tier, the member limit when inviting, 24/7 keep-alive when the workspace plan has `limits.can_keep_alive = false` (connection create and update), the table limit (schema create table), backup scheduling, and the backup restore and rewind ceilings. |
 | `SHARE_GUEST_FORBIDDEN` | A share-link guest called a route guests cannot use and that has no role check: test, create, ping or refresh a connection; the workspace summary; leaving a workspace; account operations; change password, change email, logout. |
 | `WORKSPACE_SCOPE_MISMATCH` | The token or API key is scoped to a different workspace than the one in the path. |
 | `ACCOUNT_TOKEN_REQUIRED` | An account-level route (list or create workspaces, accept an invite) was called with an API key or a workspace-scoped token. Use the account access token. |

@@ -6179,7 +6179,7 @@ Call this route from the conflict resolution panel when the user clicks "Explain
 
 ### Authentication
 
-Bearer token required. Minimum workspace role: **editor**. AI quota must be available for the user's tier.
+Bearer token required. Minimum workspace role: **editor**. AI quota must be available for the workspace's plan (consumed per user).
 
 ### Request
 
@@ -6250,7 +6250,7 @@ The same `safety` object appears inside `advisory`. The durable event `migration
 
 - Validates editor role and connection ownership.
 - Calls `explain_conflicts_with_ai` which builds the conflict context and sends it to the AI provider.
-- Passes the user's tier for quota enforcement.
+- Passes the workspace's plan tier for quota enforcement.
 - On `MigrationApplyBlocked`, returns governance block response.
 - On `ValueError`, returns 400.
 - On AI quota exhaustion, returns 429.

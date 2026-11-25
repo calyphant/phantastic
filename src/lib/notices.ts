@@ -12,6 +12,9 @@ export const NOTICES = {
   workspace_unavailable: m.notice_workspace_unavailable,
   workspace_closed_while_viewing: m.notice_workspace_closed_while_viewing,
   connection_not_found: m.notice_connection_not_found,
+  connection_create_refused: m.notice_connection_create_refused,
+  connection_limit_reached: m.notice_connection_limit_reached,
+  connection_deleted: m.notice_connection_deleted,
 } as const satisfies Record<string, () => string>;
 
 export type NoticeCode = keyof typeof NOTICES;

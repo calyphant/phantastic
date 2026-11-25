@@ -191,3 +191,27 @@ describe("/api/v1 proxy: Phase 2 workspace paths (task 13)", () => {
     expect(urls).toEqual([]);
   });
 });
+
+describe("/api/v1 proxy: the Phase 3 connection routes (task 10)", () => {
+  const C = "44444444-4444-4444-8444-444444444444";
+  const scoped = { [COOKIES.refresh]: "r1", [workspaceCookie(WS)]: WS_TOKEN };
+
+  it.each([
+    "connections/test",
+    `connections/${C}/ping`,
+    `connections/${C}/heartbeat`,
+    `connections/${C}/ssl-mode`,
+    `connections/${C}/ca-bundle`,
+    `connections/${C}/baseline/reonboard`,
+  ])("sends %s upstream with the workspace token", async (path) => {
+    const { sent, urls } = await proxy(path, scoped, WS);
+    expect(urls).toEqual([`/api/v1/${path}`]);
+    expect(sent).toEqual([`Bearer ${WS_TOKEN}`]);
+  });
+
+  it("refuses a dot segment under connections before anything is sent", async () => {
+    const { response, urls } = await proxy(`connections/${C}/../../auth/login`, scoped, WS);
+    expect(response.status).toBe(404);
+    expect(urls).toEqual([]);
+  });
+});

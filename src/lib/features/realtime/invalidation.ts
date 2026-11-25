@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/svelte-query";
-import { ACCOUNT, workspace, type Scope, type WorkspaceEventName } from "#lib/api/index.ts";
+import {
+  ACCOUNT,
+  workspace,
+  type Scope,
+  type WorkspaceEvent,
+  type WorkspaceEventName,
+} from "#lib/api/index.ts";
 import { areaKey, type Area } from "#lib/features/query/keys.ts";
 
 // Which cached data each socket event makes stale (F5, "Invalidation map"). Pages never
@@ -7,7 +13,7 @@ import { areaKey, type Area } from "#lib/features/query/keys.ts";
 // refreshed from here, debounced per key (the doc's Hydration Debounce Mandate).
 
 /** An area or one resource of it in the workspace, or the person's own notifications. */
-type Target = Area | readonly [Area, string] | typeof NOTIFICATIONS;
+type Target = Area | readonly [Area, string] | typeof NOTIFICATIONS | typeof CONNECTION;
 
 /**
  * The notification badge and inbox are account data (task 41): an event that may have put a
@@ -15,7 +21,14 @@ type Target = Area | readonly [Area, string] | typeof NOTIFICATIONS;
  */
 const NOTIFICATIONS = { account: "notifications" } as const;
 
+/**
+ * The one connection the event names (`connection_id`), so a page open on another connection
+ * does not refetch (Phase 3 task 29). An event without the id refreshes every connection.
+ */
+const CONNECTION = { connection: "detail" } as const;
+
 const BOARD: Target = ["workspace", "board"];
+const CONNECTION_LIST: Target = ["connections", "list"];
 const MIGRATION_APPLY: readonly Target[] = ["migrations", "schema", "tables", BOARD, NOTIFICATIONS];
 const GOVERNANCE: readonly Target[] = ["migrations", NOTIFICATIONS];
 
@@ -47,8 +60,8 @@ const MAP = {
   migration_apply_started: ["migrations", BOARD],
   table_schema_epoch_changed: ["schema", "tables"],
   policy_metadata_refresh_required: ["schema"],
-  connection_capabilities_changed: ["connections", "extensions"],
-  connection_lifecycle_changed: ["connections", BOARD],
+  connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
+  connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
   backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
@@ -104,8 +117,11 @@ const DEBOUNCE_MS = 250;
 
 /** The trailing-debounced invalidation for one workspace's cache. */
 export interface Invalidator {
-  /** Mark what `event` makes stale. Repeats inside the window collapse to one refetch per key. */
-  event(name: WorkspaceEventName): void;
+  /**
+   * Mark what `event` makes stale. Repeats inside the window collapse to one refetch per key. The
+   * event itself narrows a target to the entity it names, where the map asks for that.
+   */
+  event(name: WorkspaceEventName, payload?: WorkspaceEvent): void;
   /** An event this build does not know: refetch every live key of the workspace. */
   everything(): void;
   /** Cancel what is pending, on teardown. */
@@ -118,8 +134,10 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
 
   type Parts = Parameters<typeof areaKey> extends [Scope, ...infer Rest] ? Rest : never;
 
-  function schedule(parts: Parts, keyScope: Scope = scope) {
-    const id = JSON.stringify([keyScope === scope ? "ws" : "account", ...parts]);
+  function schedule(parts: Parts, keyScope: Scope = scope, entity?: string) {
+    // One entity under the resource, when the event names it (a connection id).
+    const tail = entity === undefined ? [] : [entity];
+    const id = JSON.stringify([keyScope === scope ? "ws" : "account", ...parts, ...tail]);
     const previous = pending.get(id);
     if (previous) clearTimeout(previous);
     pending.set(
@@ -127,17 +145,31 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
       setTimeout(() => {
         pending.delete(id);
         // Active queries refetch; inactive ones are marked stale and refetch when next used.
-        void queryClient.invalidateQueries({ queryKey: areaKey(keyScope, ...parts) });
+        void queryClient.invalidateQueries({ queryKey: areaKey(keyScope, ...parts).concat(tail) });
       }, DEBOUNCE_MS)
     );
   }
 
+  const connectionOf = (payload: WorkspaceEvent | undefined): string | undefined => {
+    const id = payload && "connection_id" in payload ? payload.connection_id : undefined;
+    return typeof id === "string" && id ? id : undefined;
+  };
+
   return {
-    event(name) {
-      for (const target of MAP[name] as readonly Target[]) {
+    event(name, payload) {
+      const targets = MAP[name] as readonly Target[];
+      // An event that should name its connection but does not refreshes the whole area once, so
+      // no part of it is fetched twice.
+      const whole =
+        targets.some((t) => typeof t === "object" && "connection" in t) && !connectionOf(payload);
+      for (const target of targets) {
         if (typeof target === "string") schedule([target]);
         else if ("account" in target) schedule([target.account], ACCOUNT);
-        else schedule([...target]);
+        else if ("connection" in target) {
+          const id = connectionOf(payload);
+          if (id) schedule(["connections", target.connection], scope, id);
+          else schedule(["connections"]);
+        } else if (!(whole && target[0] === "connections")) schedule([...target]);
       }
     },
     everything() {

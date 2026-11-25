@@ -1,0 +1,225 @@
+<script lang="ts">
+  import PuzzleIcon from "@lucide/svelte/icons/puzzle";
+  import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
+  import { TONE_CLASS } from "#lib/components/badges/tone.ts";
+  import PageHeader from "#lib/components/page/PageHeader.svelte";
+  import Unknown from "#lib/components/states/Unknown.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
+  import { formatAbsolute, formatRelative } from "#lib/domain/format/time.ts";
+  import { createNow } from "#lib/features/clock/now.svelte.ts";
+  import Fingerprint from "#lib/features/connections/Fingerprint.svelte";
+  import {
+    keepAliveStateOf,
+    keepAliveText,
+    providerLabel,
+    sslModeLabel,
+    tlsModeOf,
+  } from "#lib/features/connections/labels.ts";
+  import BaselinePanel from "#lib/features/connections/overview/BaselinePanel.svelte";
+  import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
+  import RefreshButton from "#lib/features/connections/overview/RefreshButton.svelte";
+  import SslAdvisoryBanner from "#lib/features/connections/SslAdvisoryBanner.svelte";
+  import WakeButton from "#lib/features/connections/WakeButton.svelte";
+  import { cn } from "#lib/utils.ts";
+  import { m } from "#paraglide/messages.js";
+  import { getLocale } from "#paraglide/runtime.js";
+  import type { PageProps } from "./$types";
+
+  // The connection overview (task 25, D20): what Phase 3 owns. Every part reads the one detail
+  // query (D17), so a socket refetch, a ping, a refresh or a retry updates all of it at once.
+
+  let { data }: PageProps = $props();
+
+  const live = useConnection(() => ({
+    workspaceId: data.workspaceId,
+    connection: data.connection,
+    loadedAt: data.connectionLoadedAt,
+  }));
+  const connection = $derived(live.current);
+  const ctx = $derived<AccessContext>({
+    role: data.role,
+    guest: data.access === "guest",
+    connection: connectionAccess(connection),
+  });
+  const allowed = (action: Parameters<typeof can>[0]) => can(action, ctx).allowed;
+
+  const caps = $derived(connection.capabilities);
+  const privileges = $derived(caps?.privileges ?? null);
+  const mode = $derived(tlsModeOf(connection));
+  const provider = $derived(providerLabel(connection.cloud_provider));
+  const sleepy = $derived(connection.status === "sleeping" || connection.status === "unreachable");
+  const locale = $derived(getLocale());
+  const now = createNow();
+  const lastConnected = $derived(formatRelative(connection.last_connected_at, now.current, locale));
+  /** The last Wake up answer, kept past the button, which goes once the database is awake. */
+  let woke = $state<string | null>(null);
+  const yes = (flag: boolean) => (flag ? m.conn_yes() : m.conn_no());
+</script>
+
+<PageHeader title={connection.name} lead={m.conn_overview_lead()}>
+  {#snippet actions()}
+    <div class="flex flex-wrap items-start gap-2">
+      {#if sleepy && allowed("connections.ping")}
+        <WakeButton
+          workspaceId={data.workspaceId}
+          connectionId={connection.id}
+          onresult={(text) => (woke = text)}
+        />
+      {/if}
+      {#if woke}
+        <p role="status" class="text-xs text-text-secondary" data-testid="wake-result">{woke}</p>
+      {/if}
+      {#if allowed("connections.refresh")}
+        <RefreshButton workspaceId={data.workspaceId} connectionId={connection.id} />
+      {/if}
+    </div>
+  {/snippet}
+</PageHeader>
+
+<div class="flex flex-col gap-4">
+  <BaselinePanel {connection} canRetry={allowed("connections.baseline")} />
+
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <section
+      class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+      aria-labelledby="status-title"
+      data-testid="status-card"
+    >
+      <h2 id="status-title" class="font-medium">{m.conn_status_title()}</h2>
+      <div class="flex flex-wrap gap-2">
+        <StatusBadge kind="connection" value={connection.status} />
+        <StatusBadge kind="baseline" value={connection.lifecycle_state} />
+      </div>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt class="text-text-secondary">{m.conn_last_connected()}</dt>
+        <dd>
+          {#if lastConnected}
+            <time
+              datetime={connection.last_connected_at}
+              title={formatAbsolute(connection.last_connected_at, undefined, locale) ?? undefined}
+              >{lastConnected}</time
+            >
+          {:else}<Unknown />{/if}
+        </dd>
+        <dt class="text-text-secondary">{m.conn_provider()}</dt>
+        <dd>
+          <Badge variant="outline"
+            >{#if provider}{provider}{:else}<Unknown />{/if}</Badge
+          >
+        </dd>
+        <dt class="text-text-secondary">{m.conn_version()}</dt>
+        <dd data-testid="pg-version">
+          {#if connection.pg_version}{connection.pg_version}{:else}<Unknown />{/if}
+        </dd>
+        <dt class="text-text-secondary">{m.conn_card_endpoint()}</dt>
+        <dd class="min-w-0 truncate font-mono text-xs leading-5">
+          {#if connection.host}{connection.host}{:else}<Unknown
+            />{/if}{#if connection.port !== null}:{connection.port}{/if}{#if connection.database}/{connection.database}{/if}
+        </dd>
+        <dt class="text-text-secondary">{m.conn_default_schema()}</dt>
+        <dd class="font-mono text-xs leading-5">{connection.default_schema}</dd>
+        <dt class="text-text-secondary">{m.conn_keep_alive()}</dt>
+        <dd data-testid="keep-alive-state">
+          {keepAliveText(keepAliveStateOf(connection, data.canKeepAlive))}
+        </dd>
+      </dl>
+      {#if caps?.pg_version_supported === false}
+        <p class={cn("rounded-lg border p-2 text-sm", TONE_CLASS.danger)}>
+          {m.conn_version_unsupported()}
+        </p>
+      {/if}
+      {#if caps?.pg_version_warning}
+        <p class={cn("rounded-lg border p-2 text-sm", TONE_CLASS.warning)}>
+          {caps.pg_version_warning}
+        </p>
+      {/if}
+    </section>
+
+    <section
+      class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+      aria-labelledby="priv-title"
+      data-testid="privileges-card"
+    >
+      <h2 id="priv-title" class="font-medium">{m.conn_privileges_title()}</h2>
+      {#if privileges}
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt class="text-text-secondary">{m.conn_role()}</dt>
+          <dd class="font-mono text-xs leading-5">{privileges.current_role}</dd>
+          <dt class="text-text-secondary">{m.conn_priv_write()}</dt>
+          <dd data-testid="priv-write">{yes(!privileges.is_read_only)}</dd>
+          <dt class="text-text-secondary">{m.conn_priv_schema()}</dt>
+          <dd>{yes(privileges.can_create_schema)}</dd>
+          <dt class="text-text-secondary">{m.conn_priv_extensions()}</dt>
+          <dd>{yes(privileges.can_manage_extensions)}</dd>
+          <dt class="text-text-secondary">{m.conn_priv_stats()}</dt>
+          <dd>{yes(privileges.can_read_stats)}</dd>
+        </dl>
+        {#if privileges.is_read_only}
+          <p class={cn("rounded-lg border p-2 text-sm", TONE_CLASS.warning)}>
+            {m.conn_read_only_warning()}
+          </p>
+        {/if}
+        {#if privileges.privilege_warnings.length > 0}
+          <ul class="list-disc ps-5 text-sm text-text-secondary">
+            {#each privileges.privilege_warnings as warning, i (i)}<li>{warning}</li>{/each}
+          </ul>
+        {/if}
+      {:else}
+        <p class={cn("rounded-lg border p-2 text-sm", TONE_CLASS.warning)}>
+          {m.conn_privileges_unknown()}
+        </p>
+      {/if}
+    </section>
+
+    <section
+      class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+      aria-labelledby="tls-title"
+      data-testid="tls-card"
+    >
+      <h2 id="tls-title" class="font-medium">{m.conn_tls_title()}</h2>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt class="text-text-secondary">{m.conn_tls_mode()}</dt>
+        <dd data-testid="tls-mode">
+          {#if mode}{sslModeLabel(mode)}
+            <span class="font-mono text-xs text-text-secondary">({mode})</span>{:else}<Unknown
+              reason={m.conn_tls_unknown()}
+            />{/if}
+        </dd>
+        <dt class="text-text-secondary">{m.conn_ca_pinned()}</dt>
+        <dd>
+          {#if connection.ca_bundle_fingerprint}
+            <Fingerprint value={connection.ca_bundle_fingerprint} />
+          {:else}{m.conn_ca_not_pinned()}{/if}
+        </dd>
+      </dl>
+      {#if caps?.ssl_advisory}
+        <SslAdvisoryBanner advisory={caps.ssl_advisory} />
+      {/if}
+    </section>
+
+    <section
+      class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+      aria-labelledby="ext-title"
+      data-testid="extensions-card"
+    >
+      <h2 id="ext-title" class="font-medium">{m.conn_extensions_title()}</h2>
+      {#if caps && caps.extensions.length > 0}
+        <ul class="flex flex-wrap gap-2">
+          {#each caps.extensions as ext (ext.name)}
+            <li>
+              <Badge variant="outline" class="gap-1">
+                <PuzzleIcon aria-hidden="true" />{ext.name}
+                {#if ext.installed_version}<span class="text-text-secondary"
+                    >{ext.installed_version}</span
+                  >{/if}
+              </Badge>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="text-sm text-text-secondary">{m.conn_extensions_none()}</p>
+      {/if}
+    </section>
+  </div>
+</div>

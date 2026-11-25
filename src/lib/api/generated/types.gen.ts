@@ -10147,7 +10147,18 @@ export type ConnectionBaselineState = {
   /**
    * Last Error Code
    */
-  last_error_code?: string | null;
+  last_error_code?:
+    | "INTROSPECTION_TIMEOUT"
+    | "INTROSPECTION_UNAVAILABLE"
+    | "TARGET_SCHEMA_MISSING"
+    | "INTROSPECTION_INCOMPLETE"
+    | "INTROSPECTION_INCONSISTENT"
+    | "MISSING_EXPLICIT_BASELINE_MARKER"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "CONNECTION_NOT_FOUND"
+    | "UNCLASSIFIED"
+    | null;
   lifecycle_state: ConnectionLifecycleState;
   /**
    * Migration Id
@@ -10452,6 +10463,103 @@ export type ConnectionDeletedAuditEntry = {
 };
 
 /**
+ * ConnectionErrorDetail
+ *
+ * ``detail`` of a connection refusal.
+ */
+export type ConnectionErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "CONNECTION_CONFLICT"
+    | "CA_BUNDLE_TOO_LARGE"
+    | "SSL_MODE_UNSPECIFIED"
+    | "SSL_MODE_INVALID_ACKNOWLEDGMENT"
+    | "SSL_MODE_SWITCH_REFUSED"
+    | "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED"
+    | "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED"
+    | "CA_BUNDLE_INVALID_PEM"
+    | "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE"
+    | "CA_BUNDLE_REJECTED"
+    | "CA_BUNDLE_REMOVAL_REFUSED"
+    | "CONNECTION_TEST_FAILED"
+    | "CONNECTION_UPDATE_INVALID"
+    | "CONNECTION_URL_REJECTED"
+    | "CONNECTION_URL_IDENTITY_MISMATCH"
+    | "CONNECTION_UNREACHABLE";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Only on SSL_MODE_UNSPECIFIED and SSL_MODE_INVALID_ACKNOWLEDGMENT: the mode to re-submit with.
+   */
+  recommended_sslmode?: SslMode | null;
+};
+
+/**
+ * ConnectionErrorEnvelope
+ *
+ * The standard error body for every other failure on these routes, such as request
+ * validation. ``detail`` is an array of field errors for validation failures.
+ */
+export type ConnectionErrorEnvelope = {
+  /**
+   * Code
+   */
+  code: string;
+  detail?: JsonValue;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
+ * ConnectionErrorResponse
+ *
+ * Body of a connection refusal. ``code`` repeats ``detail.code``.
+ */
+export type ConnectionErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "CONNECTION_CONFLICT"
+    | "CA_BUNDLE_TOO_LARGE"
+    | "SSL_MODE_UNSPECIFIED"
+    | "SSL_MODE_INVALID_ACKNOWLEDGMENT"
+    | "SSL_MODE_SWITCH_REFUSED"
+    | "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED"
+    | "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED"
+    | "CA_BUNDLE_INVALID_PEM"
+    | "CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE"
+    | "CA_BUNDLE_REJECTED"
+    | "CA_BUNDLE_REMOVAL_REFUSED"
+    | "CONNECTION_TEST_FAILED"
+    | "CONNECTION_UPDATE_INVALID"
+    | "CONNECTION_URL_REJECTED"
+    | "CONNECTION_URL_IDENTITY_MISMATCH"
+    | "CONNECTION_UNREACHABLE";
+  detail: ConnectionErrorDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * ConnectionLifecycleChangedEvent
  *
  * A connection's status or lifecycle state changed. ``entity_id`` is the connection id. Refetch it.
@@ -10566,6 +10674,7 @@ export type ConnectionResponse = {
    * Slug
    */
   slug: string;
+  ssl_mode: SslMode | null;
   status: ConnectionStatus;
   /**
    * Workspace Id
@@ -10854,6 +10963,10 @@ export type CreateConnectionRequest = {
    * Explicit acknowledgment of the sslmode when the URL omits it.
    */
   acknowledged_sslmode?: string | null;
+  /**
+   * Ca Bundle Pem
+   */
+  ca_bundle_pem?: string | null;
   /**
    * Default Schema
    */
@@ -23540,6 +23653,12 @@ export type PlanLimits = {
    */
   can_emergency_force_rewind: boolean;
   /**
+   * Can Keep Alive
+   *
+   * True when the plan allows 24/7 background keep-alive pings on a connection.
+   */
+  can_keep_alive: boolean;
+  /**
    * Can Require Approvals
    */
   can_require_approvals: boolean;
@@ -24351,6 +24470,10 @@ export type ProductLimitResponse = {
    * Can Emergency Force Rewind
    */
   can_emergency_force_rewind?: boolean | null;
+  /**
+   * Can Keep Alive
+   */
+  can_keep_alive?: boolean | null;
   /**
    * Can Require Approvals
    */
@@ -35680,6 +35803,10 @@ export type TempUserCreatedDiff = {
  */
 export type TestConnectionRequest = {
   /**
+   * Ca Bundle Pem
+   */
+  ca_bundle_pem?: string | null;
+  /**
    * Url
    *
    * PostgreSQL connection URL
@@ -35713,7 +35840,7 @@ export type TestConnectionResponse = {
   /**
    * Error Code
    */
-  error_code?: string | null;
+  error_code?: "SSL_VERIFY_FULL_FAILED" | null;
   /**
    * Host
    */
@@ -46011,9 +46138,23 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 409 Create Connection Api V1 Connections Post
+   *
+   * CONNECTION_CONFLICT (ConnectionErrorResponse): the name, slug or database endpoint is already in use.
    */
-  422: HttpValidationError;
+  409: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 413 Create Connection Api V1 Connections Post
+   *
+   * CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.
+   */
+  413: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Create Connection Api V1 Connections Post
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -46093,9 +46234,17 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 413 Test Connection Api V1 Connections Test Post
+   *
+   * CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.
    */
-  422: HttpValidationError;
+  413: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Test Connection Api V1 Connections Test Post
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -46138,6 +46287,12 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Connection Api V1 Connections  Connection Id  Delete
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Validation Error
    */
@@ -46184,6 +46339,12 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Connection Api V1 Connections  Connection Id  Get
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Validation Error
    */
@@ -46235,9 +46396,23 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 404 Update Connection Api V1 Connections  Connection Id  Patch
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
    */
-  422: HttpValidationError;
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 409 Update Connection Api V1 Connections  Connection Id  Patch
+   *
+   * CONNECTION_CONFLICT (ConnectionErrorResponse): the name, slug or database endpoint is already in use.
+   */
+  409: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Update Connection Api V1 Connections  Connection Id  Patch
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -46284,6 +46459,12 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Reonboard Connection Baseline Api V1 Connections  Connection Id  Baseline Reonboard Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Validation Error
    */
@@ -46332,6 +46513,12 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Retry Connection Baseline Api V1 Connections  Connection Id  Baseline Retry Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46378,9 +46565,17 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 404 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
    */
-  422: HttpValidationError;
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -46428,9 +46623,23 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 404 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
    */
-  422: HttpValidationError;
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 413 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
+   *
+   * CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit.
+   */
+  413: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -46473,6 +46682,12 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Connection Presence Heartbeat Api V1 Connections  Connection Id  Heartbeat Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Validation Error
    */
@@ -46520,6 +46735,12 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Ping Connection Api V1 Connections  Connection Id  Ping Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -46565,6 +46786,12 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Refresh Connection Api V1 Connections  Connection Id  Refresh Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
+   */
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Validation Error
    */
@@ -46616,13 +46843,27 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 404 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
+   *
+   * CONNECTION_NOT_FOUND (ConnectionErrorResponse).
    */
-  422: HttpValidationError;
+  404: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * Response 422 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
+   *
+   * A TLS, CA-bundle, workspace-policy or test refusal (ConnectionErrorResponse), or request validation (ConnectionErrorEnvelope).
+   */
+  422: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
+   *
+   * CONNECTION_URL_IDENTITY_MISMATCH (ConnectionErrorResponse): a bug, not a user error.
+   */
+  500: ConnectionErrorResponse | ConnectionErrorEnvelope;
 };
 
 export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostError =

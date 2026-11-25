@@ -77,7 +77,12 @@ export const ACTIONS = {
   // the authorization matrix in src/docs/api/connections.md, which the plan does not tabulate
   "connections.read": read("viewer", { guest: true }),
   "connections.create": write("viewer", { limit: "connections" }),
+  // POST /{id}/ping and /refresh: any member, a guest is refused (authorization matrix, D7)
+  "connections.ping": write("viewer"),
+  "connections.refresh": write("viewer"),
+  // PATCH and POST /{id}/ssl-mode
   "connections.edit": write("editor"),
+  // POST /{id}/baseline/retry and /baseline/reonboard
   "connections.baseline": write("admin"),
   "connections.delete": write("admin"),
   "connections.ca_bundle": write("owner"),

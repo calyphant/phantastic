@@ -252,6 +252,7 @@ export const teamLimits: LimitsResponse = {
     can_rewind: true,
     can_run_shadow_restore: true,
     can_run_simulation_dry_run: "reversible_only",
+    can_keep_alive: true,
     can_schedule_backups: true,
     connections: 10,
     contact_sales: false,

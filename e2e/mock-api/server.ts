@@ -1,9 +1,11 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { getResponse } from "msw";
 import { handlers } from "./handlers.ts";
+import { acceptUpgrade } from "./socket-hub.ts";
 
-// A Node HTTP server that answers like the backend, from the msw handlers. Playwright starts it
-// before the app (see `playwright.config.ts`) and the build's `VITE_API_URL` points here.
+// A Node HTTP server that answers like the backend, from the msw handlers, and takes the workspace
+// socket's upgrade (`socket-hub.ts`). Playwright starts it before the app (see
+// `playwright.config.ts`) and the build's `VITE_API_URL` points here.
 
 const PORT = Number(process.env.MOCK_API_PORT ?? 4174);
 
@@ -25,7 +27,21 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
 
 const LOG = process.env.MOCK_LOG === "1";
 
-createServer(async (incoming, outgoing) => {
+/** The workspace a socket token is scoped to, or `null` for one the backend would refuse. */
+function workspaceOf(token: string): string | null {
+  try {
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as {
+      workspace_id?: unknown;
+      exp?: unknown;
+    };
+    const live = typeof claims.exp === "number" && claims.exp * 1000 > Date.now();
+    return live && typeof claims.workspace_id === "string" ? claims.workspace_id : null;
+  } catch {
+    return null;
+  }
+}
+
+const server = createServer(async (incoming, outgoing) => {
   if (LOG) console.log(`${Date.now()} ${incoming.method} ${incoming.url}`);
   try {
     const response =
@@ -37,4 +53,9 @@ createServer(async (incoming, outgoing) => {
     outgoing.writeHead(500, { "content-type": "application/json" });
     outgoing.end(JSON.stringify({ code: "mock_error", error: String(error) }));
   }
-}).listen(PORT, () => console.log(`mock API on http://localhost:${PORT}`));
+});
+server.on("upgrade", (incoming, socket) => {
+  if (LOG) console.log(`${Date.now()} UPGRADE ${incoming.url?.replace(/token=[^&]*/, "token=…")}`);
+  if (!acceptUpgrade(incoming, socket, workspaceOf)) socket.destroy();
+});
+server.listen(PORT, () => console.log(`mock API on http://localhost:${PORT}`));
