@@ -1,28 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import { expectAxeClean, expectNoSidewaysScroll } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
 
 // The shell at the three widths the plan names (task 99, restored in Phase 1 task 30) on the
 // account area's real pages: a rail on a wide screen, a drawer at tablet width and below, no
 // sideways scroll, and axe clean. The connection sidebar and its phone-width sheet are in
 // connections.e2e.ts (Phase 3 task 16).
-
-async function expectNoSidewaysScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-}
-
-async function expectAxeClean(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  const found = violations.flatMap((violation) =>
-    violation.nodes.map(
-      (node) => `${violation.id}: ${node.target.join(" ")}: ${node.failureSummary ?? ""}`
-    )
-  );
-  expect(found).toEqual([]);
-}
 
 test.beforeEach(async ({ request }) => resetMock(request));
 

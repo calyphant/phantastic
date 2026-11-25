@@ -234,21 +234,37 @@ describe("c/[connectionId] guard", () => {
     expect(jar.get("notice")).toBe("connection_not_found");
   });
 
-  it("returns the connection it read with the workspace token", async () => {
-    const seen: (string | null)[] = [];
+  it("returns the connection and the plan's keep-alive, read with the workspace token", async () => {
+    const seen: string[] = [];
     const { event: e } = event({
       path: `/w/${WS}/c/${CONN}`,
       params,
       cookies,
-      backend: (_path, auth) => {
-        seen.push(auth);
-        return json(200, { id: CONN, name: "main" });
+      backend: (path, auth) => {
+        seen.push(`${path} ${auth}`);
+        return path.includes("/billing/limits/")
+          ? json(200, { tier: "team", limits: { can_keep_alive: false } })
+          : json(200, { id: CONN, name: "main" });
       },
     });
     expect(await outcome(() => connectionLoad(e))).toMatchObject({
-      data: { connection: { id: CONN } },
+      data: { connection: { id: CONN }, canKeepAlive: false, tier: "team" },
     });
-    expect(seen).toEqual([`Bearer ${wsToken}`]);
+    expect(seen.every((line) => line.endsWith(`Bearer ${wsToken}`))).toBe(true);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("leaves keep-alive unknown when the limits cannot be read", async () => {
+    const { event: e } = event({
+      path: `/w/${WS}/c/${CONN}`,
+      params,
+      cookies,
+      backend: (path) =>
+        path.includes("/billing/limits/") ? json(503, {}) : json(200, { id: CONN, name: "main" }),
+    });
+    expect(await outcome(() => connectionLoad(e))).toMatchObject({
+      data: { connection: { id: CONN }, canKeepAlive: null, tier: null },
+    });
   });
 });
 
