@@ -1,6 +1,7 @@
 import { isApiError, type ConnectionErrorResponse } from "#lib/api/index.ts";
 import type { AreaMessages } from "#lib/features/errors/messages.ts";
 import { errorText, presentError, type PresentOptions } from "#lib/features/errors/present.ts";
+import { reportSwallowed } from "#lib/features/errors/report.ts";
 import { m } from "#paraglide/messages.js";
 
 // The connection routes' coded answers (task 6, D2, D18). The map covers the closed `code` enum of
@@ -75,13 +76,60 @@ export const isReported = (error: unknown): boolean => {
 };
 
 /**
- * The undeclared `500` of a host that is invalid or blocked for SSRF (D18): no code the schema
- * names. It is about the URL, so the form shows it on the URL field.
+ * The connection calls the console makes. The ones in `TESTS_HOST` run `test_connection`, whose
+ * pre-connect URL parse and SSRF check are the only source of an uncoded `500` the domain doc
+ * names (`connections.md`, "No 500-class code"). Everywhere else an uncoded `500` is a server
+ * failure, never the user's host.
  */
-export const isBlockedHost = (error: unknown): boolean =>
+export type ConnectionOperation =
+  | "test"
+  | "create"
+  | "refresh"
+  | "switch-ssl-mode"
+  | "upload-ca-bundle"
+  | "remove-ca-bundle"
+  | "update"
+  | "delete"
+  | "reonboard"
+  | "retry-baseline"
+  | "ping";
+
+const TESTS_HOST: ReadonlySet<ConnectionOperation> = new Set([
+  "test",
+  "create",
+  "refresh",
+  "switch-ssl-mode",
+  "upload-ca-bundle",
+]);
+
+const isUncoded500 = (error: unknown): boolean =>
+  isApiError(error) && error.status === 500 && connectionCode(error) === null;
+
+/**
+ * An invalid or SSRF-blocked host (D18): `CONNECTION_URL_REJECTED`, or the uncoded `500` of a
+ * call that runs the connection test. It is about the URL, so the form shows it on the URL field.
+ */
+export const isBlockedHost = (error: unknown, operation: ConnectionOperation): boolean =>
   isApiError(error) &&
-  ((error.status === 500 && connectionCode(error) === null) ||
-    error.code === "CONNECTION_URL_REJECTED");
+  (error.code === "CONNECTION_URL_REJECTED" || (TESTS_HOST.has(operation) && isUncoded500(error)));
+
+/**
+ * Whether a failure is one support must hear about: a code that means a bug or a broken record,
+ * or a 5xx that is not the blocked host (C47).
+ */
+export const isReportable = (error: unknown, operation: ConnectionOperation): boolean =>
+  isReported(error) ||
+  (isApiError(error) && error.status >= 500 && !isBlockedHost(error, operation));
+
+/**
+ * Send a reportable failure to error reporting, once, from the catch that handled it. Returns
+ * whether it was sent, so a screen says "noted for support" only when it was.
+ */
+export function reportConnectionError(error: unknown, operation: ConnectionOperation): boolean {
+  if (!isReportable(error, operation)) return false;
+  reportSwallowed(error, { area: "connections", action: operation });
+  return true;
+}
 
 /**
  * One line for a failed connection call: the code's words, with the server's reason after them
@@ -89,10 +137,11 @@ export const isBlockedHost = (error: unknown): boolean =>
  */
 export function connectionErrorText(
   error: unknown,
+  operation: ConnectionOperation,
   options: PresentOptions = { operation: "mutation" }
 ): string {
   const code = connectionCode(error);
-  if (isBlockedHost(error)) return m.conn_error_url_rejected();
+  if (isBlockedHost(error, operation)) return m.conn_error_url_rejected();
   if (code) {
     const message = CODES[code]();
     const reason = connectionReason(error);

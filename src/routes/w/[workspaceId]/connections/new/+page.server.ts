@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ locals, parent, params, cookies }) 
   const ctx: AccessContext = { role, guest, limitsReached: reached };
   if (!can("connections.create", ctx).allowed) away(cookies, list, "connection_limit_reached");
   return {
-    owner: role === "owner",
+    owner: can("connections.ca_bundle", ctx).allowed,
     defaultSchema: (schema.ok ? schema.data.default_schema : null) ?? "public",
     canKeepAlive: limits.ok ? limits.data.limits.can_keep_alive : null,
     tier: limits.ok ? limits.data.tier : null,

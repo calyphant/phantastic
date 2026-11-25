@@ -19,7 +19,7 @@
   import { m } from "#paraglide/messages.js";
   import Fingerprint from "../Fingerprint.svelte";
   import { sslModeLabel, tlsModeOf } from "../labels.ts";
-  import { connectionCode, connectionErrorText, isReported } from "../messages.ts";
+  import { connectionCode, connectionErrorText, reportConnectionError } from "../messages.ts";
   import SslAdvisoryBanner from "../SslAdvisoryBanner.svelte";
   import { storeConnection } from "./store.ts";
 
@@ -73,8 +73,10 @@
       toast.success(m.conn_tls_switched({ mode: sslModeLabel(target) ?? target }));
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
+      // "Noted for support" is shown only for what was actually sent (C47).
+      const reported = reportConnectionError(error, "switch-ssl-mode");
       const code = connectionCode(error);
-      const text = connectionErrorText(error);
+      const text = connectionErrorText(error, "switch-ssl-mode");
       problem = {
         text,
         kind:
@@ -84,7 +86,7 @@
               ? "pinning"
               : code === "SSL_MODE_SWITCH_REFUSED"
                 ? "refused"
-                : isReported(error) || (isApiError(error) && error.status >= 500)
+                : reported
                   ? "reported"
                   : "other",
       };
@@ -94,7 +96,11 @@
 
   function choose(target: Switchable) {
     if (target === "verify-full") void run(target).catch(() => {});
-    else confirming = target;
+    else {
+      // The dialog starts clean: the last attempt's failure is not this one's (C12).
+      problem = null;
+      confirming = target;
+    }
   }
 
   const weakerConsequence = (target: Switchable | null) =>
@@ -202,11 +208,15 @@
   consequence={weakerConsequence(confirming)}
   confirmLabel={m.conn_tls_switch_to({ mode: confirming ?? "" })}
   cancellable={false}
+  confirmDisabled={wait.waiting}
   onConfirm={async () => {
     if (!confirming) return;
     await run(confirming);
     confirming = null;
   }}
 >
-  {#if problem}<p role="alert" class="text-sm text-destructive">{problem.text}</p>{/if}
+  {#if problem}<p role="alert" class="text-sm text-destructive">
+      {problem.text}
+      {#if wait.waiting}{m.conn_wait({ seconds: wait.seconds })}{/if}
+    </p>{/if}
 </ConfirmDialog>

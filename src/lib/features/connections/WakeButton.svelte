@@ -8,7 +8,7 @@
   import { createWait } from "#lib/features/workspace/retry-after.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import { connectionsKeys } from "./keys.ts";
-  import { connectionErrorText } from "./messages.ts";
+  import { connectionErrorText, reportConnectionError } from "./messages.ts";
 
   // Wake up (D14): one ping, one flight. `success: false` is the database's answer, not an error,
   // so both outcomes show the server's `message` and refetch the connection, whose status the
@@ -49,7 +49,8 @@
       result = { ok: answer.success, text: answer.message };
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
-      result = { ok: false, text: connectionErrorText(error) };
+      reportConnectionError(error, "ping");
+      result = { ok: false, text: connectionErrorText(error, "ping") };
     }
     onresult?.(result.text);
     await Promise.all([

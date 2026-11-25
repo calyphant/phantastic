@@ -7,8 +7,15 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
   import { formatAbsolute, formatRelative } from "#lib/domain/format/time.ts";
+  import { createNow } from "#lib/features/clock/now.svelte.ts";
   import Fingerprint from "#lib/features/connections/Fingerprint.svelte";
-  import { providerLabel, sslModeLabel, tlsModeOf } from "#lib/features/connections/labels.ts";
+  import {
+    keepAliveStateOf,
+    keepAliveText,
+    providerLabel,
+    sslModeLabel,
+    tlsModeOf,
+  } from "#lib/features/connections/labels.ts";
   import BaselinePanel from "#lib/features/connections/overview/BaselinePanel.svelte";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import RefreshButton from "#lib/features/connections/overview/RefreshButton.svelte";
@@ -43,8 +50,8 @@
   const provider = $derived(providerLabel(connection.cloud_provider));
   const sleepy = $derived(connection.status === "sleeping" || connection.status === "unreachable");
   const locale = $derived(getLocale());
-  const now = Date.now();
-  const lastConnected = $derived(formatRelative(connection.last_connected_at, now, locale));
+  const now = createNow();
+  const lastConnected = $derived(formatRelative(connection.last_connected_at, now.current, locale));
   /** The last Wake up answer, kept past the button, which goes once the database is awake. */
   let woke = $state<string | null>(null);
   const yes = (flag: boolean) => (flag ? m.conn_yes() : m.conn_no());
@@ -114,11 +121,7 @@
         <dd class="font-mono text-xs leading-5">{connection.default_schema}</dd>
         <dt class="text-text-secondary">{m.conn_keep_alive()}</dt>
         <dd data-testid="keep-alive-state">
-          {connection.keep_alive_enabled
-            ? m.conn_keep_alive_on({
-                minutes: Math.round(connection.keep_alive_interval_seconds / 60),
-              })
-            : m.conn_keep_alive_off()}
+          {keepAliveText(keepAliveStateOf(connection, data.canKeepAlive))}
         </dd>
       </dl>
       {#if caps?.pg_version_supported === false}

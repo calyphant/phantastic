@@ -8,7 +8,7 @@
   import { createWait } from "#lib/features/workspace/retry-after.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import { connectionsKeys } from "../keys.ts";
-  import { connectionErrorText } from "../messages.ts";
+  import { connectionErrorText, reportConnectionError } from "../messages.ts";
 
   // Refresh (task 28): re-tests and stores fresh metadata. Always a `200`; an answer whose
   // `status` is `unreachable` says the database could not be reached (connections.md).
@@ -38,7 +38,8 @@
           : { ok: true, text: m.conn_refresh_done() };
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
-      note = { ok: false, text: connectionErrorText(error) };
+      reportConnectionError(error, "refresh");
+      note = { ok: false, text: connectionErrorText(error, "refresh") };
     }
   }
 </script>

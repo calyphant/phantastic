@@ -20,7 +20,7 @@
   import { m } from "#paraglide/messages.js";
   import { connectionsKeys } from "../keys.ts";
   import { baselineErrorLabel } from "../labels.ts";
-  import { connectionErrorText } from "../messages.ts";
+  import { connectionErrorText, reportConnectionError } from "../messages.ts";
 
   // The baseline (tasks 26 and 27, D9, D11). While it is in flight the socket's
   // `connection_lifecycle_changed` refetches the connection; this poll is only the fallback, every
@@ -45,22 +45,22 @@
   );
 
   // One poll per connection, started only while a baseline is in flight, stopped the moment the
-  // query reads ready or failed, and on destroy (the effect's teardown).
+  // query reads ready or failed, and on destroy (the effect's teardown). The effect reads only
+  // these primitives: every read the poll stores is a new `connection` object, and an effect keyed
+  // on the object would restart the poll, and its 2-minute deadline, on each one (C16).
+  const workspaceId = $derived(connection.workspace_id);
+  const connectionId = $derived(connection.id);
   let poll = $state<Poll<ConnectionResponse> | null>(null);
   $effect(() => {
     if (!inFlight) return;
-    const workspaceId = connection.workspace_id;
-    const connectionId = connection.id;
-    const next = createPoll(
-      (signal) => getConnection(browserClient(workspace(workspaceId)), connectionId, signal),
-      {
-        intervalMs: POLL_MS,
-        deadlineMs: DEADLINE_MS,
-        isDone: (value) =>
-          value.lifecycle_state === "ready" ||
-          value.baseline_state.last_attempt_status === "failed",
-      }
-    );
+    const ws = workspaceId;
+    const id = connectionId;
+    const next = createPoll((signal) => getConnection(browserClient(workspace(ws)), id, signal), {
+      intervalMs: POLL_MS,
+      deadlineMs: DEADLINE_MS,
+      isDone: (value) =>
+        value.lifecycle_state === "ready" || value.baseline_state.last_attempt_status === "failed",
+    });
     poll = next;
     const stop = next.start();
     return () => {
@@ -90,7 +90,8 @@
       });
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
-      problem = connectionErrorText(error);
+      reportConnectionError(error, "retry-baseline");
+      problem = connectionErrorText(error, "retry-baseline");
     }
   }
 </script>

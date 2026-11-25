@@ -6,9 +6,9 @@
   import { isSslMode, sslModeLabel } from "../labels.ts";
 
   // `SSL_VERIFY_FULL_FAILED` (task 20, D4): each choice is a fresh, explicit test. The fallbacks
-  // are the server's `available_fallbacks`, `require` last and quieter; an unknown one still works
-  // under its raw name, since the server named it. "Add a CA bundle" is the owner's; anyone else is
-  // told to ask the owner.
+  // are the server's `available_fallbacks`, `require` last and quieter. A mode this build does not
+  // know is left out: it could not be written into the URL, so a button for it would do nothing
+  // (C24). "Add a CA bundle" is the owner's; anyone else is told to ask the owner.
 
   let {
     fallbacks,
@@ -35,9 +35,11 @@
   let adding = $state(false);
 
   const ordered = $derived(
-    [...new Set(fallbacks)].sort((a, b) => Number(a === "require") - Number(b === "require"))
+    [...new Set(fallbacks)]
+      .filter(isSslMode)
+      .sort((a, b) => Number(a === "require") - Number(b === "require"))
   );
-  const explain = (mode: string) =>
+  const explain = (mode: SslMode) =>
     mode === "verify-ca"
       ? m.conn_fallback_verify_ca()
       : mode === "require"
@@ -47,22 +49,24 @@
 
 <div class="flex flex-col gap-3 border-t pt-3" data-testid="tls-fallback">
   <p class="text-sm font-medium">{m.conn_fallback_title()}</p>
-  <ul class="flex flex-col gap-2">
-    {#each ordered as mode (mode)}
-      <li class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-        <Button
-          size="sm"
-          variant={mode === "require" ? "ghost" : "outline"}
-          disabled={busy}
-          onclick={() => isSslMode(mode) && onfallback(mode)}
-          data-testid="fallback-{mode}"
-        >
-          {m.conn_fallback_retry({ mode: (isSslMode(mode) && sslModeLabel(mode)) || mode })}
-        </Button>
-        <span class="text-xs text-text-secondary">{explain(mode)}</span>
-      </li>
-    {/each}
-  </ul>
+  {#if ordered.length > 0}
+    <ul class="flex flex-col gap-2">
+      {#each ordered as mode (mode)}
+        <li class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <Button
+            size="sm"
+            variant={mode === "require" ? "ghost" : "outline"}
+            disabled={busy}
+            onclick={() => onfallback(mode)}
+            data-testid="fallback-{mode}"
+          >
+            {m.conn_fallback_retry({ mode: sslModeLabel(mode) ?? mode })}
+          </Button>
+          <span class="text-xs text-text-secondary">{explain(mode)}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if caSupported}
     {#if owner}
       {#if !adding}

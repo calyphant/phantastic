@@ -18,9 +18,18 @@ export async function storeConnection(queryClient: QueryClient, next: Connection
   ]);
 }
 
-/** Read the connection again, for an answer whose body is not to be trusted (D9). */
-export const refetchConnection = (queryClient: QueryClient, connection: ConnectionResponse) =>
-  queryClient.fetchQuery({
+/**
+ * Read the connection again, for an answer whose body is not to be trusted or carries no
+ * connection (D9), then store it so the list and the board follow too.
+ */
+export async function refetchConnection(
+  queryClient: QueryClient,
+  connection: ConnectionResponse
+): Promise<ConnectionResponse> {
+  const fresh = await queryClient.fetchQuery({
     ...connectionDetailQuery(connection.workspace_id, connection.id),
     staleTime: 0,
   });
+  await storeConnection(queryClient, fresh);
+  return fresh;
+}

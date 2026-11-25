@@ -17,7 +17,7 @@
   import { m } from "#paraglide/messages.js";
   import CaFileField from "../CaFileField.svelte";
   import Fingerprint from "../Fingerprint.svelte";
-  import { connectionCode, connectionErrorText } from "../messages.ts";
+  import { connectionCode, connectionErrorText, reportConnectionError } from "../messages.ts";
   import { refetchConnection } from "./store.ts";
 
   // The connection's own CA bundle (task 34), the owner's. The file is size-checked before it is
@@ -59,8 +59,9 @@
     } catch (error) {
       // The PEM is dropped whatever the answer; a retry reads the file again.
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
+      reportConnectionError(error, "upload-ca-bundle");
       const code = connectionCode(error);
-      const text = connectionErrorText(error);
+      const text = connectionErrorText(error, "upload-ca-bundle");
       if (
         code === "CA_BUNDLE_INVALID_PEM" ||
         code === "CA_BUNDLE_TOO_LARGE" ||
@@ -73,6 +74,12 @@
     }
   }
 
+  // A new attempt starts clean: the last attempt's failure is not this one's (C12).
+  function ask() {
+    removeProblem = null;
+    open = true;
+  }
+
   async function remove() {
     removeProblem = null;
     try {
@@ -80,10 +87,12 @@
       await refetchConnection(queryClient, connection);
       toast.success(m.conn_ca_removed());
     } catch (error) {
+      if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
+      reportConnectionError(error, "remove-ca-bundle");
       removeProblem =
         connectionCode(error) === "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED"
           ? m.conn_ca_remove_policy()
-          : connectionErrorText(error);
+          : connectionErrorText(error, "remove-ca-bundle");
       throw error;
     }
   }
@@ -117,7 +126,7 @@
   </div>
   {#snippet footer()}
     {#if connection.ca_bundle_fingerprint}
-      <Button variant="outline" onclick={() => (open = true)} data-testid="ca-remove"
+      <Button variant="outline" onclick={ask} disabled={wait.waiting} data-testid="ca-remove"
         >{m.conn_ca_remove()}</Button
       >
     {/if}
@@ -139,6 +148,7 @@
   consequence={m.conn_ca_remove_body()}
   confirmLabel={m.conn_ca_remove()}
   cancellable={false}
+  confirmDisabled={wait.waiting}
   onConfirm={remove}
 >
   {#if removeProblem}<p
@@ -147,5 +157,6 @@
       data-testid="ca-remove-problem"
     >
       {removeProblem}
+      {#if wait.waiting}{m.conn_wait({ seconds: wait.seconds })}{/if}
     </p>{/if}
 </ConfirmDialog>

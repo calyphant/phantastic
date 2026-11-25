@@ -39,6 +39,22 @@ test("every card shows its state, newest first, with one blocker line", async ({
   await page.waitForURL(`**/w/${WS}/c/${readWriteConnection.id}`);
 });
 
+test("a card says privileges are unknown rather than read-only", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await patch(request, readWriteConnection.id, {
+    capabilities: { ...readWriteConnection.capabilities, privileges: null },
+  });
+  await page.goto(list());
+  const card = page.getByTestId("connection-card").filter({ hasText: readWriteConnection.name });
+  await expect(card.getByTestId("privileges-unknown")).toHaveText("Privileges unknown");
+  await expect(card.getByTestId("read-only")).toHaveCount(0);
+  await expect(card.getByTestId("blocker")).toHaveText("The role's privileges could not be read.");
+});
+
 test("pages past the first 100 with Load more, and never reads page one as the whole list", async ({
   page,
   request,

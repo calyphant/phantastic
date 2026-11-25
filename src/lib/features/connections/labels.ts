@@ -87,3 +87,31 @@ export function shortFingerprint(fingerprint: string): string {
   const hex = fingerprint.replace(/^sha256:/i, "").replace(/:/g, "");
   return `sha256:${hex.slice(0, 12)}`;
 }
+
+/**
+ * What keep-alive is doing for a connection (D8), read the same way on every page (C38). A plan
+ * without keep-alive keeps the stored flag but pings nothing, so that reads `paused`, never `on`.
+ * Unknown limits (`null`) leave the stored flag as the answer: the server is the gate (C7).
+ */
+export type KeepAliveState = { kind: "on"; minutes: number } | { kind: "off" } | { kind: "paused" };
+
+export function keepAliveStateOf(
+  connection: Pick<ConnectionResponse, "keep_alive_enabled" | "keep_alive_interval_seconds">,
+  canKeepAlive: boolean | null
+): KeepAliveState {
+  if (!connection.keep_alive_enabled) return { kind: "off" };
+  if (canKeepAlive === false) return { kind: "paused" };
+  return { kind: "on", minutes: Math.round(connection.keep_alive_interval_seconds / 60) };
+}
+
+/** The one line for a `KeepAliveState`. */
+export function keepAliveText(state: KeepAliveState): string {
+  switch (state.kind) {
+    case "on":
+      return m.conn_keep_alive_on({ minutes: state.minutes });
+    case "off":
+      return m.conn_keep_alive_off();
+    case "paused":
+      return m.conn_keep_alive_paused();
+  }
+}

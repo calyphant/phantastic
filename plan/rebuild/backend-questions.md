@@ -51,6 +51,8 @@ Nothing is open.
 ## Open
 
 31. **SSE event schemas**: the stream events of `POST /query/{id}/stream`, the table stream and export, and the AI streams (`meta`, `chunk`, `done`, `error` and their fields) are described only in prose. Publishing them as schemas, like the socket frames, would let the console generate and parse them instead of narrowing `unknown` by hand in each area. Until then, the SSE reader yields `data: unknown`. ([foundations.md](./foundations.md) F6)
+32. **A blocked host on the connection test** (raised in the PR #52 review): an invalid or SSRF-blocked host on `POST /connections/test` and `POST /connections` escapes as an uncoded `500` (`connections.md`, "No 500-class code"), and `openapi.json` declares no `500` on either route. `CONNECTION_URL_REJECTED` is already in the code enum: sending it as a `400` there would let the console stop reading an uncoded `500` from the routes that run the test as the user's host. Until then the console maps the uncoded `500` to the URL field on those five routes only and reports a `500` anywhere else. ([connections.md](./connections.md))
+33. **The re-onboard `409`** (raised in the PR #52 review): `connections.md` says `POST /{connection_id}/baseline/reonboard` answers `409` with the connection when the fresh baseline fails, but `openapi.json` declares 200, 400, 401, 403, 404, 422 and 429 for it. The console never reads that body; it fetches the connection again and shows `baseline_state.last_error`. Please declare the `409` and its body. ([connections.md](./connections.md))
 
 ## Answered on 2026-11-23 (b7811a9)
 

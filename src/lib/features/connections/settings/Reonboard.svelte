@@ -14,13 +14,14 @@
   import { Label } from "#lib/components/ui/label/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { m } from "#paraglide/messages.js";
-  import { connectionErrorText } from "../messages.ts";
+  import { connectionErrorText, reportConnectionError } from "../messages.ts";
   import { refetchConnection, storeConnection } from "./store.ts";
 
   // Re-onboard (task 35, D9): destroys the migration history and takes a fresh baseline. Owner
   // and admin, a written reason (8 to 2000 characters with something besides spaces), then the
-  // connection's name typed exactly. The `409` body is not in the schema, so it is never read: the
-  // connection is fetched again and its `baseline_state.last_error` says why.
+  // connection's name typed exactly. The `409` is in the domain doc but not in the schema, so its
+  // body is never read: the connection is fetched again (and stored, so the list and the board
+  // follow) and its `baseline_state.last_error` says why.
 
   let { connection }: { connection: ConnectionResponse } = $props();
 
@@ -41,6 +42,7 @@
     reasonError = valid ? null : m.conn_reonboard_reason_invalid({ min: MIN, max: MAX });
     if (!valid) return;
     problem = null;
+    failure = null;
     open = true;
   }
 
@@ -65,10 +67,11 @@
       }
       if (isApiError(error) && error.status === 422) {
         open = false;
-        reasonError = connectionErrorText(error);
+        reasonError = connectionErrorText(error, "reonboard");
         return;
       }
-      problem = connectionErrorText(error);
+      reportConnectionError(error, "reonboard");
+      problem = connectionErrorText(error, "reonboard");
       throw error;
     }
   }

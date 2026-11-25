@@ -21,6 +21,33 @@ const policy = (request: APIRequestContext, data: object) =>
 
 const confirmIn = (page: Page) => page.getByRole("alertdialog");
 
+/** Answer one browser call with a fixed status, for the answers the mock never gives. */
+const answer = (
+  page: Page,
+  path: string,
+  method: string,
+  status: number,
+  body: object,
+  headers: Record<string, string> = {}
+) =>
+  page.route(`**/api/v1${path}`, (route) =>
+    route.request().method() === method
+      ? route.fulfill({
+          status,
+          contentType: "application/json",
+          headers,
+          body: JSON.stringify(body),
+        })
+      : route.fallback()
+  );
+const codedBody = (code: string, message: string) => ({
+  code,
+  error: message,
+  detail: { code, message },
+  request_id: "e2e",
+});
+const BLOCKED = "This host cannot be reached from Calyphant.";
+
 test.beforeEach(async ({ request }) => resetMock(request));
 
 test("rename refuses a duplicate on the name field, then saves", async ({ page, signedIn }) => {
@@ -203,6 +230,197 @@ test("delete needs the exact name, then the connection leaves the list", async (
   await page.waitForURL(`**/w/${WS}/connections`);
   await expect(page.getByTestId("connection-card")).toHaveCount(2);
   await expect(page.getByText("Replica")).toHaveCount(0);
+});
+
+test("a rename saved elsewhere replaces the draft and is never sent back", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await page.goto(settings(id));
+  await expect(page.getByTestId("settings-name")).toHaveValue(readWriteConnection.name);
+  // Member B renames it; A's keep-alive save reads the record back into the shared query.
+  await patch(request, id, { name: "Renamed by B" });
+  await page.getByTestId("settings-keep-alive").click();
+  await page.getByTestId("keep-alive-save").click();
+  await expect(page.getByTestId("keep-alive-status")).toHaveText("On, every 5 min");
+  await expect(page.getByTestId("settings-name")).toHaveValue("Renamed by B");
+  await expect(page.getByTestId("settings-general-save")).toBeDisabled();
+  await expect(page.getByTestId("settings-general-overwritten")).toHaveCount(0);
+  // A changes only the schema: B's name stays.
+  await page.getByTestId("settings-schema").fill("analytics");
+  await page.getByTestId("settings-general-save").click();
+  await expect(page.getByText("Saved.").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("settings-name")).toHaveValue("Renamed by B");
+  await expect(page.getByTestId("settings-schema")).toHaveValue("analytics");
+});
+
+test("an edit replaced by a save elsewhere says so", async ({ page, request, signedIn }) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await page.goto(settings(id));
+  await page.getByTestId("settings-name").fill("Mine");
+  await patch(request, id, { name: "Theirs" });
+  await page.getByTestId("settings-keep-alive").click();
+  await page.getByTestId("keep-alive-save").click();
+  await expect(page.getByTestId("settings-name")).toHaveValue("Theirs");
+  await expect(page.getByTestId("settings-general-overwritten")).toContainText(
+    "Someone else saved a change"
+  );
+});
+
+test("a server failure on delete is not blamed on the host", async ({ page, signedIn }) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(page, `/connections/${id}`, "DELETE", 500, { detail: "Internal Server Error" });
+  await page.goto(settings(id));
+  await page.getByTestId("delete-open").click();
+  const dialog = confirmIn(page);
+  await dialog.getByRole("textbox").fill(readWriteConnection.name);
+  await dialog.getByRole("button", { name: "Delete connection" }).click();
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toHaveText("Something went wrong.");
+  await expect(alert).not.toContainText(BLOCKED);
+});
+
+test("the TLS switch's coded 500 is noted for support, and a new attempt starts clean", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(
+    page,
+    `/connections/${id}/ssl-mode`,
+    "POST",
+    500,
+    codedBody("CONNECTION_URL_IDENTITY_MISMATCH", "rewrite changed more than sslmode")
+  );
+  await page.goto(settings(id));
+  await page.getByTestId("switch-require").click();
+  await confirmIn(page).getByRole("button", { name: "Switch to require" }).click();
+  await expect(confirmIn(page).getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const problem = page.getByTestId("tls-problem");
+  await expect(problem).toHaveAttribute("data-kind", "reported");
+  await expect(problem).toContainText("noted for support");
+  await expect(problem).not.toContainText(BLOCKED);
+  await page.getByTestId("switch-require").click();
+  await expect(confirmIn(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("a 429 on the TLS switch holds the confirmation for Retry-After", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(
+    page,
+    `/connections/${id}/ssl-mode`,
+    "POST",
+    429,
+    { detail: "Too many requests" },
+    { "retry-after": "30" }
+  );
+  await page.goto(settings(id));
+  await page.getByTestId("switch-require").click();
+  const action = confirmIn(page).getByRole("button", { name: "Switch to require" });
+  await action.click();
+  await expect(confirmIn(page).getByRole("alert")).toContainText(/Try again in \d+ s\./);
+  await expect(action).toBeDisabled();
+});
+
+test("a 429 on CA removal waits out Retry-After", async ({ page, request, signedIn }) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await patch(request, id, { ca_bundle_fingerprint: "sha256:" + "ab".repeat(32) });
+  await answer(
+    page,
+    `/connections/${id}/ca-bundle`,
+    "DELETE",
+    429,
+    { detail: "Too many requests" },
+    { "retry-after": "30" }
+  );
+  await page.goto(settings(id));
+  await page.getByTestId("ca-remove").click();
+  const action = confirmIn(page).getByRole("button", { name: "Remove" });
+  await action.click();
+  await expect(confirmIn(page).getByTestId("ca-remove-problem")).toContainText(
+    /Try again in \d+ s\./
+  );
+  await expect(action).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("ca-remove")).toBeDisabled();
+});
+
+test("an oversized CA bundle the server refuses (413) lands on the file field", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(
+    page,
+    `/connections/${id}/ca-bundle`,
+    "POST",
+    413,
+    codedBody("CA_BUNDLE_TOO_LARGE", "CA bundle exceeds 32768 bytes.")
+  );
+  await page.goto(settings(id));
+  const section = page.getByTestId("ca-bundle-section");
+  await section.getByTestId("ca-file").setInputFiles(`${files}/ca.pem`);
+  await page.getByTestId("ca-upload").click();
+  await expect(section.getByTestId("ca-error")).toBeVisible();
+  await expect(page.getByTestId("ca-problem")).toHaveCount(0);
+});
+
+test("the plan's keep-alive refusal (403) offers the plans", async ({ page, signedIn }) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(page, `/connections/${id}`, "PATCH", 403, {
+    code: "ENTITLEMENT_EXCEEDED",
+    error: "Keep-alive is not available on this plan.",
+  });
+  await page.goto(settings(id));
+  await page.getByTestId("settings-keep-alive").click();
+  await page.getByTestId("keep-alive-save").click();
+  await expect(page.getByTestId("keep-alive-refused")).toContainText(
+    "Keep-alive is not part of this workspace's plan."
+  );
+});
+
+test("a role refusal (403) and a 429 on rename are worded, and the 429 holds Save", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = readWriteConnection.id;
+  await answer(page, `/connections/${id}`, "PATCH", 403, {
+    code: "INSUFFICIENT_ROLE",
+    error: "Requires editor role.",
+    detail: { code: "INSUFFICIENT_ROLE", message: "Requires editor role." },
+  });
+  await page.goto(settings(id));
+  await page.getByTestId("settings-name").fill("Renamed");
+  await page.getByTestId("settings-general-save").click();
+  await expect(page.getByTestId("settings-general-error")).toContainText(/role/);
+  await page.unroute(`**/api/v1/connections/${id}`);
+  await answer(
+    page,
+    `/connections/${id}`,
+    "PATCH",
+    429,
+    { detail: "Too many requests" },
+    { "retry-after": "30" }
+  );
+  await page.getByTestId("settings-general-save").click();
+  await expect(page.getByTestId("settings-general-error")).toContainText(/Try again in \d+ s\./);
+  await expect(page.getByTestId("settings-general-save")).toBeDisabled();
 });
 
 test("an editor gets no CA, re-onboard or delete; a viewer changes nothing", async ({

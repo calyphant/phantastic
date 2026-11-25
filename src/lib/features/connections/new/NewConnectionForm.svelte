@@ -32,7 +32,13 @@
   import CaFileField from "../CaFileField.svelte";
   import IntervalSelect from "../IntervalSelect.svelte";
   import { connectionsKeys } from "../keys.ts";
-  import { connectionCode, connectionErrorText, isBlockedHost } from "../messages.ts";
+  import {
+    connectionCode,
+    connectionErrorText,
+    isBlockedHost,
+    reportConnectionError,
+    type ConnectionOperation,
+  } from "../messages.ts";
   import SslModeChoice from "./SslModeChoice.svelte";
   import TestResult from "./TestResult.svelte";
   import TlsFallback from "./TlsFallback.svelte";
@@ -126,6 +132,18 @@
     return urlError === null;
   }
 
+  /**
+   * A CA bundle is loaded only by the verifying modes, and the server refuses the pair otherwise
+   * (`CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE`). A PEM kept from an earlier test is checked against
+   * the URL as it is now, so an edit to the URL's `sslmode` is the user's to fix, not a report.
+   */
+  function caFitsMode(sending: string | null, mode: string | null): boolean {
+    if (sending === null || mode === "verify-ca" || mode === "verify-full") return true;
+    caError = m.conn_ca_needs_verifying_mode();
+    showCa = true;
+    return false;
+  }
+
   function clearAnswers() {
     formError = null;
     caError = null;
@@ -133,13 +151,14 @@
   }
 
   /** A failure the server answered: placed on the field it is about (D2, D18). */
-  function place(error: unknown, operation: "test" | "save") {
+  function place(error: unknown, operation: Extract<ConnectionOperation, "test" | "create">) {
+    reportConnectionError(error, operation);
     if (isApiError(error) && error.status === 429) {
       wait.start(error.retryAfter);
-      formError = connectionErrorText(error);
+      formError = connectionErrorText(error, operation);
       return;
     }
-    if (isBlockedHost(error)) {
+    if (isBlockedHost(error, operation)) {
       urlError = m.conn_error_url_rejected();
       return;
     }
@@ -148,12 +167,12 @@
       case "CA_BUNDLE_TOO_LARGE":
       case "CA_BUNDLE_INVALID_PEM":
       case "CA_BUNDLE_REJECTED":
-        caError = connectionErrorText(error);
+        caError = connectionErrorText(error, operation);
         // A test's refusal shows in the fallback's own file field; a save's opens the form's.
-        if (operation === "save") showCa = true;
+        if (operation === "create") showCa = true;
         return;
       case "CONNECTION_CONFLICT":
-        nameError = connectionErrorText(error);
+        nameError = connectionErrorText(error, operation);
         return;
       case "SSL_MODE_UNSPECIFIED": {
         const detail = isApiError(error) ? error.detail : null;
@@ -173,7 +192,7 @@
         return;
     }
     if (isApiError(error) && error.status === 413) {
-      caError = connectionErrorText(error);
+      caError = connectionErrorText(error, operation);
       return;
     }
     if (isApiError(error) && error.code === "ENTITLEMENT_EXCEEDED") {
@@ -184,7 +203,7 @@
       caError = m.conn_ca_ask_owner();
       return;
     }
-    formError = connectionErrorText(error);
+    formError = connectionErrorText(error, operation);
   }
 
   async function runTest(next?: { url?: string; pem?: string | null }) {
@@ -196,6 +215,7 @@
     // A candidate PEM becomes the form's only once a test with it answers, so a refused file
     // leaves the last result (and its choices) on screen with the error beside it.
     const sent = { url, pem: next?.pem !== undefined ? next.pem : pem };
+    if (!caFitsMode(sent.pem, sslmodeOf(sent.url))) return;
     try {
       const answer = await test.submit({
         url: sent.url,
@@ -226,6 +246,7 @@
     if (busy || saveBlocked) return;
     clearAnswers();
     if (!checkFields()) return;
+    if (!caFitsMode(pem, sslmodeOf(url) ?? acknowledged ?? null)) return;
     policy = null;
     const body: CreateConnectionRequest = {
       url,
@@ -258,7 +279,7 @@
       await goto(overview);
     } catch (error) {
       if (connectionCode(error) === "SSL_MODE_INVALID_ACKNOWLEDGMENT") choice = null;
-      place(error, "save");
+      place(error, "create");
     }
   }
 

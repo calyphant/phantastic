@@ -30,7 +30,7 @@
   const sleepy = $derived(connection.status === "sleeping" || connection.status === "unreachable");
   /** The last Wake up answer, kept here because the button goes once the database is awake. */
   let woke = $state<string | null>(null);
-  const readOnly = $derived(connection.capabilities?.privileges?.is_read_only ?? true);
+  const privileges = $derived(connection.capabilities?.privileges ?? null);
 </script>
 
 <article
@@ -67,7 +67,11 @@
   <div class="flex flex-wrap items-center gap-2">
     <StatusBadge kind="connection" value={connection.status} />
     <StatusBadge kind="baseline" value={connection.lifecycle_state} />
-    {#if readOnly}
+    {#if !privileges}
+      <Badge variant="outline" data-testid="privileges-unknown"
+        >{m.conn_card_privileges_unknown()}</Badge
+      >
+    {:else if privileges.is_read_only}
       <Badge variant="outline" data-testid="read-only">{m.conn_card_read_only()}</Badge>
     {/if}
   </div>

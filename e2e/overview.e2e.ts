@@ -178,6 +178,63 @@ test("the open page keeps the database awake with a heartbeat", async ({
     .toBe(1);
 });
 
+test("the poll keeps its two-minute limit while the record changes under it", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const id = baselineRequiredConnection.id;
+  await page.clock.install();
+  await page.goto(overview(baselineRequiredConnection));
+  await expect(page.getByTestId("baseline-panel")).toHaveAttribute("data-state", "in-flight");
+  for (let minute = 0; minute < 5; minute += 1) {
+    // Each read returns a different record, as a status change or a socket refetch would.
+    await patch(request, id, {
+      last_connected_at: new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString(),
+    });
+    await page.clock.runFor(30_500);
+  }
+  await expect(page.getByTestId("baseline-notify")).toBeVisible();
+});
+
+test("a plan without keep-alive reads Paused here, as it does in settings", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await request.post(`${MOCK}/__mock/limits`, { data: { can_keep_alive: false } });
+  await patch(request, readWriteConnection.id, { keep_alive_enabled: true });
+  await page.goto(overview(readWriteConnection));
+  await expect(page.getByTestId("keep-alive-state")).toHaveText("Paused on this plan");
+  await page.goto(`${overview(readWriteConnection)}/settings`);
+  await expect(page.getByTestId("keep-alive-status")).toHaveText("Paused on this plan");
+});
+
+test("moving between a connection's pages sends no extra heartbeat", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const beats = async () => {
+    const answer = await request.get(`${MOCK}/__mock/heartbeats/${readWriteConnection.id}`);
+    return ((await answer.json()) as { count: number }).count;
+  };
+  await page.goto(overview(readWriteConnection));
+  await expect.poll(beats).toBe(1);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL(/\/settings$/);
+  await expect(page.getByTestId("tls-section")).toBeVisible();
+  await nav.getByRole("link", { name: "Overview" }).click();
+  await page.waitForURL((url) => !url.pathname.endsWith("/settings"));
+  await expect(page.getByTestId("status-card")).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await beats()).toBe(1);
+});
+
 for (const width of WIDTHS) {
   test(`the overview is axe clean with no sideways scroll at ${width} px`, async ({
     page,

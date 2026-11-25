@@ -7,11 +7,14 @@
 
   let { params, children }: LayoutProps = $props();
 
+  // `params` is a new object on every navigation, even between this connection's own pages; the
+  // strings change only when the connection does, so the heartbeat is not restarted (and does not
+  // beat again) on a move from the overview to settings.
+  const workspaceId = $derived(params.workspaceId);
+  const connectionId = $derived(params.connectionId);
+
   $effect(() => {
-    const heartbeat = createHeartbeat({
-      workspaceId: params.workspaceId,
-      connectionId: params.connectionId,
-    });
+    const heartbeat = createHeartbeat({ workspaceId, connectionId });
     return heartbeat.start();
   });
 </script>

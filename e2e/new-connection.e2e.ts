@@ -127,6 +127,62 @@ test("an owner adds a private CA in one step and its fingerprint shows on the ov
   await expectNoSecret(page);
 });
 
+test("a CA kept from a test is not sent once the URL stops verifying", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const creates: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.endsWith("/api/v1/connections"))
+      creates.push(r.url());
+  });
+  await page.goto(NEW);
+  await fill(page, url("db.private-ca.example.com"));
+  await page.getByTestId("test").click();
+  await page.getByTestId("add-ca").click();
+  await page.getByTestId("tls-fallback").getByTestId("ca-file").setInputFiles(`${files}/ca.pem`);
+  await page.getByTestId("test-with-ca").click();
+  await expect(page.getByTestId("test-result")).toHaveAttribute("data-success", "true");
+  await page.getByTestId("url").fill(url("db.private-ca.example.com", "?sslmode=require"));
+  await page.getByTestId("save").click();
+  await expect(page.getByText("A CA bundle is used only with sslmode=verify-ca")).toBeVisible();
+  await expect(page.getByTestId("form-error")).toHaveCount(0);
+  expect(creates).toHaveLength(0);
+});
+
+test("a fallback mode this build does not know gets no button", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.route("**/api/v1/connections/test", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { available_fallbacks?: string[] };
+    body.available_fallbacks = [...(body.available_fallbacks ?? []), "verify-quantum"];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(NEW);
+  await fill(page, url("db.private-ca.example.com", ""));
+  await page.getByTestId("test").click();
+  await expect(page.getByTestId("fallback-verify-ca")).toBeVisible();
+  await expect(page.getByTestId("fallback-verify-quantum")).toHaveCount(0);
+});
+
+test("a 429 on Test holds the buttons for Retry-After", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.route("**/api/v1/connections/test", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      headers: { "retry-after": "30" },
+      body: JSON.stringify({ detail: "Too many requests" }),
+    })
+  );
+  await page.goto(NEW);
+  await fill(page, url("db.example.com"));
+  await page.getByTestId("test").click();
+  await expect(page.getByTestId("form-error")).toContainText(/Try again in \d+ s/);
+  await expect(page.getByTestId("test")).toBeDisabled();
+});
+
 test("a non-owner is told to ask the owner instead of adding a CA", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(`/w/${workspaces.admin.id}/connections/new`);

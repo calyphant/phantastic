@@ -20,7 +20,9 @@
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
   import IntervalSelect from "../IntervalSelect.svelte";
-  import { connectionErrorText } from "../messages.ts";
+  import { keepAliveStateOf, keepAliveText } from "../labels.ts";
+  import { connectionErrorText, reportConnectionError } from "../messages.ts";
+  import { createDraft } from "./draft.svelte.ts";
   import { storeConnection } from "./store.ts";
 
   // Keep-alive (task 32, D8). Gated by the workspace plan's `can_keep_alive`; unknown limits leave
@@ -44,21 +46,21 @@
   const id = $props.id();
   const queryClient = useQueryClient();
   const wait = createWait();
-  // svelte-ignore state_referenced_locally
-  let enabled = $state(connection.keep_alive_enabled);
-  // svelte-ignore state_referenced_locally
-  let interval = $state(connection.keep_alive_interval_seconds);
+  // Drafts over the stored values, so another member's save is never sent back (C12).
+  const enabled = createDraft(() => connection.keep_alive_enabled);
+  const interval = createDraft(() => connection.keep_alive_interval_seconds);
+  const overwritten = $derived(enabled.overwritten || interval.overwritten);
   let problem = $state<string | null>(null);
   let refused = $state(false);
   $effect(() => () => wait.dispose());
 
-  const paused = $derived(canKeepAlive === false && connection.keep_alive_enabled);
+  const keepAlive = $derived(keepAliveStateOf(connection, canKeepAlive));
   const locked = $derived(canKeepAlive === false && !connection.keep_alive_enabled);
   const changes = $derived.by(() => {
     const body: UpdateConnectionRequest = {};
-    if (enabled !== connection.keep_alive_enabled) body.keep_alive_enabled = enabled;
-    if (interval !== connection.keep_alive_interval_seconds)
-      body.keep_alive_interval_seconds = interval;
+    if (enabled.value !== connection.keep_alive_enabled) body.keep_alive_enabled = enabled.value;
+    if (interval.value !== connection.keep_alive_interval_seconds)
+      body.keep_alive_interval_seconds = interval.value;
     return body;
   });
   const dirty = $derived(Object.keys(changes).length > 0);
@@ -76,16 +78,21 @@
     if (!canEdit || update.pending || wait.waiting || !dirty) return;
     problem = null;
     refused = false;
+    enabled.dismiss();
+    interval.dismiss();
     try {
       const next = await update.submit(changes);
-      enabled = next.keep_alive_enabled;
-      interval = next.keep_alive_interval_seconds;
+      enabled.value = next.keep_alive_enabled;
+      interval.value = next.keep_alive_interval_seconds;
       await storeConnection(queryClient, next);
       toast.success(m.conn_settings_saved());
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
       if (isApiError(error) && error.code === "ENTITLEMENT_EXCEEDED") refused = true;
-      else problem = connectionErrorText(error);
+      else {
+        reportConnectionError(error, "update");
+        problem = connectionErrorText(error, "update");
+      }
     }
   }
 </script>
@@ -93,30 +100,28 @@
 <Section title={m.conn_keep_alive()} description={m.conn_keep_alive_hint()}>
   <div class="flex flex-col gap-3" data-testid="keep-alive-section">
     <p class="text-sm" data-testid="keep-alive-status">
-      {#if paused}
+      {#if keepAlive.kind === "paused"}
         <span class={cn("rounded-md border px-2 py-0.5", TONE_CLASS.warning)}
-          >{m.conn_keep_alive_paused()}</span
+          >{keepAliveText(keepAlive)}</span
         >
-      {:else if connection.keep_alive_enabled}
-        {m.conn_keep_alive_on({ minutes: Math.round(connection.keep_alive_interval_seconds / 60) })}
       {:else}
-        {m.conn_keep_alive_off()}
+        {keepAliveText(keepAlive)}
       {/if}
     </p>
     <div class="flex items-center gap-2">
       <Switch
         id="{id}-switch"
-        bind:checked={enabled}
+        bind:checked={enabled.value}
         disabled={!canEdit || locked}
         aria-describedby="{id}-note"
         data-testid="settings-keep-alive"
       />
       <Label for="{id}-switch">{m.conn_keep_alive_label()}</Label>
     </div>
-    {#if enabled}
+    {#if enabled.value}
       <div class="flex flex-col gap-1.5">
         <Label for="{id}-interval">{m.conn_keep_alive_interval()}</Label>
-        <IntervalSelect id="{id}-interval" bind:value={interval} disabled={!canEdit} />
+        <IntervalSelect id="{id}-interval" bind:value={interval.value} disabled={!canEdit} />
       </div>
     {/if}
     <p id="{id}-note" class="text-xs text-text-secondary">
@@ -127,6 +132,11 @@
       {/if}
       {m.conn_keep_alive_tab_note()}
     </p>
+    {#if overwritten}
+      <p role="status" class="text-sm text-text-secondary" data-testid="keep-alive-overwritten">
+        {m.conn_settings_changed_elsewhere()}
+      </p>
+    {/if}
     {#if refused}
       <div
         role="alert"

@@ -33,7 +33,14 @@
       local = m.conn_ca_too_large();
       return onpem(null);
     }
-    const text = await file.text();
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      // The file went away or cannot be read after it was chosen (C47).
+      local = m.conn_ca_read_failed();
+      return onpem(null);
+    }
     const problem = pemProblem(text);
     if (problem) {
       local = problem === "too_large" ? m.conn_ca_too_large() : m.conn_ca_too_small();

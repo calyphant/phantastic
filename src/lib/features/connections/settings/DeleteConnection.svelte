@@ -18,7 +18,7 @@
   import { NOTICES } from "#lib/notices.ts";
   import { m } from "#paraglide/messages.js";
   import { connectionsKeys } from "../keys.ts";
-  import { connectionErrorText } from "../messages.ts";
+  import { connectionErrorText, reportConnectionError } from "../messages.ts";
 
   // Delete (task 36, D15): owner and admin, the exact name typed first. There is no socket event
   // for it, so this tab drops the connection from its caches itself; a `404` means another tab got
@@ -37,7 +37,8 @@
       await deleteConnection(browserClient(workspace(workspaceId)), id);
     } catch (error) {
       if (!(isApiError(error) && error.status === 404)) {
-        problem = connectionErrorText(error);
+        reportConnectionError(error, "delete");
+        problem = connectionErrorText(error, "delete");
         throw error;
       }
     }

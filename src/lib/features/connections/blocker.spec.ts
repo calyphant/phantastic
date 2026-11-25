@@ -31,11 +31,11 @@ describe("blockerOf", () => {
     expect(blockerOf(readOnlyConnection)).toMatch(/read but not write/);
   });
 
-  it("reads an absent privilege report as read-only", () => {
+  it("says an absent privilege report is unknown, not read-only", () => {
     const c = {
       ...readWriteConnection,
       capabilities: { ...readWriteConnection.capabilities, privileges: null },
     };
-    expect(blockerOf(c)).toMatch(/read but not write/);
+    expect(blockerOf(c)).toBe("The role's privileges could not be read.");
   });
 });
