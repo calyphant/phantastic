@@ -177,7 +177,12 @@ export const handlers = [
     const sub = body.refresh_token.replace(/^refresh:/, "");
     if (!state.users.has(sub)) return unauthorized();
     if (body.workspace_id && !state.memberOf.get(sub)?.has(body.workspace_id)) {
-      return problem(403, { code: "forbidden", error: "Not a member of this active workspace." });
+      return problem(403, {
+        code: "FORBIDDEN",
+        error: "Not a member of this active workspace.",
+        detail: { code: "FORBIDDEN", message: "Not a member of this active workspace." },
+        request_id: "mock",
+      });
     }
     return pairFor(sub, body.workspace_id);
   }),

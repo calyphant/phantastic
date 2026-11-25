@@ -78,7 +78,21 @@ export interface MockState {
   /** Phase 2: each workspace's roster, invites, links, grants and settings. */
   data: Map<string, WorkspaceData>;
   /** Share-link redemptions by Idempotency-Key, so a retry spends no second use. */
-  redemptions: Map<string, { workspace_id: string; guest_session_token: string }>;
+  redemptions: Map<
+    string,
+    ShareLinkResponse & {
+      guest_session_token: string;
+      token_type: "bearer";
+      redemption: {
+        id: string;
+        redeemed_at: string;
+        expires_at: string | null;
+        idempotency_key: string | null;
+        idempotent_replay: boolean;
+        resumed_session: boolean;
+      };
+    }
+  >;
   /** Paths a test made answer `503`, for the server's reads and the browser's alike. */
   failing: Set<string>;
   /** Phase 3: every workspace's connections, newest last; tests create, change and delete them. */

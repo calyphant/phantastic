@@ -39,7 +39,15 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
     const workspaceId = claims?.workspace_id;
     if (!claims?.sub || !workspaceId) return h.unauthorized();
     if (pathWorkspace && pathWorkspace !== workspaceId) {
-      return problem(403, { code: "forbidden", error: "Token is not scoped to this workspace." });
+      return problem(403, {
+        code: "WORKSPACE_SCOPE_MISMATCH",
+        error: "Token is not scoped to this workspace.",
+        detail: {
+          code: "WORKSPACE_SCOPE_MISMATCH",
+          message: "Token is not scoped to this workspace.",
+        },
+        request_id: "mock",
+      });
     }
     if (claims.sub.startsWith(GUEST)) {
       const linkToken = claims.sub.slice(GUEST.length);
@@ -493,7 +501,9 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       const token = String(info.params.token);
       const key = info.request.headers.get("idempotency-key") ?? "";
       const replay = state.redemptions.get(`${token}:${key}`);
-      if (replay) return { ...replay, expires_at: null, redemption: { expires_at: null } } as never;
+      if (replay) {
+        return { ...replay, redemption: { ...replay.redemption, idempotent_replay: true } };
+      }
       for (const workspaceId of state.workspaces.keys()) {
         const data = dataOf(workspaceId);
         const link = data.shareLinks.find((l) => l.token === token);
@@ -506,16 +516,23 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
           break;
         }
         link.use_count += 1;
+        // The whole `ShareLinkRedemptionResponse`: the link as it now stands, the guest token
+        // and the redemption record.
         const answer = {
-          workspace_id: workspaceId,
+          ...link,
           guest_session_token: h.token(`${GUEST}${token}`, workspaceId),
+          token_type: "bearer" as const,
+          redemption: {
+            id: crypto.randomUUID(),
+            redeemed_at: new Date().toISOString(),
+            expires_at: link.expires_at ?? null,
+            idempotency_key: key || null,
+            idempotent_replay: false,
+            resumed_session: false,
+          },
         };
         state.redemptions.set(`${token}:${key}`, answer);
-        return {
-          ...answer,
-          expires_at: link.expires_at ?? null,
-          redemption: { expires_at: link.expires_at ?? null },
-        } as never;
+        return answer;
       }
       return h.detailProblem(404, "Share link not found or exhausted.");
     }),
@@ -645,7 +662,15 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
         workspace_id?: string | null;
       }>(info);
       if (req.workspace_id && req.workspace_id !== who.workspaceId) {
-        return problem(403, { code: "forbidden", error: "Token is not scoped to this workspace." });
+        return problem(403, {
+          code: "WORKSPACE_SCOPE_MISMATCH",
+          error: "Token is not scoped to this workspace.",
+          detail: {
+            code: "WORKSPACE_SCOPE_MISMATCH",
+            message: "Token is not scoped to this workspace.",
+          },
+          request_id: "mock",
+        });
       }
       const id = crypto.randomUUID();
       const key = `caly_${id.replace(/-/g, "")}`;
