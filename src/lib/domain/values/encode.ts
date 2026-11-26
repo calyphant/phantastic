@@ -308,7 +308,17 @@ function encodeScalar(scalar: ScalarPgKind, input: string | boolean): Encoded {
   }
 }
 
-const isDefault = (input: unknown): input is typeof DEFAULT => input === DEFAULT;
+/**
+ * `DEFAULT` by shape, not identity: a draft held in `$state` is a proxy of the frozen sentinel,
+ * which is a different object with the same one key.
+ */
+export const isDefaultInput = (input: unknown): input is typeof DEFAULT =>
+  typeof input === "object" &&
+  input !== null &&
+  !Array.isArray(input) &&
+  (input as { $default?: unknown }).$default === true &&
+  Object.keys(input).length === 1;
+const isDefault = isDefaultInput;
 const isMasked = (input: unknown): boolean =>
   typeof input === "object" && input !== null && "masked" in input;
 

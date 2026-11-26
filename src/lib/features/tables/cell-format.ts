@@ -2,7 +2,7 @@ import type { ColumnInfo } from "#lib/api/index.ts";
 import { formatAbsolute } from "#lib/domain/format/time.ts";
 import { formatBytes } from "#lib/domain/format/quantity.ts";
 import { decodeValue, UNREADABLE } from "#lib/domain/values/decode.ts";
-import { DEFAULT, MASKED, type CellInput } from "#lib/domain/values/encode.ts";
+import { isDefaultInput, MASKED, type CellInput } from "#lib/domain/values/encode.ts";
 import { encodingType, isComputed } from "#lib/domain/values/editor-kind.ts";
 import { pgKind } from "#lib/domain/values/pg-type.ts";
 
@@ -64,7 +64,7 @@ export function formatCell(column: ColumnInfo, wire: unknown, context: CellConte
   if (value === MASKED) return { kind: "masked" };
   if (value === UNREADABLE) return { kind: "unknown" };
   if (value === null) return { kind: "null" };
-  if (value === DEFAULT) return { kind: "default" };
+  if (isDefaultInput(value)) return { kind: "default" };
 
   const kind = pgKind(type);
   const text = (t: string, more: Partial<Extract<CellDisplay, { kind: "text" }>> = {}) =>

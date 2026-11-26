@@ -1,10 +1,10 @@
-import type { EncodeFailure } from "#lib/domain/values/encode.ts";
+import type { CheckFailure } from "#lib/domain/values/check.ts";
 import { m } from "#paraglide/messages.js";
 
 // Why a typed value cannot be sent, in the person's terms. Every reason `encodeValue` and
 // `encodeFilter` give has words here, so a field never shows a code.
 
-export type ValueRefusal = EncodeFailure | "no_operator" | "empty_list";
+export type ValueRefusal = CheckFailure | "no_operator" | "empty_list";
 
 const MESSAGES = {
   masked: m.value_refused_masked,
@@ -28,6 +28,11 @@ const MESSAGES = {
   not_text: m.value_refused_not_text,
   no_operator: m.value_refused_no_operator,
   empty_list: m.value_refused_empty_list,
+  too_many_digits: m.value_refused_too_many_digits,
+  too_many_decimals: m.value_refused_too_many_decimals,
+  too_long: m.value_refused_too_long,
+  too_precise: m.value_refused_too_precise,
+  not_listed: m.value_refused_not_listed,
 } satisfies Record<ValueRefusal, () => string>;
 
 export const valueRefusalMessage = (reason: ValueRefusal): string => MESSAGES[reason]();
