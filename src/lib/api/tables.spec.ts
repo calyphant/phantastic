@@ -29,7 +29,7 @@ import {
   primaryKeyOf,
   sensitiveColumns,
   tableLists,
-  tableRows,
+  readRows,
 } from "#lib/testing/api/fixtures/tables.ts";
 import { handle, op } from "#lib/testing/api/handlers.ts";
 import { server } from "#lib/testing/api/server.ts";
@@ -120,7 +120,7 @@ describe("table reads", () => {
 
   it("queries rows and reads lock keys in row order", async () => {
     const seen = record(() => ({
-      rows: tableRows.users,
+      rows: readRows("users"),
       lock_keys: ["1", "9007199254740993", "3"],
       total: 3,
       columns: ["id"],

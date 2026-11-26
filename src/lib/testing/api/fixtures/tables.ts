@@ -256,13 +256,16 @@ export function primaryKeyOf(name: string): PrimaryKeyResponse {
 
 export const MASK = "••••••";
 
-/** Rows as read, with sensitive columns already masked as the server masks them. */
+/**
+ * Rows as stored, before masking. `readRows()` masks them as the server does on every read, so the
+ * mock can unmask a column and show what it held.
+ */
 export const tableRows: Record<string, Record<string, unknown>[]> = {
   users: [
     {
       id: "1",
       email: "ada@example.com",
-      ssn: MASK,
+      ssn: "111-11-1111",
       status: "active",
       age: 36,
       score: "98.50",
@@ -274,7 +277,7 @@ export const tableRows: Record<string, Record<string, unknown>[]> = {
     {
       id: "9007199254740993",
       email: "grace@example.com",
-      ssn: MASK,
+      ssn: "222-22-2222",
       status: "suspended",
       age: null,
       score: null,
@@ -286,7 +289,7 @@ export const tableRows: Record<string, Record<string, unknown>[]> = {
     {
       id: "3",
       email: "linus@example.com",
-      ssn: MASK,
+      ssn: "333-33-3333",
       status: "invited",
       age: 54,
       score: "12.00",
@@ -304,11 +307,19 @@ export const tableRows: Record<string, Record<string, unknown>[]> = {
     { id: "1", during: "[2026-01-01 00:00:00+00,2026-01-02 00:00:00+00)", note: "launch" },
     { id: "1", during: "empty", note: "duplicate id" },
   ],
-  accounts: [{ account_no: MASK, holder: "Ada" }],
+  accounts: [{ account_no: "ACC/0001", holder: "Ada" }],
   active_users: [{ id: "1", email: "ada@example.com" }],
   remote_orders: [{ id: "1", total: "10.00" }],
   invoices: [],
 };
+
+/** The rows of a table as `rows/query` answers them, sensitive columns masked. */
+export function readRows(table: string, schema = "public"): Record<string, unknown>[] {
+  const masked = sensitiveColumns.sensitive_columns[`${schema}.${table}`] ?? [];
+  return (tableRows[table] ?? []).map((row) =>
+    Object.fromEntries(Object.entries(row).map(([k, v]) => [k, masked.includes(k) ? MASK : v]))
+  );
+}
 
 /** Row `index` of `big`, made on demand so 100,000 rows are never held (C28). */
 export function bigRow(index: number): Record<string, unknown> {
