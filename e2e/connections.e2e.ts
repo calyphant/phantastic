@@ -162,6 +162,11 @@ test("entering a connection swaps the sidebar to its sections", async ({ page, s
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Members" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Back to workspace" })).toBeVisible();
+  // Phase 4 task 20: the connection's Tables entry opens the Tables list.
+  await nav.getByRole("link", { name: "Tables" }).click();
+  await page.waitForURL(`**/w/${WS}/c/${readWriteConnection.id}/tables`);
+  await expect(page.getByRole("heading", { level: 1, name: "Tables" })).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Tables in public" })).toBeVisible();
 });
 
 for (const width of WIDTHS) {

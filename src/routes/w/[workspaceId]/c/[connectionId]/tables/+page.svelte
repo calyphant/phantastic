@@ -1,0 +1,72 @@
+<script lang="ts">
+  import TableIcon from "@lucide/svelte/icons/table";
+  import { invalidateAll } from "$app/navigation";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
+  import EmptyState from "#lib/components/states/EmptyState.svelte";
+  import PageHeader from "#lib/components/page/PageHeader.svelte";
+  import { can } from "#lib/domain/access/can.ts";
+  import { presentError } from "#lib/features/errors/present.ts";
+  import SchemaSelect from "#lib/features/schema/SchemaSelect.svelte";
+  import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
+  import TableList from "#lib/features/tables/list/TableList.svelte";
+  import { toApiError } from "#lib/api/index.ts";
+  import { m } from "#paraglide/messages.js";
+  import type { PageProps } from "./$types";
+
+  // The connection's Tables (Phase 4 tasks 18 and 19). The schema is in `?schema=` (D2).
+
+  let { data }: PageProps = $props();
+
+  const asleep = $derived(
+    (!data.schemas.ok && data.schemas.status === 503) ||
+      (!data.tables.ok && data.tables.status === 503)
+  );
+  const canPing = $derived(
+    can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
+  );
+  const failure = $derived(
+    !asleep && !data.schemas.ok
+      ? presentError(
+          toApiError(null, new Response(null, { status: data.schemas.status })),
+          {},
+          {
+            operation: "read",
+          }
+        )
+      : null
+  );
+</script>
+
+<PageHeader title={m.tables_title()} lead={m.tables_lead()}>
+  {#snippet actions()}
+    {#if data.schemas.ok}
+      <SchemaSelect schemas={data.schemas.data.schemas} value={data.schema} class="w-56" />
+    {/if}
+  {/snippet}
+</PageHeader>
+
+{#if asleep}
+  <AsleepBanner
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    {canPing}
+    onwoke={() => void invalidateAll()}
+  />
+{:else if failure}
+  <ErrorState error={failure} onRetry={() => void invalidateAll()} />
+{:else if data.schema === null}
+  <EmptyState
+    icon={TableIcon}
+    title={m.tables_no_schema_title()}
+    description={m.tables_no_schema_description()}
+  />
+{:else}
+  {#key `${data.connection.id}:${data.schema}`}
+    <TableList
+      workspaceId={data.workspaceId}
+      connectionId={data.connection.id}
+      schema={data.schema}
+      seed={data.tables.ok ? { data: data.tables.data, loadedAt: data.tablesLoadedAt } : null}
+    />
+  {/key}
+{/if}

@@ -106,7 +106,9 @@
     rowHeight,
     overscan: 10,
   }));
-  const items = $derived(virtualizer.items);
+  // The virtualizer learns a new count one effect later, so right after the rows shrink (a filter)
+  // it can still hand back indices past the end; those are not drawn.
+  const items = $derived(virtualizer.items.filter((item) => item.index < list.length));
 
   // Ask for the next page once, when the last loaded row is drawn and the server has more.
   let askedAt = -1;

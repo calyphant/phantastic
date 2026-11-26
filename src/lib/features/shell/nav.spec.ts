@@ -54,6 +54,16 @@ describe("NAV", () => {
     }
   });
 
+  it("shows the connection's Tables, which resolves to the page on disk (Phase 4 task 20)", () => {
+    expect(pageExists("/w/[workspaceId]/c/[connectionId]/tables")).toBe(true);
+    const tables = navFor("connection", { params, access: viewer, current: null })
+      .flatMap((s) => s.items)
+      .find((item) => item.id === "tables");
+    expect(tables?.href).toBe(`/w/${WS}/c/${CONN}/tables`);
+    // A guest reads rows too (`rows.read`).
+    expect(ids("connection", guest)).toContain("tables");
+  });
+
   it("shows nothing whose page does not exist", () => {
     for (const level of Object.keys(NAV) as NavLevel[]) {
       expect(ids(level, owner, new Set())).toEqual([]);
@@ -156,9 +166,11 @@ describe("Phase 3 connection pages (task 38)", () => {
   });
 
   it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["tables", "schema", "query", "migrations", "backups", "monitoring"]) {
+    for (const id of ["schema", "query", "migrations", "backups", "monitoring"]) {
       expect(shown("connection", owner), id).not.toContain(id);
     }
+    // Phase 4 built Tables, so it shows.
+    expect(shown("connection", owner)).toContain("tables");
   });
 
   it("keeps Connections current on the new-connection form", () => {
