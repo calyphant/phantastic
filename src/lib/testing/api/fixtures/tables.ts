@@ -1,0 +1,335 @@
+import type {
+  ColumnInfo,
+  DataTableItem,
+  DisplayColumnsMap,
+  EnumListResponse,
+  ForeignKeyInfo,
+  LockHolder,
+  PrimaryKeyResponse,
+  SensitiveColumnsMap,
+  TableDetailResponse,
+} from "#lib/api/generated/types.gen.ts";
+import { readWriteConnection } from "./connections";
+
+// The table editor's fixtures (Phase 4 task 14), typed by the generated types so a contract
+// change breaks them at `pnpm check`. Values are in the wire encoding (tables.md, "Value
+// encoding"): `bigint` and `numeric` as strings, `bytea` as base64, `timestamptz` in UTC.
+
+export const CONNECTION_ID = readWriteConnection.id;
+export const SCHEMA_EPOCH = 7;
+/** The `big` table's size: rows are made from the offset, never stored (C28). */
+export const BIG_TOTAL = 100_000;
+
+export const schemaNames = ["public", "sales", "Weird-Schema"] as const;
+
+/** A column with the defaults the schema declares, so each fixture names only what it changes. */
+export function column(
+  name: string,
+  dataType: string,
+  extra: Partial<ColumnInfo> = {}
+): ColumnInfo {
+  return {
+    name,
+    data_type: dataType,
+    default: null,
+    nullable: true,
+    is_primary_key: false,
+    is_updatable: true,
+    is_array: false,
+    type_kind: "base",
+    ...extra,
+  };
+}
+
+const key = (name: string, dataType: string, extra: Partial<ColumnInfo> = {}) =>
+  column(name, dataType, { nullable: false, is_primary_key: true, ...extra });
+
+interface TableSpec {
+  schema?: string;
+  kind?: TableDetailResponse["kind"];
+  columns: ColumnInfo[];
+  foreignKeys?: ForeignKeyInfo[];
+  checks?: TableDetailResponse["check_constraints"];
+  displayColumn?: string | null;
+  tableEpoch?: number | null;
+  rowEstimate?: number | null;
+}
+
+function detailOf(name: string, spec: TableSpec): TableDetailResponse {
+  const schema = spec.schema ?? "public";
+  const epochs =
+    spec.tableEpoch === null
+      ? []
+      : [
+          {
+            epoch: spec.tableEpoch ?? 3,
+            object_name: name,
+            object_type: "table" as const,
+            schema_name: schema,
+            table_name: name,
+          },
+        ];
+  return {
+    name,
+    schema,
+    kind: spec.kind ?? "table",
+    columns: spec.columns,
+    primary_key: spec.columns.filter((c) => c.is_primary_key).map((c) => c.name),
+    foreign_keys: spec.foreignKeys ?? [],
+    check_constraints: spec.checks ?? [],
+    unique_constraints: [],
+    indexes: [],
+    display_column: spec.displayColumn ?? null,
+    row_count_estimate: spec.rowEstimate ?? null,
+    object_schema_epochs: epochs,
+    pending_schema_changes: [],
+    schema_epoch: SCHEMA_EPOCH,
+    schema_epochs: {
+      schema_epoch: SCHEMA_EPOCH,
+      schema_name: schema,
+      table_name: name,
+      object_schema_epochs: epochs,
+    },
+    projected_stale_schema_decision: {
+      contract: "projected_stale_schema_decision.v1",
+      current_schema_epoch: SCHEMA_EPOCH,
+      decision: "fresh_live_schema",
+      projection_complete: true,
+      projection_confidence: "complete",
+      stale_relative_to_live: false,
+      valid_against_pending_projection: true,
+    },
+  };
+}
+
+const specs: Record<string, TableSpec> = {
+  users: {
+    columns: [
+      key("id", "bigint", { identity: "by_default" }),
+      column("email", "text", { nullable: false }),
+      column("ssn", "text"),
+      column("status", "user_status", {
+        type_kind: "enum",
+        default: "'active'::user_status",
+        nullable: false,
+      }),
+      column("age", "integer"),
+      column("score", "numeric", { numeric_precision: 5, numeric_scale: 2 }),
+      column("profile", "jsonb"),
+      column("avatar", "bytea"),
+      column("created_at", "timestamp with time zone", { default: "now()", nullable: false }),
+      column("email_upper", "text", {
+        generated: "stored",
+        generation_expression: "upper(email)",
+        is_updatable: false,
+      }),
+    ],
+    checks: [{ name: "age_not_negative", sqltext: "CHECK ((age >= 0))" }],
+    displayColumn: "email",
+    rowEstimate: 3,
+  },
+  line_items: {
+    columns: [
+      key("order_id", "bigint"),
+      key("sku", "text"),
+      column("buyer_id", "bigint"),
+      column("qty", "integer", { nullable: false }),
+    ],
+    foreignKeys: [
+      {
+        name: "line_items_buyer_fk",
+        columns: ["buyer_id"],
+        ref_columns: ["id"],
+        ref_schema: "public",
+        ref_table: "users",
+      },
+    ],
+    checks: [{ name: "qty_positive", sqltext: "CHECK ((qty > 0))" }],
+    rowEstimate: 2,
+  },
+  events: {
+    columns: [
+      column("id", "bigint"),
+      column("during", "tstzrange", { type_kind: "range" }),
+      column("note", "text"),
+    ],
+    tableEpoch: null,
+    rowEstimate: -1,
+  },
+  accounts: {
+    columns: [key("account_no", "text"), column("holder", "text")],
+    rowEstimate: 1,
+  },
+  active_users: {
+    kind: "view",
+    columns: [
+      column("id", "bigint", { is_updatable: false }),
+      column("email", "text", { is_updatable: false }),
+    ],
+    rowEstimate: null,
+  },
+  big: {
+    columns: [key("id", "bigint"), column("label", "text")],
+    rowEstimate: BIG_TOTAL,
+  },
+  remote_orders: {
+    columns: [column("id", "bigint"), column("total", "numeric")],
+    rowEstimate: null,
+  },
+  invoices: {
+    schema: "sales",
+    columns: [key("id", "uuid"), column("amount", "numeric", { nullable: false })],
+    rowEstimate: 0,
+  },
+};
+
+export const tableDetails: Record<string, TableDetailResponse> = Object.fromEntries(
+  Object.entries(specs).map(([name, spec]) => [name, detailOf(name, spec)])
+);
+
+/** The list as `GET /tables/{id}` answers it, per schema. */
+export const tableLists: Record<string, DataTableItem[]> = {
+  public: [
+    item("users", "BASE TABLE", "48 kB", 3, specs.users.columns.length),
+    item("line_items", "BASE TABLE", "16 kB", 2, 4),
+    item("events", "BASE TABLE", null, -1, 3),
+    item("accounts", "BASE TABLE", "8192 bytes", 1, 2),
+    item("active_users", "VIEW", null, null, 2),
+    item("big", "BASE TABLE", "6 MB", BIG_TOTAL, 2),
+    item("remote_orders", "FOREIGN", null, null, 2),
+    item("Order-Items", "BASE TABLE", "8192 bytes", 4, 3),
+  ],
+  sales: [item("invoices", "BASE TABLE", "8192 bytes", 0, 2)],
+  "Weird-Schema": [],
+};
+
+function item(
+  table_name: string,
+  table_type: DataTableItem["table_type"],
+  size: string | null,
+  row_estimate: number | null,
+  column_count: number
+): DataTableItem {
+  return { table_name, table_type, size, row_estimate, column_count };
+}
+
+export const enumsBySchema: Record<string, EnumListResponse> = {
+  public: {
+    enums: [{ name: "user_status", schema: "public", values: ["active", "suspended", "invited"] }],
+    total: 1,
+  },
+  sales: { enums: [], total: 0 },
+};
+
+/** Masked columns, keyed `schema.table` as the route answers. */
+export const sensitiveColumns: SensitiveColumnsMap = {
+  connection_id: CONNECTION_ID,
+  sensitive_columns: { "public.users": ["ssn"], "public.accounts": ["account_no"] },
+};
+
+export const displayColumns: DisplayColumnsMap = {
+  connection_id: CONNECTION_ID,
+  display_columns: { "public.users": "email" },
+};
+
+/** `GET .../pk` for a table, derived from its detail so the two never disagree. */
+export function primaryKeyOf(name: string): PrimaryKeyResponse {
+  const detail = tableDetails[name];
+  const pk = detail.primary_key ?? [];
+  const epochs = detail.object_schema_epochs;
+  return {
+    columns: (detail.columns ?? []).map((c) => c.name),
+    pk_columns: pk,
+    pk_column: pk.length === 1 ? pk[0] : null,
+    display_column: detail.display_column ?? null,
+    object_schema_epochs: epochs,
+    pending_schema_changes: detail.pending_schema_changes,
+    schema_epoch: SCHEMA_EPOCH,
+    schema_epochs: {
+      schema_epoch: SCHEMA_EPOCH,
+      schema_name: detail.schema,
+      table_name: name,
+      object_schema_epochs: epochs,
+    },
+  };
+}
+
+export const MASK = "••••••";
+
+/** Rows as read, with sensitive columns already masked as the server masks them. */
+export const tableRows: Record<string, Record<string, unknown>[]> = {
+  users: [
+    {
+      id: "1",
+      email: "ada@example.com",
+      ssn: MASK,
+      status: "active",
+      age: 36,
+      score: "98.50",
+      profile: { theme: "dark" },
+      avatar: "3q2+7w==",
+      created_at: "2026-03-04T03:06:07.123000+00:00",
+      email_upper: "ADA@EXAMPLE.COM",
+    },
+    {
+      id: "9007199254740993",
+      email: "grace@example.com",
+      ssn: MASK,
+      status: "suspended",
+      age: null,
+      score: null,
+      profile: null,
+      avatar: null,
+      created_at: "2026-03-05T10:00:00+00:00",
+      email_upper: "GRACE@EXAMPLE.COM",
+    },
+    {
+      id: "3",
+      email: "linus@example.com",
+      ssn: MASK,
+      status: "invited",
+      age: 54,
+      score: "12.00",
+      profile: [1, 2],
+      avatar: null,
+      created_at: "2026-03-06T08:30:00+00:00",
+      email_upper: "LINUS@EXAMPLE.COM",
+    },
+  ],
+  line_items: [
+    { order_id: "10", sku: "A/1", buyer_id: "1", qty: 2 },
+    { order_id: "10", sku: "B-2", buyer_id: "3", qty: 1 },
+  ],
+  events: [
+    { id: "1", during: "[2026-01-01 00:00:00+00,2026-01-02 00:00:00+00)", note: "launch" },
+    { id: "1", during: "empty", note: "duplicate id" },
+  ],
+  accounts: [{ account_no: MASK, holder: "Ada" }],
+  active_users: [{ id: "1", email: "ada@example.com" }],
+  remote_orders: [{ id: "1", total: "10.00" }],
+  invoices: [],
+};
+
+/** Row `index` of `big`, made on demand so 100,000 rows are never held (C28). */
+export function bigRow(index: number): Record<string, unknown> {
+  return { id: String(index + 1), label: `Row ${index + 1}` };
+}
+
+/** The server's lock key for a row of a single-column key (tables.md, "Lock keys"). */
+export const lockKeyOf = (table: string, pk: Record<string, unknown>): string | null => {
+  const cols = tableDetails[table]?.primary_key ?? [];
+  if (cols.length === 0) return null;
+  if (cols.some((c) => sensitiveColumns.sensitive_columns[`public.${table}`]?.includes(c)))
+    return null;
+  if (cols.length === 1) return String(pk[cols[0]]);
+  // Python's `json.dumps` default spacing, as the server writes a composite key.
+  return `[${cols.map((c) => JSON.stringify(String(pk[c]))).join(", ")}]`;
+};
+
+export const otherHolder: LockHolder = {
+  user_id: "77777777-7777-4777-8777-777777777777",
+  user_email: "grace@example.com",
+  claimed_at: "2026-03-07T09:00:00Z",
+  pk_value: "3",
+  ttl: 24,
+};

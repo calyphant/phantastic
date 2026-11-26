@@ -48,6 +48,17 @@ function decodeAs(kind: PgKind, wire: JsonValue, top: boolean): CellValue {
       // An older server sent numbers; their text is what the editor shows either way.
       if (typeof wire === "number") return Number.isFinite(wire) ? String(wire) : UNREADABLE;
       return typeof wire === "string" ? wire : UNREADABLE;
+    case "vector":
+      // The text form as read, or the JSON array this editor wrote, shown in the text form.
+      if (Array.isArray(wire)) {
+        return wire.every((n) => typeof n === "number" && Number.isFinite(n))
+          ? `[${wire.join(",")}]`
+          : UNREADABLE;
+      }
+      return typeof wire === "string" ? wire : UNREADABLE;
+    case "multirange":
+      // A multirange may be written as an array of range texts; it reads back as one text.
+      return typeof wire === "string" ? wire : UNREADABLE;
     case "interval":
       // Before ISO durations the API sent a number of seconds.
       if (typeof wire === "number") return Number.isFinite(wire) ? `PT${wire}S` : UNREADABLE;

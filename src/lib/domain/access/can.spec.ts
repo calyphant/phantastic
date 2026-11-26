@@ -73,6 +73,12 @@ describe("can, by role", () => {
     ["workspace.api_keys", "viewer", "allowed"],
     ["support_access.manage", "editor", "hidden:role_required"],
     ["support_access.manage", "admin", "allowed"],
+    ["rows.export", "viewer", "allowed"],
+    ["tables.display_column", "editor", "hidden:role_required"],
+    ["tables.display_column", "admin", "allowed"],
+    ["tables.mask", "editor", "hidden:role_required"],
+    ["tables.mask", "admin", "allowed"],
+    ["tables.mask", "owner", "allowed"],
   ] as const)("%s as %s: %s", (action, role, expected) => {
     expect(codeOf(action, as(role))).toBe(expected);
   });
@@ -201,6 +207,28 @@ describe("can, connection state", () => {
     });
     expect(codeOf("rows.write", ctx)).toBe("disabled:read_only_connection");
     expect(codeOf("schema.change", ctx)).toBe("allowed");
+  });
+});
+
+describe("Phase 4 table actions (D20, D22)", () => {
+  it("refuses a guest an export, though a guest may read rows", () => {
+    expect(codeOf("rows.read", as(null, { guest: true }))).toBe("allowed");
+    expect(codeOf("rows.export", as(null, { guest: true }))).toBe("hidden:guest");
+  });
+
+  it("lets an admin set the display column and masking on a read-only connection", () => {
+    for (const action of ["tables.display_column", "tables.mask"] as const) {
+      expect(codeOf(action, as("admin", { connection: readOnly }))).toBe("allowed");
+      expect(codeOf(action, as("admin", { connection: unverified }))).toBe("allowed");
+    }
+    expect(codeOf("rows.export", as("viewer", { connection: readOnly }))).toBe("allowed");
+  });
+
+  it("refuses both while impersonating, since they write to the connection", () => {
+    expect(codeOf("tables.mask", as("owner", { impersonating: true }))).toBe(
+      "disabled:impersonation_read_only"
+    );
+    expect(codeOf("rows.export", as("owner", { impersonating: true }))).toBe("allowed");
   });
 });
 

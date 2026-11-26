@@ -109,6 +109,12 @@ export const ACTIONS = {
   // plan/rebuild/spreadsheet.md, "Cannot write" (role viewer, guest or READ_ONLY_CONNECTION)
   "rows.read": read("viewer", { guest: true }),
   "rows.write": write("editor", { writableConnection: true }),
+  // An export moves up to the plan's cap of rows into a file, so guests are refused (tables.md).
+  "rows.export": read("viewer"),
+  // Stored on the connection, not in the database, so a read-only connection does not block
+  // them (Phase 4 D20).
+  "tables.display_column": write("admin"),
+  "tables.mask": write("admin"),
 
   // plan/rebuild/migrations.md, "Roles"
   "migration.read": read("viewer"),

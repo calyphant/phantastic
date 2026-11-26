@@ -1,4 +1,4 @@
-import { pgKind, type PgKind, type ScalarKind } from "./pg-type";
+import { pgKind, type PgKind, type ScalarKind, type ScalarPgKind } from "./pg-type";
 
 // Turns what a person entered in a cell into the JSON the row routes accept (tables.md, "Value
 // encoding"). It never throws: input it cannot encode comes back as a reason the editor shows,
@@ -19,7 +19,7 @@ export type CellInput = string | boolean | null | typeof DEFAULT | readonly Cell
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-type EncodeFailure =
+export type EncodeFailure =
   | "masked"
   | "not_an_integer"
   | "out_of_range"
@@ -28,6 +28,13 @@ type EncodeFailure =
   | "not_a_timestamp"
   | "not_a_date"
   | "not_a_duration"
+  | "not_a_time"
+  | "not_a_uuid"
+  | "not_a_vector"
+  | "wrong_dimensions"
+  | "not_an_address"
+  | "not_a_range"
+  | "not_a_multirange"
   | "not_base64"
   | "not_json"
   | "not_an_array"
@@ -162,7 +169,96 @@ function encodeJson(text: string): Encoded {
   return ok(text);
 }
 
-function encodeScalar(kind: ScalarKind, input: string | boolean): Encoded {
+const TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?$/;
+const ZONE = /(Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** `time` and `timetz` as ISO 8601 text; a `timetz` without an offset is taken as UTC. */
+function encodeTime(text: string, withZone: boolean): Encoded {
+  const trimmed = text.trim();
+  const zone = withZone ? (ZONE.exec(trimmed)?.[1] ?? "") : "";
+  const clock = zone ? trimmed.slice(0, -zone.length) : trimmed;
+  const match = TIME.exec(clock);
+  if (!match) return fail("not_a_time");
+  const [hour, minute, second = 0] = match.slice(1, 4).map((part) => Number(part ?? 0));
+  // 24:00:00 is a valid PostgreSQL time (end of day); anything past it is not.
+  const endOfDay = hour === 24 && minute === 0 && second === 0;
+  if ((hour > 23 && !endOfDay) || minute > 59 || second > 59) return fail("not_a_time");
+  if (withZone && !zone) return ok(`${clock}+00:00`);
+  return ok(trimmed);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A UUID string, lowercased as PostgreSQL writes it back, so the value read matches the one sent. */
+function encodeUuid(text: string): Encoded {
+  const trimmed = text.trim();
+  return UUID.test(trimmed) ? ok(trimmed.toLowerCase()) : fail("not_a_uuid");
+}
+
+/**
+ * A pgvector value as a JSON array of finite numbers, from its text form (`[1,2,3]`) or the bare
+ * list. The declared dimension is checked here, so a wrong count never reaches the server.
+ */
+function encodeVector(text: string, dimensions: number | undefined): Encoded {
+  const trimmed = text.trim();
+  const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  if (!inner.trim()) return fail("not_a_vector");
+  const numbers: number[] = [];
+  for (const part of inner.split(",")) {
+    const item = part.trim();
+    const value = Number(item);
+    // `Number("")` is 0 and `Number("NaN")` is NaN: both are refused, as pgvector refuses them.
+    if (!item || !Number.isFinite(value)) return fail("not_a_vector");
+    numbers.push(value);
+  }
+  if (dimensions !== undefined && numbers.length !== dimensions) return fail("wrong_dimensions");
+  return ok(numbers);
+}
+
+const SPARSEVEC =
+  /^\{(?:\s*\d+\s*:\s*-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s*(?:,|(?=\})))*\}\/\d+$/i;
+
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+const IPV6 = /^(?=.*:)[0-9a-f:.]+$/i;
+
+/** `inet` and `cidr`: an IPv4 or IPv6 address with an optional prefix length. */
+function encodeAddress(text: string): Encoded {
+  const trimmed = text.trim();
+  const [address, prefix, ...rest] = trimmed.split("/");
+  if (rest.length > 0 || !address) return fail("not_an_address");
+  const v4 = IPV4.test(address);
+  if (!v4 && !(IPV6.test(address) && (address.match(/::/g)?.length ?? 0) <= 1)) {
+    return fail("not_an_address");
+  }
+  if (prefix !== undefined) {
+    const bits = Number(prefix);
+    if (!/^\d+$/.test(prefix) || bits > (v4 ? 32 : 128)) return fail("not_an_address");
+  }
+  return ok(trimmed);
+}
+
+function encodeMac(text: string, octets: 6 | 8): Encoded {
+  const trimmed = text.trim();
+  const hex = trimmed.replace(/[:\-.]/g, "");
+  return /^[0-9a-f]+$/i.test(hex) && hex.length === octets * 2
+    ? ok(trimmed)
+    : fail("not_an_address");
+}
+
+/** Range text passes through as typed; PostgreSQL parses it and answers `INVALID_INPUT_SYNTAX`. */
+function encodeRange(text: string): Encoded {
+  const trimmed = text.trim();
+  if (trimmed.toLowerCase() === "empty") return ok("empty");
+  return /^[[(].*,.*[\])]$/s.test(trimmed) ? ok(trimmed) : fail("not_a_range");
+}
+
+function encodeMultirange(text: string): Encoded {
+  const trimmed = text.trim();
+  return /^\{.*\}$/s.test(trimmed) ? ok(trimmed) : fail("not_a_multirange");
+}
+
+function encodeScalar(scalar: ScalarPgKind, input: string | boolean): Encoded {
+  const { kind } = scalar;
   if (kind === "boolean") return typeof input === "boolean" ? ok(input) : fail("not_a_boolean");
   if (typeof input !== "string") return fail("not_text");
   switch (kind) {
@@ -182,6 +278,27 @@ function encodeScalar(kind: ScalarKind, input: string | boolean): Encoded {
       return encodeDate(input);
     case "interval":
       return encodeInterval(input);
+    case "time":
+      return encodeTime(input, false);
+    case "timetz":
+      return encodeTime(input, true);
+    case "uuid":
+      return encodeUuid(input);
+    case "vector":
+      return encodeVector(input, scalar.dimensions);
+    case "sparsevec":
+      return SPARSEVEC.test(input.trim()) ? ok(input.trim()) : fail("not_a_vector");
+    case "inet":
+    case "cidr":
+      return encodeAddress(input);
+    case "macaddr":
+      return encodeMac(input, 6);
+    case "macaddr8":
+      return encodeMac(input, 8);
+    case "range":
+      return encodeRange(input);
+    case "multirange":
+      return encodeMultirange(input);
     case "bytea":
       return encodeBytea(input);
     case "json":
@@ -210,7 +327,7 @@ function encodeAs(kind: PgKind, input: CellInput, top: boolean): Encoded {
     return ok(wire);
   }
   if (Array.isArray(input)) return fail("not_text");
-  return encodeScalar(kind.kind, input as string | boolean);
+  return encodeScalar(kind, input as string | boolean);
 }
 
 /**
