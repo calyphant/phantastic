@@ -2468,6 +2468,7 @@ Some events close affected sockets instead of only delivering a message:
 - Debounce HTTP hydration after receiving workspace events by at least 250ms to avoid request bursts.
 - Treat query `token` as sensitive. Do not write WebSocket URLs containing tokens to application logs, analytics, crash reports, or browser-visible debug output.
 - Use workspace-scoped JWTs for authenticated users and `guest_session_token` from share-link redemption for share-link guests.
+- For share-link guest UI boundaries on table views (export `403` refusal plus blocking print UI, `Ctrl+P`/`Cmd+P`, `window.print()`, and `@media print` data rendering), see [Guest UI Restrictions](./tables.md#guest-ui-restrictions-export--print-blocking).
 - Do not use API keys or account-scoped JWTs for this WebSocket route.
 - On `4003`, assume the current token no longer has stream access. Do not reconnect with the same token. Do not blindly call `POST /refresh` and retry — if the close was caused by an `auth_version` bump, refresh will also fail (`"Refresh token has been revoked."`); fall back to full re-login instead.
 

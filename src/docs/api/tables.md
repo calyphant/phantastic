@@ -4,7 +4,7 @@
 
 The tables domain is the spreadsheet-style data editor for live PostgreSQL databases. It exposes paginated reads, single and bulk row mutations with optimistic concurrency, two-phase confirmation gates on destructive operations, server-sent event streaming, chunked data import with tier metering, streaming CSV/JSON export with tier-based row caps, row-level editing presence via Redis, visual schema mutations through the migration registry, and sensitive column masking.
 
-Every response that carries row values masks columns marked sensitive on the connection with `••••••`. This includes reads, streams, exports, and the rows returned by insert, update, delete (preview and executed), and bulk update preview. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited.
+Every response that carries row values masks columns marked sensitive on the connection with `••••••`. This includes reads, streams, exports, and the rows returned by insert, update, delete (preview and executed), and bulk update preview. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited. Committed row writes (insert, update, confirmed delete/bulk-delete/bulk-update affecting at least one row, and `import/chunk`) also emit a best-effort `table_rows_changed` WebSocket event on the workspace channel (see [sse-pubsub-websocket.md](./sse-pubsub-websocket.md)); dry-run previews, zero-row no-ops, and raw SQL in the query runner do not emit it.
 
 ### Base URL
 
@@ -39,6 +39,18 @@ If the stored state allowed the write but the database still refuses it, the res
 **Sensitive columns** (set with `PUT /{connection_id}/sensitive-columns`) are masked on every read and cannot shape a result either: a `rows/query` filter or sort on one, or a sensitive column used to identify rows (`pk_column` on the path, bulk-delete and bulk-update routes, or a key in a body `pk`), returns 422 `SENSITIVE_COLUMN_QUERY` before the target database is read. This also applies when the sensitive column is the table's real primary key: such rows can be read (masked) but not edited or deleted through the row editor.
 
 Read-only endpoints (row fetch, stream, list locks) are not gated by either check and remain open to any workspace member. The two export routes are the exception: they refuse share-link guests with `403` `INSUFFICIENT_ROLE`, since an export moves up to the tier cap of rows into a file. `DELETE .../rows/{pk_value}/lock` and `DELETE .../rows/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
+
+#### Guest UI Restrictions (Export & Print Blocking)
+
+When a session is authenticated with a share-link `guest_session_token`, the frontend must enforce matching read-only viewing boundaries on table pages:
+
+- **Exports:** Hide/disable CSV and JSON export actions (`GET .../export/csv` and `GET .../export/json` always return `403` `INSUFFICIENT_ROLE` for guests).
+- **Printing & print shortcuts:**
+  - Hide/disable any Print buttons or table-export/print menu items.
+  - Intercept print keyboard shortcuts on `keydown` (`Ctrl+P` / `Cmd+P` and `Ctrl+Shift+P` / `Cmd+Shift+P`) with `preventDefault()` and `stopPropagation()`.
+  - Override/guard `window.print()` to a no-op (and react to `beforeprint` if triggered) during guest sessions.
+  - Apply `@media print` CSS rules that hide all table/data-grid contents and render a restricted notice when printed.
+  - *Platform limitation:* Web JS/CSS cannot block OS-level screenshots or browser-chrome native print menus that bypass page key listeners, though `@media print` ensures page printouts omit table data.
 
 ### Error Codes
 
@@ -1593,6 +1605,11 @@ id,name,email,created_at
 | Business | 500,000 |
 | Enterprise | 500,000 |
 
+### Frontend behavior
+
+- Triggers a browser download of `table_name.csv`. Hidden/disabled for share-link guests.
+- To detect cap truncation (`X-Export-Truncated-At`) when downloading through a same-origin streaming route that does not expose upstream response headers to the page, read `limits.export_max_rows` from `GET /api/v1/billing/limits/{workspace_id}` before starting the download (`requested_limit > limits.export_max_rows`), or forward `X-Export-*` headers from the proxy. `HEAD` on export routes returns `405`, and `GET .../pk` does not include the export cap.
+
 ### Status Codes
 
 | Code | When |
@@ -1610,7 +1627,7 @@ id,name,email,created_at
 A plan caps how many rows one export returns (`export_max_rows`, see the tier table under the CSV export). A larger table is exported in windows, and the frontend works the windows out itself; no extra call is needed:
 
 1. Get `total` from `POST .../rows/query` (any request, `limit: 1` is enough), with the same filters you export under. Exports take no filters, so use none.
-2. Take the cap for the workspace's plan from the tier table. It is also the `X-Export-Row-Limit` of any export, so the first download confirms it.
+2. Read the workspace's export cap (`limits.export_max_rows`) from `GET /api/v1/billing/limits/{workspace_id}` (or use the tier table above). It equals `X-Export-Row-Limit` on every export; `HEAD` is not supported on export routes (`405`) and `GET .../pk` does not return the cap, so same-origin streaming proxies that hide download headers from browser JS should use `GET /api/v1/billing/limits/{workspace_id}` (or forward `X-Export-*` headers).
 3. Window `k` is `offset = k * cap`, `limit = cap`, for `k = 0` to `ceil(total / cap) - 1`. The last window is shorter. A window is the final one when `offset + cap >= total`.
 4. Send each window as its own request and name the files by their range, for example `orders_0-9999.csv`.
 
@@ -1688,8 +1705,8 @@ Status: `200`, `Content-Type: application/json`
 
 ### Frontend behavior
 
-- Triggers a browser download of `table_name.json`.
-- Displays a toast alert if `X-Export-Truncated-At` header is present.
+- Triggers a browser download of `table_name.json`. Hidden/disabled for share-link guests.
+- Displays a toast alert if `X-Export-Truncated-At` header is present, or (when downloading via a same-origin streaming route that hides upstream headers) if `requested_limit > limits.export_max_rows` from `GET /api/v1/billing/limits/{workspace_id}`. (`HEAD` returns `405`, and `GET .../pk` does not return the export cap.)
 
 ### Status Codes
 
@@ -2211,9 +2228,11 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 
 ### Changelog
 
-| 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
+| 2026-11-26 | Added | No | Committed table-editor row writes (`POST .../rows`, `PATCH .../rows/{pk}`, `PATCH .../rows`, confirmed deletes/bulk-deletes/bulk-updates affecting ≥ 1 row, and `POST .../import/chunk`) emit `table_rows_changed` on the workspace WebSocket. |
+| 2026-11-26 | Documentation | No | Clarified guest export refusal (`403 INSUFFICIENT_ROLE`), same-origin download truncation detection via `GET /api/v1/billing/limits/{workspace_id}` (no `HEAD` / `/pk` cap), and frontend guest print/shortcut blocking (`Ctrl+P`/`Cmd+P`, `window.print()`, `@media print`). |
+| 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | 2026-11-25 | Contract | No | Row writes are gated on `capabilities.access`: `403 ACCESS_UNVERIFIED` while write access is unverified, `403 MISSING_GRANT` / `RLS_VIOLATION` when the database refuses a write the stored state allowed, and `404` for a missing or inactive connection (the gate used to be skipped). |
 | 2026-11-25 | Fixed | No | A column that is both sensitive and a table's display column is no longer reported as the display column: `display_column` is `null` and `GET /display-columns` omits the table. Two requests racing could store both settings. |
 | 2026-11-22 | Contract | No | Import session mismatches return `403` `IMPORT_SESSION_MISMATCH` instead of a bare message. See [Coded 403s](./teams.md#coded-403s). |

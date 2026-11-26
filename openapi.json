@@ -68703,6 +68703,61 @@
         "title": "TableRowAuditEntry",
         "type": "object"
       },
+      "TableRowsChangedEvent": {
+        "additionalProperties": false,
+        "description": "One or more rows in a table changed. ``entity_id`` is derived from the table so bursts collapse per table.",
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "emitted_at": {
+            "format": "date-time",
+            "title": "Emitted At",
+            "type": "string"
+          },
+          "entity_id": {
+            "description": "Hash of the identity of the thing that changed, for things with no single id. Frames sharing event and entity_id within 250 ms collapse to the latest.",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "event": {
+            "const": "table_rows_changed",
+            "default": "table_rows_changed",
+            "title": "Event",
+            "type": "string"
+          },
+          "schema_name": {
+            "maxLength": 255,
+            "title": "Schema Name",
+            "type": "string"
+          },
+          "table_name": {
+            "maxLength": 255,
+            "title": "Table Name",
+            "type": "string"
+          },
+          "workspace_id": {
+            "description": "Always the workspace this socket is connected to.",
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "emitted_at",
+          "entity_id",
+          "connection_id",
+          "schema_name",
+          "table_name",
+          "event"
+        ],
+        "title": "TableRowsChangedEvent",
+        "type": "object"
+      },
       "TableSchemaEpochChangedEvent": {
         "additionalProperties": false,
         "description": "Table schema epochs moved. Refetch the tables in ``refresh_targets``.",
@@ -72119,6 +72174,7 @@
             "row_lock_released": "#/components/schemas/RowLockReleasedEvent",
             "schema_changed": "#/components/schemas/SchemaChangedEvent",
             "share_link_revoked": "#/components/schemas/ShareLinkRevokedEvent",
+            "table_rows_changed": "#/components/schemas/TableRowsChangedEvent",
             "table_schema_epoch_changed": "#/components/schemas/TableSchemaEpochChangedEvent",
             "ui_toast": "#/components/schemas/UiToastEvent",
             "workspace_deleted": "#/components/schemas/WorkspaceDeletedEvent",
@@ -72189,6 +72245,9 @@
           },
           {
             "$ref": "#/components/schemas/RowLockReleasedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TableRowsChangedEvent"
           },
           {
             "$ref": "#/components/schemas/MigrationApprovalRequestedEvent"
@@ -72845,6 +72904,7 @@
                 "row_lock_released": "#/components/schemas/RowLockReleasedEvent",
                 "schema_changed": "#/components/schemas/SchemaChangedEvent",
                 "share_link_revoked": "#/components/schemas/ShareLinkRevokedEvent",
+                "table_rows_changed": "#/components/schemas/TableRowsChangedEvent",
                 "table_schema_epoch_changed": "#/components/schemas/TableSchemaEpochChangedEvent",
                 "ui_toast": "#/components/schemas/UiToastEvent",
                 "workspace_deleted": "#/components/schemas/WorkspaceDeletedEvent",
@@ -72915,6 +72975,9 @@
               },
               {
                 "$ref": "#/components/schemas/RowLockReleasedEvent"
+              },
+              {
+                "$ref": "#/components/schemas/TableRowsChangedEvent"
               },
               {
                 "$ref": "#/components/schemas/MigrationApprovalRequestedEvent"

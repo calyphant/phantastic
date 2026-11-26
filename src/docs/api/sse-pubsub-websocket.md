@@ -124,6 +124,7 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 | `backup_progress` | `entity_id` and `backup_id`, `connection_id`, `status` (`pending`, `running`, `completed` or `failed`), `emitted_at` | A backup was created or moved to a new state. Error text is not included; read the backup for it. |
 | `restore_session_progress` | `entity_id` and `restore_session_id`, `connection_id`, `state` (any `RestoreSession` state, from `proposed` to `committed`, `aborted` or `recovery_required`), `emitted_at` | A restore session was created or moved to a new state, after the change committed. A rolled-back change sends nothing. Refetch `GET /backups/restore-sessions/{id}` for detail and failure fields. |
 | `drill_progress` | `entity_id` and `backup_id`, `connection_id`, `state` (`queued`, `running`, `passed` or `failed`), `emitted_at` | A full restore drill was queued, started, or finished. Details are in the backup's health history. |
+| `table_rows_changed` | `connection_id`, `schema_name`, `table_name`, `entity_id`, `emitted_at` | One or more rows in a table were inserted, updated, deleted, or imported through the tables editor. Carries no row values; `entity_id` hashes `(connection_id, schema_name, table_name)` so bursts collapse per table inside each 250 ms window. |
 | `workspace_updated` | `entity_id` (the workspace id), `emitted_at` | The workspace was renamed (`PATCH /teams/workspaces/{id}`), after the change committed. Refetch the workspace; the name and slug may both have changed. |
 
 Notes for these four events:
@@ -467,6 +468,7 @@ Row editing presence is delivered over the same WebSocket channel:
 | --- | --- |
 | `row_lock_claimed` | A user started editing a row. Display a lock indicator. |
 | `row_lock_released` | A user finished editing (submitted or cancelled). Remove the lock indicator. |
+| `table_rows_changed` | One or more rows changed in `(connection_id, schema_name, table_name)` (insert, update, delete, bulk write, or chunked import). Debounce and refetch the active table grid if it displays that table; no row values are carried. |
 
 Locks auto-expire after **30 seconds** if the client dies without releasing. The client should send heartbeat `PATCH` requests every ~15 seconds while the edit dialog is open to keep the lock alive. See [tables.md](./tables.md) for the lock REST endpoints.
 
@@ -475,6 +477,12 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-11-26
+
+#### Added
+
+- `table_rows_changed` (`connection_id`, `schema_name`, `table_name`, `entity_id`), sent after committed table-editor row writes and chunked imports; carries no row values and collapses per table inside the 250 ms pub/sub window.
 
 ### 2026-11-22
 
