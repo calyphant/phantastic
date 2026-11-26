@@ -34,6 +34,9 @@
     selected,
     onSelectionChange,
     onEndReached,
+    rowAt,
+    onRangeChange,
+    cell: cellOf,
     onColumnResize,
     density = "compact",
     gridLines = "both",
@@ -63,6 +66,16 @@
     onSelectionChange?: (selected: Set<string>) => void;
     /** The last loaded row came into view and the server has more: fetch the next page. */
     onEndReached?: () => void;
+    /**
+     * Window mode (D4): the row at an index of the whole result, or `undefined` while it is not
+     * loaded, which draws a busy placeholder. `totalCount` then sizes the scroll area and `rows`
+     * is ignored, so a table of any size holds only the rows the owner keeps.
+     */
+    rowAt?: (index: number) => T | undefined;
+    /** Window mode: the indices drawn (overscan included), so the owner can load what they need. */
+    onRangeChange?: (start: number, end: number) => void;
+    /** One snippet for every column without its own `cell`, given the row and the column. */
+    cell?: Snippet<[T, Column<T>]>;
     /** A column's new width, to keep it across visits. */
     onColumnResize?: (column: string, width: number) => void;
     density?: Density;
@@ -78,8 +91,20 @@
     height?: string;
   } = $props();
 
-  const list = $derived(uniqueByKey(rows, rowKey));
-  const total = $derived(Math.max(totalCount ?? list.length, list.length));
+  const windowed = $derived(rowAt !== undefined);
+  const list = $derived(windowed ? [] : uniqueByKey(rows, rowKey));
+  const total = $derived(
+    windowed ? Math.max(0, totalCount ?? 0) : Math.max(totalCount ?? list.length, list.length)
+  );
+  /** Rows the grid draws: every loaded row, or in window mode the whole result. */
+  const count = $derived(windowed ? total : list.length);
+  /** The row at an index, or `undefined` for a window row not loaded yet. */
+  const rowOf = (index: number): T | undefined => (rowAt ? rowAt(index) : list[index]);
+  /** Every key that is loaded: the list, or the drawn rows of the window. */
+  const keyOf = (index: number): string => {
+    const row = rowOf(index);
+    return row === undefined ? `\u0000placeholder:${index}` : rowKey(row);
+  };
   const selectable = $derived(onSelectionChange !== undefined);
   const chosen = $derived(selected ?? new Set<string>());
   const rowHeight = $derived(ROW_HEIGHT[density]);
@@ -101,20 +126,32 @@
   let scroller = $state<HTMLDivElement>();
 
   const virtualizer = createRowVirtualizer(() => ({
-    count: list.length,
+    count,
     scrollElement: scroller,
     rowHeight,
     overscan: 10,
   }));
   // The virtualizer learns a new count one effect later, so right after the rows shrink (a filter)
   // it can still hand back indices past the end; those are not drawn.
-  const items = $derived(virtualizer.items.filter((item) => item.index < list.length));
+  const items = $derived(virtualizer.items.filter((item) => item.index < count));
+
+  // Window mode reports what is drawn, so the owner loads those pages and no others.
+  let reported = "";
+  $effect(() => {
+    if (!onRangeChange || items.length === 0) return;
+    const start = items[0].index;
+    const end = items[items.length - 1].index;
+    const range = `${start}:${end}`;
+    if (range === reported) return;
+    reported = range;
+    onRangeChange(start, end);
+  });
 
   // Ask for the next page once, when the last loaded row is drawn and the server has more.
   let askedAt = -1;
   $effect(() => {
     const last = items.at(-1);
-    if (!last || !onEndReached) return;
+    if (!last || !onEndReached || windowed) return;
     if (last.index === list.length - 1 && list.length < total && askedAt !== list.length) {
       askedAt = list.length;
       onEndReached();
@@ -124,7 +161,7 @@
   // One cell holds the tab stop (roving tabindex): Tab enters and leaves the grid once.
   let active = $state<Cell>({ row: 0, col: 0 });
   const activeCell = $derived({
-    row: Math.min(active.row, list.length),
+    row: Math.min(active.row, count),
     col: Math.min(active.col, Math.max(0, colCount - 1)),
   });
 
@@ -159,14 +196,25 @@
     onSelectionChange?.(new Set(chosen.has(key) ? keys.filter((k) => k !== key) : [...keys, key]));
   }
 
-  const count = $derived(new Intl.NumberFormat(getLocale()));
+  const numbers = $derived(new Intl.NumberFormat(getLocale()));
 
-  const selectedCount = $derived(list.filter((row) => chosen.has(rowKey(row))).length);
-  const allSelected = $derived(list.length > 0 && selectedCount === list.length);
+  // In window mode only loaded rows can be chosen, so "all" means every row the window holds.
+  const loadedKeys = $derived(
+    windowed
+      ? items.flatMap((item) => {
+          const row = rowOf(item.index);
+          return row === undefined ? [] : [rowKey(row)];
+        })
+      : list.map(rowKey)
+  );
+  const selectedCount = $derived(
+    windowed ? chosen.size : list.filter((row) => chosen.has(rowKey(row))).length
+  );
+  const allSelected = $derived(loadedKeys.length > 0 && loadedKeys.every((key) => chosen.has(key)));
   const someSelected = $derived(selectedCount > 0 && !allSelected);
 
   function toggleAll() {
-    onSelectionChange?.(allSelected ? new Set() : new Set(list.map(rowKey)));
+    onSelectionChange?.(allSelected ? new Set() : new Set([...chosen, ...loadedKeys]));
   }
 
   function resize(index: number, width: number) {
@@ -184,7 +232,8 @@
       else if (!inGutter) toggleSort(columns[cell.col - offset]);
       return;
     }
-    if (inGutter && selectable) toggleRow(rowKey(list[cell.row - 1]));
+    const row = rowOf(cell.row - 1);
+    if (inGutter && selectable && row !== undefined) toggleRow(rowKey(row));
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -210,7 +259,7 @@
     const to = moveCell(
       event.key,
       cell,
-      { rows: list.length, cols: colCount, page: visible },
+      { rows: count, cols: colCount, page: visible },
       event.ctrlKey || event.metaKey
     );
     if (!to) return;
@@ -426,16 +475,18 @@
         </div>
 
         <div role="rowgroup" style:position="relative" style:height="{virtualizer.totalSize}px">
-          {#each items as item (rowKey(list[item.index]))}
-            {@const row = list[item.index]}
-            {@const key = rowKey(row)}
+          {#each items as item (keyOf(item.index))}
+            {@const row = rowOf(item.index)}
+            {@const key = keyOf(item.index)}
             {@const rowIndex = item.index + 1}
             {@const isSelected = chosen.has(key)}
             {@const background = rowBackground(item.index, isSelected)}
             <div
               role="row"
               aria-rowindex={rowIndex + 1}
-              aria-selected={selectable ? isSelected : undefined}
+              aria-selected={selectable && row !== undefined ? isSelected : undefined}
+              aria-busy={row === undefined || undefined}
+              data-placeholder={row === undefined || undefined}
               class={cn("group/row border-b border-border", background)}
               style:position="absolute"
               style:inset-inline="0"
@@ -476,14 +527,16 @@
                   style={stickyStyle(selectCol)}
                   onfocus={() => (active = { row: rowIndex, col: selectCol })}
                 >
-                  <input
-                    type="checkbox"
-                    tabindex="-1"
-                    class="size-3.5 accent-brand"
-                    aria-label={m.table_select_row({ row: rowIndex })}
-                    checked={isSelected}
-                    onchange={() => toggleRow(key)}
-                  />
+                  {#if row !== undefined}
+                    <input
+                      type="checkbox"
+                      tabindex="-1"
+                      class="size-3.5 accent-brand"
+                      aria-label={m.table_select_row({ row: rowIndex })}
+                      checked={isSelected}
+                      onchange={() => toggleRow(key)}
+                    />
+                  {/if}
                 </div>
               {/if}
               {#each columns as column, index (column.id)}
@@ -504,8 +557,12 @@
                   style={stickyStyle(col)}
                   onfocus={() => (active = { row: rowIndex, col })}
                 >
-                  {#if column.cell}
+                  {#if row === undefined}
+                    <span class="h-3 w-3/4 rounded bg-muted motion-safe:animate-pulse"></span>
+                  {:else if column.cell}
                     {@render column.cell(row)}
+                  {:else if cellOf}
+                    {@render cellOf(row, column)}
                   {:else}
                     <span class="truncate">{column.value?.(row) ?? ""}</span>
                   {/if}
@@ -523,13 +580,16 @@
         class="flex items-center gap-3 border-t bg-surface-subtle px-3 py-1.5 text-xs text-text-secondary"
       >
         <span class="tabular-nums">
-          {list.length < total
-            ? m.table_rows_loaded({ loaded: count.format(list.length), total: count.format(total) })
-            : m.table_rows({ count: total, shown: count.format(total) })}
+          {!windowed && list.length < total
+            ? m.table_rows_loaded({
+                loaded: numbers.format(list.length),
+                total: numbers.format(total),
+              })
+            : m.table_rows({ count: total, shown: numbers.format(total) })}
         </span>
         {#if selectable && selectedCount > 0}
           <span class="tabular-nums"
-            >{m.table_selected({ count: count.format(selectedCount) })}</span
+            >{m.table_selected({ count: numbers.format(selectedCount) })}</span
           >
         {/if}
         {#if sort}

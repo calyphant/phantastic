@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Fixture from "./data-table.fixture.svelte";
+import WindowFixture from "./window.fixture.svelte";
 
 const make = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ id: `t${i}`, name: `table_${i}`, size: i * 10 }));
@@ -154,5 +155,50 @@ describe("DataTable", () => {
     await expect.element(page.getByText("40 selected")).toBeVisible();
     await userEvent.click(header("Name"));
     await expect.element(page.getByText("Sorted by Name")).toBeVisible();
+  });
+
+  describe("window mode (Phase 4 task 21, D4)", () => {
+    const drawnRows = (container: HTMLElement) =>
+      container.querySelectorAll('[role="rowgroup"]:last-child [role="row"]');
+
+    it("sizes 100,000 rows from the total and draws fewer than 100 row elements", async () => {
+      const screen = await render(WindowFixture, { total: 100_000, loaded: () => true });
+      const grid = page.getByRole("grid", { name: "Rows of public.big" });
+      await expect.element(grid).toHaveAttribute("aria-rowcount", "100001");
+      await expect.element(page.getByText("row_0", { exact: true })).toBeVisible();
+      expect(drawnRows(screen.container).length).toBeLessThan(100);
+      await expectNoAxeViolations(screen.container);
+    });
+
+    it("draws a busy placeholder for an index that is not loaded", async () => {
+      const screen = await render(WindowFixture, { total: 50, loaded: (i) => i < 2 });
+      await expect.element(page.getByText("row_1", { exact: true })).toBeVisible();
+      const busy = screen.container.querySelectorAll('[role="row"][aria-busy="true"]');
+      expect(busy.length).toBeGreaterThan(0);
+      expect(busy[0].getAttribute("aria-rowindex")).toBe("4");
+      await expectNoAxeViolations(screen.container);
+    });
+
+    it("reports the drawn range and moves with Page Down across an unloaded gap", async () => {
+      const ranges: [number, number][] = [];
+      const screen = await render(WindowFixture, {
+        total: 100_000,
+        loaded: (i) => i < 5,
+        onRangeChange: (start: number, end: number) => ranges.push([start, end]),
+      });
+      await expect.poll(() => ranges.length).toBeGreaterThan(0);
+      expect(ranges[0][0]).toBe(0);
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}{PageDown}{PageDown}{PageDown}");
+      const row = Number(focused()?.dataset.cell?.split(":")[0]);
+      expect(row).toBeGreaterThan(5);
+      expect(focused()?.closest('[role="row"]')?.getAttribute("aria-busy")).toBe("true");
+      await expect.poll(() => ranges.at(-1)?.[1] ?? 0).toBeGreaterThan(row - 1);
+      await userEvent.keyboard("{Control>}{End}{/Control}");
+      await expect
+        .poll(() => focused()?.closest('[role="row"]')?.getAttribute("aria-rowindex"))
+        .toBe("100001");
+      expect(drawnRows(screen.container).length).toBeLessThan(100);
+    });
   });
 });
