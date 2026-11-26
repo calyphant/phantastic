@@ -111,6 +111,8 @@ FastAPI rejects malformed UUID path parameters, invalid query values, and invali
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | User's workspace role is below the minimum required for this route. `detail` is `InsufficientRoleDetail` (`code`, `message`, `required_role`, `current_role`), the same body as every other domain; see [Role refusals](./teams.md#role-refusals). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database connection role lacks DDL privileges. |
+| `READ_ONLY_CONNECTION` | 403 | Applying, rolling back or batch-applying on a connection whose role cannot write (standby, read-only session default, or no write privileges), or can change rows but cannot create objects in the connection's schema. Creating and stacking migrations is not refused. |
+| `ACCESS_UNVERIFIED` | 403 | The same operations while write access has not been verified yet. Retryable. |
 | `APPLY_LOCK_CONTENTION` | 409 | Another migration operation is in progress for this connection. |
 | `CONNECTION_NOT_FOUND` | 404 | Connection not found in this workspace. |
 | `SERIES_OPERATION_LOCK_CONTENTION` | 409 | Another series operation (rebase, merge) is in progress. |
@@ -521,7 +523,7 @@ Returns a `MigrationResponse` object.
 - Runs conflict detection against pending migrations.
 - Creates the record even if conflicts are detected — `has_conflict` blocks apply, not creation.
 - Computes risk analysis (risk level, affected objects, extensions required).
-- Returns 403 with `INSUFFICIENT_PRIVILEGES` if the database role is read-only.
+- Works on a read-only connection: creating a migration only records SQL and reads the schema. The write gate runs when the migration is applied.
 
 ### Frontend behavior
 
@@ -545,7 +547,6 @@ Returns a `MigrationResponse` object.
 | --- | --- | --- |
 | `UNSUPPORTED_GENERATED_BY` | 400 | `generated_by` is not `manual`, `diff`, or `ai`. |
 | `MIGRATION_SAFETY_CHECKS_REQUIRED` | 400 | `skip_validation` or `skip_conflict_check` was `true`. |
-| `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks write access. |
 
 ---
 
@@ -747,6 +748,8 @@ Returns a `MigrationResponse` with `applied: true`.
 | `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying this migration per governance policy. |
 | `STALE_IDEMPOTENCY_KEY` | 409 | Apply transition already completed for this idempotency key. |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent. `detail` adds `hint`, `current_role` and `missing_privileges`. |
+| `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retry after the next scan or a refresh. |
 
 ---
 
@@ -836,6 +839,8 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 | `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH` | 409 | Idempotency key reused with different rollback parameters — retry with a new key. |
 | `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Idempotency key is locked by an in-flight rollback — wait, then retry (with a new key if it persists). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent. |
+| `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retryable. |
 
 ---
 
@@ -902,7 +907,7 @@ Returns a list of `MigrationResponse` objects for all migrations that were rolle
 | --- | --- |
 | `200` | Rollback-to completed successfully. |
 | `400` | Target migration not applied, or invalid parameters. |
-| `403` | Insufficient workspace role or database privileges. |
+| `403` | Insufficient workspace role or database privileges, or `READ_ONLY_CONNECTION` / `ACCESS_UNVERIFIED` when the connection cannot be written. |
 | `404` | Connection or target migration not found. |
 | `409` | `ROLLBACK_TO_NOT_ALLOWED` (policy keeps history forward-only), or rollback blocked by governance, baseline constraint, or irreversible migration in chain. |
 | `500` | Multi-step rollback execution failed. |
@@ -1060,7 +1065,7 @@ Returns the applied `MigrationResponse` for the newly created forward compensati
 | `200` | Compensating rewind migration applied successfully. |
 | `400` | Invalid request parameters or unconfirmed destructive operations. |
 | `401` | Authentication required. |
-| `403` | Caller lacks admin role. |
+| `403` | Caller lacks admin role, or `READ_ONLY_CONNECTION` / `ACCESS_UNVERIFIED` when the connection cannot be written. Refused before any record is created. |
 | `404` | Connection or target migration not found. |
 | `409` | Operation lease busy or governance apply window locked. |
 
@@ -2761,6 +2766,8 @@ Status: `200`
 | --- | --- |
 | `external_drift_captured` | `captured_before_migration_id`, `capture_version`, `schema_fingerprint_before`, `schema_fingerprint_after` |
 | `external_drift_detected` | `schema_fingerprint_before`, `schema_fingerprint_after`, `access_changed`, `schema_epoch`, `detected_by` |
+| `connection_access_changed` | `previous` (`yes` or `no`), `current` (`yes` or `no`), `reason` (`REPLICA`, `SESSION_DEFAULT`, `NO_WRITE_PRIVILEGES` or `null`), `detected_by` (`scheduled_scan`, `write_failure` or `refresh`) |
+| `drift_scan_failing` | `error` (a `drift.last_error` code), `consecutive_failures` (always the threshold, `3`) |
 | `migration_apply_blocked` | `code`, `message` |
 | `migration_apply_failed` | `code`, `message`, `migration_id`, `migration_version` |
 | `migration_apply_window_created` | `apply_window_id`, `scope` |
@@ -2982,7 +2989,13 @@ Status: `200`
 
 ```json
 {
-  "drift": {"last_scan_at": "2026-11-19T10:07:00+00:00", "detected_at": null},
+  "drift": {
+    "last_scan_at": "2026-11-19T10:07:00+00:00",
+    "detected_at": null,
+    "last_attempt_at": "2026-11-19T10:37:00+00:00",
+    "last_error": null,
+    "consecutive_failures": 0
+  },
   "requested_scope": {
     "workspace_id": "UUID",
     "connection_id": "UUID",
@@ -3045,6 +3058,9 @@ Status: `200`
 | `drift` | object | Out-of-band schema change state for the connection, from the scheduled drift scan. Not part of the policy. |
 | `drift.last_scan_at` | datetime or null | When the connection was last scanned. `null` until the first scan: unknown, not clean. |
 | `drift.detected_at` | datetime or null | When the scan found drift that nobody has adopted. Stays set across later scans until `POST .../drift/adopt` runs (or reports `no_drift`). Show an "Adopt changes" banner while it is non-null. |
+| `drift.last_attempt_at` | datetime or null | When a scan last tried this connection, successful or not. `null` until the first attempt. |
+| `drift.last_error` | string enum or null | Why the last attempt failed: `TIMEOUT`, `UNREACHABLE`, `TLS_FAILED`, `AUTH_FAILED`, `BLOCKED_HOST`, `NO_URL` or `SCAN_FAILED`. `null` when it succeeded. Never carries the driver's message or host names. |
+| `drift.consecutive_failures` | integer | Attempts in a row that failed. A rising count with an old `last_scan_at` means the connection is not being watched: show "scan failing" instead of "clean". At 3 a `drift_scan_failing` event and notification are sent, once per streak. |
 | `requested_scope` | object | The scope that was queried: workspace, connection, and optional environment. |
 | `requested_scope.scope_kind` | string | One of: `workspace`, `connection`, `environment`, `connection_environment`. |
 | `policy` | object or null | The policy explicitly configured at this scope. Null if no policy exists at this exact scope. |
@@ -3352,6 +3368,8 @@ Each notification type is its own response member, so narrowing on `notification
 | `approval_reminder` | `ApprovalReminderNotice` | `approval_request_id` (UUID), `status` (`pending` or `approved` or `rejected` or `cancelled` or `expired`), `expires_at` (datetime or null), `title` (string), `message` (string) |
 | `approval_requested` | `ApprovalRequestedNotice` | `migration_id` (UUID), `approval_request_id` (UUID), `backup_id` (UUID or null) |
 | `blocked_apply` | `BlockedApplyNotice` | `code` (string), `migration_id` (UUID) |
+| `connection_access_changed` | `ConnectionAccessChangedNotice` | `connection_id` (UUID) |
+| `drift_scan_failing` | `DriftScanFailingNotice` | `connection_id` (UUID) |
 | `external_drift_detected` | `ExternalDriftNotice` | `connection_id` (UUID) |
 | `failed_apply` | `FailedApplyNotice` | `code` (string), `message` (string), `migration_id` (UUID), `migration_version` (string or null) |
 | `force_apply` | `ForceApplyNotice` | `migration_id` (UUID), `force_audit_id` (UUID), `forced_by` (UUID or null), `backup_id` (UUID or null), `title` (string), `message` (string) |
@@ -6488,6 +6506,19 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-11-25 NON-BREAKING
+
+**Added**
+- Workspace socket event and governance event `connection_access_changed`, with a matching notification. The scheduled scan emits it when the connection's role gains or loses the ability to write; a refused write that the stored state allowed emits it too (`detected_by: write_failure`). A connection refresh that finds a flip emits it with `detected_by: refresh`. Observers that finish together compare in turn under a row lock, so one flip is announced once. See [Connections](./connections.md#capabilitiesaccess).
+- `drift.last_attempt_at`, `drift.last_error` and `drift.consecutive_failures` on the governance policy read.
+- Workspace socket event, governance event and notification `drift_scan_failing`, sent once when the scheduled scan has failed on a connection three attempts in a row, so a connection that is no longer watched is not mistaken for a clean one. A longer streak is not announced again; a success resets the streak and a later streak is announced anew. Read `drift.last_error` for the current reason.
+- `403 READ_ONLY_CONNECTION` and `403 ACCESS_UNVERIFIED` on apply, rollback, rollback-to, rewind-apply and batch apply. A restore that rewinds first is refused the same way before any SQL runs.
+
+**Changed**
+- A read-only connection can create and stack migrations. Creating a migration, and registering a schema change that is queued, pending or review-required, no longer returns `INSUFFICIENT_PRIVILEGES`; applying is what is refused. A schema change registered with `apply_mode` `now` or `background` is blocked with `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED` in `code` instead of `INSUFFICIENT_PRIVILEGES`. Apply, apply-all, promotion apply and the background worker all refuse before any SQL is sent, where the batch and promotion paths previously had no write check.
+- The drift scan reaches every ready connection. It took the first 200 by id and never looked at the rest; it now takes the connections attempted longest ago first, a few at a time with a random delay, so a failing connection cannot starve the others. It also trusts the connection's CA bundles, so a pinned-CA connection no longer fails the scan.
+- Drift state is stored per field, so adopting drift while a scan runs is not undone by the scan.
 
 ### 2026-11-23 NON-BREAKING
 

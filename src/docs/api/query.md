@@ -122,7 +122,7 @@ Every statement is parsed and put in one class. In a script of several statement
 Checks run in this order, before anything touches the database. Each failure is an error response, not a `200` with `error`:
 
 1. Not owner, admin or editor (share-link guests included): `403 INSUFFICIENT_ROLE` with `required_role: "editor"`; see [Role refusals](./teams.md#role-refusals). Missing write scope: `403 API_KEY_SCOPE_INSUFFICIENT`.
-2. Connection missing: `404`. Connection role is read-only: `403 READ_ONLY_CONNECTION`.
+2. Connection missing: `404`. Connection role is read-only: `403 READ_ONLY_CONNECTION`; write access not verified yet: `403 ACCESS_UNVERIFIED` (retryable).
 3. A `ddl` statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
 4. Confirmation (below).
 
@@ -180,7 +180,7 @@ Every non-read statement that gets past these checks is written to the audit log
 | Code | When |
 | --- | --- |
 | `200 OK` | Query executed (check `error` field for success vs failure). |
-| `403 Forbidden` | `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE` (user validation failed), `INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT` or `READ_ONLY_CONNECTION`. |
+| `403 Forbidden` | `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE` (user validation failed), `INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT`, `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED`. |
 | `404 Not Found` | Connection not found in this workspace. |
 | `409 Conflict` | `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID` (the token is in `detail.confirm_token`), or `APPLY_LOCK_CONTENTION`. |
 | `422 Unprocessable Entity` | Request body validation failed. |

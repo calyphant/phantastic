@@ -2828,7 +2828,6 @@
                   "table.export": "#/components/schemas/TableExportAuditEntry",
                   "table_row.delete": "#/components/schemas/TableRowAuditEntry",
                   "table_row.insert": "#/components/schemas/TableRowAuditEntry",
-                  "table_row.undo": "#/components/schemas/TableRowAuditEntry",
                   "table_row.update": "#/components/schemas/TableRowAuditEntry"
                 },
                 "propertyName": "action"
@@ -11441,7 +11440,6 @@
                   "table.export": "#/components/schemas/TableExportAuditEntry",
                   "table_row.delete": "#/components/schemas/TableRowAuditEntry",
                   "table_row.insert": "#/components/schemas/TableRowAuditEntry",
-                  "table_row.undo": "#/components/schemas/TableRowAuditEntry",
                   "table_row.update": "#/components/schemas/TableRowAuditEntry"
                 },
                 "propertyName": "action"
@@ -18844,6 +18842,520 @@
         "title": "ConflictsByObjectView",
         "type": "object"
       },
+      "ConnectionAccess": {
+        "additionalProperties": false,
+        "description": "What the connected role can do right now, as last observed from the database.",
+        "properties": {
+          "can_ddl": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "CREATE on the connection's default schema. Null when not checked.",
+            "title": "Can Ddl"
+          },
+          "can_read_stats": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Read Stats"
+          },
+          "can_write": {
+            "enum": [
+              "yes",
+              "no",
+              "unknown"
+            ],
+            "title": "Can Write",
+            "type": "string"
+          },
+          "can_write_rows": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "INSERT, UPDATE or DELETE on at least one table in the default schema. Null when not checked or timed out.",
+            "title": "Can Write Rows"
+          },
+          "current_role": {
+            "title": "Current Role",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REPLICA",
+                  "SESSION_DEFAULT",
+                  "NO_WRITE_PRIVILEGES",
+                  "UNVERIFIED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "server_read_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True on a standby or when the session defaults to read-only transactions.",
+            "title": "Server Read Only"
+          },
+          "source": {
+            "enum": [
+              "connect",
+              "refresh",
+              "scan",
+              "write_failure",
+              "gate"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "target_schema": {
+            "title": "Target Schema",
+            "type": "string"
+          }
+        },
+        "required": [
+          "can_write",
+          "reason",
+          "can_ddl",
+          "can_write_rows",
+          "server_read_only",
+          "can_read_stats",
+          "current_role",
+          "target_schema",
+          "observed_at",
+          "source"
+        ],
+        "title": "ConnectionAccess",
+        "type": "object"
+      },
+      "ConnectionAccessChangedData": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Current",
+            "type": "string"
+          },
+          "detected_by": {
+            "enum": [
+              "scheduled_scan",
+              "write_failure",
+              "refresh"
+            ],
+            "title": "Detected By",
+            "type": "string"
+          },
+          "previous": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Previous",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REPLICA",
+                  "SESSION_DEFAULT",
+                  "NO_WRITE_PRIVILEGES"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "previous",
+          "current",
+          "reason",
+          "detected_by"
+        ],
+        "title": "ConnectionAccessChangedData",
+        "type": "object"
+      },
+      "ConnectionAccessChangedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConnectionAccessChangedData"
+          },
+          "emitted_at": {
+            "format": "date-time",
+            "title": "Emitted At",
+            "type": "string"
+          },
+          "entity_id": {
+            "description": "Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "event": {
+            "const": "connection_access_changed",
+            "default": "connection_access_changed",
+            "title": "Event",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "migration_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Id"
+          },
+          "type": {
+            "const": "governance_event",
+            "default": "governance_event",
+            "title": "Type",
+            "type": "string"
+          },
+          "workspace_id": {
+            "description": "Always the workspace this socket is connected to.",
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "emitted_at",
+          "entity_id",
+          "type",
+          "event_id",
+          "connection_id",
+          "migration_id",
+          "actor_id",
+          "event",
+          "data"
+        ],
+        "title": "ConnectionAccessChangedEvent",
+        "type": "object"
+      },
+      "ConnectionAccessChangedNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "title": "ConnectionAccessChangedNotice",
+        "type": "object"
+      },
+      "ConnectionAccessChangedNotification": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_count": {
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "channel": {
+            "enum": [
+              "in_app",
+              "toast",
+              "email"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "connection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dispatch_locked_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Locked Until"
+          },
+          "dispatch_token": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Token"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "migration_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Id"
+          },
+          "next_attempt_at": {
+            "format": "date-time",
+            "title": "Next Attempt At",
+            "type": "string"
+          },
+          "notification_type": {
+            "const": "connection_access_changed",
+            "title": "Notification Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ConnectionAccessChangedNotice"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null addresses every member of the workspace.",
+            "title": "Recipient User Id"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "dead_lettered",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "connection_id",
+          "migration_id",
+          "event_id",
+          "recipient_user_id",
+          "channel",
+          "status",
+          "attempt_count",
+          "next_attempt_at",
+          "last_error",
+          "dispatch_token",
+          "dispatch_locked_until",
+          "claimed_at",
+          "created_at",
+          "sent_at",
+          "notification_type",
+          "payload"
+        ],
+        "title": "ConnectionAccessChangedNotification",
+        "type": "object"
+      },
+      "ConnectionAccessChangedPayload": {
+        "additionalProperties": false,
+        "description": "The connected role gained or lost the ability to write, as observed by the scheduled scan.",
+        "properties": {
+          "current": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Current",
+            "type": "string"
+          },
+          "detected_by": {
+            "enum": [
+              "scheduled_scan",
+              "write_failure",
+              "refresh"
+            ],
+            "title": "Detected By",
+            "type": "string"
+          },
+          "previous": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Previous",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REPLICA",
+                  "SESSION_DEFAULT",
+                  "NO_WRITE_PRIVILEGES"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "previous",
+          "current",
+          "reason",
+          "detected_by"
+        ],
+        "title": "ConnectionAccessChangedPayload",
+        "type": "object"
+      },
       "ConnectionAdminAuditEntry": {
         "additionalProperties": false,
         "properties": {
@@ -19062,6 +19574,17 @@
         "additionalProperties": false,
         "description": "What the last connection test detected. ``null`` where the test did not reach it, or the stored\ndocument predates the key.",
         "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the role can write, as last observed. Null on connections stored before it existed."
+          },
           "extensions": {
             "items": {
               "$ref": "#/components/schemas/InstalledExtension"
@@ -19178,6 +19701,7 @@
           "pg_supported_range",
           "pg_version_warning",
           "privileges",
+          "access",
           "ssl_advisory"
         ],
         "title": "ConnectionCapabilities",
@@ -23447,10 +23971,364 @@
         "title": "DriftFinding",
         "type": "object"
       },
+      "DriftScanFailingData": {
+        "additionalProperties": false,
+        "properties": {
+          "consecutive_failures": {
+            "exclusiveMinimum": 0,
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "TIMEOUT",
+              "UNREACHABLE",
+              "TLS_FAILED",
+              "AUTH_FAILED",
+              "BLOCKED_HOST",
+              "NO_URL",
+              "SCAN_FAILED"
+            ],
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "consecutive_failures"
+        ],
+        "title": "DriftScanFailingData",
+        "type": "object"
+      },
+      "DriftScanFailingEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DriftScanFailingData"
+          },
+          "emitted_at": {
+            "format": "date-time",
+            "title": "Emitted At",
+            "type": "string"
+          },
+          "entity_id": {
+            "description": "Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "event": {
+            "const": "drift_scan_failing",
+            "default": "drift_scan_failing",
+            "title": "Event",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "migration_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Id"
+          },
+          "type": {
+            "const": "governance_event",
+            "default": "governance_event",
+            "title": "Type",
+            "type": "string"
+          },
+          "workspace_id": {
+            "description": "Always the workspace this socket is connected to.",
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "emitted_at",
+          "entity_id",
+          "type",
+          "event_id",
+          "connection_id",
+          "migration_id",
+          "actor_id",
+          "event",
+          "data"
+        ],
+        "title": "DriftScanFailingEvent",
+        "type": "object"
+      },
+      "DriftScanFailingNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "title": "DriftScanFailingNotice",
+        "type": "object"
+      },
+      "DriftScanFailingNotification": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_count": {
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "channel": {
+            "enum": [
+              "in_app",
+              "toast",
+              "email"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "connection_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dispatch_locked_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Locked Until"
+          },
+          "dispatch_token": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatch Token"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "migration_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Id"
+          },
+          "next_attempt_at": {
+            "format": "date-time",
+            "title": "Next Attempt At",
+            "type": "string"
+          },
+          "notification_type": {
+            "const": "drift_scan_failing",
+            "title": "Notification Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/DriftScanFailingNotice"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null addresses every member of the workspace.",
+            "title": "Recipient User Id"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "dead_lettered",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "connection_id",
+          "migration_id",
+          "event_id",
+          "recipient_user_id",
+          "channel",
+          "status",
+          "attempt_count",
+          "next_attempt_at",
+          "last_error",
+          "dispatch_token",
+          "dispatch_locked_until",
+          "claimed_at",
+          "created_at",
+          "sent_at",
+          "notification_type",
+          "payload"
+        ],
+        "title": "DriftScanFailingNotification",
+        "type": "object"
+      },
+      "DriftScanFailingPayload": {
+        "additionalProperties": false,
+        "description": "The scheduled scan has failed on this connection several attempts in a row.",
+        "properties": {
+          "consecutive_failures": {
+            "minimum": 0.0,
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "TIMEOUT",
+              "UNREACHABLE",
+              "TLS_FAILED",
+              "AUTH_FAILED",
+              "BLOCKED_HOST",
+              "NO_URL",
+              "SCAN_FAILED"
+            ],
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "consecutive_failures"
+        ],
+        "title": "DriftScanFailingPayload",
+        "type": "object"
+      },
       "DriftStatusResponse": {
         "additionalProperties": false,
         "description": "Out-of-band schema change state for the connection, from the scheduled drift scan.",
         "properties": {
+          "consecutive_failures": {
+            "default": 0,
+            "description": "Attempts in a row that failed. A connection with a rising count is not being watched.",
+            "minimum": 0.0,
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
           "detected_at": {
             "anyOf": [
               {
@@ -23463,6 +24341,40 @@
             ],
             "description": "When the scan found drift that has not been adopted. Null when none is outstanding.",
             "title": "Detected At"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a scan last tried this connection, whether or not it succeeded. Null until the first attempt.",
+            "title": "Last Attempt At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "TIMEOUT",
+                  "UNREACHABLE",
+                  "TLS_FAILED",
+                  "AUTH_FAILED",
+                  "BLOCKED_HOST",
+                  "NO_URL",
+                  "SCAN_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last attempt failed. Null when it succeeded or nothing has been attempted.",
+            "title": "Last Error"
           },
           "last_scan_at": {
             "anyOf": [
@@ -25826,7 +26738,6 @@
                   "table_row.insert",
                   "table_row.update",
                   "table_row.delete",
-                  "table_row.undo",
                   "query.execute",
                   "connection.create",
                   "connection.delete",
@@ -26042,7 +26953,6 @@
                   "table_row.insert",
                   "table_row.update",
                   "table_row.delete",
-                  "table_row.undo",
                   "query.execute",
                   "connection.create",
                   "connection.delete",
@@ -27662,6 +28572,12 @@
             "title": "Filters",
             "type": "array"
           },
+          "include_lock_keys": {
+            "default": false,
+            "description": "Return `lock_keys`: each row's canonical lock key, the string the lock routes, `GET .../locks` and the socket frames use for that row.",
+            "title": "Include Lock Keys",
+            "type": "boolean"
+          },
           "limit": {
             "default": 100,
             "maximum": 1000.0,
@@ -28009,6 +28925,9 @@
               "IMPORT_SESSION_MISMATCH",
               "RESOURCE_SCOPE_VIOLATION",
               "READ_ONLY_CONNECTION",
+              "ACCESS_UNVERIFIED",
+              "RLS_VIOLATION",
+              "MISSING_GRANT",
               "INSUFFICIENT_PRIVILEGES",
               "API_KEY_SCOPE_INSUFFICIENT",
               "IMPERSONATION_READ_ONLY",
@@ -28057,6 +28976,9 @@
               "IMPORT_SESSION_MISMATCH",
               "RESOURCE_SCOPE_VIOLATION",
               "READ_ONLY_CONNECTION",
+              "ACCESS_UNVERIFIED",
+              "RLS_VIOLATION",
+              "MISSING_GRANT",
               "INSUFFICIENT_PRIVILEGES",
               "API_KEY_SCOPE_INSUFFICIENT",
               "IMPERSONATION_READ_ONLY",
@@ -29262,6 +30184,92 @@
           "ref_columns"
         ],
         "title": "ForeignKeyInfo",
+        "type": "object"
+      },
+      "ForeignKeyViolationDetail": {
+        "description": "`detail` of a 409 when a foreign key blocks an insert, update or delete.",
+        "properties": {
+          "code": {
+            "enum": [
+              "FK_VIOLATION",
+              "INSERT_FK_VIOLATION",
+              "UPDATE_FK_VIOLATION",
+              "FK_DELETE_BLOCKED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on INSERT_FK_VIOLATION: the column that has no parent row.",
+            "title": "Column"
+          },
+          "constraint": {
+            "title": "Constraint",
+            "type": "string"
+          },
+          "db_detail": {
+            "title": "Db Detail",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "constraint",
+          "db_detail"
+        ],
+        "title": "ForeignKeyViolationDetail",
+        "type": "object"
+      },
+      "ForeignKeyViolationResponse": {
+        "properties": {
+          "code": {
+            "enum": [
+              "FK_VIOLATION",
+              "INSERT_FK_VIOLATION",
+              "UPDATE_FK_VIOLATION",
+              "FK_DELETE_BLOCKED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ForeignKeyViolationDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "ForeignKeyViolationResponse",
         "type": "object"
       },
       "GaugeMetric": {
@@ -33338,7 +34346,7 @@
         "type": "object"
       },
       "LockClaimResponse": {
-        "description": "`redis_available` false means the lock service is down and the claim was not recorded.",
+        "description": "A claim this caller now holds. `conflict` is always false here: a row another member\nholds is a 409 ROW_LOCKED. `redis_available` false means the lock service is down and\nthe claim was not recorded.",
         "properties": {
           "conflict": {
             "title": "Conflict",
@@ -36503,6 +37511,8 @@
             "items": {
               "discriminator": {
                 "mapping": {
+                  "connection_access_changed": "#/components/schemas/ConnectionAccessChangedEvent",
+                  "drift_scan_failing": "#/components/schemas/DriftScanFailingEvent",
                   "external_drift_captured": "#/components/schemas/ExternalDriftCapturedEvent",
                   "external_drift_detected": "#/components/schemas/ExternalDriftDetectedEvent",
                   "legacy_unclassified": "#/components/schemas/LegacyMigrationEvent",
@@ -36661,6 +37671,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/ExternalDriftDetectedEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectionAccessChangedEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/DriftScanFailingEvent"
                 },
                 {
                   "$ref": "#/components/schemas/LegacyMigrationEvent"
@@ -41616,6 +42632,8 @@
               "failed_apply",
               "promotion_status_changed",
               "external_drift_detected",
+              "connection_access_changed",
+              "drift_scan_failing",
               "migration_series_created"
             ],
             "title": "Notification Type",
@@ -41782,6 +42800,8 @@
                   "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                   "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                   "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                  "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                  "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                   "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                   "failed_apply": "#/components/schemas/FailedApplyNotification",
                   "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -41818,6 +42838,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/ExternalDriftNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/DriftScanFailingNotification"
                 },
                 {
                   "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -41945,6 +42971,8 @@
                   "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                   "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                   "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                  "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                  "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                   "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                   "failed_apply": "#/components/schemas/FailedApplyNotification",
                   "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -41981,6 +43009,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/ExternalDriftNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/DriftScanFailingNotification"
                 },
                 {
                   "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -42023,6 +43057,8 @@
                   "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                   "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                   "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                  "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                  "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                   "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                   "failed_apply": "#/components/schemas/FailedApplyNotification",
                   "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -42059,6 +43095,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/ExternalDriftNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                },
+                {
+                  "$ref": "#/components/schemas/DriftScanFailingNotification"
                 },
                 {
                   "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -45807,8 +46849,16 @@
             "type": "boolean"
           },
           "can_manage_extensions": {
-            "title": "Can Manage Extensions",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether a rolled-back CREATE EXTENSION succeeded. Null when the probe could not finish (lock or statement timeout): not verified, not denied.",
+            "title": "Can Manage Extensions"
           },
           "can_read_stats": {
             "title": "Can Read Stats",
@@ -57839,6 +58889,179 @@
         "title": "RowLockReleasedEvent",
         "type": "object"
       },
+      "RowLockedDetail": {
+        "description": "`detail` of a 409 when another member holds the row (claim, or a write the lock blocks).",
+        "properties": {
+          "code": {
+            "const": "ROW_LOCKED",
+            "title": "Code",
+            "type": "string"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockHolder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who holds the lock; null when no presence record exists."
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "ttl": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on a lock claim: seconds until the holder's lock expires.",
+            "title": "Ttl"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RowLockedDetail",
+        "type": "object"
+      },
+      "RowLockedResponse": {
+        "properties": {
+          "code": {
+            "const": "ROW_LOCKED",
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/RowLockedDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "RowLockedResponse",
+        "type": "object"
+      },
+      "RowRefusalDetail": {
+        "description": "`detail` of a 422 that refuses a row write or lookup before any row is touched.",
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_DEFAULT",
+              "COLUMN_NOT_WRITABLE",
+              "SENSITIVE_COLUMN_QUERY",
+              "MASKED_VALUE_WRITE",
+              "PK_MISMATCH",
+              "NO_PRIMARY_KEY"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The column the refusal names, if any.",
+            "title": "Column"
+          },
+          "expected_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on PK_MISMATCH: the table's primary key columns.",
+            "title": "Expected Columns"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RowRefusalDetail",
+        "type": "object"
+      },
+      "RowRefusalResponse": {
+        "description": "The envelope of a 422 row refusal: `code` repeats `detail.code`.",
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_DEFAULT",
+              "COLUMN_NOT_WRITABLE",
+              "SENSITIVE_COLUMN_QUERY",
+              "MASKED_VALUE_WRITE",
+              "PK_MISMATCH",
+              "NO_PRIMARY_KEY"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/RowRefusalDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "RowRefusalResponse",
+        "type": "object"
+      },
       "RowSort": {
         "additionalProperties": false,
         "properties": {
@@ -57874,6 +59097,28 @@
           "limit": {
             "title": "Limit",
             "type": "integer"
+          },
+          "lock_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only when `include_lock_keys` was sent: one entry per row, in row order. An entry is null when the row has no lockable key: the table has no primary key, a key column is sensitive, a key column was left out of `columns`, or the key type cannot be coerced back from its wire form (interval).",
+            "title": "Lock Keys"
           },
           "offset": {
             "title": "Offset",
@@ -59661,8 +60906,15 @@
             "type": "string"
           },
           "display_column_cleared": {
-            "title": "Display Column Cleared",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Column Cleared"
           },
           "sensitive_columns": {
             "items": {
@@ -63577,6 +64829,87 @@
         "title": "StaleLeaseFinding",
         "type": "object"
       },
+      "StaleRowConflict": {
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "StaleRowConflict",
+        "type": "object"
+      },
+      "StaleRowDetail": {
+        "description": "`detail` of a 409 when the row changed since the `row_version` the caller sent.",
+        "properties": {
+          "code": {
+            "const": "STALE_ROW",
+            "title": "Code",
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/StaleRowConflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "conflicts"
+        ],
+        "title": "StaleRowDetail",
+        "type": "object"
+      },
+      "StaleRowResponse": {
+        "properties": {
+          "code": {
+            "const": "STALE_ROW",
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/StaleRowDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "StaleRowResponse",
+        "type": "object"
+      },
       "StorageCapabilities": {
         "additionalProperties": false,
         "description": "What the probe measured about one storage location. A key is ``null`` when the probe did not reach it.",
@@ -66800,6 +68133,11 @@
             "title": "Row Limit",
             "type": "integer"
           },
+          "row_offset": {
+            "default": 0,
+            "title": "Row Offset",
+            "type": "integer"
+          },
           "schema": {
             "title": "Schema",
             "type": "string"
@@ -66814,6 +68152,7 @@
           "schema",
           "format",
           "row_limit",
+          "row_offset",
           "connection_id"
         ],
         "title": "TableExportMeta",
@@ -67275,8 +68614,7 @@
             "enum": [
               "table_row.insert",
               "table_row.update",
-              "table_row.delete",
-              "table_row.undo"
+              "table_row.delete"
             ],
             "title": "Action",
             "type": "string"
@@ -68522,121 +69860,6 @@
           "redacted_sql_snippet"
         ],
         "title": "UncertainSqlFragmentView",
-        "type": "object"
-      },
-      "UndoRowByKeyRequest": {
-        "properties": {
-          "pk": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "description": "Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.",
-            "maxProperties": 32,
-            "minProperties": 1,
-            "title": "Pk",
-            "type": "object"
-          }
-        },
-        "required": [
-          "pk"
-        ],
-        "title": "UndoRowByKeyRequest",
-        "type": "object"
-      },
-      "UndoRowByKeyResponse": {
-        "properties": {
-          "pk": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "title": "Pk",
-            "type": "object"
-          },
-          "restored_row": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "title": "Restored Row",
-            "type": "object"
-          },
-          "schema": {
-            "title": "Schema",
-            "type": "string"
-          },
-          "skipped_columns": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Skipped Columns",
-            "type": "array"
-          },
-          "table": {
-            "title": "Table",
-            "type": "string"
-          },
-          "undone": {
-            "title": "Undone",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "undone",
-          "pk",
-          "table",
-          "schema",
-          "restored_row",
-          "skipped_columns"
-        ],
-        "title": "UndoRowByKeyResponse",
-        "type": "object"
-      },
-      "UndoRowResponse": {
-        "properties": {
-          "pk_column": {
-            "title": "Pk Column",
-            "type": "string"
-          },
-          "pk_value": {
-            "title": "Pk Value",
-            "type": "string"
-          },
-          "restored_row": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "title": "Restored Row",
-            "type": "object"
-          },
-          "schema": {
-            "title": "Schema",
-            "type": "string"
-          },
-          "skipped_columns": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Skipped Columns",
-            "type": "array"
-          },
-          "table": {
-            "title": "Table",
-            "type": "string"
-          },
-          "undone": {
-            "title": "Undone",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "undone",
-          "pk_column",
-          "pk_value",
-          "table",
-          "schema",
-          "restored_row",
-          "skipped_columns"
-        ],
-        "title": "UndoRowResponse",
         "type": "object"
       },
       "UniqueConstraintDefinition": {
@@ -70426,6 +71649,84 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ValueRefusalDetail": {
+        "description": "`detail` of a 400 for a written value or key that does not fit the table.",
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_VALUE",
+              "UNKNOWN_COLUMN"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only on INVALID_VALUE: the form the column accepts.",
+            "title": "Expected"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "column"
+        ],
+        "title": "ValueRefusalDetail",
+        "type": "object"
+      },
+      "ValueRefusalResponse": {
+        "description": "The envelope of a 400 value refusal: `code` repeats `detail.code`.",
+        "properties": {
+          "code": {
+            "enum": [
+              "INVALID_VALUE",
+              "UNKNOWN_COLUMN"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ValueRefusalDetail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "ValueRefusalResponse",
+        "type": "object"
+      },
       "VerificationBody": {
         "properties": {
           "method": {
@@ -70757,8 +72058,10 @@
         "discriminator": {
           "mapping": {
             "backup_progress": "#/components/schemas/BackupProgressEvent",
+            "connection_access_changed": "#/components/schemas/ConnectionAccessChangedEvent",
             "connection_capabilities_changed": "#/components/schemas/ConnectionCapabilitiesChangedEvent",
             "connection_lifecycle_changed": "#/components/schemas/ConnectionLifecycleChangedEvent",
+            "drift_scan_failing": "#/components/schemas/DriftScanFailingEvent",
             "drill_progress": "#/components/schemas/DrillProgressEvent",
             "external_drift_captured": "#/components/schemas/ExternalDriftCapturedEvent",
             "external_drift_detected": "#/components/schemas/ExternalDriftDetectedEvent",
@@ -71012,6 +72315,12 @@
           },
           {
             "$ref": "#/components/schemas/ExternalDriftDetectedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionAccessChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DriftScanFailingEvent"
           },
           {
             "$ref": "#/components/schemas/ExternalDriftCapturedEvent"
@@ -71475,8 +72784,10 @@
             "discriminator": {
               "mapping": {
                 "backup_progress": "#/components/schemas/BackupProgressEvent",
+                "connection_access_changed": "#/components/schemas/ConnectionAccessChangedEvent",
                 "connection_capabilities_changed": "#/components/schemas/ConnectionCapabilitiesChangedEvent",
                 "connection_lifecycle_changed": "#/components/schemas/ConnectionLifecycleChangedEvent",
+                "drift_scan_failing": "#/components/schemas/DriftScanFailingEvent",
                 "drill_progress": "#/components/schemas/DrillProgressEvent",
                 "external_drift_captured": "#/components/schemas/ExternalDriftCapturedEvent",
                 "external_drift_detected": "#/components/schemas/ExternalDriftDetectedEvent",
@@ -71730,6 +73041,12 @@
               },
               {
                 "$ref": "#/components/schemas/ExternalDriftDetectedEvent"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectionAccessChangedEvent"
+              },
+              {
+                "$ref": "#/components/schemas/DriftScanFailingEvent"
               },
               {
                 "$ref": "#/components/schemas/ExternalDriftCapturedEvent"
@@ -106908,7 +108225,7 @@
         ]
       },
       "post": {
-        "description": "Create a migration record.\n\nPermission check: returns 403 if the connection role is read-only\nor the user lacks editor workspace role.\n\nConflict detection: if pending migrations touch the same database\nobjects as this migration, the record is created with has_conflict=True\nand the conflict_report field is populated. apply will be blocked until\nthe conflict is resolved (or force_apply=true is used).\n\nHTTP-created migrations always run SQL validation and conflict detection.",
+        "description": "Create a migration record.\n\nPermission check: returns 403 if the user lacks editor workspace role. A\nread-only connection can still record migrations; applying is what is gated.\n\nConflict detection: if pending migrations touch the same database\nobjects as this migration, the record is created with has_conflict=True\nand the conflict_report field is populated. apply will be blocked until\nthe conflict is resolved (or force_apply=true is used).\n\nHTTP-created migrations always run SQL validation and conflict detection.",
         "operationId": "create_migration_api_v1_migrations__connection_id__post",
         "parameters": [
           {
@@ -112418,6 +113735,8 @@
                       "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                       "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                       "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                      "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                      "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                       "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                       "failed_apply": "#/components/schemas/FailedApplyNotification",
                       "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -112454,6 +113773,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/ExternalDriftNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DriftScanFailingNotification"
                     },
                     {
                       "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -112724,6 +114049,8 @@
                       "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                       "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                       "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                      "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                      "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                       "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                       "failed_apply": "#/components/schemas/FailedApplyNotification",
                       "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -112760,6 +114087,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/ExternalDriftNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DriftScanFailingNotification"
                     },
                     {
                       "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -113030,6 +114363,8 @@
                       "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                       "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                       "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                      "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                      "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                       "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                       "failed_apply": "#/components/schemas/FailedApplyNotification",
                       "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -113066,6 +114401,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/ExternalDriftNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DriftScanFailingNotification"
                     },
                     {
                       "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -113336,6 +114677,8 @@
                       "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                       "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                       "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                      "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                      "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                       "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                       "failed_apply": "#/components/schemas/FailedApplyNotification",
                       "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -113372,6 +114715,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/ExternalDriftNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DriftScanFailingNotification"
                     },
                     {
                       "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -113642,6 +114991,8 @@
                       "approval_reminder": "#/components/schemas/ApprovalReminderNotification",
                       "approval_requested": "#/components/schemas/ApprovalRequestedNotification",
                       "blocked_apply": "#/components/schemas/BlockedApplyNotification",
+                      "connection_access_changed": "#/components/schemas/ConnectionAccessChangedNotification",
+                      "drift_scan_failing": "#/components/schemas/DriftScanFailingNotification",
                       "external_drift_detected": "#/components/schemas/ExternalDriftNotification",
                       "failed_apply": "#/components/schemas/FailedApplyNotification",
                       "force_apply": "#/components/schemas/ForceApplyNotification",
@@ -113678,6 +115029,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/ExternalDriftNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionAccessChangedNotification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DriftScanFailingNotification"
                     },
                     {
                       "$ref": "#/components/schemas/SeriesCreatedNotification"
@@ -149377,7 +150734,19 @@
             "schema": {
               "default": 100000,
               "maximum": 500000,
+              "minimum": 1,
               "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -149397,6 +150766,12 @@
                 "description": "Download filename, as `attachment; filename=\"...\"`.",
                 "schema": {
                   "type": "string"
+                }
+              },
+              "X-Export-Offset": {
+                "description": "Rows skipped before the export started. 0 unless `offset` was sent.",
+                "schema": {
+                  "type": "integer"
                 }
               },
               "X-Export-Row-Limit": {
@@ -149589,7 +150964,19 @@
             "schema": {
               "default": 100000,
               "maximum": 500000,
+              "minimum": 1,
               "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -149612,6 +150999,12 @@
                 "description": "Download filename, as `attachment; filename=\"...\"`.",
                 "schema": {
                   "type": "string"
+                }
+              },
+              "X-Export-Offset": {
+                "description": "Rows skipped before the export started. 0 unless `offset` was sent.",
+                "schema": {
+                  "type": "integer"
                 }
               },
               "X-Export-Row-Limit": {
@@ -150207,11 +151600,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150283,7 +151684,31 @@
             }
           },
           "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150308,6 +151733,9 @@
                       "$ref": "#/components/schemas/ConstraintViolationResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorEnvelope"
                     }
                   ],
@@ -150315,7 +151743,7 @@
                 }
               }
             },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150451,11 +151879,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150527,7 +151963,31 @@
             }
           },
           "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150552,6 +152012,9 @@
                       "$ref": "#/components/schemas/ConstraintViolationResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorEnvelope"
                     }
                   ],
@@ -150559,7 +152022,7 @@
                 }
               }
             },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150693,11 +152156,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150768,15 +152239,67 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150910,11 +152433,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -150986,7 +152517,31 @@
             }
           },
           "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -151011,6 +152566,9 @@
                       "$ref": "#/components/schemas/ConstraintViolationResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorEnvelope"
                     }
                   ],
@@ -151018,7 +152576,7 @@
                 }
               }
             },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -151152,11 +152710,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -151227,15 +152793,67 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -151661,6 +153279,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowLockedResponse"
+                }
+              }
+            },
+            "description": "Another member holds the row. `detail.holder` says who and `detail.ttl` how long.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -152191,248 +153833,6 @@
         ]
       }
     },
-    "/api/v1/tables/{connection_id}/{table_name}/rows/undo": {
-      "post": {
-        "description": "Undo the last update of a row identified by its full primary key in the body",
-        "operationId": "undo_row_update_by_key_endpoint_api_v1_tables__connection_id___table_name__rows_undo_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "connection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Connection Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "table_name",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-zA-Z0-9_]+$",
-              "title": "Table Name",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "schema_name",
-            "required": false,
-            "schema": {
-              "default": "public",
-              "pattern": "^[a-zA-Z0-9_]+$",
-              "title": "Schema Name",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UndoRowByKeyRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoRowByKeyResponse"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Malformed request body (not valid JSON)",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
-                    }
-                  ],
-                  "title": "Response 403 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post"
-                }
-              }
-            },
-            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConstraintViolationResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorEnvelope"
-                    }
-                  ],
-                  "title": "Response 422 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post"
-                }
-              }
-            },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds until the rate-limit window resets.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Undo Row Update By Key Endpoint",
-        "tags": [
-          "tables"
-        ]
-      }
-    },
     "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}": {
       "delete": {
         "description": "Delete ... ... Rows ...",
@@ -152590,6 +153990,38 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete"
+                }
+              }
+            },
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Authentication required",
             "headers": {
@@ -152645,15 +154077,67 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -152809,11 +154293,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValueRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 400 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -152885,7 +154377,31 @@
             }
           },
           "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowLockedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StaleRowResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForeignKeyViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConstraintViolationResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 409 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch"
+                }
+              }
+            },
+            "description": "ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -152910,6 +154426,9 @@
                       "$ref": "#/components/schemas/ConstraintViolationResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/RowRefusalResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorEnvelope"
                     }
                   ],
@@ -152917,7 +154436,7 @@
                 }
               }
             },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
+            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -153330,6 +154849,30 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowLockedResponse"
+                }
+              }
+            },
+            "description": "Another member holds the row. `detail.holder` says who and `detail.ttl` how long.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -153614,234 +155157,6 @@
         ]
       }
     },
-    "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/undo": {
-      "post": {
-        "description": "Create ... ... Rows ... Undo",
-        "operationId": "undo_row_update_endpoint_api_v1_tables__connection_id___table_name__rows__pk_value__undo_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "connection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Connection Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "table_name",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-zA-Z0-9_]+$",
-              "title": "Table Name",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "pk_value",
-            "required": true,
-            "schema": {
-              "title": "Pk Value",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "schema_name",
-            "required": false,
-            "schema": {
-              "default": "public",
-              "pattern": "^[a-zA-Z0-9_]+$",
-              "title": "Schema Name",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pk_column",
-            "required": false,
-            "schema": {
-              "default": "id",
-              "pattern": "^[a-zA-Z0-9_]+$",
-              "title": "Pk Column",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoRowResponse"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
-                    }
-                  ],
-                  "title": "Response 403 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post"
-                }
-              }
-            },
-            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConstraintViolationResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorEnvelope"
-                    }
-                  ],
-                  "title": "Response 422 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post"
-                }
-              }
-            },
-            "description": "CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.",
-            "headers": {
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Rate limit exceeded",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds until the rate-limit window resets.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Process-Time": {
-                "description": "Server processing time, for example `12.3ms`.",
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Request-ID": {
-                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Undo Row Update Endpoint",
-        "tags": [
-          "tables"
-        ]
-      }
-    },
     "/api/v1/tables/{connection_id}/{table_name}/stream": {
       "get": {
         "description": "Get ... ... Stream",
@@ -153888,7 +155203,7 @@
                 }
               }
             },
-            "description": "Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true}` at the end, or `{error}` if the stream broke.",
+            "description": "Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
