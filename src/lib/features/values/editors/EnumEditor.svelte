@@ -15,6 +15,7 @@
     describedby,
     invalid = false,
     disabled = false,
+    compact = false,
     onstale,
   }: {
     value?: string;
@@ -25,6 +26,8 @@
     describedby?: string;
     invalid?: boolean;
     disabled?: boolean;
+    /** Sized to sit in a grid cell. */
+    compact?: boolean;
     onstale?: () => void;
   } = $props();
 
@@ -44,7 +47,9 @@
   <Select.Root type="single" bind:value {disabled}>
     <Select.Trigger
       {id}
-      class="w-full max-w-72 font-mono"
+      class={compact
+        ? "h-7 w-full rounded-none border-0 bg-transparent px-0 font-mono text-[13px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+        : "w-full max-w-72 font-mono"}
       aria-label={label}
       aria-describedby={describedby}
       aria-invalid={invalid || unknown ? "true" : undefined}

@@ -4,7 +4,7 @@
   import { can } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
-  import Grid from "#lib/features/tables/grid/Grid.svelte";
+  import TableEditor from "#lib/features/tables/TableEditor.svelte";
   import { createGridState } from "#lib/features/tables/grid/grid-state.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { PageProps } from "./$types";
@@ -51,7 +51,7 @@
   );
 </script>
 
-<PageHeader title={data.table} lead={data.schema}>
+<PageHeader title={data.table} lead={data.schema} compact>
   {#snippet actions()}
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
     <a
@@ -64,5 +64,5 @@
 </PageHeader>
 
 {#key `${data.connection.id}:${data.schema}.${data.table}`}
-  <Grid {grid} workspaceId={data.workspaceId} {canPing} />
+  <TableEditor {grid} workspaceId={data.workspaceId} {canPing} />
 {/key}

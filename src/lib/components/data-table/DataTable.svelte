@@ -9,7 +9,17 @@
   import { cn } from "#lib/utils.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
-  import { moveCell, uniqueByKey, type Cell } from "./grid.ts";
+  import {
+    inRange,
+    isTypingKey,
+    moveCell,
+    rangeOf,
+    rangeStats,
+    toTsv,
+    uniqueByKey,
+    type Cell,
+    type CellRange,
+  } from "./grid.ts";
   import {
     columnWidth,
     gridTemplate,
@@ -18,7 +28,7 @@
     ROW_HEIGHT,
     stickyOffsets,
   } from "./layout.ts";
-  import type { Column, Density, Sort } from "./types.ts";
+  import type { ActiveCell, Column, Density, Sort } from "./types.ts";
   import { createRowVirtualizer } from "./virtual.svelte.ts";
 
   let {
@@ -37,6 +47,10 @@
     rowAt,
     onRangeChange,
     cell: cellOf,
+    onCellActivate,
+    onCellType,
+    activeBar,
+    rowMarker,
     onColumnResize,
     density = "compact",
     gridLines = "both",
@@ -45,6 +59,7 @@
     statusBar = false,
     toolbar,
     height = "24rem",
+    fill = false,
   }: {
     /** The rows loaded so far, in the server's order. */
     rows: readonly T[];
@@ -76,6 +91,14 @@
     onRangeChange?: (start: number, end: number) => void;
     /** One snippet for every column without its own `cell`, given the row and the column. */
     cell?: Snippet<[T, Column<T>]>;
+    /** Enter or a double click on a body cell: the row and the column, to start an edit. */
+    onCellActivate?: (row: T, column: string) => void;
+    /** A printable key typed on a body cell: start an edit that begins with it, like a sheet. */
+    onCellType?: (row: T, column: string, text: string) => void;
+    /** A bar above the grid about the active cell, such as a formula bar with its whole value. */
+    activeBar?: Snippet<[ActiveCell<T>]>;
+    /** Drawn in the row-number gutter after the number: presence, an unsaved mark, an action. */
+    rowMarker?: Snippet<[T]>;
     /** A column's new width, to keep it across visits. */
     onColumnResize?: (column: string, width: number) => void;
     density?: Density;
@@ -89,6 +112,8 @@
     /** Controls placed beside the filter, such as an export button. */
     toolbar?: Snippet;
     height?: string;
+    /** Fill the parent's height instead of `height`; the parent must be a flex column. */
+    fill?: boolean;
   } = $props();
 
   const windowed = $derived(rowAt !== undefined);
@@ -108,9 +133,7 @@
   const selectable = $derived(onSelectionChange !== undefined);
   const chosen = $derived(selected ?? new Set<string>());
   const rowHeight = $derived(ROW_HEIGHT[density]);
-  const headerHeight = $derived(
-    columns.some((c) => c.type) ? rowHeight + 16 : Math.max(rowHeight, 32)
-  );
+  const headerHeight = $derived(Math.max(rowHeight, 32));
 
   // Widths the person dragged to; everything else comes from the column definitions.
   let resized = $state<Record<string, number>>({});
@@ -165,6 +188,145 @@
     col: Math.min(active.col, Math.max(0, colCount - 1)),
   });
 
+  /** Body cells are those under a column, below the header: what a range and a copy cover. */
+  const isBody = (cell: Cell) => cell.row >= 1 && cell.col >= offset;
+
+  // A block of cells, from the fixed corner (`anchor`) to the active cell, like a sheet's range.
+  // `everything` is Ctrl+A: the whole result, without moving the active cell to its far corner.
+  let anchor = $state<Cell | null>(null);
+  let everything = $state(false);
+  const range = $derived.by((): CellRange | null => {
+    if (count === 0 || columns.length === 0) return null;
+    if (everything) return { top: 1, bottom: count, left: offset, right: colCount - 1 };
+    if (!anchor || !isBody(anchor) || !isBody(activeCell)) return null;
+    if (anchor.row === activeCell.row && anchor.col === activeCell.col) return null;
+    return rangeOf(anchor, activeCell);
+  });
+
+  function clearRange() {
+    anchor = null;
+    everything = false;
+  }
+
+  /** The text of each loaded row of a block, and how many rows of it are not loaded. */
+  function blockOf(block: CellRange) {
+    const lines: string[][] = [];
+    let missing = 0;
+    for (let index = block.top; index <= block.bottom; index += 1) {
+      const row = rowOf(index - 1);
+      if (row === undefined) {
+        missing += 1;
+        continue;
+      }
+      const line: string[] = [];
+      for (let col = block.left; col <= block.right; col += 1) {
+        line.push(columns[col - offset].value?.(row) ?? "");
+      }
+      lines.push(line);
+    }
+    return { lines, missing };
+  }
+
+  const stats = $derived(range ? rangeStats(blockOf(range).lines.flat()) : null);
+
+  // What a copy did, read out by the status bar for a few seconds.
+  let notice = $state<string | null>(null);
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  function announce(text: string) {
+    notice = text;
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = null), 3000);
+  }
+
+  /** Ctrl+C on a cell: the range, or the active cell, as tab-separated text (C: TSV). */
+  function oncopy(event: ClipboardEvent) {
+    if (!(event.target as HTMLElement).dataset?.cell || !event.clipboardData) return;
+    const block = range ?? (isBody(activeCell) ? rangeOf(activeCell, activeCell) : null);
+    if (!block) return;
+    const { lines, missing } = blockOf(block);
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", toTsv(lines));
+    const cells = numbers.format(lines.length * (block.right - block.left + 1));
+    announce(
+      missing > 0
+        ? m.table_copied_partial({ cells, missing: numbers.format(missing) })
+        : m.table_copied({ cells })
+    );
+  }
+
+  // Dragging across cells grows a range from where the press started.
+  let dragging = false;
+  function onCellPointerDown(event: PointerEvent, cell: Cell) {
+    if (event.button !== 0) return;
+    everything = false;
+    if (event.shiftKey && isBody(activeCell)) {
+      // Shift+click: the block from the cell already active to this one.
+      event.preventDefault();
+      anchor = anchor ?? activeCell;
+      active = cell;
+      (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+      return;
+    }
+    anchor = cell;
+    dragging = true;
+  }
+  function onCellPointerEnter(event: PointerEvent, cell: Cell) {
+    if (!dragging || (event.buttons & 1) === 0) return;
+    active = cell;
+    (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  }
+  $effect(() => {
+    const stop = () => (dragging = false);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      if (noticeTimer) clearTimeout(noticeTimer);
+    };
+  });
+
+  /**
+   * Put focus back on the active cell, moved down or right, as after an edit made in a cell
+   * (Enter goes down, Tab goes right). The cell editor sat inside the cell, so focus left with it.
+   */
+  export function focusActive(move: "stay" | "down" | "right" = "stay") {
+    clearRange();
+    const from = activeCell;
+    const to =
+      move === "down"
+        ? { ...from, row: Math.min(count, from.row + 1) }
+        : move === "right"
+          ? { ...from, col: Math.min(colCount - 1, from.col + 1) }
+          : from;
+    return focusCell(to);
+  }
+
+  /** The active cell for `activeBar`: its row, its column, and its 1-based row position. */
+  const current = $derived<ActiveCell<T>>({
+    row: activeCell.row >= 1 ? rowOf(activeCell.row - 1) : undefined,
+    column: activeCell.col >= offset ? columns[activeCell.col - offset] : undefined,
+    rowIndex: activeCell.row,
+    activate: () => activate(activeCell),
+  });
+
+  // Rows of empty cells under the last row, so the grid reads as a sheet to the bottom edge.
+  let viewport = $state(0);
+  $effect(() => {
+    const element = scroller;
+    if (!element) return;
+    const observer = new ResizeObserver(() => (viewport = element.clientHeight));
+    observer.observe(element);
+    viewport = element.clientHeight;
+    return () => observer.disconnect();
+  });
+  const ghosts = $derived(
+    Math.min(
+      100,
+      Math.max(0, Math.ceil((viewport - headerHeight - virtualizer.totalSize) / rowHeight))
+    )
+  );
+
   async function focusCell(cell: Cell) {
     active = cell;
     if (cell.row > 0) virtualizer.scrollToIndex(cell.row - 1, { align: "auto" });
@@ -197,6 +359,9 @@
   }
 
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
+  /** A whole sum is formatted exactly, past 2^53 too; a fractional one as a float. */
+  const formatSum = (sum: string) =>
+    /^-?\d+$/.test(sum) ? numbers.format(BigInt(sum)) : numbers.format(Number(sum));
 
   // In window mode only loaded rows can be chosen, so "all" means every row the window holds.
   const loadedKeys = $derived(
@@ -234,12 +399,33 @@
     }
     const row = rowOf(cell.row - 1);
     if (inGutter && selectable && row !== undefined) toggleRow(rowKey(row));
+    if (!inGutter && row !== undefined) onCellActivate?.(row, columns[cell.col - offset].id);
   }
 
   function onkeydown(event: KeyboardEvent) {
     if (!(event.target as HTMLElement).dataset.cell) return;
     const cell = activeCell;
-    if (event.key === " " || event.key === "Enter") {
+    const body = isBody(cell);
+    if (event.key === "Escape" && range) {
+      event.preventDefault();
+      clearRange();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      everything = true;
+      return;
+    }
+    if (body && onCellType && isTypingKey(event)) {
+      const row = rowOf(cell.row - 1);
+      if (row !== undefined) {
+        event.preventDefault();
+        clearRange();
+        onCellType(row, columns[cell.col - offset].id, event.key);
+      }
+      return;
+    }
+    if (event.key === " " || event.key === "Enter" || (event.key === "F2" && body)) {
       event.preventDefault();
       activate(cell);
       return;
@@ -264,6 +450,14 @@
     );
     if (!to) return;
     event.preventDefault();
+    if (event.shiftKey && body) {
+      // Shift with a move grows the range; it stays among the body cells.
+      anchor = anchor ?? cell;
+      everything = false;
+      void focusCell({ row: Math.max(1, to.row), col: Math.max(offset, to.col) });
+      return;
+    }
+    clearRange();
     void focusCell(to);
   }
 
@@ -305,6 +499,9 @@
   const headerTint =
     "group-focus-within/grid:bg-[color-mix(in_oklab,var(--brand)_10%,var(--surface-subtle))]";
 
+  // A range's cells, tinted over the row colour and opaque for the frozen ones.
+  const rangeFill = "bg-[color-mix(in_oklab,var(--brand)_14%,var(--surface))]";
+
   // Opaque row colours: frozen cells sit over scrolled ones and must hide them.
   const rowBackground = (index: number, isSelected: boolean) =>
     isSelected
@@ -314,7 +511,7 @@
         : "bg-surface";
 </script>
 
-<div data-slot="data-table" class="flex min-w-0 flex-col gap-2">
+<div data-slot="data-table" class={cn("flex min-w-0 flex-col gap-2", fill && "min-h-0 flex-1")}>
   {#if onFilterChange || toolbar}
     <div class="flex items-center gap-2">
       {#if onFilterChange}
@@ -339,10 +536,25 @@
     </div>
   {/if}
 
-  <div class="overflow-hidden rounded-lg border bg-surface shadow-xs">
+  <div
+    class={cn(
+      "overflow-hidden rounded-md border bg-surface shadow-xs",
+      fill && "flex min-h-0 flex-1 flex-col"
+    )}
+  >
+    {#if activeBar}
+      <div class="border-b bg-surface">{@render activeBar(current)}</div>
+    {/if}
     <!-- The scroll, sticky and row geometry is inline, not in classes, so the virtualizer
          measures the same box wherever the stylesheet has not loaded. -->
-    <div bind:this={scroller} style:position="relative" style:overflow="auto" style:height>
+    <div
+      bind:this={scroller}
+      style:position="relative"
+      style:overflow="auto"
+      style:height={fill ? undefined : height}
+      style:flex={fill ? "1 1 0%" : undefined}
+      style:min-height={fill ? "8rem" : undefined}
+    >
       <div
         role="grid"
         tabindex="-1"
@@ -354,6 +566,7 @@
         style:min-width="100%"
         style:width="max-content"
         {onkeydown}
+        {oncopy}
       >
         <!-- Sticky and opaque, above the rows, so nothing shows through or slides under it
              (archive entry `sticky-headers-see-through-gaps-and-collision.md`). -->
@@ -426,7 +639,8 @@
                   "group/header relative flex items-center gap-1 bg-surface-subtle px-2 select-none",
                   column.align === "end" ? "justify-end text-right" : "text-left",
                   canSort && "cursor-pointer hover:bg-muted",
-                  activeCell.col === col && headerTint,
+                  (activeCell.col === col || (range && col >= range.left && col <= range.right)) &&
+                    headerTint,
                   cellLines,
                   col === lastFrozen && "border-r-border-strong",
                   focusRing
@@ -452,10 +666,10 @@
                 <!-- The sort icon sits on the label's inner side, so it stays next to the words
                      in a right-aligned numeric column too. -->
                 {#if column.align === "end"}{@render sortIcon()}{/if}
-                <span class="flex min-w-0 flex-col leading-tight">
+                <span class="flex min-w-0 items-baseline gap-1.5 leading-tight">
                   <span class="truncate font-medium text-text-primary">{column.header}</span>
                   {#if column.type}
-                    <span class="truncate font-mono text-[11px] text-text-secondary">
+                    <span class="truncate font-mono text-[11px] font-normal text-text-muted">
                       {column.type}
                     </span>
                   {/if}
@@ -504,7 +718,8 @@
                   tabindex={isActive(rowIndex, 0) ? 0 : -1}
                   class={cn(
                     "flex items-center justify-end bg-surface-subtle px-2 font-mono text-[11px] text-text-muted tabular-nums",
-                    activeCell.row === rowIndex && [
+                    (activeCell.row === rowIndex ||
+                      (range && rowIndex >= range.top && rowIndex <= range.bottom)) && [
                       headerTint,
                       "group-focus-within/grid:text-brand",
                     ],
@@ -514,6 +729,7 @@
                   style={stickyStyle(0)}
                   onfocus={() => (active = { row: rowIndex, col: 0 })}
                 >
+                  {#if rowMarker && row !== undefined}{@render rowMarker(row)}{/if}
                   {rowIndex}
                 </div>
               {/if}
@@ -541,21 +757,28 @@
               {/if}
               {#each columns as column, index (column.id)}
                 {@const col = index + offset}
+                {@const picked = inRange(range, rowIndex, col)}
                 <div
                   role="gridcell"
                   data-cell="{rowIndex}:{col}"
                   data-active={isActive(rowIndex, col)}
+                  data-in-range={picked || undefined}
+                  aria-selected={range ? picked : undefined}
                   tabindex={isActive(rowIndex, col) ? 0 : -1}
                   class={cn(
-                    "flex min-w-0 items-center overflow-hidden px-2 whitespace-nowrap",
+                    "flex min-w-0 items-center overflow-hidden px-2 whitespace-nowrap select-none",
                     column.align === "end" && "justify-end font-mono text-[12px] tabular-nums",
                     sticky[col] !== null && background,
+                    picked && rangeFill,
                     cellLines,
                     col === lastFrozen && "border-r-border-strong",
                     focusRing
                   )}
                   style={stickyStyle(col)}
                   onfocus={() => (active = { row: rowIndex, col })}
+                  onpointerdown={(event) => onCellPointerDown(event, { row: rowIndex, col })}
+                  onpointerenter={(event) => onCellPointerEnter(event, { row: rowIndex, col })}
+                  ondblclick={() => row !== undefined && onCellActivate?.(row, column.id)}
                 >
                   {#if row === undefined}
                     <span class="h-3 w-3/4 rounded bg-muted motion-safe:animate-pulse"></span>
@@ -572,6 +795,27 @@
             </div>
           {/each}
         </div>
+        {#if ghosts > 0}
+          <!-- Empty lines to the bottom edge, drawn only, never read or focused. -->
+          <div aria-hidden="true" data-testid="grid-ghosts">
+            {#each { length: ghosts }, ghost (ghost)}
+              <div
+                class="border-b border-border/60"
+                style:display="grid"
+                style:grid-template-columns={template}
+                style:height="{rowHeight}px"
+              >
+                {#each { length: colCount }, track (track)}
+                  <div
+                    class={cn(track < offset && "bg-surface-subtle", cellLines, "border-border/60")}
+                    style={stickyStyle(track)}
+                  ></div>
+                {/each}
+                <div></div>
+              </div>
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
 
@@ -592,6 +836,20 @@
             >{m.table_selected({ count: numbers.format(selectedCount) })}</span
           >
         {/if}
+        {#if range && stats}
+          <span class="tabular-nums" data-testid="range-stats">
+            {m.table_range({
+              rows: numbers.format(range.bottom - range.top + 1),
+              cols: numbers.format(range.right - range.left + 1),
+            })}
+            · {m.table_range_count({ count: numbers.format(stats.count) })}
+            {#if stats.sum !== null && stats.average !== null}
+              · {m.table_range_sum({ sum: formatSum(stats.sum) })}
+              · {m.table_range_average({ average: numbers.format(stats.average) })}
+            {/if}
+          </span>
+        {/if}
+        <span role="status" class="tabular-nums">{notice ?? ""}</span>
         {#if sort}
           <span class="ml-auto">
             {m.table_sorted_by({

@@ -22,6 +22,9 @@ import type { Sort } from "#lib/components/data-table/types.ts";
 import { can, connectionAccess } from "#lib/domain/access/can.ts";
 import { baseEpochs } from "#lib/domain/tables/address.ts";
 import { gridBlocker, stableSort } from "#lib/domain/tables/grid.ts";
+import { editorFor, type EditorSpec } from "#lib/domain/values/editor-kind.ts";
+import type { FieldContext } from "#lib/features/values/context.ts";
+import { pathOf } from "#lib/features/shell/routes.ts";
 import { seedFromLoad } from "#lib/features/query/seed.ts";
 import type { Settled } from "#lib/features/workspace/settled.ts";
 import { enumSchemas } from "../enum-schemas.ts";
@@ -164,6 +167,47 @@ export function createGridState(input: () => GridInput) {
     staleRefused || (pk !== undefined && drawnEpoch !== null && pk.schema_epoch !== drawnEpoch)
   );
 
+  /** Each column's editor (D24), from its `ColumnInfo`, the table's keys and the enums list. */
+  const specs = $derived<Record<string, EditorSpec>>(
+    Object.fromEntries(
+      columns.map((column) => [
+        column.name,
+        editorFor(column, {
+          schema: ref.schema,
+          foreignKeys: detail?.foreign_keys ?? [],
+          enums,
+        }),
+      ])
+    )
+  );
+
+  const canSetDisplay = $derived(
+    can("tables.display_column", {
+      role: input().role,
+      guest: input().guest,
+      impersonating: input().impersonating,
+    }).allowed
+  );
+
+  const fieldContext = $derived<FieldContext>({
+    workspaceId: input().workspaceId,
+    connectionId: ref.connectionId,
+    schema: ref.schema,
+    displayColumns: displayQuery.data?.display_columns ?? {},
+    canSetDisplay,
+    tableHref: (schema, table) =>
+      pathOf("/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]", {
+        workspaceId: input().workspaceId,
+        connectionId: ref.connectionId,
+        schema,
+        table,
+      }),
+    onstale: () =>
+      void queryClient.invalidateQueries({
+        queryKey: tablesKeys.detail(scope, ref.connectionId, ref.schema, ref.table),
+      }),
+  });
+
   const blocker = $derived(
     detail && pk ? gridBlocker({ pkColumns, sensitive, detail, write: writeAccess }) : null
   );
@@ -206,6 +250,23 @@ export function createGridState(input: () => GridInput) {
     },
     get enums() {
       return enums;
+    },
+    get specs() {
+      return specs;
+    },
+    get fieldContext() {
+      return fieldContext;
+    },
+    get canSetDisplay() {
+      return canSetDisplay;
+    },
+    /** Columns, rules and keys, for placing a refusal (`placeErrors`). */
+    get shape() {
+      return {
+        columns,
+        checks: detail?.check_constraints ?? [],
+        foreignKeys: detail?.foreign_keys ?? [],
+      };
     },
     get epochs() {
       return pk ? baseEpochs(pk, ref.schema, ref.table) : null;

@@ -54,6 +54,15 @@ describe("createPresence", () => {
     await expect.element(page.getByTestId("row-2")).toHaveTextContent("clean");
   });
 
+  it("matches a timestamptz key by the server's string, never a rebuilt one", async () => {
+    // The server writes timestamptz keys in UTC (`+00:00`); the console compares its strings.
+    const key = "2026-03-04T05:06:07+00:00";
+    await mount([{ ...otherHolder, pk_value: key }], [key, "2026-03-04T06:06:07+01:00"]);
+    await expect.element(page.getByTestId("row-0")).toHaveTextContent("grace@example.com");
+    // The same instant spelled another way is not matched: only the server's lock key counts.
+    await expect.element(page.getByTestId("row-1")).toHaveTextContent("clean");
+  });
+
   it("marks the viewer's own hold as theirs", async () => {
     await mount([{ ...otherHolder, user_id: signedInUser.id, pk_value: "1" }], ["1"]);
     await expect.element(page.getByTestId("row-0")).toHaveTextContent("mine");

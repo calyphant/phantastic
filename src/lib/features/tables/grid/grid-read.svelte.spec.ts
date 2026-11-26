@@ -81,9 +81,14 @@ describe("grid read of 100,000 rows", () => {
     check();
 
     // Sort by label, descending: the key is the tie-break.
+    // Each sort reads the window again, so the second click waits for the grid to come back.
     await page.getByRole("columnheader", { name: /^label/ }).click();
+    await expect.poll(() => state.sort).toEqual({ column: "label", direction: "asc" });
+    await expect
+      .element(page.getByRole("columnheader", { name: /^label/ }))
+      .toHaveAttribute("aria-sort", "ascending");
     await page.getByRole("columnheader", { name: /^label/ }).click();
-    expect(state.sort).toEqual({ column: "label", direction: "desc" });
+    await expect.poll(() => state.sort).toEqual({ column: "label", direction: "desc" });
     check();
 
     // A filter that matches nothing says so, and clearing it brings the rows back.

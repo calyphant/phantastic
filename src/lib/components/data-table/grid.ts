@@ -55,3 +55,76 @@ export function moveCell(key: string, from: Cell, bounds: GridBounds, ctrl: bool
       return null;
   }
 }
+
+/** A block of body cells, corners included, with `top <= bottom` and `left <= right`. */
+export interface CellRange {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** The block two corners span, whichever way the person dragged. */
+export function rangeOf(a: Cell, b: Cell): CellRange {
+  return {
+    top: Math.min(a.row, b.row),
+    bottom: Math.max(a.row, b.row),
+    left: Math.min(a.col, b.col),
+    right: Math.max(a.col, b.col),
+  };
+}
+
+export const inRange = (range: CellRange | null, row: number, col: number) =>
+  range !== null &&
+  row >= range.top &&
+  row <= range.bottom &&
+  col >= range.left &&
+  col <= range.right;
+
+/**
+ * One value as a TSV field, the way spreadsheets paste it: a field holding a tab, a line break or
+ * a quote is quoted, with its quotes doubled.
+ */
+export function tsvField(text: string): string {
+  return /[\t\n\r"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+export const toTsv = (lines: readonly (readonly string[])[]) =>
+  lines.map((line) => line.map(tsvField).join("\t")).join("\n");
+
+export interface RangeStats {
+  /** Cells holding any value. */
+  count: number;
+  /** Cells holding a number; `sum` and `average` are over these. */
+  numbers: number;
+  /** Exact for whole numbers of any size (a `bigint` column), else a float sum. */
+  sum: string | null;
+  average: number | null;
+}
+
+const NUMBER = /^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+const WHOLE = /^-?\d+$/;
+
+/**
+ * Count, sum and average of a block's values, like a spreadsheet's status bar. Whole numbers are
+ * added as `BigInt`, so a `bigint` key past 2^53 sums exactly; anything with a fraction falls back
+ * to a float sum.
+ */
+export function rangeStats(values: readonly string[]): RangeStats {
+  const filled = values.filter((v) => v !== "");
+  const numeric = filled.filter((v) => NUMBER.test(v));
+  if (numeric.length === 0) return { count: filled.length, numbers: 0, sum: null, average: null };
+  const sum = numeric.every((v) => WHOLE.test(v))
+    ? numeric.reduce((total, v) => total + BigInt(v), 0n).toString()
+    : String(numeric.reduce((total, v) => total + Number(v), 0));
+  return {
+    count: filled.length,
+    numbers: numeric.length,
+    sum,
+    average: Number(sum) / numeric.length,
+  };
+}
+
+/** A key that types into a cell: one printable character with no command modifier. */
+export const isTypingKey = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">) =>
+  event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;

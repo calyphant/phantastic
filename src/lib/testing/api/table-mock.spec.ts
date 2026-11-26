@@ -36,9 +36,12 @@ afterEach(() => {
 });
 
 const BASE = `http://mock.test/api/v1/tables/${CONNECTION_ID}`;
-// The mock's answers are read loosely here: the shapes are checked by the assertions.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Loose = any;
+// The mock's answers are read loosely here: the shapes are checked by the assertions. Any path
+// into an answer is allowed, and each step is again an answer to read further or compare.
+interface Loose {
+  [key: string]: Loose;
+  [index: number]: Loose;
+}
 const json = async (response: Response): Promise<Loose> => response.json();
 const call = (method: string, path: string, body?: unknown) =>
   fetch(`${BASE}${path}`, {

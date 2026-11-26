@@ -1,7 +1,7 @@
 import type { ColumnInfo } from "#lib/api/index.ts";
 import { formatAbsolute } from "#lib/domain/format/time.ts";
 import { formatBytes } from "#lib/domain/format/quantity.ts";
-import { decodeValue, UNREADABLE } from "#lib/domain/values/decode.ts";
+import { decodeValue, MASK_PLACEHOLDER, UNREADABLE } from "#lib/domain/values/decode.ts";
 import { isDefaultInput, MASKED, type CellInput } from "#lib/domain/values/encode.ts";
 import { encodingType, isComputed } from "#lib/domain/values/editor-kind.ts";
 import { pgKind } from "#lib/domain/values/pg-type.ts";
@@ -117,3 +117,18 @@ export function formatCell(column: ColumnInfo, wire: unknown, context: CellConte
 
 /** Whether the database computes the column, so its cells are marked and never edited. */
 export const computedCell = (column: ColumnInfo): boolean => isComputed(column);
+
+/**
+ * A cell as plain text, for a copy and the formula bar: the whole value, never the cut one. NULL
+ * and a value that cannot be read are empty; a masked value stays the mask, never a guess at it.
+ */
+export function cellText(display: CellDisplay): string {
+  switch (display.kind) {
+    case "text":
+      return display.full ?? display.text;
+    case "masked":
+      return MASK_PLACEHOLDER;
+    default:
+      return "";
+  }
+}

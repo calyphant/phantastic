@@ -18,6 +18,8 @@
     statusBar = false,
     wide = false,
     onColumnResize,
+    onCellActivate,
+    onCellType,
   }: {
     rows: Row[];
     totalCount?: number;
@@ -29,6 +31,8 @@
     /** Ten extra columns, to scroll sideways past a frozen first column. */
     wide?: boolean;
     onColumnResize?: (column: string, width: number) => void;
+    onCellActivate?: (row: Row, column: string) => void;
+    onCellType?: (row: Row, column: string, text: string) => void;
   } = $props();
 
   const extra = Array.from({ length: 10 }, (_, i) => ({
@@ -65,6 +69,8 @@
   {selected}
   onSelectionChange={selectable ? (next) => (selected = next) : undefined}
   {onEndReached}
+  {onCellActivate}
+  {onCellType}
   height="12rem"
 />
 <output data-testid="selected">{[...selected].join(",")}</output>

@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -199,6 +200,97 @@ describe("DataTable", () => {
         .poll(() => focused()?.closest('[role="row"]')?.getAttribute("aria-rowindex"))
         .toBe("100001");
       expect(drawnRows(screen.container).length).toBeLessThan(100);
+    });
+  });
+
+  describe("as a spreadsheet", () => {
+    const cellAt = (at: string) =>
+      document.querySelector<HTMLElement>(`[data-cell="${at}"]`) as HTMLElement;
+    const picked = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="gridcell"][aria-selected="true"]')].map(
+        (cell) => cell.dataset.cell
+      );
+    const copy = () => {
+      const data = new DataTransfer();
+      focused()?.dispatchEvent(
+        new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true })
+      );
+      return data.getData("text/plain");
+    };
+
+    it("grows a range with Shift and the arrows, sums it, copies it as TSV, and Escape clears it", async () => {
+      await render(Fixture, { rows: make(20), statusBar: true });
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}{Shift>}{ArrowDown}{ArrowRight}{/Shift}");
+      expect(focused()?.dataset.cell).toBe("2:1");
+      expect(picked()).toEqual(["1:0", "1:1", "2:0", "2:1"]);
+      const stats = page.getByTestId("range-stats");
+      await expect.element(stats).toHaveTextContent(/2 × 2/);
+      await expect.element(stats).toHaveTextContent(/Count 4/);
+      await expect.element(stats).toHaveTextContent(/Sum 10/);
+      await expect.element(stats).toHaveTextContent(/Average 5/);
+
+      expect(copy()).toBe("table_0\t0\ntable_1\t10");
+      await expect.element(page.getByText("Copied 4 cells")).toBeVisible();
+
+      await userEvent.keyboard("{Escape}");
+      expect(picked()).toEqual([]);
+      await expect.element(stats).not.toBeInTheDocument();
+      // With no range, a copy takes the active cell alone.
+      expect(copy()).toBe("10");
+    });
+
+    it("takes every row with Ctrl+A and keeps the active cell where it is", async () => {
+      await render(Fixture, { rows: make(50), statusBar: true });
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}{Control>}a{/Control}");
+      expect(focused()?.dataset.cell).toBe("1:0");
+      await expect.element(page.getByTestId("range-stats")).toHaveTextContent(/50 × 2/);
+      // The sizes 0 to 490 in steps of 10.
+      await expect.element(page.getByTestId("range-stats")).toHaveTextContent(/Sum 12,250/);
+    });
+
+    it("drags a range with the pointer and extends it with Shift and a click", async () => {
+      await render(Fixture, { rows: make(20), statusBar: true });
+      const press = (at: string, init: PointerEventInit = {}) =>
+        cellAt(at).dispatchEvent(
+          new PointerEvent("pointerdown", { button: 0, buttons: 1, bubbles: true, ...init })
+        );
+      press("1:0");
+      cellAt("1:0").focus();
+      cellAt("3:0").dispatchEvent(new PointerEvent("pointerenter", { buttons: 1 }));
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      await expect.poll(picked).toEqual(["1:0", "2:0", "3:0"]);
+      // Entering a cell after the release no longer drags.
+      cellAt("4:0").dispatchEvent(new PointerEvent("pointerenter", { buttons: 0 }));
+      await tick();
+      expect(picked()).toEqual(["1:0", "2:0", "3:0"]);
+
+      press("3:1", { shiftKey: true });
+      expect(focused()?.dataset.cell).toBe("3:1");
+      await expect.poll(picked).toEqual(["1:0", "1:1", "2:0", "2:1", "3:0", "3:1"]);
+    });
+
+    it("starts an edit from a typed key or F2, and leaves shortcuts alone", async () => {
+      const onCellType = vi.fn();
+      const onCellActivate = vi.fn();
+      await render(Fixture, { rows: make(5), onCellType, onCellActivate });
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}x");
+      expect(onCellType).toHaveBeenCalledWith(make(5)[0], "name", "x");
+      await userEvent.keyboard("{F2}");
+      expect(onCellActivate).toHaveBeenCalledWith(make(5)[0], "name");
+      await userEvent.keyboard("{Control>}c{/Control}");
+      expect(onCellType).toHaveBeenCalledTimes(1);
+    });
+
+    it("draws empty lines under the last row to the bottom edge, hidden from the reader", async () => {
+      const screen = await render(Fixture, { rows: make(2) });
+      const ghosts = page.getByTestId("grid-ghosts");
+      await expect.element(ghosts).toHaveAttribute("aria-hidden", "true");
+      expect((ghosts.element() as HTMLElement).children.length).toBeGreaterThan(1);
+      expect(screen.container.querySelectorAll('[role="row"]').length).toBe(3);
+      await expectNoAxeViolations(screen.container);
     });
   });
 });

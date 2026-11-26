@@ -69,6 +69,31 @@ describe("Grid", () => {
     await expectNoAxeViolations(document.body);
   });
 
+  it("shows the active cell in the formula bar and copies whole values, masked ones as the mask", async () => {
+    serve("users");
+    await render(Fixture, { input: () => gridInput("users") });
+    await expect.element(grid()).toBeVisible();
+    const cell = (name: string) =>
+      page.getByRole("gridcell", { name, exact: true }).element() as HTMLElement;
+    cell("ada@example.com").focus();
+    await expect.element(page.getByTestId("name-box")).toHaveTextContent("email, row 1");
+    await expect.element(page.getByTestId("formula-value")).toHaveTextContent("ada@example.com");
+
+    // A row of the key, the email, the masked ssn and the status, as tab-separated text.
+    await userEvent.keyboard("{ArrowLeft}{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}");
+    const data = new DataTransfer();
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true })
+    );
+    expect(data.getData("text/plain")).toBe("1\tada@example.com\t••••••\tactive");
+
+    // A NULL cell reads NULL in the bar, never an empty string.
+    cell("grace@example.com").focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
+    await expect.element(page.getByTestId("name-box")).toHaveTextContent(/^age, row \d$/);
+    await expect.element(page.getByTestId("formula-value")).toHaveTextContent("NULL");
+  });
+
   it("shows the loading state while the first page is read", async () => {
     serve("users", { wait: 300 });
     await render(Fixture, { input: () => gridInput("users", { seedRows: false }) });
@@ -88,7 +113,7 @@ describe("Grid", () => {
     await page.getByRole("button", { name: "Add filter" }).click();
     await page.getByLabelText("Column").click();
     await page.getByRole("option", { name: "email", exact: true }).click();
-    await page.getByLabelText("Value").fill("nobody@example.com");
+    await page.getByLabelText("Value", { exact: true }).fill("nobody@example.com");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect.element(page.getByText("No rows match")).toBeVisible();
     await page.getByRole("button", { name: "Clear filters" }).first().click();

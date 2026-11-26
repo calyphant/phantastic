@@ -26,3 +26,15 @@ export interface Sort {
 }
 
 export type Density = "compact" | "comfortable";
+
+/** The active cell, for a bar that shows or edits it (a formula bar). */
+export interface ActiveCell<T> {
+  /** The row, or `undefined` on the header row or a row not loaded yet. */
+  row: T | undefined;
+  /** The column, or `undefined` on a gutter (row number, selection). */
+  column: Column<T> | undefined;
+  /** The row's 1-based position; 0 is the header row. */
+  rowIndex: number;
+  /** Do what Enter does on the cell: edit it, sort by it, select it. */
+  activate: () => void;
+}

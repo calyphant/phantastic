@@ -18,6 +18,7 @@
     describedby,
     invalid = false,
     disabled = false,
+    compact = false,
     placeholder,
   }: {
     value?: string;
@@ -27,11 +28,15 @@
     describedby?: string;
     invalid?: boolean;
     disabled?: boolean;
+    /** Sized to sit in a grid cell. */
+    compact?: boolean;
     placeholder?: string;
   } = $props();
 
   const LONG = 200;
-  const long = $derived(editor.kind !== "uuid" && (value.length > LONG || value.includes("\n")));
+  const long = $derived(
+    !compact && editor.kind !== "uuid" && (value.length > LONG || value.includes("\n"))
+  );
   const mono = $derived(editor.kind !== "text" && editor.kind !== "unchecked");
 </script>
 
@@ -54,7 +59,12 @@
       bind:value
       autocomplete="off"
       spellcheck={editor.kind === "text"}
-      class={mono ? "min-w-0 flex-1 font-mono" : "min-w-0 flex-1"}
+      class={[
+        "min-w-0 flex-1",
+        mono && "font-mono",
+        compact &&
+          "h-7 rounded-none border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0 dark:bg-transparent",
+      ]}
       aria-label={label}
       aria-describedby={describedby}
       aria-invalid={invalid ? "true" : undefined}
@@ -62,7 +72,7 @@
       {placeholder}
     />
   {/if}
-  {#if editor.kind === "uuid" && editor.canGenerate}
+  {#if editor.kind === "uuid" && editor.canGenerate && !compact}
     <Button
       type="button"
       variant="outline"

@@ -2,12 +2,13 @@
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
   import GitPullRequestArrowIcon from "@lucide/svelte/icons/git-pull-request-arrow";
   import LockIcon from "@lucide/svelte/icons/lock";
+  import PencilIcon from "@lucide/svelte/icons/pencil";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import TableIcon from "@lucide/svelte/icons/table";
   import type { Snippet } from "svelte";
   import { isApiError, type ColumnInfo, type PendingSchemaChange } from "#lib/api/index.ts";
   import DataTable from "#lib/components/data-table/DataTable.svelte";
-  import type { Column, Sort } from "#lib/components/data-table/types.ts";
+  import type { ActiveCell, Column, Sort } from "#lib/components/data-table/types.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
@@ -19,7 +20,7 @@
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
   import AsleepBanner from "../AsleepBanner.svelte";
-  import { computedCell, formatCell } from "../cell-format.ts";
+  import { cellText, computedCell, formatCell } from "../cell-format.ts";
   import { blockerMessage } from "../messages.ts";
   import type { WindowRow } from "../rows-window.svelte.ts";
   import Cell from "./Cell.svelte";
@@ -35,7 +36,12 @@
     canPing,
     toolbar,
     cellOverlay,
-    height = "min(40rem, 65vh)",
+    rowMarker,
+    onCellActivate,
+    onCellType,
+    editingText,
+    table = $bindable(),
+    height,
   }: {
     grid: GridState;
     workspaceId: string;
@@ -44,7 +50,17 @@
     toolbar?: Snippet;
     /** What a cell shows instead of its value (an inline editor, a presence mark), by row. */
     cellOverlay?: Snippet<[WindowRow, ColumnInfo]>;
-    /** The scroll area's height. */
+    /** Presence, an unsaved mark or an action, in the row-number gutter. */
+    rowMarker?: Snippet<[WindowRow]>;
+    /** Enter or a double click on a cell, to edit it. */
+    onCellActivate?: (entry: WindowRow, column: string) => void;
+    /** A key typed on a cell, to start editing it with that key. */
+    onCellType?: (entry: WindowRow, column: string, text: string) => void;
+    /** What is being typed into a cell edited in place, for the formula bar to follow. */
+    editingText?: (entry: WindowRow, column: string) => string | null;
+    /** The data table, to put focus back on its active cell after an edit in a cell. */
+    table?: { focusActive: (move?: "stay" | "down" | "right") => Promise<void> };
+    /** A fixed scroll height; by default the grid fills the window below where it starts. */
     height?: string;
   } = $props();
 
@@ -68,6 +84,13 @@
     change.risk_level === "destructive" ||
     change.status === "failed";
 
+  const displayOf = (column: ColumnInfo, entry: WindowRow) =>
+    formatCell(column, entry.row[column.name], {
+      sensitive: grid.sensitive.includes(column.name),
+      locale,
+      zone: undefined,
+    });
+
   const columns = $derived<Column<WindowRow>[]>(
     grid.columns.map((column) => {
       const masked = grid.sensitive.includes(column.name);
@@ -75,6 +98,8 @@
         id: column.name,
         header: column.name,
         type: column.data_type,
+        // What a copy takes and the status bar sums: the whole value as text.
+        value: (entry: WindowRow) => cellText(displayOf(column, entry)),
         sortable: sortable(masked),
         width: 180,
         align: formatAlign(column),
@@ -93,6 +118,29 @@
 
   const infoOf = $derived(new Map(grid.columns.map((column) => [column.name, column])));
 
+  // Like a sheet, the grid runs to the bottom of the window: its height is what is left below
+  // where it starts on the page. Banners above it can come and go, so the body is watched too.
+  const BOTTOM_GAP = 24;
+  const MIN_HEIGHT = 360;
+  let root = $state<HTMLDivElement>();
+  let fitted = $state<string>(`${MIN_HEIGHT}px`);
+  $effect(() => {
+    if (height || !root) return;
+    const element = root;
+    const fit = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      fitted = `${Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top - BOTTOM_GAP))}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(document.body);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  });
+
   const sort = $derived<Sort | null>(grid.sort);
   const keyOf = (entry: WindowRow) =>
     grid.pkColumns.length > 0
@@ -105,18 +153,74 @@
   {#if info && cellOverlay}
     {@render cellOverlay(entry, info)}
   {:else if info}
-    <Cell
-      display={formatCell(info, entry.row[info.name], {
-        sensitive: grid.sensitive.includes(info.name),
-        locale,
-        zone: undefined,
-      })}
-      computed={computedCell(info)}
-    />
+    <Cell display={displayOf(info, entry)} computed={computedCell(info)} />
   {/if}
 {/snippet}
 
-<div class="flex flex-col gap-3" data-testid="grid">
+<!-- The formula bar: which cell is active and its whole value, which the cell may cut. -->
+{#snippet formulaBar(active: ActiveCell<WindowRow>)}
+  {@const info = active.column ? infoOf.get(active.column.id) : undefined}
+  {@const display = info && active.row ? displayOf(info, active.row) : null}
+  {@const typing = info && active.row ? (editingText?.(active.row, info.name) ?? null) : null}
+  <!-- Its geometry is inline, like the grid's, so the bar never changes height under the
+       pointer when the name box fills, with the stylesheet loaded or not. -->
+  <div
+    class="items-stretch text-[13px]"
+    style:display="flex"
+    style:height="32px"
+    style:overflow="hidden"
+    data-testid="formula-bar"
+  >
+    <div
+      class="flex w-28 shrink-0 items-center truncate border-r bg-surface-subtle px-2 font-mono text-xs text-text-secondary sm:w-44"
+      data-testid="name-box"
+    >
+      {#if info && active.rowIndex > 0}
+        {m.grid_name_box({ column: info.name, row: active.rowIndex })}
+      {:else if info}
+        {info.name}
+      {/if}
+    </div>
+    <div
+      aria-hidden="true"
+      class="flex w-9 shrink-0 items-center justify-center border-r font-serif text-text-muted italic"
+    >
+      fx
+    </div>
+    <output
+      class="flex min-w-0 flex-1 items-center px-2"
+      aria-label={m.grid_formula_label()}
+      data-testid="formula-value"
+    >
+      {#if typing !== null}
+        <span class="truncate" data-testid="formula-typing">{typing}</span>
+      {:else if display?.kind === "text"}
+        <span
+          class={["truncate", display.mono && "font-mono text-[12px]"]}
+          title={cellText(display)}>{cellText(display)}</span
+        >
+      {:else if display}
+        <Cell {display} />
+      {/if}
+    </output>
+    {#if display && onCellActivate && !grid.blocker}
+      <button
+        type="button"
+        class="flex w-9 shrink-0 items-center justify-center border-l text-text-muted hover:bg-muted hover:text-brand"
+        aria-label={m.grid_formula_edit()}
+        onclick={() => active.activate()}
+        data-testid="formula-edit"><PencilIcon class="size-3.5" aria-hidden="true" /></button
+      >
+    {/if}
+  </div>
+{/snippet}
+
+<div
+  bind:this={root}
+  class="flex min-h-0 flex-col gap-2"
+  style:height={height ? undefined : fitted}
+  data-testid="grid"
+>
   {#if asleep}
     <AsleepBanner
       {workspaceId}
@@ -222,13 +326,19 @@
       onRangeChange={(start, end) => rows.want(start, end)}
       {columns}
       cell={gridCell}
+      {rowMarker}
+      {onCellActivate}
+      {onCellType}
+      activeBar={formulaBar}
+      bind:this={table}
       rowKey={keyOf}
       label={m.grid_label({ table: `${grid.ref.schema}.${grid.ref.table}` })}
       {sort}
       onSortChange={(next) => (grid.sort = next)}
       rowNumbers
       statusBar
-      {height}
+      height={height ?? "24rem"}
+      fill={!height}
     />
   {/if}
 </div>

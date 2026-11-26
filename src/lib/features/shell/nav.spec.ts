@@ -62,6 +62,15 @@ describe("NAV", () => {
     expect(tables?.href).toBe(`/w/${WS}/c/${CONN}/tables`);
     // A guest reads rows too (`rows.read`).
     expect(ids("connection", guest)).toContain("tables");
+    // A table's grid keeps Tables current, for the breadcrumb and the title.
+    const onGrid = navFor("connection", {
+      params,
+      access: viewer,
+      current: "/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]",
+    })
+      .flatMap((s) => s.items)
+      .find((item) => item.current);
+    expect(onGrid?.id).toBe("tables");
   });
 
   it("shows nothing whose page does not exist", () => {

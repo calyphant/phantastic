@@ -31,6 +31,7 @@
     context,
     column,
     onforeignkey,
+    compact = false,
   }: {
     spec: EditorSpec;
     /** Never NULL or DEFAULT here: the field around it holds those. */
@@ -44,10 +45,13 @@
     column?: ColumnInfo;
     /** A foreign key chosen: every column of the key and its wire value. */
     onforeignkey?: (values: Record<string, unknown>) => void;
+    /** Sized to sit in a grid cell, for the kinds that edit inline. */
+    compact?: boolean;
   } = $props();
 
   const editor = $derived(spec.editor);
   const common = $derived({ id, label, describedby, invalid, disabled });
+  const sized = $derived({ ...common, compact });
 
   // Each editor binds its own shape: a string for most, a boolean, or a list. These bindings keep
   // the value in that shape whatever the field held before.
@@ -60,9 +64,9 @@
 {#if editor.kind === "boolean"}
   <BooleanEditor bind:value={asFlag, put} {...common} />
 {:else if editor.kind === "integer" || editor.kind === "numeric" || editor.kind === "float"}
-  <NumberEditor bind:value={asText, put} {editor} {...common} />
+  <NumberEditor bind:value={asText, put} {editor} {...sized} />
 {:else if editor.kind === "text" || editor.kind === "uuid" || editor.kind === "address" || editor.kind === "sparsevec" || editor.kind === "unchecked"}
-  <TextEditor bind:value={asText, put} {editor} {...common} />
+  <TextEditor bind:value={asText, put} {editor} {...sized} />
 {:else if editor.kind === "date" || editor.kind === "timestamp" || editor.kind === "time"}
   <TemporalEditor bind:value={asText, put} {editor} {...common} zone={context?.zone} />
 {:else if editor.kind === "interval"}

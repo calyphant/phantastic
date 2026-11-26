@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { moveCell, uniqueByKey } from "./grid.ts";
+import {
+  inRange,
+  isTypingKey,
+  moveCell,
+  rangeOf,
+  rangeStats,
+  toTsv,
+  tsvField,
+  uniqueByKey,
+} from "./grid.ts";
 
 describe("uniqueByKey", () => {
   it("keeps the first of rows that share a key, in order", () => {
@@ -43,5 +52,84 @@ describe("moveCell", () => {
 
   it("ignores other keys", () => {
     expect(moveCell("a", at, bounds, false)).toBeNull();
+  });
+});
+
+describe("rangeOf", () => {
+  it("orders the corners whichever way the block was dragged", () => {
+    expect(rangeOf({ row: 5, col: 4 }, { row: 2, col: 1 })).toEqual({
+      top: 2,
+      bottom: 5,
+      left: 1,
+      right: 4,
+    });
+  });
+
+  it("holds its corners and edges, and nothing outside", () => {
+    const range = rangeOf({ row: 2, col: 1 }, { row: 3, col: 2 });
+    expect(inRange(range, 2, 1)).toBe(true);
+    expect(inRange(range, 3, 2)).toBe(true);
+    expect(inRange(range, 4, 2)).toBe(false);
+    expect(inRange(range, 2, 0)).toBe(false);
+    expect(inRange(null, 2, 1)).toBe(false);
+  });
+});
+
+describe("toTsv", () => {
+  it("joins fields with tabs and lines with line breaks", () => {
+    expect(
+      toTsv([
+        ["1", "ada"],
+        ["2", ""],
+      ])
+    ).toBe("1\tada\n2\t");
+  });
+
+  it("quotes a field with a tab, a line break or a quote, doubling its quotes", () => {
+    expect(tsvField('say "hi"')).toBe('"say ""hi"""');
+    expect(tsvField("a\tb")).toBe('"a\tb"');
+    expect(tsvField("a\nb")).toBe('"a\nb"');
+    expect(tsvField("plain")).toBe("plain");
+  });
+});
+
+describe("rangeStats", () => {
+  it("counts filled cells and sums the numbers among them", () => {
+    expect(rangeStats(["1", "2", "", "ada"])).toEqual({
+      count: 3,
+      numbers: 2,
+      sum: "3",
+      average: 1.5,
+    });
+  });
+
+  it("sums whole numbers past 2^53 exactly", () => {
+    expect(rangeStats(["9007199254740993", "1"]).sum).toBe("9007199254740994");
+  });
+
+  it("sums fractions as floats", () => {
+    expect(rangeStats(["98.50", "12.00"]).sum).toBe("110.5");
+  });
+
+  it("has no sum when nothing is a number", () => {
+    expect(rangeStats(["ada", ""])).toEqual({ count: 1, numbers: 0, sum: null, average: null });
+  });
+});
+
+describe("isTypingKey", () => {
+  const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
+    isTypingKey({ key: k, ctrlKey: false, metaKey: false, altKey: false, ...mods });
+
+  it("takes one printable character", () => {
+    expect(key("a")).toBe(true);
+    expect(key("5")).toBe(true);
+    expect(key(" ")).toBe(true);
+  });
+
+  it("leaves named keys and shortcuts alone", () => {
+    expect(key("Enter")).toBe(false);
+    expect(key("ArrowDown")).toBe(false);
+    expect(key("c", { ctrlKey: true })).toBe(false);
+    expect(key("c", { metaKey: true })).toBe(false);
   });
 });

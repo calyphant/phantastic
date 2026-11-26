@@ -38,6 +38,19 @@ describe("rowAddress (D8)", () => {
   });
 });
 
+describe("an interval key (task 47)", () => {
+  it("has a null lock key, so no presence, yet the edit still has an address", () => {
+    // `rows/query` answers `null` for an interval key: it cannot be coerced back from its wire
+    // form. The row is still editable, guarded by `row_version` and the server's `ROW_LOCKED`.
+    expect(rowAddress(["span"], { span: "P1D" }, [])).toEqual({
+      kind: "path",
+      pkColumn: "span",
+      pkValue: "P1D",
+    });
+    expect(rowIdentity(null, ["span"], { span: "P1D" })).toBe('row:["P1D"]');
+  });
+});
+
 describe("rowIdentity (D7)", () => {
   it("is the server's lock key when there is one", () => {
     expect(rowIdentity("42", ["id"], { id: "42" })).toBe("lock:42");

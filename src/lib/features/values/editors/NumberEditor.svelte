@@ -16,6 +16,7 @@
     describedby,
     invalid = false,
     disabled = false,
+    compact = false,
   }: {
     value?: string;
     editor: Extract<EditorKind, { kind: "integer" | "numeric" | "float" }>;
@@ -24,6 +25,8 @@
     describedby?: string;
     invalid?: boolean;
     disabled?: boolean;
+    /** Sized to sit in a grid cell. */
+    compact?: boolean;
   } = $props();
 
   const SPECIAL = [
@@ -40,13 +43,15 @@
     inputmode={editor.kind === "integer" ? "numeric" : "decimal"}
     autocomplete="off"
     spellcheck={false}
-    class="max-w-56 font-mono tabular-nums"
+    class={compact
+      ? "h-7 w-full rounded-none border-0 bg-transparent px-0 text-right font-mono text-[13px] tabular-nums shadow-none focus-visible:ring-0 dark:bg-transparent"
+      : "max-w-56 font-mono tabular-nums"}
     aria-label={label}
     aria-describedby={describedby}
     aria-invalid={invalid ? "true" : undefined}
     {disabled}
   />
-  {#if editor.kind === "float"}
+  {#if editor.kind === "float" && !compact}
     <div class="flex gap-1" role="group" aria-label={m.field_float_special()}>
       {#each SPECIAL as special (special.value)}
         <Button

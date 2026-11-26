@@ -214,6 +214,10 @@ export function createRowsWindow(input: () => WindowInput) {
     get error(): unknown {
       return queries.find((query) => query.isError)?.error ?? null;
     },
+    /** When a held page was last read: rows pinned before it have been placed by the server. */
+    get updatedAt(): number {
+      return Math.max(0, ...queries.map((query) => query.dataUpdatedAt ?? 0));
+    },
     /** Pages held now, for the C28 checks. */
     get pages(): readonly number[] {
       return held;
