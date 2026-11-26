@@ -55,7 +55,7 @@ Desktop first, usable on phone, efficient on tablet, as decided. Navigation is C
 
 `src/lib/domain/access` decides what the viewer may do; every control asks it. Hiding is presentation only; the backend stays the gate (C7).
 
-- **Inputs**: workspace role (`owner`, `admin`, `editor`, `viewer`), share-link guest, impersonation (read-only), connection read-only (`capabilities.privileges.is_read_only`), connection lifecycle (`baseline_required`), plan tier and limits, `is_superadmin`.
+- **Inputs**: workspace role (`owner`, `admin`, `editor`, `viewer`), share-link guest, impersonation (read-only), connection write access (`capabilities.access`: `can_write` yes, no or unknown, its `reason`, and `can_ddl` for schema changes), connection lifecycle (`baseline_required`), plan tier and limits, `is_superadmin`.
 - **Output**: `can(action, context)` returns `{ allowed: true }` or a blocker `{ code, label, message? }` (A8). A control is hidden when the viewer can never do it (guest, viewer), and shown disabled with the blocker's label when the reason is temporary (read-only connection, baseline, plan limit).
 - **Actions** are named once in a table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, ...) with the minimum role and the conditions from each area plan's Roles table.
 - **Unknown fails closed**: a missing role or capability blocks writes.

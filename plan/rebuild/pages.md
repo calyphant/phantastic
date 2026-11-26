@@ -199,17 +199,17 @@ Sliced in [phase-3.md](./phase-3.md), with the decisions that settle where [conn
 
 ### Phase 4: tables and spreadsheet
 
-Sliced in [phase-4.md](./phase-4.md), with the decisions that settle where [spreadsheet.md](./spreadsheet.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (39 to 45). Phase 0's 0.13 (value field editors) was never built and lands here as phase-4.md tasks 29 to 38, because the row panel is its first user. The Structure panel and the structural column-menu items move to 5.3 and 5.4, so the structure tabs are built once (phase-4.md D19).
+Sliced in [phase-4.md](./phase-4.md), with the decisions that settle where [spreadsheet.md](./spreadsheet.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (39 to 45), all answered by bb9a2e7 and 5b2b195. Phase 0's 0.13 (value field editors) was never built and lands here as phase-4.md tasks 29 to 38, because the row panel is its first user. The Structure panel and the structural column-menu items move to 5.3 and 5.4, so the structure tabs are built once (phase-4.md D19).
 
 | #   | Task                                                           | Done when                                                                                      |
 | --- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | 4.1 | Tables list with the schema dropdown                           | Tests: default schema, else `public`                                                           |
 | 4.2 | Grid read: virtualised rows, paging, sort, filter, grid states | Browser tests with 100k-row fixture stay bounded (C28)                                         |
 | 4.3 | Row panel: edit and new row with field editors and validation  | Tests per error family landing on fields (CHECK, FK, NOT NULL, 413, 429)                       |
-| 4.4 | Locks and inline cell edits                                    | Tests: lock lifecycle, conflict, teardown                                                      |
+| 4.4 | Locks and inline cell edits                                    | Tests: lock lifecycle, `409 ROW_LOCKED`, teardown; presence matched through `lock_keys`        |
 | 4.5 | Bulk edit and delete, composite keys, PK_MISMATCH refetch      | Tests for `pks` and `pk_columns` bodies                                                        |
 | 4.6 | Column menu: sort, filter, hide, display column and masking    | Tests: owner and admin only, not blocked by a read-only connection; unmask needs typed confirm |
-| 4.7 | Export                                                         | E2E download                                                                                   |
+| 4.7 | Export in windows, and the guest print guard                   | E2E download of each window; a guest has no export and print is blocked                        |
 
 ### Phase 5: schema
 
@@ -228,18 +228,18 @@ Sliced in [phase-4.md](./phase-4.md), with the decisions that settle where [spre
 
 ### Phase 6: migrations
 
-| #    | Task                                                                   | Done when                                                              |
-| ---- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 6.1  | Timeline read with branches, statuses and filters                      | Tests: order by `order_index`, display statuses                        |
-| 6.2  | Apply and rollback with the 409 mapping and socket lifecycle           | Fake-socket tests: `migration_apply_started` disables Apply everywhere |
-| 6.3  | Migration detail, conflicts and resolution                             | Tests per conflict action                                              |
-| 6.4  | New migration (SQL, classification, register)                          | Test: unclassified SQL shown as risky (C48)                            |
-| 6.5  | Approvals and governance events                                        | Tests: approve, reject, expiry                                         |
-| 6.6  | Governance: policy, apply windows, diagnostics, drift banner and adopt | Tests: `last_scan_at: null` reads unknown                              |
-| 6.7  | Branches and compare                                                   | E2E                                                                    |
-| 6.8  | Environments and promotion runs                                        | E2E                                                                    |
-| 6.9  | Revert: rollback-to and rewind with their gates                        | Tests: hidden without `rollback_to_allowed`; 409 handled               |
-| 6.10 | Activity: event log and deliveries                                     | Tests                                                                  |
+| #    | Task                                                                   | Done when                                                                                                                |
+| ---- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 6.1  | Timeline read with branches, statuses and filters                      | Tests: order by `order_index`, display statuses                                                                          |
+| 6.2  | Apply and rollback with the 409 mapping and socket lifecycle           | Fake-socket tests: `migration_apply_started` disables Apply everywhere                                                   |
+| 6.3  | Migration detail, conflicts and resolution                             | Tests per conflict action                                                                                                |
+| 6.4  | New migration (SQL, classification, register)                          | Test: unclassified SQL shown as risky (C48)                                                                              |
+| 6.5  | Approvals and governance events                                        | Tests: approve, reject, expiry                                                                                           |
+| 6.6  | Governance: policy, apply windows, diagnostics, drift banner and adopt | Tests: `last_scan_at: null` reads unknown; a failing scan (`consecutive_failures`, `last_error`) is never shown as clean |
+| 6.7  | Branches and compare                                                   | E2E                                                                                                                      |
+| 6.8  | Environments and promotion runs                                        | E2E                                                                                                                      |
+| 6.9  | Revert: rollback-to and rewind with their gates                        | Tests: hidden without `rollback_to_allowed`; 409 handled                                                                 |
+| 6.10 | Activity: event log and deliveries                                     | Tests                                                                                                                    |
 
 ### Phase 7: query and AI
 
