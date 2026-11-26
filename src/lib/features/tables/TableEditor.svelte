@@ -110,17 +110,6 @@
     const kind = grid.specs[column.name]?.editor.kind;
     return kind !== undefined && INLINE.has(kind);
   };
-  /** The inline kinds a typed key starts with, as in a sheet; a switch or a list just opens. */
-  const TYPED = new Set([
-    "integer",
-    "numeric",
-    "float",
-    "text",
-    "uuid",
-    "address",
-    "sparsevec",
-    "unchecked",
-  ]);
 
   let table = $state<{ focusActive: (move?: "stay" | "down" | "right") => Promise<void> }>();
 
@@ -141,23 +130,19 @@
   }
 
   /**
-   * Edit a cell in place. `typed` is a key typed on the cell, which replaces its value as in a
-   * sheet; a cell whose editor does not fit opens the row panel instead, unless it was typed on.
+   * Edit a cell in place, from Enter, F2 or a double click, always starting from the value as
+   * read: a stray key never starts an edit. A cell whose editor does not fit opens the row panel.
    */
-  async function startInline(entry: WindowRow, columnName: string, typed?: string) {
+  async function startInline(entry: WindowRow, columnName: string) {
     const column = grid.columns.find((c) => c.name === columnName);
     if (!column || !canWrite) return;
     if (!writable(column, "existing") || !fitsInline(column)) {
-      if (typed === undefined) await openRow(entry);
+      await openRow(entry);
       return;
     }
     const identity = identityOf(entry);
     if (inline?.identity !== identity && !(await claimFor(entry))) return;
     layer.edit(identity, entry.row, grid.columns, grid.sensitive);
-    const kind = grid.specs[columnName]?.editor.kind;
-    if (typed !== undefined && kind !== undefined && TYPED.has(kind)) {
-      layer.set(identity, columnName, typed);
-    }
     inline = { entry, identity, column: columnName, error: null };
   }
 
@@ -428,7 +413,6 @@
   cellOverlay={overlay}
   rowMarker={marker}
   onCellActivate={(entry, column) => void startInline(entry, column)}
-  onCellType={(entry, column, text) => void startInline(entry, column, text)}
   editingText={(entry, column) => {
     if (inline?.column !== column || inline.identity !== identityOf(entry)) return null;
     const value = layer.draftOf(inline.identity)?.fields[column];

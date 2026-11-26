@@ -11,7 +11,7 @@ import { refusalMessage } from "./messages.ts";
 // and constraints only.
 
 /** What the page does after the refusal, beside showing it. */
-export type RefusalAction =
+type RefusalAction =
   /** The key changed: read `GET .../pk` again (D18). */
   | "refetch_pk"
   /** The structure changed: read the table's detail again (D18). */

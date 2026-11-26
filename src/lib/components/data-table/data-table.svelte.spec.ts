@@ -203,7 +203,7 @@ describe("DataTable", () => {
     });
   });
 
-  describe("as a spreadsheet", () => {
+  describe("selection and copy", () => {
     const cellAt = (at: string) =>
       document.querySelector<HTMLElement>(`[data-cell="${at}"]`) as HTMLElement;
     const picked = () =>
@@ -218,24 +218,22 @@ describe("DataTable", () => {
       return data.getData("text/plain");
     };
 
-    it("grows a range with Shift and the arrows, sums it, copies it as TSV, and Escape clears it", async () => {
+    it("grows a range with Shift and the arrows, copies it as TSV, and Escape clears it", async () => {
       await render(Fixture, { rows: make(20), statusBar: true });
       (header("Name").element() as HTMLElement).focus();
       await userEvent.keyboard("{ArrowDown}{Shift>}{ArrowDown}{ArrowRight}{/Shift}");
       expect(focused()?.dataset.cell).toBe("2:1");
       expect(picked()).toEqual(["1:0", "1:1", "2:0", "2:1"]);
-      const stats = page.getByTestId("range-stats");
-      await expect.element(stats).toHaveTextContent(/2 × 2/);
-      await expect.element(stats).toHaveTextContent(/Count 4/);
-      await expect.element(stats).toHaveTextContent(/Sum 10/);
-      await expect.element(stats).toHaveTextContent(/Average 5/);
+      // Only the size: a sum over the rows loaded would misstate a table that is not all here.
+      const size = page.getByTestId("range-size");
+      await expect.element(size).toHaveTextContent("2 × 2");
 
       expect(copy()).toBe("table_0\t0\ntable_1\t10");
       await expect.element(page.getByText("Copied 4 cells")).toBeVisible();
 
       await userEvent.keyboard("{Escape}");
       expect(picked()).toEqual([]);
-      await expect.element(stats).not.toBeInTheDocument();
+      await expect.element(size).not.toBeInTheDocument();
       // With no range, a copy takes the active cell alone.
       expect(copy()).toBe("10");
     });
@@ -245,9 +243,7 @@ describe("DataTable", () => {
       (header("Name").element() as HTMLElement).focus();
       await userEvent.keyboard("{ArrowDown}{Control>}a{/Control}");
       expect(focused()?.dataset.cell).toBe("1:0");
-      await expect.element(page.getByTestId("range-stats")).toHaveTextContent(/50 × 2/);
-      // The sizes 0 to 490 in steps of 10.
-      await expect.element(page.getByTestId("range-stats")).toHaveTextContent(/Sum 12,250/);
+      await expect.element(page.getByTestId("range-size")).toHaveTextContent("50 × 2");
     });
 
     it("drags a range with the pointer and extends it with Shift and a click", async () => {
@@ -271,17 +267,45 @@ describe("DataTable", () => {
       await expect.poll(picked).toEqual(["1:0", "1:1", "2:0", "2:1", "3:0", "3:1"]);
     });
 
-    it("starts an edit from a typed key or F2, and leaves shortcuts alone", async () => {
-      const onCellType = vi.fn();
+    it("edits with Enter, F2 or a double click, never from a stray typed key", async () => {
       const onCellActivate = vi.fn();
-      await render(Fixture, { rows: make(5), onCellType, onCellActivate });
+      await render(Fixture, { rows: make(5), onCellActivate });
       (header("Name").element() as HTMLElement).focus();
-      await userEvent.keyboard("{ArrowDown}x");
-      expect(onCellType).toHaveBeenCalledWith(make(5)[0], "name", "x");
+      await userEvent.keyboard("{ArrowDown}x5");
+      expect(onCellActivate).not.toHaveBeenCalled();
       await userEvent.keyboard("{F2}");
-      expect(onCellActivate).toHaveBeenCalledWith(make(5)[0], "name");
-      await userEvent.keyboard("{Control>}c{/Control}");
-      expect(onCellType).toHaveBeenCalledTimes(1);
+      expect(onCellActivate).toHaveBeenLastCalledWith(make(5)[0], "name");
+      await userEvent.keyboard("{Enter}");
+      expect(onCellActivate).toHaveBeenCalledTimes(2);
+      await userEvent.dblClick(page.getByText("table_1", { exact: true }));
+      expect(onCellActivate).toHaveBeenLastCalledWith(make(5)[1], "name");
+    });
+
+    it("lets a guest move through cells but not select a range or copy", async () => {
+      await render(Fixture, { rows: make(20), statusBar: true, copyable: false });
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}{Shift>}{ArrowDown}{ArrowRight}{/Shift}");
+      expect(focused()?.dataset.cell).toBe("2:1");
+      expect(picked()).toEqual([]);
+      await userEvent.keyboard("{Control>}a{/Control}");
+      expect(picked()).toEqual([]);
+      cellAt("1:0").dispatchEvent(
+        new PointerEvent("pointerdown", { button: 0, buttons: 1, bubbles: true })
+      );
+      cellAt("3:0").dispatchEvent(new PointerEvent("pointerenter", { buttons: 1 }));
+      await tick();
+      expect(picked()).toEqual([]);
+
+      const data = new DataTransfer();
+      const event = new ClipboardEvent("copy", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      });
+      focused()?.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(data.getData("text/plain")).toBe("");
+      await expect.element(page.getByTestId("range-size")).not.toBeInTheDocument();
     });
 
     it("draws empty lines under the last row to the bottom edge, hidden from the reader", async () => {
@@ -291,6 +315,16 @@ describe("DataTable", () => {
       expect((ghosts.element() as HTMLElement).children.length).toBeGreaterThan(1);
       expect(screen.container.querySelectorAll('[role="row"]').length).toBe(3);
       await expectNoAxeViolations(screen.container);
+    });
+
+    it("refuses a copy whose rows are not all loaded, rather than copy part of it", async () => {
+      await render(WindowFixture, { total: 100_000, loaded: (i: number) => i < 5 });
+      (header("Name").element() as HTMLElement).focus();
+      await userEvent.keyboard("{ArrowDown}{Control>}a{/Control}");
+      expect(copy()).toBe("");
+      await expect
+        .element(page.getByText(/^Not copied: 99,995 rows in the selection are not loaded yet/))
+        .toBeVisible();
     });
   });
 });

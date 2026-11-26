@@ -11,10 +11,8 @@
   import { getLocale } from "#paraglide/runtime.js";
   import {
     inRange,
-    isTypingKey,
     moveCell,
     rangeOf,
-    rangeStats,
     toTsv,
     uniqueByKey,
     type Cell,
@@ -48,8 +46,8 @@
     onRangeChange,
     cell: cellOf,
     onCellActivate,
-    onCellType,
     activeBar,
+    copyable = true,
     rowMarker,
     onColumnResize,
     density = "compact",
@@ -93,10 +91,13 @@
     cell?: Snippet<[T, Column<T>]>;
     /** Enter or a double click on a body cell: the row and the column, to start an edit. */
     onCellActivate?: (row: T, column: string) => void;
-    /** A printable key typed on a body cell: start an edit that begins with it, like a sheet. */
-    onCellType?: (row: T, column: string, text: string) => void;
     /** A bar above the grid about the active cell, such as a formula bar with its whole value. */
     activeBar?: Snippet<[ActiveCell<T>]>;
+    /**
+     * Cells can be selected as a block and copied. `false` for a share-link guest: no range, and
+     * every copy from inside the table is stopped, native text selection included.
+     */
+    copyable?: boolean;
     /** Drawn in the row-number gutter after the number: presence, an unsaved mark, an action. */
     rowMarker?: Snippet<[T]>;
     /** A column's new width, to keep it across visits. */
@@ -196,7 +197,7 @@
   let anchor = $state<Cell | null>(null);
   let everything = $state(false);
   const range = $derived.by((): CellRange | null => {
-    if (count === 0 || columns.length === 0) return null;
+    if (!copyable || count === 0 || columns.length === 0) return null;
     if (everything) return { top: 1, bottom: count, left: offset, right: colCount - 1 };
     if (!anchor || !isBody(anchor) || !isBody(activeCell)) return null;
     if (anchor.row === activeCell.row && anchor.col === activeCell.col) return null;
@@ -227,8 +228,6 @@
     return { lines, missing };
   }
 
-  const stats = $derived(range ? rangeStats(blockOf(range).lines.flat()) : null);
-
   // What a copy did, read out by the status bar for a few seconds.
   let notice = $state<string | null>(null);
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -238,26 +237,34 @@
     noticeTimer = setTimeout(() => (notice = null), 3000);
   }
 
-  /** Ctrl+C on a cell: the range, or the active cell, as tab-separated text (C: TSV). */
+  /**
+   * Ctrl+C on a cell: the range, or the active cell, as tab-separated text. A block with rows not
+   * loaded yet is refused whole: a copy that silently leaves rows out reads as the full result.
+   */
   function oncopy(event: ClipboardEvent) {
+    if (!copyable) {
+      event.preventDefault();
+      return;
+    }
     if (!(event.target as HTMLElement).dataset?.cell || !event.clipboardData) return;
     const block = range ?? (isBody(activeCell) ? rangeOf(activeCell, activeCell) : null);
     if (!block) return;
-    const { lines, missing } = blockOf(block);
     event.preventDefault();
+    const { lines, missing } = blockOf(block);
+    if (missing > 0) {
+      announce(m.table_copy_not_loaded({ missing: numbers.format(missing) }));
+      return;
+    }
     event.clipboardData.setData("text/plain", toTsv(lines));
-    const cells = numbers.format(lines.length * (block.right - block.left + 1));
     announce(
-      missing > 0
-        ? m.table_copied_partial({ cells, missing: numbers.format(missing) })
-        : m.table_copied({ cells })
+      m.table_copied({ cells: numbers.format(lines.length * (block.right - block.left + 1)) })
     );
   }
 
   // Dragging across cells grows a range from where the press started.
   let dragging = false;
   function onCellPointerDown(event: PointerEvent, cell: Cell) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !copyable) return;
     everything = false;
     if (event.shiftKey && isBody(activeCell)) {
       // Shift+click: the block from the cell already active to this one.
@@ -359,9 +366,6 @@
   }
 
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
-  /** A whole sum is formatted exactly, past 2^53 too; a fractional one as a float. */
-  const formatSum = (sum: string) =>
-    /^-?\d+$/.test(sum) ? numbers.format(BigInt(sum)) : numbers.format(Number(sum));
 
   // In window mode only loaded rows can be chosen, so "all" means every row the window holds.
   const loadedKeys = $derived(
@@ -412,17 +416,9 @@
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      // Never the browser's select-all of the page; every row only where copying is allowed.
       event.preventDefault();
-      everything = true;
-      return;
-    }
-    if (body && onCellType && isTypingKey(event)) {
-      const row = rowOf(cell.row - 1);
-      if (row !== undefined) {
-        event.preventDefault();
-        clearRange();
-        onCellType(row, columns[cell.col - offset].id, event.key);
-      }
+      everything = copyable;
       return;
     }
     if (event.key === " " || event.key === "Enter" || (event.key === "F2" && body)) {
@@ -450,7 +446,7 @@
     );
     if (!to) return;
     event.preventDefault();
-    if (event.shiftKey && body) {
+    if (event.shiftKey && body && copyable) {
       // Shift with a move grows the range; it stays among the body cells.
       anchor = anchor ?? cell;
       everything = false;
@@ -539,8 +535,10 @@
   <div
     class={cn(
       "overflow-hidden rounded-md border bg-surface shadow-xs",
-      fill && "flex min-h-0 flex-1 flex-col"
+      fill && "flex min-h-0 flex-1 flex-col",
+      !copyable && "select-none"
     )}
+    oncopy={copyable ? undefined : oncopy}
   >
     {#if activeBar}
       <div class="border-b bg-surface">{@render activeBar(current)}</div>
@@ -836,17 +834,12 @@
             >{m.table_selected({ count: numbers.format(selectedCount) })}</span
           >
         {/if}
-        {#if range && stats}
-          <span class="tabular-nums" data-testid="range-stats">
+        {#if range}
+          <span class="tabular-nums" data-testid="range-size">
             {m.table_range({
               rows: numbers.format(range.bottom - range.top + 1),
               cols: numbers.format(range.right - range.left + 1),
             })}
-            · {m.table_range_count({ count: numbers.format(stats.count) })}
-            {#if stats.sum !== null && stats.average !== null}
-              · {m.table_range_sum({ sum: formatSum(stats.sum) })}
-              · {m.table_range_average({ average: numbers.format(stats.average) })}
-            {/if}
           </span>
         {/if}
         <span role="status" class="tabular-nums">{notice ?? ""}</span>

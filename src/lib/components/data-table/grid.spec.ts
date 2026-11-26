@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  inRange,
-  isTypingKey,
-  moveCell,
-  rangeOf,
-  rangeStats,
-  toTsv,
-  tsvField,
-  uniqueByKey,
-} from "./grid.ts";
+import { inRange, moveCell, rangeOf, toTsv, tsvField, uniqueByKey } from "./grid.ts";
 
 describe("uniqueByKey", () => {
   it("keeps the first of rows that share a key, in order", () => {
@@ -90,46 +81,5 @@ describe("toTsv", () => {
     expect(tsvField("a\tb")).toBe('"a\tb"');
     expect(tsvField("a\nb")).toBe('"a\nb"');
     expect(tsvField("plain")).toBe("plain");
-  });
-});
-
-describe("rangeStats", () => {
-  it("counts filled cells and sums the numbers among them", () => {
-    expect(rangeStats(["1", "2", "", "ada"])).toEqual({
-      count: 3,
-      numbers: 2,
-      sum: "3",
-      average: 1.5,
-    });
-  });
-
-  it("sums whole numbers past 2^53 exactly", () => {
-    expect(rangeStats(["9007199254740993", "1"]).sum).toBe("9007199254740994");
-  });
-
-  it("sums fractions as floats", () => {
-    expect(rangeStats(["98.50", "12.00"]).sum).toBe("110.5");
-  });
-
-  it("has no sum when nothing is a number", () => {
-    expect(rangeStats(["ada", ""])).toEqual({ count: 1, numbers: 0, sum: null, average: null });
-  });
-});
-
-describe("isTypingKey", () => {
-  const key = (k: string, mods: Partial<KeyboardEvent> = {}) =>
-    isTypingKey({ key: k, ctrlKey: false, metaKey: false, altKey: false, ...mods });
-
-  it("takes one printable character", () => {
-    expect(key("a")).toBe(true);
-    expect(key("5")).toBe(true);
-    expect(key(" ")).toBe(true);
-  });
-
-  it("leaves named keys and shortcuts alone", () => {
-    expect(key("Enter")).toBe(false);
-    expect(key("ArrowDown")).toBe(false);
-    expect(key("c", { ctrlKey: true })).toBe(false);
-    expect(key("c", { metaKey: true })).toBe(false);
   });
 });

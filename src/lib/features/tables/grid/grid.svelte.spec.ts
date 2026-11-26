@@ -94,6 +94,36 @@ describe("Grid", () => {
     await expect.element(page.getByTestId("formula-value")).toHaveTextContent("NULL");
   });
 
+  it("lets a share-link guest read the rows but not select or copy them", async () => {
+    serve("users");
+    await render(Fixture, { input: () => gridInput("users", { role: null, guest: true }) });
+    await expect.element(grid()).toBeVisible();
+    (
+      page.getByRole("gridcell", { name: "ada@example.com", exact: true }).element() as HTMLElement
+    ).focus();
+    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(document.querySelectorAll('[role="gridcell"][aria-selected="true"]').length).toBe(0);
+    const data = new DataTransfer();
+    const event = new ClipboardEvent("copy", {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement?.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(data.getData("text/plain")).toBe("");
+    // The formula bar is inside the same guard: its text cannot be selected and copied either.
+    const bar = page.getByTestId("formula-value").element() as HTMLElement;
+    const fromBar = new ClipboardEvent("copy", {
+      clipboardData: new DataTransfer(),
+      bubbles: true,
+      cancelable: true,
+    });
+    bar.dispatchEvent(fromBar);
+    expect(fromBar.defaultPrevented).toBe(true);
+    await expect.element(page.getByTestId("grid-blocker")).toBeVisible();
+  });
+
   it("shows the loading state while the first page is read", async () => {
     serve("users", { wait: 300 });
     await render(Fixture, { input: () => gridInput("users", { seedRows: false }) });

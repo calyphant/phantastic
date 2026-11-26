@@ -38,7 +38,6 @@
     cellOverlay,
     rowMarker,
     onCellActivate,
-    onCellType,
     editingText,
     table = $bindable(),
     height,
@@ -54,8 +53,6 @@
     rowMarker?: Snippet<[WindowRow]>;
     /** Enter or a double click on a cell, to edit it. */
     onCellActivate?: (entry: WindowRow, column: string) => void;
-    /** A key typed on a cell, to start editing it with that key. */
-    onCellType?: (entry: WindowRow, column: string, text: string) => void;
     /** What is being typed into a cell edited in place, for the formula bar to follow. */
     editingText?: (entry: WindowRow, column: string) => string | null;
     /** The data table, to put focus back on its active cell after an edit in a cell. */
@@ -328,8 +325,8 @@
       cell={gridCell}
       {rowMarker}
       {onCellActivate}
-      {onCellType}
       activeBar={formulaBar}
+      copyable={grid.canCopy}
       bind:this={table}
       rowKey={keyOf}
       label={m.grid_label({ table: `${grid.ref.schema}.${grid.ref.table}` })}

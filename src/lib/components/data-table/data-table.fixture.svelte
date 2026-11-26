@@ -19,7 +19,7 @@
     wide = false,
     onColumnResize,
     onCellActivate,
-    onCellType,
+    copyable = true,
   }: {
     rows: Row[];
     totalCount?: number;
@@ -32,7 +32,7 @@
     wide?: boolean;
     onColumnResize?: (column: string, width: number) => void;
     onCellActivate?: (row: Row, column: string) => void;
-    onCellType?: (row: Row, column: string, text: string) => void;
+    copyable?: boolean;
   } = $props();
 
   const extra = Array.from({ length: 10 }, (_, i) => ({
@@ -70,7 +70,7 @@
   onSelectionChange={selectable ? (next) => (selected = next) : undefined}
   {onEndReached}
   {onCellActivate}
-  {onCellType}
+  {copyable}
   height="12rem"
 />
 <output data-testid="selected">{[...selected].join(",")}</output>

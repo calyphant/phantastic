@@ -111,6 +111,9 @@ export const ACTIONS = {
   "rows.write": write("editor", { writableConnection: true }),
   // An export moves up to the plan's cap of rows into a file, so guests are refused (tables.md).
   "rows.export": read("viewer"),
+  // Selecting cells and copying them takes values out of the console too, so a share-link guest
+  // may look at rows but not copy them (the same rule as export and print).
+  "rows.copy": read("viewer"),
   // Stored on the connection, not in the database, so a read-only connection does not block
   // them (Phase 4 D20).
   "tables.display_column": write("admin"),

@@ -1963,12 +1963,9 @@
   "undo_reload": "Reload",
   "undo_failed": "The change could not be undone.",
   "table_copied": "Copied {cells} cells",
-  "table_copied_partial": "Copied {cells} cells; {missing} rows not loaded were left out",
   "table_range": "{rows} × {cols}",
-  "table_range_count": "Count {count}",
-  "table_range_sum": "Sum {sum}",
-  "table_range_average": "Average {average}",
   "grid_name_box": "{column}, row {row}",
   "grid_formula_label": "Value of the active cell",
-  "grid_formula_edit": "Edit cell"
+  "grid_formula_edit": "Edit cell",
+  "table_copy_not_loaded": "Not copied: {missing} rows in the selection are not loaded yet. Scroll to them or select fewer rows."
 }

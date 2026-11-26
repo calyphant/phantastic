@@ -57,5 +57,3 @@ export function createPresence(
     refetch: () => query.refetch(),
   };
 }
-
-export type Presence = ReturnType<typeof createPresence>;

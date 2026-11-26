@@ -29,5 +29,6 @@
   rowKey={(row) => row.id}
   columns={[{ id: "name", header: "Name", value: (row) => row.name }]}
   rowNumbers
+  statusBar
   height="12rem"
 />

@@ -2,7 +2,7 @@ import type { ColumnInfo, RowUpdate, WireRow } from "#lib/api/index.ts";
 import { checkField, type CheckFailure } from "#lib/domain/values/check.ts";
 import { decodeValue } from "#lib/domain/values/decode.ts";
 import type { CellInput, JsonValue } from "#lib/domain/values/encode.ts";
-import { encodingType, writable, type EditorSpec } from "#lib/domain/values/editor-kind.ts";
+import { encodingType, type EditorSpec } from "#lib/domain/values/editor-kind.ts";
 import {
   fieldRefusal,
   isUntouched,
@@ -93,12 +93,6 @@ export function toUpdate(
 export const blankFields = (columns: readonly ColumnInfo[]): DraftFields =>
   Object.fromEntries(columns.map((c) => [c.name, UNTOUCHED]));
 
-/**
- * The fields of an existing row: untouched, so only what the person changes is sent. A field
- * starts from the read value when it is edited (`startValue`), never before.
- */
-export const existingFields = blankFields;
-
 /** What a field shows when the person starts editing it: the value as read, decoded. */
 export function startValue(column: ColumnInfo, read: WireRow, masked: boolean): FieldValue {
   if (masked) return UNTOUCHED;
@@ -121,7 +115,3 @@ export function isDirty(
   const built = toUpdate(draft.fields, draft.read, sensitive, specs);
   return !built.ok || Object.keys(built.body.data).length > 0;
 }
-
-/** The columns a draft may set in its mode, for the panel and for the inline editor. */
-export const editableColumns = (columns: readonly ColumnInfo[], mode: "new" | "existing") =>
-  columns.filter((c) => writable(c, mode));

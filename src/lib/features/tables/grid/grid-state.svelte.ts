@@ -189,6 +189,15 @@ export function createGridState(input: () => GridInput) {
     }).allowed
   );
 
+  /** Selecting cells and copying them: never for a share-link guest (`rows.copy`). */
+  const canCopy = $derived(
+    can("rows.copy", {
+      role: input().role,
+      guest: input().guest,
+      impersonating: input().impersonating,
+    }).allowed
+  );
+
   const fieldContext = $derived<FieldContext>({
     workspaceId: input().workspaceId,
     connectionId: ref.connectionId,
@@ -256,6 +265,9 @@ export function createGridState(input: () => GridInput) {
     },
     get fieldContext() {
       return fieldContext;
+    },
+    get canCopy() {
+      return canCopy;
     },
     get canSetDisplay() {
       return canSetDisplay;

@@ -1963,12 +1963,9 @@
   "undo_reload": "Neu laden",
   "undo_failed": "Die Änderung konnte nicht rückgängig gemacht werden.",
   "table_copied": "{cells} Zellen kopiert",
-  "table_copied_partial": "{cells} Zellen kopiert; {missing} nicht geladene Zeilen ausgelassen",
   "table_range": "{rows} × {cols}",
-  "table_range_count": "Anzahl {count}",
-  "table_range_sum": "Summe {sum}",
-  "table_range_average": "Mittelwert {average}",
   "grid_name_box": "{column}, Zeile {row}",
   "grid_formula_label": "Wert der aktiven Zelle",
-  "grid_formula_edit": "Zelle bearbeiten"
+  "grid_formula_edit": "Zelle bearbeiten",
+  "table_copy_not_loaded": "Nicht kopiert: {missing} Zeilen der Auswahl sind noch nicht geladen. Scrollen Sie zu ihnen oder wählen Sie weniger Zeilen."
 }

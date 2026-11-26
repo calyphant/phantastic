@@ -74,6 +74,7 @@ describe("can, by role", () => {
     ["support_access.manage", "editor", "hidden:role_required"],
     ["support_access.manage", "admin", "allowed"],
     ["rows.export", "viewer", "allowed"],
+    ["rows.copy", "viewer", "allowed"],
     ["tables.display_column", "editor", "hidden:role_required"],
     ["tables.display_column", "admin", "allowed"],
     ["tables.mask", "editor", "hidden:role_required"],
@@ -214,6 +215,7 @@ describe("Phase 4 table actions (D20, D22)", () => {
   it("refuses a guest an export, though a guest may read rows", () => {
     expect(codeOf("rows.read", as(null, { guest: true }))).toBe("allowed");
     expect(codeOf("rows.export", as(null, { guest: true }))).toBe("hidden:guest");
+    expect(codeOf("rows.copy", as(null, { guest: true }))).toBe("hidden:guest");
   });
 
   it("lets an admin set the display column and masking on a read-only connection", () => {

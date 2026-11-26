@@ -45,7 +45,7 @@
   const put = (next: CellInput) => layer.set(identity, column.name, next);
 
   let host = $state<HTMLDivElement>();
-  // Focus the editor with the caret at the end, so a typed first key is followed, not replaced.
+  // Focus the editor with the caret at the end of the value, so typing adds to it.
   $effect(() => {
     const target = host?.querySelector<HTMLElement>(
       "input, button[role='combobox'], button[role='switch']"
