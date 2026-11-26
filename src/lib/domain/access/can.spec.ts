@@ -189,6 +189,19 @@ describe("can, connection state", () => {
     });
     expect(codeOf("rows.write", ctx)).toBe("disabled:connection_unknown");
   });
+
+  it("refuses a write state this build does not know, rather than reading it as writable", () => {
+    const ctx = as("owner", {
+      connection: {
+        write: "partial" as unknown as "yes",
+        reason: null,
+        ddl: true,
+        lifecycle: "ready",
+      },
+    });
+    expect(codeOf("rows.write", ctx)).toBe("disabled:read_only_connection");
+    expect(codeOf("schema.change", ctx)).toBe("allowed");
+  });
 });
 
 describe("can, plan limits", () => {

@@ -170,7 +170,8 @@ export function can(action: Action, ctx: AccessContext): Access {
     if ((rule.writableConnection || rule.verifiedAccess) && connection.write === "unknown") {
       return unverified();
     }
-    if (rule.writableConnection && connection.write === "no") {
+    // Anything but "yes" refuses, so a state a newer server adds is not read as writable.
+    if (rule.writableConnection && connection.write !== "yes") {
       return disabled({
         code: "read_only_connection",
         label: m.access_read_only_connection(),

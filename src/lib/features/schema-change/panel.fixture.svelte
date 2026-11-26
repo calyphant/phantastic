@@ -7,10 +7,12 @@
   let {
     send,
     access = { allowed: true },
+    applyAccess,
     policy = { review_required_risk_levels: ["security_sensitive"] },
   }: {
     send: (body: Record<string, unknown>, signal: AbortSignal) => Promise<Answer>;
     access?: Access;
+    applyAccess?: Access;
     policy?: { review_required_risk_levels: string[] } | null;
   } = $props();
 
@@ -21,6 +23,7 @@
     send: (body, signal) => send(body, signal),
     epoch: () => 4,
     access: () => access,
+    applyAccess: () => applyAccess ?? { allowed: true },
     policy: () => policy,
   });
 </script>

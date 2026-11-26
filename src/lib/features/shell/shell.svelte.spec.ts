@@ -7,6 +7,7 @@ import DatabaseIcon from "@lucide/svelte/icons/database";
 import {
   readOnlyConnection,
   baselineRequiredConnection,
+  unverifiedConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { worker } from "#lib/testing/api/worker.ts";
@@ -137,6 +138,36 @@ describe("AppShell", () => {
     await expect
       .poll(kinds)
       .toEqual(["impersonation", "read_only_connection", "baseline_required"]);
+    await settled();
+    await expectNoAxeViolations(document.body);
+  });
+
+  it("says why a connection is read-only, from the access reason", async () => {
+    await page.viewport(1440, 900);
+    await render(Shell, { sections, connection: readOnlyConnection });
+    const banner = page.getByRole("region", { name: "Notices" }).getByText("read-only standby");
+    await expect.element(banner).toBeVisible();
+    expect(document.querySelectorAll('[data-banner="access_unverified"]')).toHaveLength(0);
+  });
+
+  it("names unverified access apart from read-only, between read-only and a baseline", async () => {
+    await page.viewport(1440, 900);
+    await render(Shell, {
+      sections,
+      connection: {
+        ...baselineRequiredConnection,
+        capabilities: unverifiedConnection.capabilities,
+      },
+      impersonating: true,
+    });
+    const region = page.getByRole("region", { name: "Notices" });
+    await expect.element(region.getByText("Write access not verified.")).toBeVisible();
+    const kinds = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-banner]")].map((b) => b.dataset.banner);
+    await expect.poll(kinds).toEqual(["impersonation", "access_unverified", "baseline_required"]);
+    const order = BANNER_ORDER as readonly string[];
+    expect(order.indexOf("access_unverified")).toBe(order.indexOf("read_only_connection") + 1);
+    expect(order.indexOf("baseline_required")).toBe(order.indexOf("access_unverified") + 1);
     await settled();
     await expectNoAxeViolations(document.body);
   });

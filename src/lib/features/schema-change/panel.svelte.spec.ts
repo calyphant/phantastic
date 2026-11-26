@@ -76,6 +76,26 @@ describe("SchemaChangePanel", () => {
     expect(bodies.at(-1)).toMatchObject({ dry_run: false, apply_mode: "now" });
   });
 
+  it("offers only saving for later when the connection cannot apply, and says why", async () => {
+    const { send } = sender([]);
+    const screen = await render(Fixture, {
+      send,
+      applyAccess: {
+        allowed: false,
+        blocker: { code: "read_only_connection", label: "Read-only" },
+        presentation: "disabled",
+      },
+    });
+    await userEvent.click(button("Preview change"));
+    await expect
+      .element(page.getByTestId("apply-blocked"))
+      .toHaveTextContent("Read-only, so this can be saved to apply later but not run now.");
+    await expect.element(page.getByRole("radio", { name: "Save for later" })).toBeChecked();
+    expect(page.getByRole("radio").elements()).toHaveLength(1);
+    expect(page.getByRole("radio", { name: "Apply now" }).elements()).toHaveLength(0);
+    await expectNoAxeViolations(screen.container);
+  });
+
   it("discards the preview when the draft is edited", async () => {
     const { send } = sender([]);
     await render(Fixture, { send });

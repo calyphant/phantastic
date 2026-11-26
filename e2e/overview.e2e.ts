@@ -4,6 +4,7 @@ import {
   baselineRequiredConnection,
   readOnlyConnection,
   readWriteConnection,
+  unverifiedConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { expectAxeClean, expectNoSidewaysScroll, WIDTHS } from "./axe.ts";
@@ -76,6 +77,27 @@ test("a read-only connection says so, and a null TLS mode is Unknown", async ({
   await expect(page.getByTestId("priv-ddl")).toHaveText("No");
   await expect(page.getByTestId("privileges-card")).toContainText("read-only standby");
   await expect(page.getByTestId("tls-card").getByTestId("tls-mode")).toContainText("Unknown");
+});
+
+test("unverified access reads Unknown, not read-only, and says the check repeats", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const caps = unverifiedConnection.capabilities!;
+  await patch(request, readWriteConnection.id, {
+    capabilities: { ...caps, privileges: { ...caps.privileges, can_manage_extensions: null } },
+  });
+  await page.goto(overview(readWriteConnection));
+  await expect(page.getByTestId("priv-write")).toHaveText("Unknown");
+  await expect(page.getByTestId("priv-ddl")).toHaveText("Unknown");
+  await expect(page.getByTestId("priv-extensions")).toHaveText("Unknown");
+  await expect(page.getByTestId("privileges-card")).not.toContainText("read-only");
+  const notices = page.getByRole("region", { name: "Notices" });
+  await expect(notices).toContainText("Write access not verified.");
+  await expect(notices).not.toContainText("Read-only connection.");
+  await expectAxeClean(page);
 });
 
 test("a sleeping connection is woken, and the header and banner follow", async ({

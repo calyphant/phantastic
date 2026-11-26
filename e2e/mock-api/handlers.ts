@@ -6,7 +6,7 @@ import { onboardingIncomplete } from "#lib/testing/api/fixtures/users.ts";
 import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
 import { connectionHandlers } from "./connection-handlers.ts";
-import { closeAll, emit, snapshot } from "./socket-hub.ts";
+import { closeAll, dropAll, emit, snapshot } from "./socket-hub.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
 // The backend as e2e sees it: the typed handlers from `src/lib/testing/api` over the shared
@@ -636,6 +636,7 @@ export const handlers = [
   // Test control: every e2e spec starts from the fixtures.
   http.post("*/__mock/reset", () => {
     resetState();
+    dropAll();
     return new HttpResponse(null, { status: 204 });
   }),
 
