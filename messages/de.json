@@ -1137,7 +1137,6 @@
   "audit_row_insert": "Eine Zeile in {schema}.{table} eingefügt",
   "audit_row_update": "Eine Zeile in {schema}.{table} geändert",
   "audit_row_delete": "Eine Zeile aus {schema}.{table} gelöscht",
-  "audit_row_undo": "Eine Zeilenänderung in {schema}.{table} rückgängig gemacht",
   "audit_query_execute": "Eine Abfrage vom Typ {statement} ausgeführt",
   "audit_connection_create": "Die Verbindung {name} hinzugefügt",
   "audit_connection_delete": "Eine Verbindung gelöscht",
@@ -1613,7 +1612,6 @@
   "conn_role": "Datenbankrolle",
   "conn_version_unsupported": "Diese PostgreSQL-Version liegt außerhalb des von Calyphant unterstützten Bereichs.",
   "conn_was_sleeping": "Die Datenbank ist gerade aufgewacht; die erste Verbindung kann langsam sein.",
-  "conn_read_only_warning": "Diese Rolle kann nur lesen. Die Konsole erlaubt Lesen von Daten und Schema, aber keine Änderungen.",
   "conn_privileges_unknown": "Die Rechte der Rolle konnten nicht gelesen werden, daher behandelt die Konsole sie als nur lesend.",
   "conn_missing_roles": "Fehlende Rollen:",
   "conn_fallback_title": "verify-full konnte das Serverzertifikat nicht prüfen. Wählen Sie, wie es weitergeht:",
@@ -1713,5 +1711,16 @@
   "conn_delete_body": "Die gespeicherten Zugangsdaten werden gelöscht. Die Datenbank selbst bleibt unberührt.",
   "conn_delete_action": "Verbindung löschen",
   "conn_delete_confirm_title": "Diese Verbindung löschen?",
-  "conn_delete_consequence": "Die gespeicherten Zugangsdaten werden gelöscht und sie verschwindet aus allen Seiten dieses Workspace. Das kann nicht rückgängig gemacht werden."
+  "conn_delete_consequence": "Die gespeicherten Zugangsdaten werden gelöscht und sie verschwindet aus allen Seiten dieses Workspace. Das kann nicht rückgängig gemacht werden.",
+  "access_unverified": "Der Schreibzugriff auf diese Verbindung ist noch nicht geprüft",
+  "access_unverified_message": "Die Prüfung wiederholt sich von selbst. Aktualisiere die Verbindung, um jetzt zu prüfen.",
+  "access_read_only_replica": "Dieser Server ist ein schreibgeschützter Standby, über ihn kann nichts geschrieben werden.",
+  "access_read_only_session_default": "Die Rolle oder Datenbank startet jede Sitzung schreibgeschützt. Ändere default_transaction_read_only oder verbinde dich mit einer anderen Rolle.",
+  "access_no_ddl_message": "Diese Rolle kann Zeilen ändern, aber keine Objekte im Schema der Verbindung anlegen. Erteile CREATE auf dem Schema, um seine Struktur zu ändern.",
+  "banner_access_unverified_title": "Schreibzugriff nicht geprüft.",
+  "error_access_unverified": "Der Schreibzugriff auf diese Verbindung ist noch nicht geprüft. Versuche es gleich noch einmal oder aktualisiere die Verbindung.",
+  "error_missing_grant": "Die Datenbank hat dies wegen eines fehlenden Rechts auf der Tabelle abgelehnt.",
+  "error_rls_violation": "Eine Row-Level-Security-Richtlinie hat diese Zeile abgelehnt.",
+  "conn_priv_ddl": "Kann die Struktur ändern",
+  "schema_change_apply_blocked": "{reason}, daher kann dies zum späteren Anwenden gespeichert, aber nicht jetzt ausgeführt werden."
 }

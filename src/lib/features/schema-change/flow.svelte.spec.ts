@@ -126,6 +126,22 @@ describe("SchemaChangeFlow: what it sends", () => {
     expect(bodies).toHaveLength(1);
   });
 
+  it("previews on a connection that cannot apply, and offers only save for later", async () => {
+    const bodies = route([]);
+    const apply: Access = {
+      allowed: false,
+      blocker: { code: "read_only_connection", label: "Read-only" },
+      presentation: "disabled",
+    };
+    const { flow } = makeFlow({ applyAccess: () => apply });
+    await flow.preview();
+    expect(flow.offer?.modes).toEqual(["pending"]);
+    expect(flow.offer?.applyBlocked?.code).toBe("read_only_connection");
+    await flow.submit("now");
+    expect(flow.state.status).toBe("previewed");
+    expect(bodies).toHaveLength(1);
+  });
+
   it("sends nothing when access refuses", async () => {
     const bodies = route([]);
     const access: Access = {

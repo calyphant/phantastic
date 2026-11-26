@@ -1,4 +1,5 @@
 import type {
+  ConnectionAccess as WireAccess,
   ConnectionLifecycleState,
   ConnectionResponse,
   WorkspaceRole,
@@ -15,6 +16,7 @@ type BlockerCode =
   | "role_unknown"
   | "impersonation_read_only"
   | "read_only_connection"
+  | "access_unverified"
   | "connection_unknown"
   | "baseline_required"
   | "plan_limit";
@@ -33,9 +35,17 @@ export interface Blocker {
 export type Access =
   { allowed: true } | { allowed: false; blocker: Blocker; presentation: "hidden" | "disabled" };
 
-/** What a connection says about writing. `undefined` means not known, which is not writable. */
+/**
+ * What a connection says about writing (connections.md, "capabilities.access"). `undefined` means
+ * the console holds no connection state at all, which is not writable either.
+ */
 export interface ConnectionAccess {
-  readOnly: boolean | undefined;
+  /** `can_write`: `unknown` is a check that did not complete, refused as unverified, not as read-only. */
+  write: WireAccess["can_write"] | undefined;
+  /** Why `write` is not `yes`, to choose the message. */
+  reason: WireAccess["reason"];
+  /** `CREATE` on the default schema, which schema changes also need. `null` was not checked. */
+  ddl: boolean | null;
   lifecycle: ConnectionLifecycleState | undefined;
 }
 
@@ -53,17 +63,45 @@ export interface AccessContext {
 }
 
 /**
- * A connection's write state. connections.md says an absent `privileges` report means the same as
- * the conservative default, which is read-only.
+ * A connection's write state. `access` is the one answer every write path reads. A connection
+ * stored before it existed has `access: null` and reads from `privileges`, which has no schema
+ * check, so its DDL is unverified; one with neither is `unknown`, so no stored shape lets a write
+ * through (connections.md).
  */
-export function connectionAccess(
-  connection: Pick<ConnectionResponse, "capabilities" | "lifecycle_state">
-): ConnectionAccess {
-  return {
-    readOnly: connection.capabilities?.privileges?.is_read_only ?? true,
-    lifecycle: connection.lifecycle_state,
-  };
+export function connectionAccess(connection: {
+  capabilities?: ConnectionResponse["capabilities"] | null;
+  lifecycle_state?: ConnectionLifecycleState;
+}): ConnectionAccess {
+  const lifecycle = connection.lifecycle_state;
+  const access = connection.capabilities?.access;
+  if (access) {
+    return { write: access.can_write, reason: access.reason, ddl: access.can_ddl, lifecycle };
+  }
+  const privileges = connection.capabilities?.privileges;
+  if (privileges) {
+    return { write: privileges.is_read_only ? "no" : "yes", reason: null, ddl: null, lifecycle };
+  }
+  return { write: "unknown", reason: "UNVERIFIED", ddl: null, lifecycle };
 }
+
+const READ_ONLY_MESSAGES = {
+  REPLICA: m.access_read_only_replica,
+  SESSION_DEFAULT: m.access_read_only_session_default,
+  NO_WRITE_PRIVILEGES: m.access_read_only_connection_message,
+  UNVERIFIED: m.access_unverified_message,
+} satisfies Record<NonNullable<WireAccess["reason"]>, () => string>;
+
+/** Why the connection cannot write, in the person's terms. */
+export function readOnlyMessage(reason: WireAccess["reason"]): string {
+  return (reason ? READ_ONLY_MESSAGES[reason] : m.access_read_only_connection_message)();
+}
+
+const unverified = (): Access =>
+  disabled({
+    code: "access_unverified",
+    label: m.access_unverified(),
+    message: m.access_unverified_message(),
+  });
 
 const ALLOWED: Access = { allowed: true };
 
@@ -120,20 +158,31 @@ export function can(action: Action, ctx: AccessContext): Access {
     });
   }
 
-  if (rule.writableConnection || rule.baseline) {
+  if (rule.writableConnection || rule.verifiedAccess || rule.baseline) {
     const connection = ctx.connection;
     const unknown =
       !connection ||
-      (rule.writableConnection && connection.readOnly === undefined) ||
+      ((rule.writableConnection || rule.verifiedAccess) && connection.write === undefined) ||
       (rule.baseline && connection.lifecycle === undefined);
     if (unknown) {
       return disabled({ code: "connection_unknown", label: m.access_connection_unknown() });
     }
-    if (rule.writableConnection && connection.readOnly) {
+    if ((rule.writableConnection || rule.verifiedAccess) && connection.write === "unknown") {
+      return unverified();
+    }
+    if (rule.writableConnection && connection.write === "no") {
       return disabled({
         code: "read_only_connection",
         label: m.access_read_only_connection(),
-        message: m.access_read_only_connection_message(),
+        message: readOnlyMessage(connection.reason),
+      });
+    }
+    if (rule.writableConnection && rule.ddl && connection.ddl !== true) {
+      if (connection.ddl === null) return unverified();
+      return disabled({
+        code: "read_only_connection",
+        label: m.access_read_only_connection(),
+        message: m.access_no_ddl_message(),
       });
     }
     if (rule.baseline && connection.lifecycle === "baseline_required") {

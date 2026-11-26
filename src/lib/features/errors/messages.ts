@@ -11,6 +11,9 @@ export type AreaMessages = Readonly<Partial<Record<string, () => string>>>;
 export const COMMON_MESSAGES: AreaMessages = {
   network_error: m.error_network,
   READ_ONLY_CONNECTION: m.error_read_only_connection,
+  ACCESS_UNVERIFIED: m.error_access_unverified,
+  MISSING_GRANT: m.error_missing_grant,
+  RLS_VIOLATION: m.error_rls_violation,
   IMPERSONATION_READ_ONLY: m.error_impersonation_read_only,
   INSUFFICIENT_ROLE: m.error_insufficient_role,
   INSUFFICIENT_PRIVILEGES: m.error_insufficient_privileges,

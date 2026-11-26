@@ -62,11 +62,16 @@ const MAP = {
   policy_metadata_refresh_required: ["schema"],
   connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
   connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
+  // The role gained or lost write access (connections.md, "capabilities.access"); it is also a
+  // governance event with a notification.
+  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, ...GOVERNANCE],
   backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
   row_lock_claimed: [["tables", "locks"]],
   row_lock_released: [["tables", "locks"]],
+  // Rows were written through the table editor; the frame carries no values (Phase 4 D13).
+  table_rows_changed: [["tables", "rows"]],
   migration_approval_requested: GOVERNANCE,
   migration_approval_approved: GOVERNANCE,
   migration_approval_rejected: GOVERNANCE,
@@ -109,6 +114,8 @@ const MAP = {
   migration_series_rebased: GOVERNANCE,
   migration_series_deleted: GOVERNANCE,
   external_drift_detected: GOVERNANCE,
+  // Three scans in a row failed, so drift is no longer being watched on that connection.
+  drift_scan_failing: GOVERNANCE,
   external_drift_captured: [...GOVERNANCE, "schema", "tables"],
 } as const satisfies Record<WorkspaceEventName, readonly Target[]>;
 

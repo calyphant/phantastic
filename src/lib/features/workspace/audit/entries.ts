@@ -123,7 +123,6 @@ const RENDERERS: Renderers = {
   "table_row.insert": (e, ctx) => row(m.audit_row_insert, e, ctx),
   "table_row.update": (e, ctx) => row(m.audit_row_update, e, ctx),
   "table_row.delete": (e, ctx) => row(m.audit_row_delete, e, ctx),
-  "table_row.undo": (e, ctx) => row(m.audit_row_undo, e, ctx),
   "query.execute": (e, ctx) => ({
     summary: m.audit_query_execute({ statement: STATEMENTS[e.meta.statement_class]() }),
     href: link(ctx, "connection", e.resource_id),
@@ -207,7 +206,7 @@ const RENDERERS: Renderers = {
 
 function row(
   message: (p: { schema: string; table: string }) => string,
-  e: EntryOf<"table_row.insert" | "table_row.update" | "table_row.delete" | "table_row.undo">,
+  e: EntryOf<"table_row.insert" | "table_row.update" | "table_row.delete">,
   ctx: Ctx
 ): Rendered {
   return {

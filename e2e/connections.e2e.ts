@@ -39,14 +39,22 @@ test("every card shows its state, newest first, with one blocker line", async ({
   await page.waitForURL(`**/w/${WS}/c/${readWriteConnection.id}`);
 });
 
-test("a card says privileges are unknown rather than read-only", async ({
+test("a card says unverified write access is unknown rather than read-only", async ({
   page,
   request,
   signedIn,
 }) => {
   void signedIn;
   await patch(request, readWriteConnection.id, {
-    capabilities: { ...readWriteConnection.capabilities, privileges: null },
+    capabilities: {
+      ...readWriteConnection.capabilities,
+      access: readWriteConnection.capabilities.access && {
+        ...readWriteConnection.capabilities.access,
+        can_write: "unknown",
+        reason: "UNVERIFIED",
+        can_ddl: null,
+      },
+    },
   });
   await page.goto(list());
   const card = page.getByTestId("connection-card").filter({ hasText: readWriteConnection.name });

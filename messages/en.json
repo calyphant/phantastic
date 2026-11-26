@@ -1137,7 +1137,6 @@
   "audit_row_insert": "Inserted a row into {schema}.{table}",
   "audit_row_update": "Updated a row in {schema}.{table}",
   "audit_row_delete": "Deleted a row from {schema}.{table}",
-  "audit_row_undo": "Undid a row change in {schema}.{table}",
   "audit_query_execute": "Ran a {statement} query",
   "audit_connection_create": "Added the connection {name}",
   "audit_connection_delete": "Deleted a connection",
@@ -1613,7 +1612,6 @@
   "conn_role": "Database role",
   "conn_version_unsupported": "This PostgreSQL version is outside the range Calyphant supports.",
   "conn_was_sleeping": "The database was waking up; the first connection may be slow.",
-  "conn_read_only_warning": "This role can only read. The console will let you read data and schema, but not change them.",
   "conn_privileges_unknown": "The role's privileges could not be read, so the console treats it as read-only.",
   "conn_missing_roles": "Missing roles:",
   "conn_fallback_title": "verify-full could not check the server's certificate. Choose how to continue:",
@@ -1713,5 +1711,16 @@
   "conn_delete_body": "The stored credentials are wiped. The database itself is not touched.",
   "conn_delete_action": "Delete connection",
   "conn_delete_confirm_title": "Delete this connection?",
-  "conn_delete_consequence": "Its stored credentials are wiped and it leaves every page of this workspace. This cannot be undone."
+  "conn_delete_consequence": "Its stored credentials are wiped and it leaves every page of this workspace. This cannot be undone.",
+  "access_unverified": "Write access to this connection isn't verified yet",
+  "access_unverified_message": "The check repeats on its own. Refresh the connection to check now.",
+  "access_read_only_replica": "This server is a read-only standby, so nothing can be written through it.",
+  "access_read_only_session_default": "The role or database starts every session read-only. Change default_transaction_read_only, or connect with another role.",
+  "access_no_ddl_message": "This role can change rows but can't create objects in the connection's schema. Grant CREATE on the schema to change its structure.",
+  "banner_access_unverified_title": "Write access not verified.",
+  "error_access_unverified": "Write access to this connection isn't verified yet. Try again in a moment, or refresh the connection.",
+  "error_missing_grant": "The database refused this for a missing privilege on the table.",
+  "error_rls_violation": "A row-level security policy rejected this row.",
+  "conn_priv_ddl": "Can change structure",
+  "schema_change_apply_blocked": "{reason}, so this can be saved to apply later but not run now."
 }

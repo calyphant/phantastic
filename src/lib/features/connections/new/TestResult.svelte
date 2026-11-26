@@ -8,20 +8,23 @@
   import { TONE_CLASS } from "#lib/components/badges/tone.ts";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { connectionAccess, readOnlyMessage } from "#lib/domain/access/can.ts";
   import { cn } from "#lib/utils.ts";
   import { m } from "#paraglide/messages.js";
   import { providerLabel, sslModeLabel } from "../labels.ts";
   import SslAdvisoryBanner from "../SslAdvisoryBanner.svelte";
 
   // What a test found (task 19, D3). A pass shows the provider, version, the mode that connected
-  // and the role's privileges as facts, never as switches. A missing privilege report reads as the
-  // conservative default, read-only (connections.md). A failure shows the server's `error`.
+  // and the role's privileges as facts, never as switches. Write access comes from
+  // `capabilities.access`; one that could not be verified says so rather than read as read-only
+  // (connections.md). A failure shows the server's `error`.
 
   let { result, fallback }: { result: TestConnectionResponse; fallback?: Snippet } = $props();
 
   const caps = $derived(result.capabilities ?? null);
   const privileges = $derived(caps?.privileges ?? null);
-  const readOnly = $derived(privileges?.is_read_only ?? true);
+  const access = $derived(connectionAccess({ capabilities: caps }));
+  const readOnly = $derived(access.write !== "yes");
   const provider = $derived(providerLabel(result.cloud_provider));
 </script>
 
@@ -85,7 +88,7 @@
         data-testid="read-only-warning"
       >
         <TriangleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {privileges ? m.conn_read_only_warning() : m.conn_privileges_unknown()}
+        {access.write === "no" ? readOnlyMessage(access.reason) : m.conn_privileges_unknown()}
       </p>
     {/if}
     {#if privileges && privileges.missing_roles.length > 0}

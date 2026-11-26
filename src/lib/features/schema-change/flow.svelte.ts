@@ -43,6 +43,11 @@ export interface FlowOptions<Body extends object> {
   /** `can("schema.change", ...)` for this connection. A refusal stops the flow before any request. */
   access: () => Access;
   /**
+   * `can("schema.apply", ...)` for this connection. A refusal leaves preview and "Save for later"
+   * open and drops the modes that run SQL now. Omitted, applying is not limited here.
+   */
+  applyAccess?: () => Access;
+  /**
    * The governance policy: `undefined` while it loads, `null` when it could not be read (then
    * only "Save for later" is offered).
    */
@@ -88,7 +93,13 @@ export class SchemaChangeFlow<Body extends object> {
     if (state.status !== "previewed") return null;
     const policy = this.#options.policy();
     if (policy === undefined) return null;
-    return offeredModes(state.preview, policy, state.requiredMode);
+    const apply = this.#options.applyAccess?.();
+    return offeredModes(
+      state.preview,
+      policy,
+      state.requiredMode,
+      apply && !apply.allowed ? apply.blocker : null
+    );
   }
 
   /** The confirmation the server asked for, while it waits for one. */

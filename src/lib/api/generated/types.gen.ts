@@ -10087,6 +10087,240 @@ export type ConflictsByObjectView = {
 };
 
 /**
+ * ConnectionAccess
+ *
+ * What the connected role can do right now, as last observed from the database.
+ */
+export type ConnectionAccess = {
+  /**
+   * Can Ddl
+   *
+   * CREATE on the connection's default schema. Null when not checked.
+   */
+  can_ddl: boolean | null;
+  /**
+   * Can Read Stats
+   */
+  can_read_stats: boolean | null;
+  /**
+   * Can Write
+   */
+  can_write: "yes" | "no" | "unknown";
+  /**
+   * Can Write Rows
+   *
+   * INSERT, UPDATE or DELETE on at least one table in the default schema. Null when not checked or timed out.
+   */
+  can_write_rows: boolean | null;
+  /**
+   * Current Role
+   */
+  current_role: string;
+  /**
+   * Observed At
+   */
+  observed_at: string;
+  /**
+   * Reason
+   */
+  reason: "REPLICA" | "SESSION_DEFAULT" | "NO_WRITE_PRIVILEGES" | "UNVERIFIED" | null;
+  /**
+   * Server Read Only
+   *
+   * True on a standby or when the session defaults to read-only transactions.
+   */
+  server_read_only: boolean | null;
+  /**
+   * Source
+   */
+  source: "connect" | "refresh" | "scan" | "write_failure" | "gate";
+  /**
+   * Target Schema
+   */
+  target_schema: string;
+};
+
+/**
+ * ConnectionAccessChangedData
+ */
+export type ConnectionAccessChangedData = {
+  /**
+   * Current
+   */
+  current: "yes" | "no";
+  /**
+   * Detected By
+   */
+  detected_by: "scheduled_scan" | "write_failure" | "refresh";
+  /**
+   * Previous
+   */
+  previous: "yes" | "no";
+  /**
+   * Reason
+   */
+  reason: "REPLICA" | "SESSION_DEFAULT" | "NO_WRITE_PRIVILEGES" | null;
+};
+
+/**
+ * ConnectionAccessChangedEvent
+ */
+export type ConnectionAccessChangedEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: ConnectionAccessChangedData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "connection_access_changed";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConnectionAccessChangedNotice
+ */
+export type ConnectionAccessChangedNotice = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+};
+
+/**
+ * ConnectionAccessChangedNotification
+ */
+export type ConnectionAccessChangedNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "connection_access_changed";
+  payload: ConnectionAccessChangedNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * ConnectionAccessChangedPayload
+ *
+ * The connected role gained or lost the ability to write, as observed by the scheduled scan.
+ */
+export type ConnectionAccessChangedPayload = {
+  /**
+   * Current
+   */
+  current: "yes" | "no";
+  /**
+   * Detected By
+   */
+  detected_by: "scheduled_scan" | "write_failure" | "refresh";
+  /**
+   * Previous
+   */
+  previous: "yes" | "no";
+  /**
+   * Reason
+   */
+  reason: "REPLICA" | "SESSION_DEFAULT" | "NO_WRITE_PRIVILEGES" | null;
+};
+
+/**
  * ConnectionAdminAuditEntry
  */
 export type ConnectionAdminAuditEntry = {
@@ -10195,6 +10429,10 @@ export type ConnectionCaBundleResponse = {
  * document predates the key.
  */
 export type ConnectionCapabilities = {
+  /**
+   * Whether the role can write, as last observed. Null on connections stored before it existed.
+   */
+  access: ConnectionAccess | null;
   /**
    * Extensions
    */
@@ -12480,17 +12718,221 @@ export type DriftFinding = {
 };
 
 /**
+ * DriftScanFailingData
+ */
+export type DriftScanFailingData = {
+  /**
+   * Consecutive Failures
+   */
+  consecutive_failures: number;
+  /**
+   * Error
+   */
+  error:
+    | "TIMEOUT"
+    | "UNREACHABLE"
+    | "TLS_FAILED"
+    | "AUTH_FAILED"
+    | "BLOCKED_HOST"
+    | "NO_URL"
+    | "SCAN_FAILED";
+};
+
+/**
+ * DriftScanFailingEvent
+ */
+export type DriftScanFailingEvent = {
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  data: DriftScanFailingData;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Id of the thing that changed. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "drift_scan_failing";
+  /**
+   * Event Id
+   */
+  event_id: string;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Type
+   */
+  type: "governance_event";
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
+};
+
+/**
+ * DriftScanFailingNotice
+ */
+export type DriftScanFailingNotice = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+};
+
+/**
+ * DriftScanFailingNotification
+ */
+export type DriftScanFailingNotification = {
+  /**
+   * Attempt Count
+   */
+  attempt_count: number;
+  /**
+   * Channel
+   */
+  channel: "in_app" | "toast" | "email";
+  /**
+   * Claimed At
+   */
+  claimed_at: string | null;
+  /**
+   * Connection Id
+   */
+  connection_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Dispatch Locked Until
+   */
+  dispatch_locked_until: string | null;
+  /**
+   * Dispatch Token
+   */
+  dispatch_token: string | null;
+  /**
+   * Event Id
+   */
+  event_id: string | null;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Last Error
+   */
+  last_error: string | null;
+  /**
+   * Migration Id
+   */
+  migration_id: string | null;
+  /**
+   * Next Attempt At
+   */
+  next_attempt_at: string;
+  /**
+   * Notification Type
+   */
+  notification_type: "drift_scan_failing";
+  payload: DriftScanFailingNotice;
+  /**
+   * Recipient User Id
+   *
+   * Null addresses every member of the workspace.
+   */
+  recipient_user_id: string | null;
+  /**
+   * Sent At
+   */
+  sent_at: string | null;
+  /**
+   * Status
+   */
+  status: "pending" | "sent" | "failed" | "dead_lettered" | "cancelled";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string;
+};
+
+/**
+ * DriftScanFailingPayload
+ *
+ * The scheduled scan has failed on this connection several attempts in a row.
+ */
+export type DriftScanFailingPayload = {
+  /**
+   * Consecutive Failures
+   */
+  consecutive_failures: number;
+  /**
+   * Error
+   */
+  error:
+    | "TIMEOUT"
+    | "UNREACHABLE"
+    | "TLS_FAILED"
+    | "AUTH_FAILED"
+    | "BLOCKED_HOST"
+    | "NO_URL"
+    | "SCAN_FAILED";
+};
+
+/**
  * DriftStatusResponse
  *
  * Out-of-band schema change state for the connection, from the scheduled drift scan.
  */
 export type DriftStatusResponse = {
   /**
+   * Consecutive Failures
+   *
+   * Attempts in a row that failed. A connection with a rising count is not being watched.
+   */
+  consecutive_failures?: number;
+  /**
    * Detected At
    *
    * When the scan found drift that has not been adopted. Null when none is outstanding.
    */
   detected_at?: string | null;
+  /**
+   * Last Attempt At
+   *
+   * When a scan last tried this connection, whether or not it succeeded. Null until the first attempt.
+   */
+  last_attempt_at?: string | null;
+  /**
+   * Last Error
+   *
+   * Why the last attempt failed. Null when it succeeded or nothing has been attempted.
+   */
+  last_error?:
+    | "TIMEOUT"
+    | "UNREACHABLE"
+    | "TLS_FAILED"
+    | "AUTH_FAILED"
+    | "BLOCKED_HOST"
+    | "NO_URL"
+    | "SCAN_FAILED"
+    | null;
   /**
    * Last Scan At
    *
@@ -13825,7 +14267,6 @@ export type ExportUserAuditLog = {
     | "table_row.insert"
     | "table_row.update"
     | "table_row.delete"
-    | "table_row.undo"
     | "query.execute"
     | "connection.create"
     | "connection.delete"
@@ -13969,7 +14410,6 @@ export type ExportWorkspaceAuditLog = {
     | "table_row.insert"
     | "table_row.update"
     | "table_row.delete"
-    | "table_row.undo"
     | "query.execute"
     | "connection.create"
     | "connection.delete"
@@ -14805,6 +15245,12 @@ export type FetchRowsRequest = {
    */
   filters?: Array<RowFilter>;
   /**
+   * Include Lock Keys
+   *
+   * Return `lock_keys`: each row's canonical lock key, the string the lock routes, `GET .../locks` and the socket frames use for that row.
+   */
+  include_lock_keys?: boolean;
+  /**
    * Limit
    */
   limit?: number;
@@ -15031,6 +15477,9 @@ export type ForbiddenDetail = {
     | "IMPORT_SESSION_MISMATCH"
     | "RESOURCE_SCOPE_VIOLATION"
     | "READ_ONLY_CONNECTION"
+    | "ACCESS_UNVERIFIED"
+    | "RLS_VIOLATION"
+    | "MISSING_GRANT"
     | "INSUFFICIENT_PRIVILEGES"
     | "API_KEY_SCOPE_INSUFFICIENT"
     | "IMPERSONATION_READ_ONLY"
@@ -15075,6 +15524,9 @@ export type ForbiddenErrorResponse = {
     | "IMPORT_SESSION_MISMATCH"
     | "RESOURCE_SCOPE_VIOLATION"
     | "READ_ONLY_CONNECTION"
+    | "ACCESS_UNVERIFIED"
+    | "RLS_VIOLATION"
+    | "MISSING_GRANT"
     | "INSUFFICIENT_PRIVILEGES"
     | "API_KEY_SCOPE_INSUFFICIENT"
     | "IMPERSONATION_READ_ONLY"
@@ -15649,6 +16101,55 @@ export type ForeignKeyInfo = {
    * Ref Table
    */
   ref_table: string;
+};
+
+/**
+ * ForeignKeyViolationDetail
+ *
+ * `detail` of a 409 when a foreign key blocks an insert, update or delete.
+ */
+export type ForeignKeyViolationDetail = {
+  /**
+   * Code
+   */
+  code: "FK_VIOLATION" | "INSERT_FK_VIOLATION" | "UPDATE_FK_VIOLATION" | "FK_DELETE_BLOCKED";
+  /**
+   * Column
+   *
+   * Only on INSERT_FK_VIOLATION: the column that has no parent row.
+   */
+  column?: string | null;
+  /**
+   * Constraint
+   */
+  constraint: string;
+  /**
+   * Db Detail
+   */
+  db_detail: string;
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * ForeignKeyViolationResponse
+ */
+export type ForeignKeyViolationResponse = {
+  /**
+   * Code
+   */
+  code: "FK_VIOLATION" | "INSERT_FK_VIOLATION" | "UPDATE_FK_VIOLATION" | "FK_DELETE_BLOCKED";
+  detail: ForeignKeyViolationDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -17725,7 +18226,9 @@ export type ListSystemFlagsRequest = {
 /**
  * LockClaimResponse
  *
- * `redis_available` false means the lock service is down and the claim was not recorded.
+ * A claim this caller now holds. `conflict` is always false here: a row another member
+ * holds is a 409 ROW_LOCKED. `redis_available` false means the lock service is down and
+ * the claim was not recorded.
  */
 export type LockClaimResponse = {
   /**
@@ -19513,6 +20016,8 @@ export type MigrationEventListResponse = {
     | ConflictAiExplainedEvent
     | ExternalDriftCapturedEvent
     | ExternalDriftDetectedEvent
+    | ConnectionAccessChangedEvent
+    | DriftScanFailingEvent
     | LegacyMigrationEvent
   >;
   /**
@@ -22175,6 +22680,8 @@ export type NotificationFailureFinding = {
     | "failed_apply"
     | "promotion_status_changed"
     | "external_drift_detected"
+    | "connection_access_changed"
+    | "drift_scan_failing"
     | "migration_series_created";
   /**
    * Status
@@ -22285,6 +22792,8 @@ export type NotificationOutboxClaimResponse = {
     | FailedApplyNotification
     | PromotionStatusNotification
     | ExternalDriftNotification
+    | ConnectionAccessChangedNotification
+    | DriftScanFailingNotification
     | SeriesCreatedNotification
     | LegacyNotification
   >;
@@ -22363,6 +22872,8 @@ export type NotificationOutboxDispatchResponse = {
     | FailedApplyNotification
     | PromotionStatusNotification
     | ExternalDriftNotification
+    | ConnectionAccessChangedNotification
+    | DriftScanFailingNotification
     | SeriesCreatedNotification
     | LegacyNotification
   >;
@@ -22389,6 +22900,8 @@ export type NotificationOutboxListResponse = {
     | FailedApplyNotification
     | PromotionStatusNotification
     | ExternalDriftNotification
+    | ConnectionAccessChangedNotification
+    | DriftScanFailingNotification
     | SeriesCreatedNotification
     | LegacyNotification
   >;
@@ -24370,8 +24883,10 @@ export type PrivilegeReportView = {
   can_create_schema: boolean;
   /**
    * Can Manage Extensions
+   *
+   * Whether a rolled-back CREATE EXTENSION succeeded. Null when the probe could not finish (lock or statement timeout): not verified, not denied.
    */
-  can_manage_extensions: boolean;
+  can_manage_extensions: boolean | null;
   /**
    * Can Read Stats
    */
@@ -30575,6 +31090,112 @@ export type RowLockReleasedEvent = {
 };
 
 /**
+ * RowLockedDetail
+ *
+ * `detail` of a 409 when another member holds the row (claim, or a write the lock blocks).
+ */
+export type RowLockedDetail = {
+  /**
+   * Code
+   */
+  code: "ROW_LOCKED";
+  /**
+   * Who holds the lock; null when no presence record exists.
+   */
+  holder?: LockHolder | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Ttl
+   *
+   * Only on a lock claim: seconds until the holder's lock expires.
+   */
+  ttl?: number | null;
+};
+
+/**
+ * RowLockedResponse
+ */
+export type RowLockedResponse = {
+  /**
+   * Code
+   */
+  code: "ROW_LOCKED";
+  detail: RowLockedDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
+ * RowRefusalDetail
+ *
+ * `detail` of a 422 that refuses a row write or lookup before any row is touched.
+ */
+export type RowRefusalDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "INVALID_DEFAULT"
+    | "COLUMN_NOT_WRITABLE"
+    | "SENSITIVE_COLUMN_QUERY"
+    | "MASKED_VALUE_WRITE"
+    | "PK_MISMATCH"
+    | "NO_PRIMARY_KEY";
+  /**
+   * Column
+   *
+   * The column the refusal names, if any.
+   */
+  column?: string | null;
+  /**
+   * Expected Columns
+   *
+   * Only on PK_MISMATCH: the table's primary key columns.
+   */
+  expected_columns?: Array<string> | null;
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * RowRefusalResponse
+ *
+ * The envelope of a 422 row refusal: `code` repeats `detail.code`.
+ */
+export type RowRefusalResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "INVALID_DEFAULT"
+    | "COLUMN_NOT_WRITABLE"
+    | "SENSITIVE_COLUMN_QUERY"
+    | "MASKED_VALUE_WRITE"
+    | "PK_MISMATCH"
+    | "NO_PRIMARY_KEY";
+  detail: RowRefusalDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * RowSort
  */
 export type RowSort = {
@@ -30600,6 +31221,12 @@ export type RowsPageResponse = {
    * Limit
    */
   limit: number;
+  /**
+   * Lock Keys
+   *
+   * Present only when `include_lock_keys` was sent: one entry per row, in row order. An entry is null when the row has no lockable key: the table has no primary key, a key column is sensitive, a key column was left out of `columns`, or the key type cannot be coerced back from its wire form (interval).
+   */
+  lock_keys?: Array<string | null> | null;
   /**
    * Offset
    */
@@ -31566,7 +32193,7 @@ export type SensitiveColumnsSet = {
   /**
    * Display Column Cleared
    */
-  display_column_cleared: boolean;
+  display_column_cleared: string | null;
   /**
    * Sensitive Columns
    */
@@ -33530,6 +34157,57 @@ export type StaleLeaseFinding = {
 };
 
 /**
+ * StaleRowConflict
+ */
+export type StaleRowConflict = {
+  actual?: JsonValue;
+  /**
+   * Column
+   */
+  column: string;
+  expected?: JsonValue;
+};
+
+/**
+ * StaleRowDetail
+ *
+ * `detail` of a 409 when the row changed since the `row_version` the caller sent.
+ */
+export type StaleRowDetail = {
+  /**
+   * Code
+   */
+  code: "STALE_ROW";
+  /**
+   * Conflicts
+   */
+  conflicts: Array<StaleRowConflict>;
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * StaleRowResponse
+ */
+export type StaleRowResponse = {
+  /**
+   * Code
+   */
+  code: "STALE_ROW";
+  detail: StaleRowDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * StorageCapabilities
  *
  * What the probe measured about one storage location. A key is ``null`` when the probe did not reach it.
@@ -35188,6 +35866,10 @@ export type TableExportMeta = {
    */
   row_limit: number;
   /**
+   * Row Offset
+   */
+  row_offset: number;
+  /**
    * Schema
    */
   schema: string;
@@ -35443,7 +36125,7 @@ export type TableRowAuditEntry = {
   /**
    * Action
    */
-  action: "table_row.insert" | "table_row.update" | "table_row.delete" | "table_row.undo";
+  action: "table_row.insert" | "table_row.update" | "table_row.delete";
   /**
    * Actor Id
    */
@@ -35476,6 +36158,46 @@ export type TableRowAuditEntry = {
    * Workspace Id
    */
   workspace_id: string | null;
+};
+
+/**
+ * TableRowsChangedEvent
+ *
+ * One or more rows in a table changed. ``entity_id`` is derived from the table so bursts collapse per table.
+ */
+export type TableRowsChangedEvent = {
+  /**
+   * Connection Id
+   */
+  connection_id: string;
+  /**
+   * Emitted At
+   */
+  emitted_at: string;
+  /**
+   * Entity Id
+   *
+   * Hash of the identity of the thing that changed, for things with no single id. Frames sharing event and entity_id within 250 ms collapse to the latest.
+   */
+  entity_id: string;
+  /**
+   * Event
+   */
+  event: "table_rows_changed";
+  /**
+   * Schema Name
+   */
+  schema_name: string;
+  /**
+   * Table Name
+   */
+  table_name: string;
+  /**
+   * Workspace Id
+   *
+   * Always the workspace this socket is connected to.
+   */
+  workspace_id: string;
 };
 
 /**
@@ -36049,90 +36771,6 @@ export type UncertainSqlFragmentView = {
    * Statement Index
    */
   statement_index: number;
-};
-
-/**
- * UndoRowByKeyRequest
- */
-export type UndoRowByKeyRequest = {
-  /**
-   * Pk
-   *
-   * Every primary key column of the row, mapped to its value in the documented value encoding. Keys must equal GET .../pk pk_columns exactly. Use this form for composite keys and for key values containing '/'.
-   */
-  pk: {
-    [key: string]: JsonValue;
-  };
-};
-
-/**
- * UndoRowByKeyResponse
- */
-export type UndoRowByKeyResponse = {
-  /**
-   * Pk
-   */
-  pk: {
-    [key: string]: JsonValue;
-  };
-  /**
-   * Restored Row
-   */
-  restored_row: {
-    [key: string]: JsonValue;
-  };
-  /**
-   * Schema
-   */
-  schema: string;
-  /**
-   * Skipped Columns
-   */
-  skipped_columns: Array<string>;
-  /**
-   * Table
-   */
-  table: string;
-  /**
-   * Undone
-   */
-  undone: boolean;
-};
-
-/**
- * UndoRowResponse
- */
-export type UndoRowResponse = {
-  /**
-   * Pk Column
-   */
-  pk_column: string;
-  /**
-   * Pk Value
-   */
-  pk_value: string;
-  /**
-   * Restored Row
-   */
-  restored_row: {
-    [key: string]: JsonValue;
-  };
-  /**
-   * Schema
-   */
-  schema: string;
-  /**
-   * Skipped Columns
-   */
-  skipped_columns: Array<string>;
-  /**
-   * Table
-   */
-  table: string;
-  /**
-   * Undone
-   */
-  undone: boolean;
 };
 
 /**
@@ -37093,6 +37731,53 @@ export type ValidationError = {
 };
 
 /**
+ * ValueRefusalDetail
+ *
+ * `detail` of a 400 for a written value or key that does not fit the table.
+ */
+export type ValueRefusalDetail = {
+  /**
+   * Code
+   */
+  code: "INVALID_VALUE" | "UNKNOWN_COLUMN";
+  /**
+   * Column
+   */
+  column: string;
+  /**
+   * Expected
+   *
+   * Only on INVALID_VALUE: the form the column accepts.
+   */
+  expected?: string | null;
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * ValueRefusalResponse
+ *
+ * The envelope of a 400 value refusal: `code` repeats `detail.code`.
+ */
+export type ValueRefusalResponse = {
+  /**
+   * Code
+   */
+  code: "INVALID_VALUE" | "UNKNOWN_COLUMN";
+  detail: ValueRefusalDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * VerificationBody
  */
 export type VerificationBody = {
@@ -37352,6 +38037,9 @@ export type WorkspaceEvent =
       event: "row_lock_released";
     } & RowLockReleasedEvent)
   | ({
+      event: "table_rows_changed";
+    } & TableRowsChangedEvent)
+  | ({
       event: "migration_approval_requested";
     } & MigrationApprovalRequestedEvent)
   | ({
@@ -37477,6 +38165,12 @@ export type WorkspaceEvent =
   | ({
       event: "external_drift_detected";
     } & ExternalDriftDetectedEvent)
+  | ({
+      event: "connection_access_changed";
+    } & ConnectionAccessChangedEvent)
+  | ({
+      event: "drift_scan_failing";
+    } & DriftScanFailingEvent)
   | ({
       event: "external_drift_captured";
     } & ExternalDriftCapturedEvent);
@@ -37810,6 +38504,9 @@ export type WorkspaceServerMessage =
       event: "row_lock_released";
     } & RowLockReleasedEvent)
   | ({
+      event: "table_rows_changed";
+    } & TableRowsChangedEvent)
+  | ({
       event: "migration_approval_requested";
     } & MigrationApprovalRequestedEvent)
   | ({
@@ -37935,6 +38632,12 @@ export type WorkspaceServerMessage =
   | ({
       event: "external_drift_detected";
     } & ExternalDriftDetectedEvent)
+  | ({
+      event: "connection_access_changed";
+    } & ConnectionAccessChangedEvent)
+  | ({
+      event: "drift_scan_failing";
+    } & DriftScanFailingEvent)
   | ({
       event: "external_drift_captured";
     } & ExternalDriftCapturedEvent)
@@ -49240,6 +49943,12 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
           notification_type: "external_drift_detected";
         } & ExternalDriftNotification)
       | ({
+          notification_type: "connection_access_changed";
+        } & ConnectionAccessChangedNotification)
+      | ({
+          notification_type: "drift_scan_failing";
+        } & DriftScanFailingNotification)
+      | ({
           notification_type: "migration_series_created";
         } & SeriesCreatedNotification)
       | ({
@@ -49339,6 +50048,12 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
       | ({
           notification_type: "external_drift_detected";
         } & ExternalDriftNotification)
+      | ({
+          notification_type: "connection_access_changed";
+        } & ConnectionAccessChangedNotification)
+      | ({
+          notification_type: "drift_scan_failing";
+        } & DriftScanFailingNotification)
       | ({
           notification_type: "migration_series_created";
         } & SeriesCreatedNotification)
@@ -49440,6 +50155,12 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
           notification_type: "external_drift_detected";
         } & ExternalDriftNotification)
       | ({
+          notification_type: "connection_access_changed";
+        } & ConnectionAccessChangedNotification)
+      | ({
+          notification_type: "drift_scan_failing";
+        } & DriftScanFailingNotification)
+      | ({
           notification_type: "migration_series_created";
         } & SeriesCreatedNotification)
       | ({
@@ -49540,6 +50261,12 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
           notification_type: "external_drift_detected";
         } & ExternalDriftNotification)
       | ({
+          notification_type: "connection_access_changed";
+        } & ConnectionAccessChangedNotification)
+      | ({
+          notification_type: "drift_scan_failing";
+        } & DriftScanFailingNotification)
+      | ({
           notification_type: "migration_series_created";
         } & SeriesCreatedNotification)
       | ({
@@ -49639,6 +50366,12 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
       | ({
           notification_type: "external_drift_detected";
         } & ExternalDriftNotification)
+      | ({
+          notification_type: "connection_access_changed";
+        } & ConnectionAccessChangedNotification)
+      | ({
+          notification_type: "drift_scan_failing";
+        } & DriftScanFailingNotification)
       | ({
           notification_type: "migration_series_created";
         } & SeriesCreatedNotification)
@@ -59405,6 +60138,10 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetData = {
      * Limit
      */
     limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/export/csv";
 };
@@ -59464,6 +60201,10 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetData = {
      * Limit
      */
     limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
   };
   url: "/api/v1/tables/{connection_id}/{table_name}/export/json";
 };
@@ -59637,9 +60378,11 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchData 
 
 export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -59651,15 +60394,22 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   * Response 409 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  409: unknown;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
   /**
    * Response 422 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
    *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
    */
-  422: ConstraintViolationResponse | ErrorEnvelope;
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -59706,9 +60456,11 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostData = {
 
 export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -59720,15 +60472,22 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   * Response 409 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  409: unknown;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
   /**
    * Response 422 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
    *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
    */
-  422: ConstraintViolationResponse | ErrorEnvelope;
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -59775,9 +60534,11 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
 
 export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -59789,9 +60550,22 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 409 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  422: HttpValidationError;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
+  /**
+   * Response 422 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
+   */
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -59834,9 +60608,11 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
 
 export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -59848,15 +60624,22 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   * Response 409 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  409: unknown;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
   /**
    * Response 422 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
    *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
    */
-  422: ConstraintViolationResponse | ErrorEnvelope;
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -59899,9 +60682,11 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
 
 export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -59913,9 +60698,22 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 409 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  422: HttpValidationError;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
+  /**
+   * Response 422 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
+   */
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -60034,6 +60832,10 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Another member holds the row. `detail.holder` says who and `detail.ttl` how long.
+   */
+  409: RowLockedResponse;
   /**
    * Validation Error
    */
@@ -60179,71 +60981,6 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostRespon
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponse =
   FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponses[keyof FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponses];
 
-export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData = {
-  body: UndoRowByKeyRequest;
-  path: {
-    /**
-     * Connection Id
-     */
-    connection_id: string;
-    /**
-     * Table Name
-     */
-    table_name: string;
-  };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-  };
-  url: "/api/v1/tables/{connection_id}/{table_name}/rows/undo";
-};
-
-export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors = {
-  /**
-   * Malformed request body (not valid JSON)
-   */
-  400: HttpValidationError;
-  /**
-   * Authentication required
-   */
-  401: unknown;
-  /**
-   * Response 403 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post
-   *
-   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
-   */
-  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
-  /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
-   */
-  409: unknown;
-  /**
-   * Response 422 Undo Row Update By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Undo Post
-   *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
-   */
-  422: ConstraintViolationResponse | ErrorEnvelope;
-  /**
-   * Rate limit exceeded
-   */
-  429: HttpValidationError;
-};
-
-export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostError =
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors[keyof UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors];
-
-export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses = {
-  /**
-   * Successful Response
-   */
-  200: UndoRowByKeyResponse;
-};
-
-export type UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponse =
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses[keyof UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses];
-
 export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteData = {
   body?: never;
   path: {
@@ -60299,6 +61036,12 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteDa
 
 export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteErrors = {
   /**
+   * Response 400 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
+   */
+  400: ValueRefusalResponse | ErrorEnvelope;
+  /**
    * Authentication required
    */
   401: unknown;
@@ -60309,9 +61052,22 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 409 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  422: HttpValidationError;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
+  /**
+   * Response 422 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
+   */
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -60362,9 +61118,11 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchDat
 
 export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * INVALID_VALUE or UNKNOWN_COLUMN (ValueRefusalResponse), or another database refusal with a generic message.
    */
-  400: HttpValidationError;
+  400: ValueRefusalResponse | ErrorEnvelope;
   /**
    * Authentication required
    */
@@ -60376,15 +61134,22 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
+   * Response 409 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * ROW_LOCKED, STALE_ROW, a foreign key refusal (FK_VIOLATION, INSERT_FK_VIOLATION, UPDATE_FK_VIOLATION, FK_DELETE_BLOCKED), UNIQUE_VIOLATION or EXCLUSION_VIOLATION (ConstraintViolationResponse), or another coded refusal such as STALE_SCHEMA or CONFIRMATION_REQUIRED. Every body carries a `code`.
    */
-  409: unknown;
+  409:
+    | RowLockedResponse
+    | StaleRowResponse
+    | ForeignKeyViolationResponse
+    | ConstraintViolationResponse
+    | ErrorEnvelope;
   /**
    * Response 422 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
    *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
+   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a row refusal (RowRefusalResponse): INVALID_DEFAULT, COLUMN_NOT_WRITABLE, SENSITIVE_COLUMN_QUERY, MASKED_VALUE_WRITE, PK_MISMATCH or NO_PRIMARY_KEY.
    */
-  422: ConstraintViolationResponse | ErrorEnvelope;
+  422: ConstraintViolationResponse | RowRefusalResponse | ErrorEnvelope;
   /**
    * Rate limit exceeded
    */
@@ -60516,6 +61281,10 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Another member holds the row. `detail.holder` says who and `detail.ttl` how long.
+   */
+  409: RowLockedResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -60605,75 +61374,6 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
 export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponse =
   RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponses[keyof RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponses];
 
-export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostData = {
-  body?: never;
-  path: {
-    /**
-     * Connection Id
-     */
-    connection_id: string;
-    /**
-     * Table Name
-     */
-    table_name: string;
-    /**
-     * Pk Value
-     */
-    pk_value: string;
-  };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-    /**
-     * Pk Column
-     */
-    pk_column?: string;
-  };
-  url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/undo";
-};
-
-export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors = {
-  /**
-   * Authentication required
-   */
-  401: unknown;
-  /**
-   * Response 403 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post
-   *
-   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
-   */
-  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
-  /**
-   * Row locked, stale row version, foreign key violation, UNIQUE_VIOLATION or EXCLUSION_VIOLATION. Bodies differ by cause; see the API docs.
-   */
-  409: unknown;
-  /**
-   * Response 422 Undo Row Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Undo Post
-   *
-   * CHECK_VIOLATION, NOT_NULL_VIOLATION, VALUE_TOO_LONG, VALUE_OUT_OF_RANGE or INVALID_INPUT_SYNTAX (ConstraintViolationResponse), or a request that failed validation, including MASKED_VALUE_WRITE, COLUMN_NOT_WRITABLE and SENSITIVE_COLUMN_QUERY.
-   */
-  422: ConstraintViolationResponse | ErrorEnvelope;
-  /**
-   * Rate limit exceeded
-   */
-  429: HttpValidationError;
-};
-
-export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostError =
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors[keyof UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors];
-
-export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses = {
-  /**
-   * Successful Response
-   */
-  200: UndoRowResponse;
-};
-
-export type UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponse =
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses[keyof UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses];
-
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetData = {
   body?: never;
   path: {
@@ -60721,7 +61421,7 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetError =
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true}` at the end, or `{error}` if the stream broke.
+   * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.
    */
   200: string;
 };

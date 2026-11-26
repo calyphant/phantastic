@@ -1298,12 +1298,6 @@ import type {
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostData,
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostErrors,
   TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostResponses,
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData,
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostData,
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors,
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses,
   UpdateConnectionApiV1ConnectionsConnectionIdPatchData,
   UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors,
   UpdateConnectionApiV1ConnectionsConnectionIdPatchResponses,
@@ -6217,8 +6211,8 @@ export const listMigrationsApiV1MigrationsConnectionIdGet = <ThrowOnError extend
  *
  * Create a migration record.
  *
- * Permission check: returns 403 if the connection role is read-only
- * or the user lacks editor workspace role.
+ * Permission check: returns 403 if the user lacks editor workspace role. A
+ * read-only connection can still record migrations; applying is what is gated.
  *
  * Conflict detection: if pending migrations touch the same database
  * objects as this migration, the record is created with has_conflict=True
@@ -12181,37 +12175,6 @@ export const fetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPost = <
   });
 
 /**
- * Undo Row Update By Key Endpoint
- *
- * Undo the last update of a row identified by its full primary key in the body
- */
-export const undoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPost = <
-  ThrowOnError extends boolean = false,
->(
-  options: Options<
-    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostData,
-    ThrowOnError
-  >
-): RequestResult<
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
-  UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).post<
-    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponses,
-    UndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: "bearer", type: "http" }],
-    url: "/api/v1/tables/{connection_id}/{table_name}/rows/undo",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
  * Delete Row Endpoint
  *
  * Delete ... ... Rows ...
@@ -12347,33 +12310,6 @@ export const renewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLock
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/lock",
-    ...options,
-  });
-
-/**
- * Undo Row Update Endpoint
- *
- * Create ... ... Rows ... Undo
- */
-export const undoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPost = <
-  ThrowOnError extends boolean = false,
->(
-  options: Options<
-    UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostData,
-    ThrowOnError
-  >
-): RequestResult<
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses,
-  UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).post<
-    UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponses,
-    UndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: "bearer", type: "http" }],
-    url: "/api/v1/tables/{connection_id}/{table_name}/rows/{pk_value}/undo",
     ...options,
   });
 

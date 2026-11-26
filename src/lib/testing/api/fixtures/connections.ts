@@ -1,4 +1,8 @@
-import type { ConnectionResponse, PrivilegeReportView } from "#lib/api/generated/types.gen.ts";
+import type {
+  ConnectionAccess,
+  ConnectionResponse,
+  PrivilegeReportView,
+} from "#lib/api/generated/types.gen.ts";
 import { workspaces } from "./teams";
 
 const fullPrivileges: PrivilegeReportView = {
@@ -9,6 +13,20 @@ const fullPrivileges: PrivilegeReportView = {
   is_read_only: false,
   missing_roles: [],
   privilege_warnings: [],
+};
+
+/** Write access as last observed: the one answer every write path reads (connections.md). */
+const writeAccess: ConnectionAccess = {
+  can_write: "yes",
+  reason: null,
+  can_ddl: true,
+  can_write_rows: true,
+  server_read_only: false,
+  can_read_stats: true,
+  current_role: "app_owner",
+  target_schema: "public",
+  observed_at: "2026-01-04T11:00:00Z",
+  source: "connect",
 };
 
 /** A ready connection the role can write to, in the owner's workspace. */
@@ -49,6 +67,7 @@ export const readWriteConnection: ConnectionResponse = {
     pg_version_supported: true,
     pg_version_warning: null,
     privileges: fullPrivileges,
+    access: writeAccess,
     ssl_advisory: null,
   },
 };
@@ -68,6 +87,15 @@ export const readOnlyConnection: ConnectionResponse = {
       can_manage_extensions: false,
       is_read_only: true,
     },
+    access: {
+      ...writeAccess,
+      can_write: "no",
+      reason: "REPLICA",
+      can_ddl: false,
+      can_write_rows: false,
+      server_read_only: true,
+      current_role: "app_reader",
+    },
   },
 };
 
@@ -83,5 +111,38 @@ export const baselineRequiredConnection: ConnectionResponse = {
     lifecycle_state: "baseline_required",
     last_attempt_status: null,
     retry_available: true,
+  },
+};
+
+/** The write-access check did not complete: writes are refused as unverified, not read-only. */
+export const unverifiedConnection: ConnectionResponse = {
+  ...readWriteConnection,
+  id: "77777777-7777-4777-8777-777777777777",
+  name: "Analytics",
+  slug: "analytics",
+  capabilities: {
+    ...readWriteConnection.capabilities,
+    privileges: { ...fullPrivileges, is_read_only: true },
+    access: {
+      ...writeAccess,
+      can_write: "unknown",
+      reason: "UNVERIFIED",
+      can_ddl: null,
+      can_write_rows: null,
+      server_read_only: null,
+      source: "scan",
+    },
+  },
+};
+
+/** Can change rows but not create objects in its schema: schema changes are refused. */
+export const rowsOnlyConnection: ConnectionResponse = {
+  ...readWriteConnection,
+  id: "88888888-8888-4888-8888-888888888888",
+  name: "Reporting",
+  slug: "reporting",
+  capabilities: {
+    ...readWriteConnection.capabilities,
+    access: { ...writeAccess, can_ddl: false, current_role: "app_writer" },
   },
 };

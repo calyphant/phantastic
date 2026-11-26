@@ -53,6 +53,7 @@ test("a ready connection shows its status, privileges, TLS and extensions", asyn
   await expect(page.getByTestId("status-card")).toContainText("Ready");
   await expect(page.getByTestId("pg-version")).toHaveText("17.2");
   await expect(page.getByTestId("priv-write")).toHaveText("Yes");
+  await expect(page.getByTestId("priv-ddl")).toHaveText("Yes");
   await expect(page.getByTestId("tls-card").getByTestId("tls-mode")).toContainText("verify-full");
   await expect(page.getByTestId("baseline-panel")).toHaveCount(0);
   await expect(page.getByTestId("wake-up")).toHaveCount(0);
@@ -72,7 +73,8 @@ test("a read-only connection says so, and a null TLS mode is Unknown", async ({
   await patch(request, readOnlyConnection.id, { ssl_mode: null });
   await page.goto(overview(readOnlyConnection));
   await expect(page.getByTestId("priv-write")).toHaveText("No");
-  await expect(page.getByTestId("privileges-card")).toContainText("can only read");
+  await expect(page.getByTestId("priv-ddl")).toHaveText("No");
+  await expect(page.getByTestId("privileges-card")).toContainText("read-only standby");
   await expect(page.getByTestId("tls-card").getByTestId("tls-mode")).toContainText("Unknown");
 });
 
