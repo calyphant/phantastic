@@ -3,6 +3,9 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import type { EditorKind } from "#lib/domain/values/editor-kind.ts";
   import { m } from "#paraglide/messages.js";
+  import { typingRule } from "#lib/domain/values/typing.ts";
+  import { acceptOnly } from "../accept-only.ts";
+  import { typingHint } from "../messages.ts";
 
   // Numbers (task 30). Integers and `numeric` stay strings from keystroke to wire, so a 19-digit
   // `bigint` or a high-precision decimal is never rounded through a JS number; the field's check
@@ -41,6 +44,7 @@
     {id}
     bind:value
     inputmode={editor.kind === "integer" ? "numeric" : "decimal"}
+    {@attach acceptOnly(typingRule(editor), typingHint(editor))}
     autocomplete="off"
     spellcheck={false}
     class={compact

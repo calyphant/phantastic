@@ -2,6 +2,8 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { m } from "#paraglide/messages.js";
+  import { decimal, wholeNumber } from "#lib/domain/values/typing.ts";
+  import { acceptOnly } from "../accept-only.ts";
 
   // `interval` (task 32): amounts for each unit, sent as an ISO 8601 duration. Months stay months
   // and days stay days: Postgres keeps them apart, since a month has no fixed number of days.
@@ -81,7 +83,10 @@
         value={amounts[unit.key]}
         oninput={(event) => set(unit.key, event.currentTarget.value)}
         onblur={() => (drafts = null)}
-        inputmode="decimal"
+        inputmode={unit.key === "seconds" ? "decimal" : "numeric"}
+        {@attach unit.key === "seconds"
+          ? acceptOnly(decimal(null, 6), m.field_typing_interval_seconds())
+          : acceptOnly(wholeNumber, m.field_typing_interval_whole())}
         autocomplete="off"
         class="font-mono tabular-nums"
         aria-invalid={invalid ? "true" : undefined}

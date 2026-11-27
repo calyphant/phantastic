@@ -1,4 +1,5 @@
 import type { CheckFailure } from "#lib/domain/values/check.ts";
+import type { EditorKind } from "#lib/domain/values/editor-kind.ts";
 import { m } from "#paraglide/messages.js";
 
 // Why a typed value cannot be sent, in the person's terms. Every reason `encodeValue` and
@@ -36,3 +37,30 @@ const MESSAGES = {
 } satisfies Record<ValueRefusal, () => string>;
 
 export const valueRefusalMessage = (reason: ValueRefusal): string => MESSAGES[reason]();
+
+/** What an editor's text box takes, said when a key or a paste is refused (`acceptOnly`). */
+export function typingHint(editor: EditorKind): string {
+  switch (editor.kind) {
+    case "integer":
+      return m.field_typing_whole();
+    case "numeric":
+      return editor.scale !== null && editor.precision !== null
+        ? m.field_typing_decimal_limits({
+            whole: editor.precision - editor.scale,
+            scale: editor.scale,
+          })
+        : m.field_typing_decimal();
+    case "float":
+      return m.field_typing_float();
+    case "uuid":
+      return m.field_typing_uuid();
+    case "address":
+      return editor.type === "inet" || editor.type === "cidr"
+        ? m.field_typing_ip()
+        : m.field_typing_mac();
+    case "sparsevec":
+      return m.field_typing_sparsevec();
+    default:
+      return "";
+  }
+}

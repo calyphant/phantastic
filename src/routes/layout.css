@@ -290,6 +290,13 @@
 
   /* Scroll reveal (`#lib/features/site/reveal.ts`). Only the attachment sets "pending", in the
      browser, so the server-rendered page is whole without it. */
+  /* A key or paste the field refused (`acceptOnly`): a brief red edge, no movement. The box has
+     focus while it is typed in, so this must outrank the focus ring's border and ring colour. */
+  input[data-refused] {
+    border-color: var(--destructive) !important;
+    --tw-ring-color: color-mix(in oklab, var(--destructive) 30%, transparent) !important;
+  }
+
   [data-reveal] {
     transition:
       opacity 0.6s var(--ease-out),

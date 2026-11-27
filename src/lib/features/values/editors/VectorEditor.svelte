@@ -3,6 +3,8 @@
   import XIcon from "@lucide/svelte/icons/x";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { float } from "#lib/domain/values/typing.ts";
+  import { acceptOnly } from "../accept-only.ts";
   import { m } from "#paraglide/messages.js";
 
   // pgvector `vector(n)` and `halfvec(n)` (task 34): one number per dimension, held as the text
@@ -49,6 +51,7 @@
           oninput={(event) =>
             write(items.map((v, i) => (i === index ? event.currentTarget.value.trim() : v)))}
           inputmode="decimal"
+          {@attach acceptOnly(float, m.field_typing_float())}
           autocomplete="off"
           class="w-20 font-mono tabular-nums"
           aria-label={m.field_vector_value({ index: index + 1 })}

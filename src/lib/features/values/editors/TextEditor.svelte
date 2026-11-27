@@ -4,6 +4,9 @@
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import type { EditorKind } from "#lib/domain/values/editor-kind.ts";
   import { m } from "#paraglide/messages.js";
+  import { typingRule } from "#lib/domain/values/typing.ts";
+  import { acceptOnly } from "../accept-only.ts";
+  import { typingHint } from "../messages.ts";
 
   // Text-like values (task 31): one line, or a text area once the text passes 200 characters; a
   // UUID with "Generate" when the column has no default of its own; addresses as text, checked
@@ -59,6 +62,7 @@
       bind:value
       autocomplete="off"
       spellcheck={editor.kind === "text"}
+      {@attach acceptOnly(typingRule(editor), typingHint(editor))}
       class={[
         "min-w-0 flex-1",
         mono && "font-mono",

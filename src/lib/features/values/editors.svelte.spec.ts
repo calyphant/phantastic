@@ -107,7 +107,6 @@ describe("number editors (task 30)", () => {
     ["integer", "2147483648", null, "outside the column's range"],
     ["smallint", "-32769", null, "outside the column's range"],
     ["bigint", "9223372036854775807", '"9223372036854775807"', null],
-    ["integer", "1.5", null, "whole number"],
   ])("%s %s", async (type, typed, sent, refusal) => {
     await mount(column("c", type));
     await input().fill(typed);
@@ -115,20 +114,44 @@ describe("number editors (task 30)", () => {
     if (refusal) await expect.element(page.getByTestId("field-error")).toHaveTextContent(refusal);
   });
 
-  it("holds numeric(5,2) to its precision and scale and refuses an exponent", async () => {
+  it("takes no letter or point in a whole number as it is typed, and says why", async () => {
+    await mount(column("c", "integer"));
+    await input().click();
+    await userEvent.keyboard("-12a.3");
+    await expect.element(input()).toHaveValue("-123");
+    await expect.element(wire()).toHaveTextContent("-123");
+    await expect
+      .element(page.getByTestId("typing-refused"))
+      .toHaveTextContent("Whole numbers only: digits and a leading minus.");
+    // A pasted value is judged whole, its spaces trimmed.
+    await input().fill("");
+    const paste = new DataTransfer();
+    paste.setData("text/plain", " 42 ");
+    (input().element() as HTMLInputElement).dispatchEvent(
+      new InputEvent("beforeinput", {
+        inputType: "insertFromPaste",
+        dataTransfer: paste,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await expect.element(input()).toHaveValue("42");
+    await expect.element(wire()).toHaveTextContent("42");
+  });
+
+  it("holds numeric(5,2) to its precision and scale while it is typed", async () => {
     await mount(column("c", "numeric(5,2)", { numeric_precision: 5, numeric_scale: 2 }));
     await input().fill("999.99");
     await expect.element(wire()).toHaveTextContent('"999.99"');
-    await input().fill("1000");
+    // A fourth whole digit, a third decimal and an exponent are each refused, the value kept.
+    for (const typed of ["1000", "1.234", "1e3"]) {
+      await input().fill(typed);
+      await expect.element(input()).toHaveValue("999.99");
+    }
     await expect
-      .element(page.getByTestId("field-error"))
-      .toHaveTextContent("before the decimal point");
-    await input().fill("1.234");
-    await expect
-      .element(page.getByTestId("field-error"))
-      .toHaveTextContent("after the decimal point");
-    await input().fill("1e3");
-    await expect.element(page.getByTestId("field-error")).toHaveTextContent("without an exponent");
+      .element(page.getByTestId("typing-refused"))
+      .toHaveTextContent("at most 3 digits before the point and 2 after it");
+    await expect.element(page.getByTestId("field-error")).not.toBeInTheDocument();
   });
 
   it("offers NaN and the infinities for a float", async () => {
@@ -168,24 +191,67 @@ describe("text editors (task 31)", () => {
 });
 
 describe("temporal editors (task 32)", () => {
+  const segment = (box: string, part: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-testid="${box}"] [data-segment="${part}"]`
+    ) as HTMLElement;
+
   it("enters a timestamptz in Auckland across the April change and sends the offset", async () => {
     await mount(column("c", "timestamp with time zone"));
     await expect.element(page.getByTestId("field-zone")).toHaveTextContent("Pacific/Auckland");
-    await page.getByLabelText("c: Date").fill("04/05/2026");
-    await userEvent.tab();
-    await page.getByLabelText("c: Time").fill("04:00:00");
+    await userEvent.click(segment("date-input", "month"));
+    await userEvent.keyboard("04052026");
+    // Choosing the date first starts the time at midnight, in plain sight.
+    await expect.element(page.getByTestId("time-input")).toHaveTextContent("00:00:00");
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("040000");
     await expect.element(wire()).toHaveTextContent("2026-04-04T16:00:00+00:00");
-    await page.getByLabelText("c: Time").fill("01:30:00");
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("013000");
     await expect.element(wire()).toHaveTextContent("2026-04-04T12:30:00+00:00");
+    await expectNoAxeViolations(document.body);
   });
 
-  it("refuses a fraction at precision 0", async () => {
+  it("takes only digits in a date or time segment, and no impossible hour", async () => {
+    await mount(column("c", "time without time zone"));
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("ab");
+    await expect.element(page.getByTestId("time-input")).not.toHaveTextContent(/[ab]/);
+    await userEvent.keyboard("29");
+    // A 2 then a 9 cannot be an hour: the 9 starts the minutes instead.
+    await expect.element(state()).not.toHaveTextContent(/29:/);
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("235959");
+    await expect.element(wire()).toHaveTextContent('"23:59:59"');
+  });
+
+  it("picks a time from the clock", async () => {
+    await mount(column("c", "time without time zone"));
+    await page.getByRole("button", { name: "Choose a time" }).click();
+    const clock = page.getByTestId("clock");
+    await clock.getByRole("group", { name: "Hour" }).getByRole("button", { name: "14" }).click();
+    await clock.getByRole("group", { name: "Minute" }).getByRole("button", { name: "05" }).click();
+    await expect.element(wire()).toHaveTextContent('"14:05:00"');
+    await expectNoAxeViolations(document.body);
+  });
+
+  it("gives a precision-0 time no fraction, and a time(3) at most three digits of one", async () => {
     await mount(column("c", "time(0) without time zone", { datetime_precision: 0 }));
-    const time = page.getByRole("textbox", { name: "c" });
-    await time.fill("05:06:07.5");
-    await expect.element(page.getByTestId("field-error")).toHaveTextContent("fewer fractions");
-    await time.fill("05:06:07");
+    await expect.element(page.getByTestId("field-fraction")).not.toBeInTheDocument();
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("050607");
     await expect.element(wire()).toHaveTextContent('"05:06:07"');
+  });
+
+  it("takes three fraction digits for a time(3) and refuses a fourth", async () => {
+    await mount(column("c", "time(3) without time zone", { datetime_precision: 3 }));
+    segment("time-input", "hour").focus();
+    await userEvent.keyboard("050607");
+    const fraction = page.getByTestId("field-fraction");
+    await fraction.click();
+    await userEvent.keyboard("1234x");
+    await expect.element(fraction).toHaveValue("123");
+    await expect.element(wire()).toHaveTextContent('"05:06:07.123"');
   });
 
   it("sends a negative interval with months kept apart from days", async () => {
@@ -241,8 +307,10 @@ describe("array and vector editors (task 34)", () => {
     await expect.element(wire()).toHaveTextContent("[2,1]");
     await page.getByRole("checkbox", { name: "Item 2 is NULL" }).click();
     await expect.element(wire()).toHaveTextContent("[2,null]");
+    // An item takes what its element takes: a letter in an integer item is refused.
     await page.getByLabelText("Item 1", { exact: true }).fill("x");
-    await expect.element(page.getByTestId("field-error")).toHaveTextContent("whole number");
+    await expect.element(page.getByLabelText("Item 1", { exact: true })).toHaveValue("2");
+    await expect.element(wire()).toHaveTextContent("[2,null]");
     await page.getByRole("button", { name: "Remove item 1" }).click();
     await expect.element(wire()).toHaveTextContent("[null]");
     await expectNoAxeViolations(document.body);
