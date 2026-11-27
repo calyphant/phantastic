@@ -39,6 +39,8 @@ Bulk actions work on every keyed table. One-column keys send `pk_column` (with `
 
 Selection and copy are for reading only; nothing is written from a selection. A block of cells is chosen by dragging, Shift and a click, Shift and the arrows, or Ctrl+A (every row), and Ctrl+C copies it as tab-separated text, the whole value of each cell, a masked one as the mask. A block with rows not loaded yet is refused whole, never copied in part. There is no paste into the grid, no fill and no edit across cells: a change to many rows goes through bulk update or bulk delete, previewed by the server before it runs. An edit starts only from Enter, F2 or a double click, from the value as read, so a stray key never changes a cell.
 
+A right click on a cell, or Shift+F10 and the Menu key on the active one, opens the cell's menu; a cell outside the range becomes the active cell first. It offers Copy (the cell or the range, as Ctrl+C, never for a guest), Edit cell, Open row, Set to NULL, Reset to default and Delete row (each through the same lock, save path or preview as everywhere else, and only where the role, the connection and the column allow it), Filter by this value (never on a masked column), and the column's items. A right click on a header opens the column's items: sort, filter, hide from this view, and, for an owner or admin, the display column and masking. Nothing in either menu pastes, fills or writes to more than one cell.
+
 - Editing an existing row claims its lock, renews it about every 15 seconds and releases it on save or cancel. The lock expires 30 seconds after renewals stop. A new row needs no lock.
 - Insert sends `data` with `base_schema_epoch`. Update sends only the changed columns in `data`, plus `row_version` with the values last read (masked columns left out) and the epochs.
 - Values are sent back in the form they were read (see Value encoding in `tables.md`). Field editors convert user input into that form.
@@ -104,7 +106,7 @@ Chosen from each column's metadata in `GET /schema/{id}/tables/{table}`: `data_t
 - `GET /tables/{id}/display-columns` is loaded once per connection. It maps `"schema.table"` to the column a dropdown shows.
 - The dropdown searches the referenced table with `rows/query`: `ilike` on the display column, or on the key when none is set (`ilike` casts any type to text), 20 rows, sorted by the display column. Typing is debounced by at least 300 ms; `rows/query` allows 300 requests a minute per user.
 - With a display column, an option reads "label (key)". Without one, it shows the key alone, and owners and admins see "Set a display column" linking to the referenced table's Columns tab. The console does not guess a label.
-- Setting a display column: `PUT /tables/{id}/display-columns` from the column menu, owner and admin only. A masked column cannot be chosen (422 `DISPLAY_COLUMN_SENSITIVE`). Masking the display column clears it; the response's `display_column_cleared` (a boolean in `openapi.json`, a name in tables.md) is shown as a notice naming the column the console held.
+- Setting a display column: `PUT /tables/{id}/display-columns` from the column menu, owner and admin only. A masked column cannot be chosen (422 `DISPLAY_COLUMN_SENSITIVE`). Masking the display column clears it; the response's `display_column_cleared` (the column's name, or `null`) is shown as a notice naming the column, and the confirm says so before sending.
 
 ## Grid states
 

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-svelte";
+import { cleanup, render } from "vitest-browser-svelte";
 import type { RowAddress } from "#lib/api/index.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { CONNECTION_ID, otherHolder } from "#lib/testing/api/fixtures/tables.ts";
@@ -90,7 +90,13 @@ async function mount() {
   return { lock: () => lock, screen };
 }
 
-afterEach(() => vi.useRealTimers());
+// Each test's lock is released here, at its own end: left to the next test's start, its release
+// would be counted there (and the order of tests would decide the counts).
+afterEach(async () => {
+  vi.useRealTimers();
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+});
 
 describe("createRowLock", () => {
   it("holds the row, renews every 15 seconds and on showing the tab, and releases", async () => {

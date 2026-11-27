@@ -89,7 +89,11 @@
   // Only opening starts a preview: what the preview reads (the cascade choice, the rows) must
   // not re-run this, or turning cascade on would turn it straight back off.
   $effect(() => {
-    if (!open) return;
+    // Closing drops the token: it is never kept for another opening (C17).
+    if (!open) {
+      untrack(() => (step = { kind: "previewing" }));
+      return;
+    }
     untrack(() => {
       cascade = false;
       void preview();
@@ -138,7 +142,7 @@
   target={label}
   consequence={cascade ? m.delete_row_consequence_cascade() : m.delete_row_consequence()}
   confirmLabel={m.delete_row_action()}
-  confirmDisabled={step.kind !== "ready"}
+  confirmDisabled={step.kind !== "ready" || grid.blocker !== null || grid.structureChanged}
   cancellable={false}
   onConfirm={confirm}
 >

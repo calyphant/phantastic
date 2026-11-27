@@ -22,7 +22,12 @@
   import type { JsonValue } from "#lib/domain/values/encode.ts";
   import { writable } from "#lib/domain/values/editor-kind.ts";
   import FieldEditor from "#lib/features/values/FieldEditor.svelte";
-  import { isUntouched, UNTOUCHED, type FieldValue } from "#lib/features/values/field-value.ts";
+  import {
+    fieldRefusal,
+    isUntouched,
+    UNTOUCHED,
+    type FieldValue,
+  } from "#lib/features/values/field-value.ts";
   import { valueRefusalMessage } from "#lib/features/values/messages.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
@@ -99,6 +104,12 @@
       const value = values[name];
       const spec = grid.specs[name];
       if (value === undefined || isUntouched(value) || !spec) continue;
+      // The mask is never a value to write (`MASKED_VALUE_WRITE`), whatever the editor holds.
+      const refusal = fieldRefusal(spec, value, grid.sensitive.includes(name));
+      if (refusal) {
+        errors[name] = valueRefusalMessage(refusal);
+        continue;
+      }
       const checked = checkField(spec, value);
       if (checked.ok) out[name] = checked.wire as JsonValue;
       else errors[name] = valueRefusalMessage(checked.reason);
@@ -121,6 +132,7 @@
       included.length > 0 &&
       !limit &&
       grid.blocker === null &&
+      !grid.structureChanged &&
       grid.epochs !== null
   );
 

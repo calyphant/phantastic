@@ -96,7 +96,11 @@
   // Only opening starts a preview: what the preview reads (the cascade choice, the rows) must
   // not re-run this, or turning cascade on would turn it straight back off.
   $effect(() => {
-    if (!open) return;
+    // Closing drops the token: it is never kept for another opening (C17).
+    if (!open) {
+      untrack(() => (step = { kind: "previewing" }));
+      return;
+    }
     untrack(() => {
       cascade = false;
       void preview();
@@ -139,7 +143,7 @@
   target={m.bulk_selected({ count: numbers.format(rows.length) })}
   consequence={cascade ? m.delete_row_consequence_cascade() : m.bulk_delete_consequence()}
   confirmLabel={m.bulk_delete_action()}
-  confirmDisabled={step.kind !== "ready"}
+  confirmDisabled={step.kind !== "ready" || grid.blocker !== null || grid.structureChanged}
   cancellable={false}
   onConfirm={confirm}
 >

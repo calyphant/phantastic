@@ -5,7 +5,7 @@ import {
   unverifiedConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
-import { expectAxeClean } from "./axe.ts";
+import { expectAxeClean, expectNoSidewaysScroll } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
 
 // Phase 4 task 61: the grid against the mocked API, end to end.
@@ -305,3 +305,31 @@ test("stops a guest's print shortcut and keeps the rows off paper", async ({ pag
   await expect(grid(page)).toBeHidden();
   await expect(page.getByTestId("guest-print-notice")).toBeVisible();
 });
+
+for (const width of [390, 900, 1440]) {
+  test(`fits ${width} px with axe clean, and opens a row where it fits`, async ({
+    page,
+    signedIn,
+  }) => {
+    void signedIn;
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    await expectAxeClean(page);
+    await expectNoSidewaysScroll(page);
+    // Every control is in the tab order or the grid's own keys: the grid takes focus from Tab.
+    await page.getByRole("gridcell", { name: "ada@example.com", exact: true }).click();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("mark-mine")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("mark-mine")).toHaveCount(0);
+
+    await page.getByTestId("new-row").click();
+    const panel = page.getByTestId("row-panel");
+    await expect(panel).toBeVisible();
+    if (width === 390) {
+      // On a phone the panel is a bottom sheet over the page.
+      await expect(page.locator('[data-slot="sheet-content"][data-side="bottom"]')).toBeVisible();
+    }
+    await expectAxeClean(page);
+  });
+}

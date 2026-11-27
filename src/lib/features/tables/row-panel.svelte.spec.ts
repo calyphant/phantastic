@@ -153,6 +153,53 @@ describe("the row panel (task 43)", () => {
     await expect.element(page.getByTestId("panel-errors")).toHaveTextContent("orders_buyer_fk");
   });
 
+  it("places NOT NULL on its field, an insert foreign key on its column, a 413 at the top, and waits out a 429", async () => {
+    let answer: Response = problem(422, {
+      code: "NOT_NULL_VIOLATION",
+      detail: {
+        code: "NOT_NULL_VIOLATION",
+        message: "m",
+        table: "line_items",
+        constraint: null,
+        columns: ["qty"],
+      },
+    });
+    serveTable("line_items", { insert: () => answer });
+    render(Fixture, { input: () => gridInput("line_items") });
+    await expect.element(grid()).toBeVisible();
+    await page.getByTestId("new-row").click();
+    await field("order_id").fill("11");
+    await field("sku").fill("Z");
+    await page.getByTestId("row-save").click();
+    await expect.element(page.getByTestId("field-qty").getByTestId("field-error")).toBeVisible();
+
+    answer = problem(409, {
+      code: "INSERT_FK_VIOLATION",
+      detail: {
+        code: "INSERT_FK_VIOLATION",
+        message: "m",
+        constraint: "line_items_buyer_fk",
+        column: "buyer_id",
+        db_detail: "x",
+      },
+    });
+    await page.getByTestId("row-save").click();
+    await expect
+      .element(page.getByTestId("field-buyer_id").getByTestId("field-error"))
+      .toHaveTextContent("line_items_buyer_fk");
+
+    answer = new Response("Request Entity Too Large", { status: 413 });
+    await page.getByTestId("row-save").click();
+    await expect.element(page.getByTestId("panel-errors")).toBeVisible();
+
+    answer = problem(429, { code: "RATE_LIMITED" }, { retryAfter: 3 });
+    await page.getByTestId("row-save").click();
+    await expect.element(page.getByTestId("row-save")).toBeDisabled();
+    await expect.element(page.getByText(/Try again in \d s\./)).toBeVisible();
+    // Save comes back once the three seconds are over.
+    await expect.element(page.getByTestId("row-save"), { timeout: 5000 }).toBeEnabled();
+  });
+
   it("shows a stale row side by side and saves against the live values", async () => {
     let first = true;
     const calls = serveTable("users", {
