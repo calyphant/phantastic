@@ -340,7 +340,9 @@
     </Alert.Root>
   {/if}
 
-  {#if grid.blocker}
+  <!-- While the structure is still loading the skeleton below says so; once a read failed, the
+       line says why editing waits. -->
+  {#if grid.blocker && !(grid.blocker.reason === "structure_unknown" && grid.structureLoading)}
     <p
       class="flex items-center gap-2 rounded-md border bg-surface-subtle px-3 py-2 text-sm text-text-secondary"
       data-testid="grid-blocker"

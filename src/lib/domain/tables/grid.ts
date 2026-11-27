@@ -114,6 +114,8 @@ export function encodeFilter(
 }
 
 export type GridBlocker =
+  /** The key or the structure has not been read: nothing can be said about writing yet (C7). */
+  | { reason: "structure_unknown" }
   | { reason: "no_primary_key" }
   | { reason: "masked_key" }
   | { reason: "not_updatable" }

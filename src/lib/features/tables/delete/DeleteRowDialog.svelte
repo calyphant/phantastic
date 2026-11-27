@@ -57,12 +57,19 @@
   const client = () => browserClient(workspace(workspaceId));
 
   /** Ask the server what would be deleted, for the key and `cascade` chosen now. */
+  /**
+   * Bumped on every preview and every close, so only the latest preview's answer lands: one asked
+   * for another row, another cascade choice or an earlier opening is not the one on screen.
+   */
+  let serial = 0;
+
   async function preview() {
     const epochs = grid.epochs;
     if (!row || !epochs) return;
     const address = rowAddress(grid.pkColumns, row, grid.sensitive);
     if (address.kind === "none") return;
     step = { kind: "previewing" };
+    const mine = ++serial;
     const asked = cascade;
     try {
       const answer = await deleteRow(
@@ -72,14 +79,13 @@
         { confirmed: false, cascade: asked },
         epochs
       );
-      // A preview for a cascade choice already changed again is not the one on screen.
-      if (asked !== cascade) return;
+      if (mine !== serial) return;
       step =
         answer.confirm_token && answer.row
           ? { kind: "ready", row: answer.row, token: answer.confirm_token }
           : { kind: "gone" };
     } catch (error) {
-      if (asked !== cascade) return;
+      if (mine !== serial) return;
       const refusal = tableRefusal(error);
       step = refusal.kind === "not_found" ? { kind: "gone" } : { kind: "refused", refusal };
     }
@@ -91,7 +97,10 @@
   $effect(() => {
     // Closing drops the token: it is never kept for another opening (C17).
     if (!open) {
-      untrack(() => (step = { kind: "previewing" }));
+      untrack(() => {
+        serial += 1;
+        step = { kind: "previewing" };
+      });
       return;
     }
     untrack(() => {

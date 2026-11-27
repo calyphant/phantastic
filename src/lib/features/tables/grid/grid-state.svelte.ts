@@ -21,7 +21,7 @@ import {
 import type { Sort } from "#lib/components/data-table/types.ts";
 import { can, connectionAccess } from "#lib/domain/access/can.ts";
 import { baseEpochs } from "#lib/domain/tables/address.ts";
-import { gridBlocker, stableSort } from "#lib/domain/tables/grid.ts";
+import { gridBlocker, stableSort, type GridBlocker } from "#lib/domain/tables/grid.ts";
 import { editorFor, type EditorSpec } from "#lib/domain/values/editor-kind.ts";
 import type { FieldContext } from "#lib/features/values/context.ts";
 import { pathOf } from "#lib/features/shell/routes.ts";
@@ -239,8 +239,12 @@ export function createGridState(input: () => GridInput) {
       }),
   });
 
-  const blocker = $derived(
-    detail && pk ? gridBlocker({ pkColumns, sensitive, detail, write: writeAccess }) : null
+  // Until the key and the structure are read, nothing says the viewer may write: a guest or a
+  // viewer on an asleep database must not be offered "New row" (C7).
+  const blocker = $derived<GridBlocker | null>(
+    detail && pk
+      ? gridBlocker({ pkColumns, sensitive, detail, write: writeAccess })
+      : { reason: "structure_unknown" }
   );
 
   function invalidateStructure() {
@@ -302,8 +306,13 @@ export function createGridState(input: () => GridInput) {
         foreignKeys: detail?.foreign_keys ?? [],
       };
     },
+    /**
+     * The epochs a write is planned against, `null` once the structure changed under the drawn
+     * grid: the newest epochs would tell the server an edit planned on the old structure is
+     * current, so a write path that missed the `structureChanged` guard sends nothing (D9).
+     */
     get epochs() {
-      return pk ? baseEpochs(pk, ref.schema, ref.table) : null;
+      return pk && !structureChanged ? baseEpochs(pk, ref.schema, ref.table) : null;
     },
     /** The structure reads that failed, for the asleep and error states. */
     get structureError(): unknown {

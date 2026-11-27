@@ -27,6 +27,7 @@
   import { writable } from "#lib/domain/values/editor-kind.ts";
   import { formatRelative } from "#lib/domain/format/time.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import { createWait } from "#lib/features/workspace/retry-after.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
   import { formatCell } from "./cell-format.ts";
@@ -35,7 +36,8 @@
   import Grid from "./grid/Grid.svelte";
   import InlineCell from "./grid/InlineCell.svelte";
   import type { GridState } from "./grid/grid-state.svelte.ts";
-  import { refusalMessage, rowLockedMessage } from "./messages.ts";
+  import { blockerMessage, refusalMessage, rowLockedMessage } from "./messages.ts";
+  import { placeErrors } from "./place-errors.ts";
   import { isDirty } from "./row-draft.ts";
   import { createRowLock } from "./row-lock.svelte.ts";
   import RowPanel from "./row-panel/RowPanel.svelte";
@@ -100,6 +102,16 @@
   );
 
   const canWrite = $derived(grid.blocker === null && !grid.structureChanged);
+
+  /** Why a write cannot be sent now, in the person's terms, or `null` when it can. */
+  const writeRefusal = (): string | null => {
+    if (grid.structureChanged) return m.grid_structure_changed_description();
+    return grid.blocker ? blockerMessage(grid.blocker) : null;
+  };
+
+  // A `429` on an inline save holds Enter for `Retry-After`, as the row panel's Save does.
+  const wait = createWait();
+  $effect(() => () => wait.dispose());
   const identityOf = (entry: WindowRow) => rowIdentity(entry.lockKey, grid.pkColumns, entry.row);
 
   /** The cell being edited in place, if any, with the row it belongs to. */
@@ -138,6 +150,8 @@
     const address = rowAddress(grid.pkColumns, entry.row, grid.sensitive);
     if (address.kind === "none") return false;
     const state = await lock.claim(address);
+    // A later claim, or a cancel, came first: that one decides what is edited.
+    if (state.kind === "superseded") return false;
     if (state.kind === "held_by_other") {
       toast.warning(rowLockedMessage(state.holder?.user_email ?? null, state.ttl));
       return false;
@@ -177,7 +191,19 @@
       await lock.release();
       return;
     }
+    // The draft and the lock stay: the person reloads the structure, or presses Escape.
+    const blocked = writeRefusal();
+    if (blocked !== null || wait.waiting) {
+      inline = {
+        ...current,
+        error: blocked ?? refusalMessage({ kind: "rate_limited", retryAfter: wait.seconds }),
+      };
+      return;
+    }
     const outcome = await saver.save(draft, lock);
+    if (outcome.kind === "refused" && outcome.placed.retryAfter) {
+      wait.start(outcome.placed.retryAfter);
+    }
     if (outcome.kind === "refused" || outcome.kind === "invalid") {
       inline = {
         ...current,
@@ -329,6 +355,12 @@
 
   async function undo(record: UpdateRecord) {
     const plan = undoPlan(record, grid.columns);
+    // Undo is a write like any other: it waits on the same blockers and the drawn structure.
+    const blocked = writeRefusal();
+    if (blocked !== null) {
+      toast.warning(m.undo_failed(), { description: blocked });
+      return;
+    }
     const epochs = grid.epochs;
     if (!plan || !epochs) return;
     const address = rowAddress(grid.pkColumns, record.written, grid.sensitive);
@@ -361,7 +393,9 @@
       } else if (refusal.kind === "row_locked") {
         toast.warning(rowLockedMessage(refusal.holder?.user_email ?? null, refusal.ttl));
       } else {
-        toast.error(m.undo_failed());
+        // `STALE_SCHEMA`, a key change or an access refusal does what it does on any save.
+        saver.act(placeErrors(refusal, grid.shape));
+        toast.error(m.undo_failed(), { description: refusalMessage(refusal) });
       }
     }
   }

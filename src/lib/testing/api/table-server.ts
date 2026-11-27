@@ -28,6 +28,8 @@ export interface TableAnswers {
   displayColumn?: Answer;
   sensitive?: Answer;
   locks?: () => object;
+  /** `GET .../pk`, for a spec that moves the schema epoch or fails the read. */
+  pk?: () => Response | object;
 }
 
 export interface Sent {
@@ -99,7 +101,10 @@ export function serveTable(table: string, answers: TableAnswers = {}): TableCall
       op.listRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGet,
       () => (answers.locks?.() ?? { locks: [] }) as never
     ),
-    handle(op.getPrimaryKeyApiV1TablesConnectionIdTableNamePkGet, () => primaryKeyOf(table)),
+    handle(
+      op.getPrimaryKeyApiV1TablesConnectionIdTableNamePkGet,
+      () => (answers.pk?.() ?? primaryKeyOf(table)) as never
+    ),
     handle(op.getTableApiV1SchemaConnectionIdTablesTableNameGet, () => tableDetails[table]),
     handle(op.getSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGet, () => {
       calls.sensitiveReads += 1;

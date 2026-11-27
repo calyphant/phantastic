@@ -101,6 +101,7 @@ describe("refusalMessage", () => {
 
 describe("blockerMessage", () => {
   const blockers: GridBlocker[] = [
+    { reason: "structure_unknown" },
     { reason: "no_primary_key" },
     { reason: "masked_key" },
     { reason: "not_updatable" },

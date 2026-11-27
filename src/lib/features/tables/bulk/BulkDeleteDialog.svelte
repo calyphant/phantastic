@@ -68,15 +68,22 @@
     step = { kind: "refused", refusal };
   }
 
+  /**
+   * Bumped on every preview and every close, so only the latest preview's answer lands: one asked
+   * for another row, another cascade choice or an earlier opening is not the one on screen.
+   */
+  let serial = 0;
+
   async function preview() {
     const epochs = grid.epochs;
     if (rows.length === 0 || !epochs || limit) return;
     step = { kind: "previewing" };
+    const mine = ++serial;
     const asked = cascade;
     const sent = body;
     try {
       const answer = await bulkDelete(client(), grid.ref, { ...sent, cascade: asked }, epochs);
-      if (asked !== cascade) return;
+      if (mine !== serial) return;
       step =
         answer.confirm_token && (answer.would_delete ?? 0) > 0
           ? {
@@ -88,7 +95,7 @@
             }
           : { kind: "none" };
     } catch (error) {
-      if (asked !== cascade) return;
+      if (mine !== serial) return;
       onRefused(tableRefusal(error));
     }
   }
@@ -98,7 +105,10 @@
   $effect(() => {
     // Closing drops the token: it is never kept for another opening (C17).
     if (!open) {
-      untrack(() => (step = { kind: "previewing" }));
+      untrack(() => {
+        serial += 1;
+        step = { kind: "previewing" };
+      });
       return;
     }
     untrack(() => {

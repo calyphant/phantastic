@@ -111,6 +111,8 @@ export function rowLockedMessage(email: string | null, ttl: number | null): stri
 /** Why the grid is read-only, shown once in its header (D25). */
 export function blockerMessage(blocker: GridBlocker): string {
   switch (blocker.reason) {
+    case "structure_unknown":
+      return m.tables_blocker_structure_unknown();
     case "no_primary_key":
       return m.tables_blocker_no_primary_key();
     case "masked_key":

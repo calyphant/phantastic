@@ -234,4 +234,27 @@ describe("createRowLock", () => {
     expect(calls.releasePath).toBe(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("hands back a hold whose claim a later claim overtook, and does not edit with it", async () => {
+    let first = true;
+    const calls = serve({
+      claim: () => {
+        const answer = { conflict: false, lock_key: "k", pk_value: "1", redis_available: true };
+        if (!first) return { ...answer, pk_value: "2", ttl: 30 };
+        first = false;
+        // The first claim answers after the second one was sent.
+        return new Promise((resolve) => setTimeout(() => resolve({ ...answer, ttl: 30 }), 200));
+      },
+    });
+    const { lock } = await mount();
+    const overtaken = lock().claim(path);
+    await expect.poll(() => calls.claim).toBe(1);
+    const later = lock().claim({ kind: "path", pkColumn: "id", pkValue: "2" });
+    expect(await later).toEqual({ kind: "held", presenceOff: false });
+    expect(await overtaken).toEqual({ kind: "superseded" });
+    // The overtaken hold is released; the later one is still held.
+    await expect.poll(() => calls.releasePath).toBe(1);
+    expect(lock().state.kind).toBe("held");
+    await lock().release();
+  });
 });

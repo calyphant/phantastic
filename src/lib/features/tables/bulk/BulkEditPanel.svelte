@@ -159,11 +159,13 @@
   }
 
   function add(name: string) {
+    if (busy) return;
     if (!chosen.includes(name)) chosen = [...chosen, name];
     values = { ...values, [name]: UNTOUCHED };
     edited();
   }
   function drop(name: string) {
+    if (busy) return;
     chosen = chosen.filter((c) => c !== name);
     const { [name]: _gone, ...rest } = values;
     void _gone;
@@ -214,9 +216,14 @@
     await preview();
   }
 
+  /** The grid names a blocker or its structure changed: the previewed body is not sent. */
+  const held = $derived(grid.blocker !== null || grid.structureChanged);
+  /** A preview or the run is in flight: the body it was given must not change under it. */
+  const busy = $derived(step.kind === "previewing" || step.kind === "running");
+
   async function confirm() {
     const epochs = grid.epochs;
-    if (step.kind !== "preview" || !step.token || !epochs) return;
+    if (step.kind !== "preview" || !step.token || !epochs || held) return;
     const sent = step.body;
     const token = step.token;
     step = { kind: "running", body: sent };
@@ -314,6 +321,7 @@
             variant="ghost"
             size="icon"
             aria-label={m.bulk_edit_remove_column({ column: name })}
+            disabled={busy}
             onclick={() => drop(name)}><XIcon aria-hidden="true" /></Button
           >
         </div>
@@ -324,7 +332,12 @@
     {#if remaining.length > 0}
       <div class="flex flex-col gap-1">
         <Label for="bulk-add-column">{m.bulk_edit_add_column()}</Label>
-        <Select.Root type="single" value="" onValueChange={(name) => name && add(name)}>
+        <Select.Root
+          type="single"
+          value=""
+          disabled={busy}
+          onValueChange={(name) => name && add(name)}
+        >
           <Select.Trigger id="bulk-add-column" class="w-full sm:w-64" data-testid="bulk-add-column">
             {m.bulk_edit_choose_column()}
           </Select.Trigger>
@@ -413,6 +426,7 @@
         <Button
           onclick={() => void confirm()}
           disabled={step.kind === "running" ||
+            held ||
             !(step.kind === "preview" && step.token && step.summary.would_update > 0)}
           aria-busy={step.kind === "running"}
           data-testid="bulk-confirm"

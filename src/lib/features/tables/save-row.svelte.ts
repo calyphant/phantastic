@@ -145,7 +145,13 @@ export function createSaveRow(context: () => SaveContext, hooks: SaveHooks = {})
 
   async function save(draft: RowDraft, lock?: RowLock): Promise<SaveOutcome> {
     const { pkColumns, sensitive, epochs, specs } = context();
-    if (!epochs) return { kind: "nothing" };
+    // Every way out that sends nothing hands the lock back: a hold with no edit behind it would
+    // be renewed every 15 seconds for as long as the page stays open (D12).
+    const nothing = async (): Promise<SaveOutcome> => {
+      await lock?.release();
+      return { kind: "nothing" };
+    };
+    if (!epochs) return nothing();
 
     if (draft.mode === "new") {
       const built = toInsert(draft.fields, specs, sensitive);
@@ -161,15 +167,12 @@ export function createSaveRow(context: () => SaveContext, hooks: SaveHooks = {})
     }
 
     const read = draft.read;
-    if (!read) return { kind: "nothing" };
+    if (!read) return nothing();
     const address = rowAddress(pkColumns, read, sensitive);
-    if (address.kind === "none") return { kind: "nothing" };
+    if (address.kind === "none") return nothing();
     const built = toUpdate(draft.fields, read, sensitive, specs);
     if (!built.ok) return { kind: "invalid", errors: built.errors };
-    if (Object.keys(built.body.data).length === 0) {
-      await lock?.release();
-      return { kind: "nothing" };
-    }
+    if (Object.keys(built.body.data).length === 0) return nothing();
     try {
       const row = await update.submit({ address, body: built.body, epochs });
       await lock?.release();

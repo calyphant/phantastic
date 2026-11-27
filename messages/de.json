@@ -1756,6 +1756,7 @@
   "tables_refusal_not_found": "Diese Zeile oder Tabelle gibt es nicht mehr.",
   "tables_refusal_unknown": "Die Änderung konnte nicht gespeichert werden.",
   "tables_blocker_no_primary_key": "Zeilen können gelesen, aber nicht bearbeitet werden: Diese Tabelle hat keinen Primärschlüssel.",
+  "tables_blocker_structure_unknown": "Bearbeiten ist erst möglich, wenn Schlüssel und Spalten der Tabelle gelesen wurden.",
   "tables_blocker_masked_key": "Zeilen können gelesen, aber nicht bearbeitet werden: Eine Schlüsselspalte ist maskiert.",
   "tables_blocker_not_updatable": "In diese Ansicht kann nicht geschrieben werden.",
   "tables_row_editing_mine": "Du bearbeitest diese Zeile",

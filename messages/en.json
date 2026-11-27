@@ -1756,6 +1756,7 @@
   "tables_refusal_not_found": "This row or table no longer exists.",
   "tables_refusal_unknown": "The change could not be saved.",
   "tables_blocker_no_primary_key": "Rows can be read but not edited: this table has no primary key.",
+  "tables_blocker_structure_unknown": "Editing waits until the table's key and columns have been read.",
   "tables_blocker_masked_key": "Rows can be read but not edited: a key column is masked.",
   "tables_blocker_not_updatable": "This view cannot be written through.",
   "tables_row_editing_mine": "You are editing this row",

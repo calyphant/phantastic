@@ -32,6 +32,8 @@ export function gridInput(
     guest: boolean;
     detail: TableDetailResponse;
     seedRows: boolean;
+    /** The page's read of the key failed with this status, as when the database is asleep. */
+    pkFailed: number;
   }> = {}
 ) {
   const detail = overrides.detail ?? tableDetails[table];
@@ -48,13 +50,16 @@ export function gridInput(
     schema: detail.schema,
     table,
     seeds: {
-      pk: ok(pk),
+      pk:
+        overrides.pkFailed === undefined
+          ? ok(pk)
+          : ({ ok: false, status: overrides.pkFailed } as Settled<never>),
       detail: ok(detail),
       display: ok(displayColumns),
       sensitive: ok(sensitiveColumns),
       enums: enumsBySchema[detail.schema]?.enums ?? [],
       firstPage:
-        overrides.seedRows === false
+        overrides.seedRows === false || overrides.pkFailed !== undefined
           ? ({ ok: false, status: 0 } as Settled<never>)
           : ok(
               table === "big"

@@ -31,6 +31,12 @@ export type LockState =
   | { kind: "held_by_other"; holder: LockHolder | null; ttl: number | null }
   | { kind: "failed"; refusal: TableRefusal };
 
+/**
+ * What `claim` answers: the lock's state, or `superseded` when a later claim, a release or the
+ * page closing came first. A superseded claim never edits the row, whatever the server said.
+ */
+export type ClaimResult = LockState | { kind: "superseded" };
+
 interface Held {
   address: RowAddress;
   /** The claim's `pk_value`: the server's lock key, what renew and release send. */
@@ -89,13 +95,18 @@ export function createRowLock(input: () => { workspaceId: string; ref: TableRef 
     window[method]("pagehide", onPageHide);
   }
 
-  async function claim(address: RowAddress): Promise<LockState> {
+  async function claim(address: RowAddress): Promise<ClaimResult> {
     await release();
     const mine = ++generation;
     state = { kind: "claiming" };
     try {
       const answer = await claimLock(client(), input().ref, address);
-      if (mine !== generation) return state;
+      if (mine !== generation) {
+        // The server gave us a hold nobody here will renew or release: other members would see
+        // the row as being edited for 30 seconds. Hand it back now (D12).
+        void releaseLock(client(), input().ref, address, answer.pk_value).catch(() => {});
+        return { kind: "superseded" };
+      }
       held = { address, pkValue: answer.pk_value };
       state = { kind: "held", presenceOff: !answer.redis_available };
       if (browser) {
@@ -103,7 +114,7 @@ export function createRowLock(input: () => { workspaceId: string; ref: TableRef 
         listen(true);
       }
     } catch (error) {
-      if (mine !== generation) return state;
+      if (mine !== generation) return { kind: "superseded" };
       const refusal = tableRefusal(error);
       state =
         refusal.kind === "row_locked"
