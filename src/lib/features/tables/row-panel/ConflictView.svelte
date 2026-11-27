@@ -31,9 +31,17 @@
   const infoOf = (name: string) => columns.find((c) => c.name === name);
   let choice = $state<Record<string, "mine" | "live">>({});
   const decided = (name: string) => choice[name] ?? (name in mine ? "mine" : "live");
+
+  // The save that met the conflict was pressed at the panel's foot, often far below where this
+  // view appears: bring it into sight. Only the panel's body scrolls, never the page (the docked
+  // panel fits the window), and a view already in sight does not move.
+  let root = $state<HTMLElement | null>(null);
+  $effect(() => {
+    root?.scrollIntoView({ block: "nearest" });
+  });
 </script>
 
-<Alert.Root data-testid="conflict-view">
+<Alert.Root bind:ref={root} data-testid="conflict-view">
   <GitCompareIcon aria-hidden="true" />
   <Alert.Title>{m.conflict_title()}</Alert.Title>
   <Alert.Description>

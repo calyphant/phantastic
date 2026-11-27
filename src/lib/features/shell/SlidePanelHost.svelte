@@ -17,6 +17,40 @@
   const phone = new IsMobile();
   let heading = $state<HTMLElement | null>(null);
   let opener: HTMLElement | null = null;
+  let aside = $state<HTMLElement | null>(null);
+  let fitted = $state<string | undefined>(undefined);
+
+  // The docked panel holds still while the page moves: it sticks under the shell's header (h-12)
+  // and runs to the bottom of the window, never past it. Sized to the whole window, it sat below
+  // the header and banners and made the page taller than the window, so its Save row started off
+  // screen and focus moving into it (a conflict, a refused field) scrolled the whole page. Its own
+  // body scrolls instead. Banners come and go and the page scrolls, so both refit it.
+  $effect(() => {
+    if (!aside) return;
+    const element = aside;
+    const fit = () => {
+      const top = Math.max(0, element.getBoundingClientRect().top);
+      fitted = `${Math.max(0, Math.floor(window.innerHeight - top))}px`;
+    };
+    fit();
+    // Fitting changes the body's height, which the observer is watching: done in the next frame,
+    // not inside the observer's own callback, so the browser never reports a resize loop.
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+    const observer = new ResizeObserver(later);
+    observer.observe(document.body);
+    window.addEventListener("resize", later);
+    window.addEventListener("scroll", later, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", later);
+      window.removeEventListener("scroll", later);
+    };
+  });
   let shownId: string | null = null;
 
   $effect(() => {
@@ -60,7 +94,9 @@
   <aside
     aria-labelledby="slide-panel-title"
     data-slot="slide-panel"
-    class="sticky top-0 flex h-svh w-96 shrink-0 flex-col border-l bg-surface"
+    bind:this={aside}
+    style:height={fitted}
+    class="sticky top-12 flex h-[calc(100svh-3rem)] w-96 shrink-0 flex-col self-start border-l bg-surface"
   >
     <header class="flex items-start gap-2 border-b px-4 py-3">
       <div class="min-w-0 flex-1">
@@ -85,7 +121,9 @@
         <XIcon aria-hidden="true" />
       </Button>
     </header>
-    <div class="min-h-0 flex-1 overflow-y-auto p-4">{@render body()}</div>
+    <!-- Positioned, so what is absolutely placed inside (screen-reader-only inputs) scrolls with
+         the body instead of hanging below the panel and stretching the page. -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto p-4">{@render body()}</div>
   </aside>
 {/if}
 

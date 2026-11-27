@@ -132,6 +132,51 @@ test("shows a row changed by someone else side by side, and saves against it", a
   await expect(page.getByText("Row saved")).toBeVisible();
 });
 
+test("keeps the page still: the panel, its conflict and a JSON field scroll in place", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await openRowPanel(page);
+  // A long value, so the field and then the panel's body run past their boxes.
+  await page.locator(".cm-content").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  const keys = Array.from({ length: 40 }, (_, i) => `  "k${i}": ${i},`).join("\n");
+  await page.keyboard.insertText(`{\n${keys}\n  "end": 1\n}`);
+  await another(request, "write", {
+    connectionId: CONN,
+    workspaceId: WS,
+    table: "users",
+    match: { id: "1" },
+    set: { age: 40 },
+    notify: false,
+  });
+  await page.getByTestId("row-save").click();
+  await expect(page.getByTestId("conflict-view")).toBeInViewport();
+  const layout = await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>("[data-slot=slide-panel]")!;
+    const field = document.querySelector<HTMLElement>(
+      "[data-testid=field-profile] .overflow-auto"
+    )!;
+    return {
+      pageScroll: window.scrollY,
+      pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+      panelBottom: panel.getBoundingClientRect().bottom,
+      save: document.querySelector("[data-testid=row-save]")!.getBoundingClientRect().bottom,
+      fieldScroll: field.scrollTop,
+      window: window.innerHeight,
+    };
+  });
+  expect(layout.pageScroll).toBe(0);
+  expect(layout.pageOverflow).toBeLessThanOrEqual(0);
+  expect(layout.panelBottom).toBeLessThanOrEqual(layout.window);
+  expect(layout.save).toBeLessThanOrEqual(layout.window);
+  expect(layout.fieldScroll).toBeGreaterThan(0);
+});
+
 test("puts a broken rule on its field, and adds a new row", async ({ page, signedIn }) => {
   void signedIn;
   await open(page);
