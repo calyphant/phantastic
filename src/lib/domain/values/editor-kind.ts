@@ -19,7 +19,7 @@ export type EditorKind =
   | { kind: "timestamp"; zone: boolean; precision: number }
   | { kind: "time"; zone: boolean; precision: number }
   | { kind: "interval" }
-  | { kind: "json" }
+  | { kind: "json"; binary: boolean }
   | { kind: "bytea" }
   | { kind: "vector"; dimensions: number | null }
   | { kind: "sparsevec" }
@@ -140,7 +140,7 @@ function scalarEditor(
     range: () => rangeEditor(pgType),
     multirange: () => ({ kind: "multirange", range: rangeEditor(pgType) }),
     bytea: () => ({ kind: "bytea" }),
-    json: () => ({ kind: "json" }),
+    json: () => ({ kind: "json", binary: kind.binary ?? false }),
     text: () => ({ kind: "text", maxLength: limits?.maxLength ?? null }),
   };
   return { editor: editors[kind.kind](), pgType };

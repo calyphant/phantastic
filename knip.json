@@ -11,7 +11,6 @@
     "@tanstack/svelte-query-devtools",
     "formsnap",
     "runed",
-    "@codemirror/lint",
     "@codemirror/theme-one-dark",
     "@xyflow/svelte",
     "d3-scale",

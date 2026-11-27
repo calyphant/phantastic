@@ -254,6 +254,34 @@ describe("temporal editors (task 32)", () => {
     await expect.element(wire()).toHaveTextContent('"05:06:07.123"');
   });
 
+  it("enters 24:00:00, the end of the day, from the clock and leaves it again", async () => {
+    await mount(column("c", "time with time zone"));
+    await page.getByRole("button", { name: "Choose a time" }).click();
+    await page.getByTestId("clock-end-of-day").click();
+    await expect.element(page.getByTestId("time-end-of-day")).toHaveTextContent("24:00:00");
+    await expect.element(wire()).toHaveTextContent(/"24:00:00[+-]\d{2}:\d{2}"/);
+    await expectNoAxeViolations(document.body);
+    const clock = page.getByTestId("clock");
+    await clock.getByRole("group", { name: "Hour" }).getByRole("button", { name: "09" }).click();
+    await expect.element(page.getByTestId("time-end-of-day")).not.toBeInTheDocument();
+    await expect.element(wire()).toHaveTextContent(/"09:00:00[+-]/);
+  });
+
+  it("shows a stored 24:00:00 as itself, not clamped to 23:00:00", async () => {
+    await mount(column("c", "time(3) without time zone", { datetime_precision: 3 }), {
+      initial: "24:00:00",
+    });
+    await expect.element(page.getByTestId("time-end-of-day")).toHaveTextContent("24:00:00");
+    await expect.element(page.getByTestId("field-fraction")).toBeDisabled();
+  });
+
+  it("offers no end of day on a timestamp, where 24:00 is the next day", async () => {
+    await mount(column("c", "timestamp without time zone"));
+    await page.getByRole("button", { name: "Choose a time" }).click();
+    await expect.element(page.getByTestId("clock")).toBeVisible();
+    await expect.element(page.getByTestId("clock-end-of-day")).not.toBeInTheDocument();
+  });
+
   it("sends a negative interval with months kept apart from days", async () => {
     await mount(column("c", "interval"));
     await page.getByLabelText("Months").fill("1");
@@ -272,6 +300,28 @@ describe("JSON and bytea editors (task 33)", () => {
     await editor.click();
     await userEvent.keyboard("{Control>}a{/Control}{{nope");
     await expect.element(page.getByTestId("field-error")).toHaveTextContent("not valid JSON");
+  });
+
+  it("says where a document stops parsing, by line and column", async () => {
+    await mount(column("c", "jsonb"), { initial: '{\n  "a": 1\n  "b": 2\n}' });
+    await expect.element(page.getByTestId("field-error")).toHaveTextContent("not valid JSON");
+    await expect
+      .element(page.getByTestId("json-problem"))
+      .toHaveTextContent("Line 3, column 3: A comma or a closing brace is expected here.");
+    await expect
+      .element(page.getByRole("textbox", { name: "c" }))
+      .toHaveAttribute("aria-describedby", expect.stringContaining("-problem"));
+    await expectNoAxeViolations(document.body);
+  });
+
+  it("refuses what jsonb cannot hold but json keeps", async () => {
+    const nul = '{"a":"\\u0000"}';
+    const { unmount } = await mount(column("c", "jsonb"), { initial: nul });
+    await expect.element(page.getByTestId("field-error")).toHaveTextContent("null character");
+    unmount();
+    await mount(column("c", "json"), { initial: nul });
+    await expect.element(page.getByTestId("field-error")).not.toBeInTheDocument();
+    await expect.element(page.getByTestId("json-problem")).not.toBeInTheDocument();
   });
 
   it("shows a bytea's size and refuses a file over about 750 KiB before reading it", async () => {

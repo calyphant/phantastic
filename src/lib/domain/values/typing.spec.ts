@@ -61,6 +61,6 @@ describe("typing rules", () => {
     expect(typingRule({ kind: "address", type: "cidr" })).toBe(ipAddress);
     expect(typingRule({ kind: "address", type: "macaddr8" })).toBe(macAddress);
     expect(typingRule({ kind: "text", maxLength: null })).toBeNull();
-    expect(typingRule({ kind: "json" })).toBeNull();
+    expect(typingRule({ kind: "json", binary: true })).toBeNull();
   });
 });

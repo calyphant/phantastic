@@ -1,4 +1,5 @@
 import { pgKind, type PgKind, type ScalarKind, type ScalarPgKind } from "./pg-type";
+import { checkJson } from "./json-check";
 
 // Turns what a person entered in a cell into the JSON the row routes accept (tables.md, "Value
 // encoding"). It never throws: input it cannot encode comes back as a reason the editor shows,
@@ -37,6 +38,9 @@ export type EncodeFailure =
   | "not_a_multirange"
   | "not_base64"
   | "not_json"
+  | "json_lone_surrogate"
+  | "jsonb_null_character"
+  | "jsonb_number_out_of_range"
   | "not_an_array"
   | "not_text";
 
@@ -158,18 +162,25 @@ function encodeBytea(text: string): Encoded {
 
 /**
  * JSON is sent as its text, which the API parses: that is the only form in which a document that
- * is a string, or a literal `{"$default": true}`, survives the trip.
+ * is a string, or a literal `{"$default": true}`, survives the trip. It is checked as PostgreSQL
+ * reads it (`checkJson`), so a document the column would refuse is never sent.
  */
-function encodeJson(text: string): Encoded {
-  try {
-    JSON.parse(text);
-  } catch {
-    return fail("not_json");
+function encodeJson(text: string, binary: boolean): Encoded {
+  const finding = checkJson(text, binary);
+  if (!finding) return ok(text);
+  switch (finding.problem) {
+    case "lone_surrogate":
+      return fail("json_lone_surrogate");
+    case "null_character":
+      return fail("jsonb_null_character");
+    case "number_out_of_range":
+      return fail("jsonb_number_out_of_range");
+    default:
+      return fail("not_json");
   }
-  return ok(text);
 }
 
-const TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?$/;
+const TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?$/;
 const ZONE = /(Z|[+-]\d{2}(?::?\d{2})?)$/i;
 
 /** `time` and `timetz` as ISO 8601 text; a `timetz` without an offset is taken as UTC. */
@@ -180,8 +191,8 @@ function encodeTime(text: string, withZone: boolean): Encoded {
   const match = TIME.exec(clock);
   if (!match) return fail("not_a_time");
   const [hour, minute, second = 0] = match.slice(1, 4).map((part) => Number(part ?? 0));
-  // 24:00:00 is a valid PostgreSQL time (end of day); anything past it is not.
-  const endOfDay = hour === 24 && minute === 0 && second === 0;
+  // 24:00:00 is a valid PostgreSQL time (end of day); anything past it, 24:00:00.5 included, is not.
+  const endOfDay = hour === 24 && minute === 0 && second === 0 && !/[1-9]/.test(match[4] ?? "");
   if ((hour > 23 && !endOfDay) || minute > 59 || second > 59) return fail("not_a_time");
   if (withZone && !zone) return ok(`${clock}+00:00`);
   return ok(trimmed);
@@ -302,7 +313,7 @@ function encodeScalar(scalar: ScalarPgKind, input: string | boolean): Encoded {
     case "bytea":
       return encodeBytea(input);
     case "json":
-      return encodeJson(input);
+      return encodeJson(input, scalar.binary ?? false);
     case "text":
       return ok(input);
   }

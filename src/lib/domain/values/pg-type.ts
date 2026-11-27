@@ -30,9 +30,15 @@ export type ScalarKind =
 
 /**
  * A scalar kind, with the declared dimension of a pgvector column (`vector(3)` gives 3), which
- * the API checks on every write.
+ * the API checks on every write, and whether a JSON column is `jsonb`, which refuses `\u0000`
+ * and numbers past `numeric`'s limits that `json` keeps as text.
  */
-export type ScalarPgKind = { array: false; kind: ScalarKind; dimensions?: number };
+export type ScalarPgKind = {
+  array: false;
+  kind: ScalarKind;
+  dimensions?: number;
+  binary?: boolean;
+};
 export type PgKind = ScalarPgKind | { array: true; element: PgKind };
 
 const ALIASES: Record<string, ScalarKind> = {
@@ -102,5 +108,6 @@ export function pgKind(type: string): PgKind {
   if (kind === "vector" && modifier && /^\d+$/.test(modifier.trim())) {
     return { array: false, kind, dimensions: Number(modifier) };
   }
+  if (base === "jsonb") return { array: false, kind, binary: true };
   return { array: false, kind };
 }

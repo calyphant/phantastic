@@ -84,8 +84,16 @@
       return undefined;
     }
   });
+  // 24:00:00, which `time` and `timetz` hold and a `Time` cannot: it would clamp to 23:00:00.
+  const endOfDay = $derived(
+    editor.kind === "time" &&
+      parts.time?.h === "24" &&
+      parts.time.m === "00" &&
+      parts.time.s === "00" &&
+      !/[1-9]/.test(parts.fraction)
+  );
   const readTime = $derived(
-    parts.time
+    parts.time && !endOfDay
       ? new Time(Number(parts.time.h), Number(parts.time.m), Number(parts.time.s))
       : undefined
   );
@@ -119,7 +127,13 @@
   }
 
   /** Write the value from its parts; a missing date or time leaves it empty, never guessed. */
-  function write(next: { date?: CalendarDate; time?: Time; fraction?: string; offset?: string }) {
+  function write(next: {
+    date?: CalendarDate;
+    time?: Time;
+    fraction?: string;
+    offset?: string;
+    endOfDay?: boolean;
+  }) {
     const d = "date" in next ? next.date : date;
     const t = "time" in next ? next.time : time;
     const digits = next.fraction ?? parts.fraction;
@@ -130,6 +144,12 @@
     }
     if (editor.kind === "time") {
       const zoneText = editor.zone ? (next.offset ?? offset) : "";
+      // The end of the day has no fraction: 24:00:00.5 is past it.
+      const atEnd = next.endOfDay ?? ("time" in next ? false : endOfDay);
+      if (atEnd) {
+        put(`24:00:00${zoneText}`, { date: undefined, time: undefined });
+        return;
+      }
       put(t ? `${clockText(t, digits)}${zoneText}` : "", { date: undefined, time: t });
       return;
     }
@@ -175,6 +195,8 @@
       id={editor.kind === "time" ? id : `${id}-time`}
       label={editor.kind === "time" ? label : `${label}: ${m.field_time()}`}
       bind:value={() => time, (next) => write({ time: next })}
+      bind:endOfDay={() => endOfDay, (on) => on && write({ endOfDay: true })}
+      allowEndOfDay={editor.kind === "time"}
       {now}
       {describedby}
       {invalid}
@@ -199,7 +221,7 @@
           style="width: calc({editor.precision}ch + 1.5rem)"
           aria-label={`${label}: ${m.field_fraction()}`}
           aria-invalid={invalid ? "true" : undefined}
-          disabled={disabled || !time}
+          disabled={disabled || !time || endOfDay}
           data-testid="field-fraction"
         />
       </span>

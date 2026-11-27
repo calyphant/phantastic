@@ -15,6 +15,11 @@
   // so `25:99` or a letter never reaches the value. The value is set once every segment is
   // filled; until then it stays `undefined`. Fractions of a second and a zone are not part of a
   // time of day here: the field that uses this adds them beside it.
+  //
+  // PostgreSQL's `time` also holds 24:00:00, the end of the day, which no `Time` can (it clamps
+  // the hour to 23). Where `allowEndOfDay` is set the clock offers it, and while `endOfDay` is
+  // on the segments give way to the text 24:00:00; picking any hour, minute or second, or Now,
+  // leaves it.
 
   let {
     value = $bindable(),
@@ -25,8 +30,14 @@
     disabled = false,
     now,
     locale = getLocale(),
+    endOfDay = $bindable(false),
+    allowEndOfDay = false,
   }: {
     value?: Time;
+    /** The time is 24:00:00; `value` is then `undefined`. */
+    endOfDay?: boolean;
+    /** Offer 24:00:00 on the clock: for `time` and `timetz`, not for a timestamp. */
+    allowEndOfDay?: boolean;
     id: string;
     label: string;
     describedby?: string;
@@ -54,7 +65,18 @@
   /** Set one part from the clock; the others keep what they hold, or start at zero. */
   function choose(part: Part, amount: number) {
     const from = value ?? new Time(0, 0, 0);
+    endOfDay = false;
     value = from.set({ [part]: amount });
+  }
+
+  function pickNow() {
+    endOfDay = false;
+    value = now();
+  }
+
+  function pickEndOfDay() {
+    value = undefined;
+    endOfDay = true;
   }
 
   // On opening, bring each column's chosen item into view.
@@ -73,28 +95,39 @@
 </script>
 
 <div class="flex items-center gap-1">
-  <TimeField.Root
-    bind:value={() => value, setFromField}
-    granularity="second"
-    hourCycle={24}
-    {locale}
-    {disabled}
-  >
-    <TimeField.Label class="sr-only">{label}</TimeField.Label>
-    <TimeField.Input
+  {#if endOfDay}
+    <span
       {id}
-      class={cn(SEGMENTS_BOX, "w-28")}
+      role="img"
+      class={cn(SEGMENTS_BOX, "w-28 font-mono tabular-nums")}
+      aria-label={`${label}: ${m.time_input_end_of_day_value()}`}
       aria-describedby={describedby}
-      aria-invalid={invalid ? "true" : undefined}
-      data-testid="time-input"
+      data-testid="time-end-of-day">24:00:00</span
     >
-      {#snippet children({ segments })}
-        {#each segments as { part, value: text }, index (index)}
-          <TimeField.Segment {part} class={SEGMENT}>{text}</TimeField.Segment>
-        {/each}
-      {/snippet}
-    </TimeField.Input>
-  </TimeField.Root>
+  {:else}
+    <TimeField.Root
+      bind:value={() => value, setFromField}
+      granularity="second"
+      hourCycle={24}
+      {locale}
+      {disabled}
+    >
+      <TimeField.Label class="sr-only">{label}</TimeField.Label>
+      <TimeField.Input
+        {id}
+        class={cn(SEGMENTS_BOX, "w-28")}
+        aria-describedby={describedby}
+        aria-invalid={invalid ? "true" : undefined}
+        data-testid="time-input"
+      >
+        {#snippet children({ segments })}
+          {#each segments as { part, value: text }, index (index)}
+            <TimeField.Segment {part} class={SEGMENT}>{text}</TimeField.Segment>
+          {/each}
+        {/snippet}
+      </TimeField.Input>
+    </TimeField.Root>
+  {/if}
   <Popover.Root bind:open>
     <Popover.Trigger {disabled}>
       {#snippet child({ props })}
@@ -112,7 +145,7 @@
             >
             <div class="flex h-48 w-14 flex-col overflow-y-auto overscroll-contain">
               {#each column.items as amount (amount)}
-                {@const chosen = value?.[column.part] === amount}
+                {@const chosen = !endOfDay && value?.[column.part] === amount}
                 <button
                   type="button"
                   class={cn(
@@ -127,10 +160,19 @@
           </div>
         {/each}
       </div>
-      <div class="mt-2 flex justify-between gap-2 border-t pt-2">
-        <Button size="sm" variant="ghost" onclick={() => (value = now())}>
+      <div class="mt-2 flex flex-wrap justify-between gap-2 border-t pt-2">
+        <Button size="sm" variant="ghost" onclick={pickNow}>
           {m.time_input_now()}
         </Button>
+        {#if allowEndOfDay}
+          <Button
+            size="sm"
+            variant={endOfDay ? "secondary" : "ghost"}
+            aria-pressed={endOfDay}
+            onclick={pickEndOfDay}
+            data-testid="clock-end-of-day">{m.time_input_end_of_day()}</Button
+          >
+        {/if}
         <Button size="sm" onclick={() => (open = false)}>{m.time_input_done()}</Button>
       </div>
     </Popover.Content>

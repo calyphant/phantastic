@@ -1,4 +1,5 @@
 import type { CheckFailure } from "#lib/domain/values/check.ts";
+import type { JsonFinding, JsonProblem } from "#lib/domain/values/json-check.ts";
 import type { EditorKind } from "#lib/domain/values/editor-kind.ts";
 import { m } from "#paraglide/messages.js";
 
@@ -25,6 +26,9 @@ const MESSAGES = {
   not_a_multirange: m.value_refused_not_a_multirange,
   not_base64: m.value_refused_not_base64,
   not_json: m.value_refused_not_json,
+  json_lone_surrogate: m.value_refused_json_lone_surrogate,
+  jsonb_null_character: m.value_refused_jsonb_null_character,
+  jsonb_number_out_of_range: m.value_refused_jsonb_number_out_of_range,
   not_an_array: m.value_refused_not_an_array,
   not_text: m.value_refused_not_text,
   no_operator: m.value_refused_no_operator,
@@ -64,3 +68,28 @@ export function typingHint(editor: EditorKind): string {
       return "";
   }
 }
+
+const JSON_PROBLEMS = {
+  empty: m.json_problem_empty,
+  unexpected_end: m.json_problem_unexpected_end,
+  expected_value: m.json_problem_expected_value,
+  expected_key: m.json_problem_expected_key,
+  expected_colon: m.json_problem_expected_colon,
+  expected_comma_or_bracket: m.json_problem_expected_comma_or_bracket,
+  expected_comma_or_brace: m.json_problem_expected_comma_or_brace,
+  bad_escape: m.json_problem_bad_escape,
+  control_character: m.json_problem_control_character,
+  bad_number: m.json_problem_bad_number,
+  trailing_text: m.json_problem_trailing_text,
+  lone_surrogate: m.value_refused_json_lone_surrogate,
+  null_character: m.value_refused_jsonb_null_character,
+  number_out_of_range: m.value_refused_jsonb_number_out_of_range,
+} satisfies Record<JsonProblem, () => string>;
+
+/** Where a JSON document stops parsing and why, as the JSON editor shows it under the text. */
+export const jsonProblemMessage = (finding: JsonFinding): string =>
+  m.json_problem_at({
+    line: finding.line,
+    column: finding.column,
+    problem: JSON_PROBLEMS[finding.problem](),
+  });

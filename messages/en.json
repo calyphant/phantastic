@@ -1987,5 +1987,22 @@
   "time_input_now": "Now",
   "time_input_done": "Done",
   "field_fraction": "Fraction of a second",
-  "field_offset": "Offset from UTC"
+  "field_offset": "Offset from UTC",
+  "value_refused_json_lone_surrogate": "A Unicode escape here is half of a character pair (a lone surrogate), which PostgreSQL refuses.",
+  "value_refused_jsonb_null_character": "A jsonb value cannot hold the null character U+0000.",
+  "value_refused_jsonb_number_out_of_range": "A number here is past what jsonb can store: 131072 digits before the point, 16383 after.",
+  "json_problem_at": "Line {line}, column {column}: {problem}",
+  "json_problem_empty": "The document is empty.",
+  "json_problem_unexpected_end": "The document ends too early.",
+  "json_problem_expected_value": "A value is expected here.",
+  "json_problem_expected_key": "A key in double quotes is expected here.",
+  "json_problem_expected_colon": "A colon is expected after the key.",
+  "json_problem_expected_comma_or_bracket": "A comma or a closing bracket is expected here.",
+  "json_problem_expected_comma_or_brace": "A comma or a closing brace is expected here.",
+  "json_problem_bad_escape": "This escape is not valid JSON.",
+  "json_problem_control_character": "A control character inside a string must be escaped.",
+  "json_problem_bad_number": "This number is not valid JSON.",
+  "json_problem_trailing_text": "Text follows the end of the document.",
+  "time_input_end_of_day": "End of day (24:00:00)",
+  "time_input_end_of_day_value": "24:00:00, the end of the day"
 }

@@ -72,7 +72,7 @@
 {:else if editor.kind === "interval"}
   <IntervalEditor bind:value={asText, put} {...common} />
 {:else if editor.kind === "json"}
-  <JsonEditor bind:value={asText, put} {...common} />
+  <JsonEditor bind:value={asText, put} binary={editor.binary} {...common} />
 {:else if editor.kind === "bytea"}
   <ByteaEditor
     bind:value={asText, put}

@@ -1987,5 +1987,22 @@
   "time_input_now": "Jetzt",
   "time_input_done": "Fertig",
   "field_fraction": "Sekundenbruchteil",
-  "field_offset": "Versatz zu UTC"
+  "field_offset": "Versatz zu UTC",
+  "value_refused_json_lone_surrogate": "Ein Unicode-Escape ist hier nur die Hälfte eines Zeichenpaars (ein einzelnes Surrogat), das PostgreSQL ablehnt.",
+  "value_refused_jsonb_null_character": "Ein jsonb-Wert kann das Nullzeichen U+0000 nicht enthalten.",
+  "value_refused_jsonb_number_out_of_range": "Eine Zahl hier übersteigt, was jsonb speichern kann: 131072 Stellen vor dem Komma, 16383 danach.",
+  "json_problem_at": "Zeile {line}, Spalte {column}: {problem}",
+  "json_problem_empty": "Das Dokument ist leer.",
+  "json_problem_unexpected_end": "Das Dokument endet zu früh.",
+  "json_problem_expected_value": "Hier wird ein Wert erwartet.",
+  "json_problem_expected_key": "Hier wird ein Schlüssel in doppelten Anführungszeichen erwartet.",
+  "json_problem_expected_colon": "Nach dem Schlüssel wird ein Doppelpunkt erwartet.",
+  "json_problem_expected_comma_or_bracket": "Hier wird ein Komma oder eine schließende eckige Klammer erwartet.",
+  "json_problem_expected_comma_or_brace": "Hier wird ein Komma oder eine schließende geschweifte Klammer erwartet.",
+  "json_problem_bad_escape": "Diese Escape-Sequenz ist kein gültiges JSON.",
+  "json_problem_control_character": "Ein Steuerzeichen in einer Zeichenkette muss maskiert werden.",
+  "json_problem_bad_number": "Diese Zahl ist kein gültiges JSON.",
+  "json_problem_trailing_text": "Nach dem Ende des Dokuments folgt noch Text.",
+  "time_input_end_of_day": "Tagesende (24:00:00)",
+  "time_input_end_of_day_value": "24:00:00, das Tagesende"
 }

@@ -18,7 +18,7 @@ describe("pgKind", () => {
     ["numeric(10,2)", { array: false, kind: "numeric" }],
     ["timestamp(3) with time zone", { array: false, kind: "timestamptz" }],
     ["timestamp without time zone", { array: false, kind: "timestamp" }],
-    ["jsonb", { array: false, kind: "json" }],
+    ["jsonb", { array: false, kind: "json", binary: true }],
     ["uuid", { array: false, kind: "uuid" }],
     ["time(3) with time zone", { array: false, kind: "timetz" }],
     ["time without time zone", { array: false, kind: "time" }],
@@ -148,6 +148,9 @@ describe("encodeValue, Phase 4 kinds (task 10)", () => {
     expect(refusal("uuid", "0b3e0c0e")).toBe("not_a_uuid");
     expect(wire("timetz", "05:06:07")).toBe("05:06:07+00:00");
     expect(wire("time", "24:00:00")).toBe("24:00:00");
+    expect(wire("timetz", "24:00:00+02:00")).toBe("24:00:00+02:00");
+    expect(refusal("time", "24:00:00.5")).toBe("not_a_time");
+    expect(refusal("time", "24:00:01")).toBe("not_a_time");
     expect(refusal("time", "25:00")).toBe("not_a_time");
     expect(refusal("time", "05:61")).toBe("not_a_time");
     expect(refusal("inet", "300.1.1.1")).toBe("not_an_address");
@@ -192,6 +195,9 @@ describe("encodeValue", () => {
     ["bytea", "not base64!", "not_base64"],
     ["bytea", "\\xabc", "not_base64"],
     ["json", "{a:1}", "not_json"],
+    ["jsonb", '"\\u0000"', "jsonb_null_character"],
+    ["jsonb", "1e200000", "jsonb_number_out_of_range"],
+    ["json", '"\\ud83d"', "json_lone_surrogate"],
     ["integer[]", "1", "not_an_array"],
     ["integer", ["1"], "not_text"],
   ] as const)("refuses %s %j as %s, without throwing", (type, input, reason) => {

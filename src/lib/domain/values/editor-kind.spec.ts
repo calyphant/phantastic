@@ -26,7 +26,7 @@ describe("editorFor", () => {
     ["text", { kind: "text", maxLength: null }],
     ["date", { kind: "date" }],
     ["interval", { kind: "interval" }],
-    ["jsonb", { kind: "json" }],
+    ["jsonb", { kind: "json", binary: true }],
     ["bytea", { kind: "bytea" }],
     ["sparsevec(5)", { kind: "sparsevec" }],
     ["inet", { kind: "address", type: "inet" }],

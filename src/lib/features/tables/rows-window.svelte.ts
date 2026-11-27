@@ -1,4 +1,4 @@
-import { createQueries, useQueryClient } from "@tanstack/svelte-query";
+import { createQueries, useQueryClient, type Query } from "@tanstack/svelte-query";
 import { browser } from "$app/env";
 import {
   browserClient,
@@ -58,16 +58,25 @@ export function createRowsWindow(input: () => WindowInput) {
   /** Drop every cached page of this table that is not one of `keep` (another shape, or evicted). */
   function dropAllBut(value: WindowInput, keep: readonly number[]) {
     const keepIds = keep.map((page) => JSON.stringify(keyOf(value, page)));
-    const prefix = tablesKeys.rowsOf(
-      workspace(value.workspaceId),
-      value.ref.connectionId,
-      value.ref.schema,
-      value.ref.table
-    );
-    const stale = (query: { queryKey: readonly unknown[] }) =>
-      !keepIds.includes(JSON.stringify(query.queryKey));
-    void queryClient.cancelQueries({ queryKey: prefix, predicate: stale });
-    queryClient.removeQueries({ queryKey: prefix, predicate: stale });
+    const stale = (query: Query) => !keepIds.includes(JSON.stringify(query.queryKey));
+    void queryClient.cancelQueries({
+      queryKey: tablesKeys.rowsOf(
+        workspace(value.workspaceId),
+        value.ref.connectionId,
+        value.ref.schema,
+        value.ref.table
+      ),
+      predicate: stale,
+    });
+    queryClient.removeQueries({
+      queryKey: tablesKeys.rowsOf(
+        workspace(value.workspaceId),
+        value.ref.connectionId,
+        value.ref.schema,
+        value.ref.table
+      ),
+      predicate: stale,
+    });
   }
 
   // A new shape (filters, sort, or another table) starts again from page 0.
@@ -90,7 +99,14 @@ export function createRowsWindow(input: () => WindowInput) {
     const scope = workspace(value.workspaceId);
     return {
       queries: held.map((page) => ({
-        queryKey: keyOf(value, page),
+        queryKey: tablesKeys.rows(
+          workspace(value.workspaceId),
+          value.ref.connectionId,
+          value.ref.schema,
+          value.ref.table,
+          value.shape,
+          page
+        ),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           queryRows(
             browserClient(scope),
@@ -125,17 +141,26 @@ export function createRowsWindow(input: () => WindowInput) {
       const evicted = next.slice(0, next.length - MAX_PAGES);
       next = next.slice(-MAX_PAGES);
       const value = input();
-      const prefix = tablesKeys.rowsOf(
-        workspace(value.workspaceId),
-        value.ref.connectionId,
-        value.ref.schema,
-        value.ref.table
-      );
       const gone = evicted.map((page) => JSON.stringify(keyOf(value, page)));
-      const isGone = (query: { queryKey: readonly unknown[] }) =>
-        gone.includes(JSON.stringify(query.queryKey));
-      void queryClient.cancelQueries({ queryKey: prefix, predicate: isGone });
-      queryClient.removeQueries({ queryKey: prefix, predicate: isGone });
+      const isGone = (query: Query) => gone.includes(JSON.stringify(query.queryKey));
+      void queryClient.cancelQueries({
+        queryKey: tablesKeys.rowsOf(
+          workspace(value.workspaceId),
+          value.ref.connectionId,
+          value.ref.schema,
+          value.ref.table
+        ),
+        predicate: isGone,
+      });
+      queryClient.removeQueries({
+        queryKey: tablesKeys.rowsOf(
+          workspace(value.workspaceId),
+          value.ref.connectionId,
+          value.ref.schema,
+          value.ref.table
+        ),
+        predicate: isGone,
+      });
     }
     if (next.length !== held.length || next.some((page, i) => page !== held[i])) held = next;
   }

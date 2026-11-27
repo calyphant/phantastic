@@ -72,19 +72,22 @@ export function createSaveRow(context: () => SaveContext, hooks: SaveHooks = {})
   /** Put a saved row in place of the row as read, in whichever held page has it. */
   function replaceRead(before: WireRow, after: WireRow) {
     const { workspaceId, ref, pkColumns } = context();
-    const prefix = tablesKeys.rowsOf(
-      workspace(workspaceId),
-      ref.connectionId,
-      ref.schema,
-      ref.table
-    );
     const sameKey = (row: WireRow) =>
       pkColumns.length > 0 &&
       pkColumns.every((c) => JSON.stringify(row[c]) === JSON.stringify(before[c]));
-    queryClient.setQueriesData<RowsPageResponse>({ queryKey: prefix }, (page) =>
-      page && page.rows.some(sameKey)
-        ? { ...page, rows: page.rows.map((row) => (sameKey(row) ? after : row)) }
-        : page
+    queryClient.setQueriesData<RowsPageResponse>(
+      {
+        queryKey: tablesKeys.rowsOf(
+          workspace(workspaceId),
+          ref.connectionId,
+          ref.schema,
+          ref.table
+        ),
+      },
+      (page) =>
+        page && page.rows.some(sameKey)
+          ? { ...page, rows: page.rows.map((row) => (sameKey(row) ? after : row)) }
+          : page
     );
   }
 
