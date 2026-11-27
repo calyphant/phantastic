@@ -402,7 +402,9 @@
       </section>
     {/if}
 
-    <div class="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface pt-3">
+    <!-- Stuck past the panel body's bottom padding (-bottom-4, filled by pb-4), so no field shows
+         beneath the actions as the body scrolls. -->
+    <div class="sticky -bottom-4 flex flex-wrap items-center gap-2 border-t bg-surface pt-3 pb-4">
       {#if step.kind === "preview" && blocking > 0}
         <Button onclick={() => void leaveOut()} data-testid="bulk-leave-out">
           {m.bulk_leave_out({ count: numbers.format(blocking) })}

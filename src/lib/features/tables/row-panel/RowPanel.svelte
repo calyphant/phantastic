@@ -254,7 +254,9 @@
       </section>
     {/if}
 
-    <div class="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-surface pt-3">
+    <!-- Stuck past the panel body's bottom padding (-bottom-4, filled by pb-4), so no field shows
+         beneath the actions as the body scrolls. -->
+    <div class="sticky -bottom-4 flex flex-wrap items-center gap-2 border-t bg-surface pt-3 pb-4">
       <Button type="submit" disabled={blocked} aria-busy={saver.pending} data-testid="row-save">
         {#if saver.pending}
           <LoaderCircleIcon class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
