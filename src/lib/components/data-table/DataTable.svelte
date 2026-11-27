@@ -404,7 +404,18 @@
     )
   );
 
+  // Focus work deferred to a later frame (the menu's close, a row drawn after a scroll) can land
+  // after this table is gone: a filter picked from the menu re-renders it. Past that point it
+  // would read this instance's torn-down state, so it stops instead.
+  let alive = true;
+  let refocusFrame = 0;
+  $effect(() => () => {
+    alive = false;
+    cancelAnimationFrame(refocusFrame);
+  });
+
   async function focusCell(cell: Cell) {
+    if (!alive) return;
     active = cell;
     if (cell.row > 0) virtualizer.scrollToIndex(cell.row - 1, { align: "auto" });
     // A row out of view is drawn only after the scroll settles, so wait for it, but not forever.
@@ -418,6 +429,7 @@
         return;
       }
       await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (!alive) return;
     }
   }
 
@@ -928,7 +940,8 @@
           onCloseAutoFocus={(event) => {
             // Back to the cell, unless an item moved focus somewhere on purpose (a dialog).
             event.preventDefault();
-            requestAnimationFrame(() => {
+            refocusFrame = requestAnimationFrame(() => {
+              if (!alive) return;
               const at = document.activeElement;
               if (!at || at === document.body || scroller?.contains(at)) void focusCell(activeCell);
             });

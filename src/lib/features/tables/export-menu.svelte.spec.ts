@@ -53,6 +53,9 @@ async function openMenu() {
   await expect.element(page.getByRole("menu")).toBeVisible();
 }
 
+/** Opening animations done, so contrast is measured on the menu as it stays on screen. */
+const settled = () => Promise.all(document.getAnimations().map((animation) => animation.finished));
+
 const hrefOf = (testId: string, index = 0) =>
   new URL((page.getByTestId(testId).elements()[index] as HTMLAnchorElement).href);
 
@@ -73,6 +76,7 @@ describe("the export menu (task 59)", () => {
     await expect
       .element(page.getByRole("menu"))
       .toHaveTextContent("filters and sort are not applied");
+    await settled();
     await expectNoAxeViolations(document.body);
   });
 
