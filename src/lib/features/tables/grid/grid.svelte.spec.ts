@@ -141,8 +141,12 @@ describe("Grid", () => {
     serve("users");
     await render(Fixture, { input: () => gridInput("users") });
     await page.getByRole("button", { name: "Add filter" }).click();
-    await page.getByLabelText("Column").click();
-    await page.getByRole("option", { name: "email", exact: true }).click();
+    await page.getByLabelText("Column", { exact: true }).click();
+    // Without the stylesheet the list has no layer above the grid's sticky header, which can
+    // cover it: the option is chosen from the keyboard, as a person can.
+    await expect.element(page.getByRole("option", { name: "email", exact: true })).toBeVisible();
+    await userEvent.keyboard("email{Enter}");
+    await expect.element(page.getByLabelText("Column", { exact: true })).toHaveTextContent("email");
     await page.getByLabelText("Value", { exact: true }).fill("nobody@example.com");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect.element(page.getByText("No rows match")).toBeVisible();

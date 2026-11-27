@@ -1,6 +1,12 @@
 import type { ColumnInfo, RowFilter, RowSort, TableDetailResponse } from "#lib/api/index.ts";
 import type { Access, Blocker } from "#lib/domain/access/can.ts";
-import { encodeValue, type CellInput, type EncodeFailure } from "#lib/domain/values/encode.ts";
+import { decodeValue } from "#lib/domain/values/decode.ts";
+import {
+  encodeValue,
+  type CellInput,
+  type EncodeFailure,
+  type JsonValue,
+} from "#lib/domain/values/encode.ts";
 import { encodingType } from "#lib/domain/values/editor-kind.ts";
 import { pgKind } from "#lib/domain/values/pg-type.ts";
 
@@ -138,6 +144,28 @@ export function gridBlocker(input: GridBlockerInput): GridBlocker | null {
   }
   if (!input.write.allowed) return { reason: "access", blocker: input.write.blocker };
   return null;
+}
+
+/**
+ * "Filter by this value" from a cell: equal to its value, or `is_null` for NULL. `null` when the
+ * column takes neither (masked, a range, a type with no equality) or the value cannot be read
+ * back (masked, unreadable), so the menu leaves the item out instead of offering a broken filter.
+ */
+export function filterForCell(
+  column: ColumnInfo,
+  wire: unknown,
+  sensitive: boolean
+): RowFilter | null {
+  if (sensitive) return null;
+  if (wire === null) {
+    const encoded = encodeFilter(column, "is_null", undefined, sensitive);
+    return encoded.ok ? encoded.filter : null;
+  }
+  if (wire === undefined) return null;
+  const value = decodeValue(encodingType(column), wire as JsonValue);
+  if (value === null || (typeof value === "object" && !Array.isArray(value))) return null;
+  const encoded = encodeFilter(column, "eq", value as CellInput, sensitive);
+  return encoded.ok ? encoded.filter : null;
 }
 
 /** Every JSON body is capped at 1 MiB (tables.md, "Request size and row limits"). */

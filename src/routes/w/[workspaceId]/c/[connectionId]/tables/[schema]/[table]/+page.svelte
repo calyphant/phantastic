@@ -4,6 +4,7 @@
   import { can } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
+  import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
   import TableEditor from "#lib/features/tables/TableEditor.svelte";
   import { createGridState } from "#lib/features/tables/grid/grid-state.svelte.ts";
   import { m } from "#paraglide/messages.js";
@@ -63,6 +64,8 @@
   {/snippet}
 </PageHeader>
 
-{#key `${data.connection.id}:${data.schema}.${data.table}`}
-  <TableEditor {grid} workspaceId={data.workspaceId} {canPing} />
-{/key}
+<GuestPrintGuard guest={data.access === "guest"}>
+  {#key `${data.connection.id}:${data.schema}.${data.table}`}
+    <TableEditor {grid} workspaceId={data.workspaceId} {canPing} />
+  {/key}
+</GuestPrintGuard>

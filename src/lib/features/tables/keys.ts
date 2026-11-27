@@ -43,6 +43,9 @@ export const tablesKeys = {
     shape: RowsShape,
     page: number
   ) => scopedKey(scope, "tables", "rows", connectionId, schema, table, canonical(shape), page),
+  /** The table's whole row count, unfiltered, for the export windows (D22). */
+  total: (scope: Scope, connectionId: string, schema: string, table: string) =>
+    scopedKey(scope, "tables", "total", connectionId, schema, table),
   locks: (scope: Scope, connectionId: string, schema: string, table: string) =>
     scopedKey(scope, "tables", "locks", connectionId, schema, table),
   display: (scope: Scope, connectionId: string) =>

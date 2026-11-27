@@ -8,6 +8,7 @@
   import { presentError } from "#lib/features/errors/present.ts";
   import SchemaSelect from "#lib/features/schema/SchemaSelect.svelte";
   import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
+  import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
   import TableList from "#lib/features/tables/list/TableList.svelte";
   import { toApiError } from "#lib/api/index.ts";
   import { m } from "#paraglide/messages.js";
@@ -61,12 +62,14 @@
     description={m.tables_no_schema_description()}
   />
 {:else}
-  {#key `${data.connection.id}:${data.schema}`}
-    <TableList
-      workspaceId={data.workspaceId}
-      connectionId={data.connection.id}
-      schema={data.schema}
-      seed={data.tables.ok ? { data: data.tables.data, loadedAt: data.tablesLoadedAt } : null}
-    />
-  {/key}
+  <GuestPrintGuard guest={data.access === "guest"}>
+    {#key `${data.connection.id}:${data.schema}`}
+      <TableList
+        workspaceId={data.workspaceId}
+        connectionId={data.connection.id}
+        schema={data.schema}
+        seed={data.tables.ok ? { data: data.tables.data, loadedAt: data.tablesLoadedAt } : null}
+      />
+    {/key}
+  </GuestPrintGuard>
 {/if}

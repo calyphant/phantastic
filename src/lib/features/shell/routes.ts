@@ -31,7 +31,9 @@ export function pathOf(
   route: RouteId,
   params: Readonly<Record<string, string | undefined>>
 ): string {
-  const path = route.replace(/\/\([^)]+\)/g, "").replace(/\[([^\]]+)\]/g, (_, name: string) => {
+  const path = route.replace(/\/\([^)]+\)/g, "").replace(/\[([^\]]+)\]/g, (_, segment: string) => {
+    // `[format=format]` names the parameter `format`; what follows `=` is its matcher.
+    const name = segment.split("=")[0];
     const value = params[name];
     if (!value) throw new Error(`missing route parameter "${name}" for ${route}`);
     return encodeURIComponent(value);

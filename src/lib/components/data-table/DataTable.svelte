@@ -5,6 +5,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { cn } from "#lib/utils.ts";
   import { m } from "#paraglide/messages.js";
@@ -26,7 +27,7 @@
     ROW_HEIGHT,
     stickyOffsets,
   } from "./layout.ts";
-  import type { ActiveCell, Column, Density, Sort } from "./types.ts";
+  import type { ActiveCell, Column, Density, MenuTarget, Sort } from "./types.ts";
   import { createRowVirtualizer } from "./virtual.svelte.ts";
 
   let {
@@ -58,6 +59,8 @@
     toolbar,
     height = "24rem",
     fill = false,
+    contextMenu,
+    headerMenu,
   }: {
     /** The rows loaded so far, in the server's order. */
     rows: readonly T[];
@@ -115,6 +118,13 @@
     height?: string;
     /** Fill the parent's height instead of `height`; the parent must be a flex column. */
     fill?: boolean;
+    /**
+     * The items of the menu a right click opens on a cell, or Shift+F10 and the Menu key on the
+     * active one. A cell outside the range becomes the active cell first, as in a sheet.
+     */
+    contextMenu?: Snippet<[MenuTarget<T>]>;
+    /** A control at the end of each column's header, such as a column menu. */
+    headerMenu?: Snippet<[Column<T>]>;
   } = $props();
 
   const windowed = $derived(rowAt !== undefined);
@@ -259,6 +269,66 @@
     announce(
       m.table_copied({ cells: numbers.format(lines.length * (block.right - block.left + 1)) })
     );
+  }
+
+  /**
+   * Copy the range, or the active cell, as Ctrl+C does, for a menu's Copy. The same rules hold:
+   * nothing for a guest, and a block with rows not loaded is refused whole.
+   */
+  export async function copy(): Promise<boolean> {
+    if (!copyable) return false;
+    const block = range ?? (isBody(activeCell) ? rangeOf(activeCell, activeCell) : null);
+    if (!block) return false;
+    const { lines, missing } = blockOf(block);
+    if (missing > 0) {
+      announce(m.table_copy_not_loaded({ missing: numbers.format(missing) }));
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(toTsv(lines));
+    } catch {
+      announce(m.table_copy_failed());
+      return false;
+    }
+    announce(
+      m.table_copied({ cells: numbers.format(lines.length * (block.right - block.left + 1)) })
+    );
+    return true;
+  }
+
+  // The cell a context menu was opened on; `null` when it was opened outside every cell.
+  let menuCell = $state<Cell | null>(null);
+  const menuTarget = $derived.by((): MenuTarget<T> | null => {
+    if (!menuCell) return null;
+    const cell = menuCell;
+    const block = range ?? (isBody(cell) ? rangeOf(cell, cell) : null);
+    return {
+      row: cell.row >= 1 ? rowOf(cell.row - 1) : undefined,
+      column: cell.col >= offset ? columns[cell.col - offset] : undefined,
+      rowIndex: cell.row,
+      activate: () => activate(cell),
+      block: block
+        ? { rows: block.bottom - block.top + 1, cols: block.right - block.left + 1 }
+        : null,
+    };
+  });
+
+  /** Which cell a context menu is for; a cell outside the range takes over, like a click. */
+  function onMenuOpen(event: MouseEvent): boolean {
+    const element = (event.target as HTMLElement).closest<HTMLElement>("[data-cell]");
+    const [row, col] = (element?.dataset.cell ?? "").split(":").map(Number);
+    if (!element || Number.isNaN(row) || Number.isNaN(col)) {
+      menuCell = null;
+      return false;
+    }
+    const cell = { row, col };
+    if (!(range && isBody(cell) && inRange(range, row, col))) {
+      clearRange();
+      active = cell;
+      element.focus({ preventScroll: true });
+    }
+    menuCell = cell;
+    return true;
   }
 
   // Dragging across cells grows a range from where the press started.
@@ -545,277 +615,331 @@
     {/if}
     <!-- The scroll, sticky and row geometry is inline, not in classes, so the virtualizer
          measures the same box wherever the stylesheet has not loaded. -->
-    <div
-      bind:this={scroller}
-      style:position="relative"
-      style:overflow="auto"
-      style:height={fill ? undefined : height}
-      style:flex={fill ? "1 1 0%" : undefined}
-      style:min-height={fill ? "8rem" : undefined}
-    >
+    {#snippet scrollArea(props: Record<string, unknown>)}
       <div
-        role="grid"
-        tabindex="-1"
-        aria-label={label}
-        aria-rowcount={total + 1}
-        aria-colcount={colCount}
-        aria-multiselectable={selectable || undefined}
-        class="group/grid text-[13px]"
-        style:min-width="100%"
-        style:width="max-content"
-        {onkeydown}
-        {oncopy}
+        {...props}
+        bind:this={scroller}
+        style:position="relative"
+        style:overflow="auto"
+        style:height={fill ? undefined : height}
+        style:flex={fill ? "1 1 0%" : undefined}
+        style:min-height={fill ? "8rem" : undefined}
       >
-        <!-- Sticky and opaque, above the rows, so nothing shows through or slides under it
-             (archive entry `sticky-headers-see-through-gaps-and-collision.md`). -->
         <div
-          role="rowgroup"
-          class="bg-surface-subtle"
-          style:position="sticky"
-          style:top="0"
-          style:z-index="3"
+          role="grid"
+          tabindex="-1"
+          aria-label={label}
+          aria-rowcount={total + 1}
+          aria-colcount={colCount}
+          aria-multiselectable={selectable || undefined}
+          class="group/grid text-[13px]"
+          style:min-width="100%"
+          style:width="max-content"
+          {onkeydown}
+          {oncopy}
         >
+          <!-- Sticky and opaque, above the rows, so nothing shows through or slides under it
+               (archive entry `sticky-headers-see-through-gaps-and-collision.md`). -->
           <div
-            role="row"
-            aria-rowindex={1}
-            class="border-b border-border-strong"
-            style:display="grid"
-            style:grid-template-columns={template}
-            style:height="{headerHeight}px"
+            role="rowgroup"
+            class="bg-surface-subtle"
+            style:position="sticky"
+            style:top="0"
+            style:z-index="3"
           >
-            {#if rowNumbers}
-              <div
-                role="columnheader"
-                data-cell="0:0"
-                data-active={isActive(0, 0)}
-                tabindex={isActive(0, 0) ? 0 : -1}
-                class={cn("bg-surface-subtle", cellLines, focusRing)}
-                style={stickyStyle(0)}
-                onfocus={() => (active = { row: 0, col: 0 })}
-              >
-                <span class="sr-only">{m.table_row_number()}</span>
-              </div>
-            {/if}
-            {#if selectable}
-              <div
-                role="columnheader"
-                data-cell="0:{selectCol}"
-                data-active={isActive(0, selectCol)}
-                tabindex={isActive(0, selectCol) ? 0 : -1}
-                class={cn(
-                  "flex items-center justify-center bg-surface-subtle",
-                  cellLines,
-                  focusRing
-                )}
-                style={stickyStyle(selectCol)}
-                onfocus={() => (active = { row: 0, col: selectCol })}
-              >
-                <input
-                  type="checkbox"
-                  tabindex="-1"
-                  class="size-3.5 accent-brand"
-                  aria-label={m.table_select_all()}
-                  checked={allSelected}
-                  indeterminate={someSelected}
-                  onchange={toggleAll}
-                />
-              </div>
-            {/if}
-            {#each columns as column, index (column.id)}
-              {@const col = index + offset}
-              {@const direction = sortOf(column)}
-              {@const canSort = column.sortable && onSortChange !== undefined}
-              <!-- svelte-ignore a11y_click_events_have_key_events (the grid's keydown handles Enter and Space on the active cell) -->
-              <div
-                role="columnheader"
-                data-cell="0:{col}"
-                data-active={isActive(0, col)}
-                tabindex={isActive(0, col) ? 0 : -1}
-                aria-sort={column.sortable ? direction : undefined}
-                aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-                class={cn(
-                  "group/header relative flex items-center gap-1 bg-surface-subtle px-2 select-none",
-                  column.align === "end" ? "justify-end text-right" : "text-left",
-                  canSort && "cursor-pointer hover:bg-muted",
-                  (activeCell.col === col || (range && col >= range.left && col <= range.right)) &&
-                    headerTint,
-                  cellLines,
-                  col === lastFrozen && "border-r-border-strong",
-                  focusRing
-                )}
-                style={stickyStyle(col)}
-                onfocus={() => (active = { row: 0, col })}
-                onclick={() => toggleSort(column)}
-              >
-                {#snippet sortIcon()}
-                  {#if canSort}
-                    {#if direction === "ascending"}
-                      <ArrowUpIcon class="size-3.5 shrink-0 text-brand" aria-hidden="true" />
-                    {:else if direction === "descending"}
-                      <ArrowDownIcon class="size-3.5 shrink-0 text-brand" aria-hidden="true" />
-                    {:else}
-                      <ChevronsUpDownIcon
-                        class="size-3.5 shrink-0 text-text-muted opacity-0 group-hover/header:opacity-100 group-focus/header:opacity-100"
-                        aria-hidden="true"
-                      />
-                    {/if}
-                  {/if}
-                {/snippet}
-                <!-- The sort icon sits on the label's inner side, so it stays next to the words
-                     in a right-aligned numeric column too. -->
-                {#if column.align === "end"}{@render sortIcon()}{/if}
-                <span class="flex min-w-0 items-baseline gap-1.5 leading-tight">
-                  <span class="truncate font-medium text-text-primary">{column.header}</span>
-                  {#if column.type}
-                    <span class="truncate font-mono text-[11px] font-normal text-text-muted">
-                      {column.type}
-                    </span>
-                  {/if}
-                </span>
-                {#if column.align !== "end"}{@render sortIcon()}{/if}
-                <!-- Drag to resize; the keyboard does the same with Alt and the arrows. -->
-                <span
-                  aria-hidden="true"
-                  class="absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize after:absolute after:inset-y-1 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-brand"
-                  onpointerdown={(event) => startResize(event, index)}
-                  onclick={(event) => event.stopPropagation()}
-                ></span>
-              </div>
-            {/each}
-            <div aria-hidden="true"></div>
-          </div>
-        </div>
-
-        <div role="rowgroup" style:position="relative" style:height="{virtualizer.totalSize}px">
-          {#each items as item (keyOf(item.index))}
-            {@const row = rowOf(item.index)}
-            {@const key = keyOf(item.index)}
-            {@const rowIndex = item.index + 1}
-            {@const isSelected = chosen.has(key)}
-            {@const background = rowBackground(item.index, isSelected)}
             <div
               role="row"
-              aria-rowindex={rowIndex + 1}
-              aria-selected={selectable && row !== undefined ? isSelected : undefined}
-              aria-busy={row === undefined || undefined}
-              data-placeholder={row === undefined || undefined}
-              class={cn("group/row border-b border-border", background)}
-              style:position="absolute"
-              style:inset-inline="0"
-              style:top="0"
+              aria-rowindex={1}
+              class="border-b border-border-strong"
               style:display="grid"
               style:grid-template-columns={template}
-              style:height="{item.size}px"
-              style:transform="translateY({item.start}px)"
+              style:height="{headerHeight}px"
+              style:overflow="hidden"
             >
               {#if rowNumbers}
                 <div
-                  role="rowheader"
-                  data-cell="{rowIndex}:0"
-                  data-active={isActive(rowIndex, 0)}
-                  tabindex={isActive(rowIndex, 0) ? 0 : -1}
-                  class={cn(
-                    "flex items-center justify-end bg-surface-subtle px-2 font-mono text-[11px] text-text-muted tabular-nums",
-                    (activeCell.row === rowIndex ||
-                      (range && rowIndex >= range.top && rowIndex <= range.bottom)) && [
-                      headerTint,
-                      "group-focus-within/grid:text-brand",
-                    ],
-                    cellLines,
-                    focusRing
-                  )}
+                  role="columnheader"
+                  data-cell="0:0"
+                  data-active={isActive(0, 0)}
+                  tabindex={isActive(0, 0) ? 0 : -1}
+                  class={cn("bg-surface-subtle", cellLines, focusRing)}
                   style={stickyStyle(0)}
-                  onfocus={() => (active = { row: rowIndex, col: 0 })}
+                  onfocus={() => (active = { row: 0, col: 0 })}
                 >
-                  {#if rowMarker && row !== undefined}{@render rowMarker(row)}{/if}
-                  {rowIndex}
+                  <span class="sr-only">{m.table_row_number()}</span>
                 </div>
               {/if}
               {#if selectable}
                 <div
-                  role="gridcell"
-                  data-cell="{rowIndex}:{selectCol}"
-                  data-active={isActive(rowIndex, selectCol)}
-                  tabindex={isActive(rowIndex, selectCol) ? 0 : -1}
-                  class={cn("flex items-center justify-center", background, cellLines, focusRing)}
+                  role="columnheader"
+                  data-cell="0:{selectCol}"
+                  data-active={isActive(0, selectCol)}
+                  tabindex={isActive(0, selectCol) ? 0 : -1}
+                  class={cn(
+                    "flex items-center justify-center bg-surface-subtle",
+                    cellLines,
+                    focusRing
+                  )}
                   style={stickyStyle(selectCol)}
-                  onfocus={() => (active = { row: rowIndex, col: selectCol })}
+                  onfocus={() => (active = { row: 0, col: selectCol })}
                 >
-                  {#if row !== undefined}
-                    <input
-                      type="checkbox"
-                      tabindex="-1"
-                      class="size-3.5 accent-brand"
-                      aria-label={m.table_select_row({ row: rowIndex })}
-                      checked={isSelected}
-                      onchange={() => toggleRow(key)}
-                    />
-                  {/if}
+                  <input
+                    type="checkbox"
+                    tabindex="-1"
+                    class="size-3.5 accent-brand"
+                    aria-label={m.table_select_all()}
+                    checked={allSelected}
+                    indeterminate={someSelected}
+                    onchange={toggleAll}
+                  />
                 </div>
               {/if}
               {#each columns as column, index (column.id)}
                 {@const col = index + offset}
-                {@const picked = inRange(range, rowIndex, col)}
+                {@const direction = sortOf(column)}
+                {@const canSort = column.sortable && onSortChange !== undefined}
+                <!-- svelte-ignore a11y_click_events_have_key_events (the grid's keydown handles Enter and Space on the active cell) -->
                 <div
-                  role="gridcell"
-                  data-cell="{rowIndex}:{col}"
-                  data-active={isActive(rowIndex, col)}
-                  data-in-range={picked || undefined}
-                  aria-selected={range ? picked : undefined}
-                  tabindex={isActive(rowIndex, col) ? 0 : -1}
+                  role="columnheader"
+                  data-cell="0:{col}"
+                  data-active={isActive(0, col)}
+                  tabindex={isActive(0, col) ? 0 : -1}
+                  aria-sort={column.sortable ? direction : undefined}
+                  aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                   class={cn(
-                    "flex min-w-0 items-center overflow-hidden px-2 whitespace-nowrap select-none",
-                    column.align === "end" && "justify-end font-mono text-[12px] tabular-nums",
-                    sticky[col] !== null && background,
-                    picked && rangeFill,
+                    "group/header relative flex items-center gap-1 bg-surface-subtle px-2 select-none",
+                    column.align === "end" ? "justify-end text-right" : "text-left",
+                    canSort && "cursor-pointer hover:bg-muted",
+                    (activeCell.col === col ||
+                      (range && col >= range.left && col <= range.right)) &&
+                      headerTint,
                     cellLines,
                     col === lastFrozen && "border-r-border-strong",
                     focusRing
                   )}
                   style={stickyStyle(col)}
-                  onfocus={() => (active = { row: rowIndex, col })}
-                  onpointerdown={(event) => onCellPointerDown(event, { row: rowIndex, col })}
-                  onpointerenter={(event) => onCellPointerEnter(event, { row: rowIndex, col })}
-                  ondblclick={() => row !== undefined && onCellActivate?.(row, column.id)}
+                  onfocus={() => (active = { row: 0, col })}
+                  onclick={() => toggleSort(column)}
                 >
-                  {#if row === undefined}
-                    <span class="h-3 w-3/4 rounded bg-muted motion-safe:animate-pulse"></span>
-                  {:else if column.cell}
-                    {@render column.cell(row)}
-                  {:else if cellOf}
-                    {@render cellOf(row, column)}
-                  {:else}
-                    <span class="truncate">{column.value?.(row) ?? ""}</span>
+                  {#snippet sortIcon()}
+                    {#if canSort}
+                      {#if direction === "ascending"}
+                        <ArrowUpIcon class="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+                      {:else if direction === "descending"}
+                        <ArrowDownIcon class="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+                      {:else}
+                        <ChevronsUpDownIcon
+                          class="size-3.5 shrink-0 text-text-muted opacity-0 group-hover/header:opacity-100 group-focus/header:opacity-100"
+                          aria-hidden="true"
+                        />
+                      {/if}
+                    {/if}
+                  {/snippet}
+                  <!-- The sort icon sits on the label's inner side, so it stays next to the words
+                       in a right-aligned numeric column too. -->
+                  {#if column.align === "end"}{@render sortIcon()}{/if}
+                  <span class="flex min-w-0 items-baseline gap-1.5 leading-tight">
+                    <span class="truncate font-medium text-text-primary">{column.header}</span>
+                    {#if column.type}
+                      <span class="truncate font-mono text-[11px] font-normal text-text-secondary">
+                        {column.type}
+                      </span>
+                    {/if}
+                  </span>
+                  {#if column.align !== "end"}{@render sortIcon()}{/if}
+                  {#if headerMenu}
+                    <!-- Its own clicks and presses never sort or resize the column. -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                    <span
+                      class="ml-auto flex shrink-0"
+                      onclick={(event) => event.stopPropagation()}
+                      onpointerdown={(event) => event.stopPropagation()}
+                      >{@render headerMenu(column)}</span
+                    >
                   {/if}
+                  <!-- Drag to resize; the keyboard does the same with Alt and the arrows. -->
+                  <span
+                    aria-hidden="true"
+                    class="absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize after:absolute after:inset-y-1 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-brand"
+                    onpointerdown={(event) => startResize(event, index)}
+                    onclick={(event) => event.stopPropagation()}
+                  ></span>
                 </div>
               {/each}
               <div aria-hidden="true"></div>
             </div>
-          {/each}
-        </div>
-        {#if ghosts > 0}
-          <!-- Empty lines to the bottom edge, drawn only, never read or focused. -->
-          <div aria-hidden="true" data-testid="grid-ghosts">
-            {#each { length: ghosts }, ghost (ghost)}
+          </div>
+
+          <div role="rowgroup" style:position="relative" style:height="{virtualizer.totalSize}px">
+            {#each items as item (keyOf(item.index))}
+              {@const row = rowOf(item.index)}
+              {@const key = keyOf(item.index)}
+              {@const rowIndex = item.index + 1}
+              {@const isSelected = chosen.has(key)}
+              {@const background = rowBackground(item.index, isSelected)}
               <div
-                class="border-b border-border/60"
+                role="row"
+                aria-rowindex={rowIndex + 1}
+                aria-selected={selectable && row !== undefined ? isSelected : undefined}
+                aria-busy={row === undefined || undefined}
+                data-placeholder={row === undefined || undefined}
+                class={cn("group/row border-b border-border", background)}
+                style:position="absolute"
+                style:inset-inline="0"
+                style:top="0"
                 style:display="grid"
                 style:grid-template-columns={template}
-                style:height="{rowHeight}px"
+                style:height="{item.size}px"
+                style:transform="translateY({item.start}px)"
               >
-                {#each { length: colCount }, track (track)}
+                {#if rowNumbers}
                   <div
-                    class={cn(track < offset && "bg-surface-subtle", cellLines, "border-border/60")}
-                    style={stickyStyle(track)}
-                  ></div>
+                    role="rowheader"
+                    data-cell="{rowIndex}:0"
+                    data-active={isActive(rowIndex, 0)}
+                    tabindex={isActive(rowIndex, 0) ? 0 : -1}
+                    class={cn(
+                      "flex items-center justify-end bg-surface-subtle px-2 font-mono text-[11px] text-text-muted tabular-nums",
+                      (activeCell.row === rowIndex ||
+                        (range && rowIndex >= range.top && rowIndex <= range.bottom)) && [
+                        headerTint,
+                        "group-focus-within/grid:text-brand",
+                      ],
+                      cellLines,
+                      focusRing
+                    )}
+                    style={stickyStyle(0)}
+                    onfocus={() => (active = { row: rowIndex, col: 0 })}
+                  >
+                    {#if rowMarker && row !== undefined}{@render rowMarker(row)}{/if}
+                    {rowIndex}
+                  </div>
+                {/if}
+                {#if selectable}
+                  <div
+                    role="gridcell"
+                    data-cell="{rowIndex}:{selectCol}"
+                    data-active={isActive(rowIndex, selectCol)}
+                    tabindex={isActive(rowIndex, selectCol) ? 0 : -1}
+                    class={cn("flex items-center justify-center", background, cellLines, focusRing)}
+                    style={stickyStyle(selectCol)}
+                    onfocus={() => (active = { row: rowIndex, col: selectCol })}
+                  >
+                    {#if row !== undefined}
+                      <input
+                        type="checkbox"
+                        tabindex="-1"
+                        class="size-3.5 accent-brand"
+                        aria-label={m.table_select_row({ row: rowIndex })}
+                        checked={isSelected}
+                        onchange={() => toggleRow(key)}
+                      />
+                    {/if}
+                  </div>
+                {/if}
+                {#each columns as column, index (column.id)}
+                  {@const col = index + offset}
+                  {@const picked = inRange(range, rowIndex, col)}
+                  <div
+                    role="gridcell"
+                    data-cell="{rowIndex}:{col}"
+                    data-active={isActive(rowIndex, col)}
+                    data-in-range={picked || undefined}
+                    aria-selected={range ? picked : undefined}
+                    tabindex={isActive(rowIndex, col) ? 0 : -1}
+                    class={cn(
+                      "flex min-w-0 items-center overflow-hidden px-2 whitespace-nowrap select-none",
+                      column.align === "end" && "justify-end font-mono text-[12px] tabular-nums",
+                      sticky[col] !== null && background,
+                      picked && rangeFill,
+                      cellLines,
+                      col === lastFrozen && "border-r-border-strong",
+                      focusRing
+                    )}
+                    style={stickyStyle(col)}
+                    onfocus={() => (active = { row: rowIndex, col })}
+                    onpointerdown={(event) => onCellPointerDown(event, { row: rowIndex, col })}
+                    onpointerenter={(event) => onCellPointerEnter(event, { row: rowIndex, col })}
+                    ondblclick={() => row !== undefined && onCellActivate?.(row, column.id)}
+                  >
+                    {#if row === undefined}
+                      <span class="h-3 w-3/4 rounded bg-muted motion-safe:animate-pulse"></span>
+                    {:else if column.cell}
+                      {@render column.cell(row)}
+                    {:else if cellOf}
+                      {@render cellOf(row, column)}
+                    {:else}
+                      <span class="truncate">{column.value?.(row) ?? ""}</span>
+                    {/if}
+                  </div>
                 {/each}
-                <div></div>
+                <div aria-hidden="true"></div>
               </div>
             {/each}
           </div>
-        {/if}
+          {#if ghosts > 0}
+            <!-- Empty lines to the bottom edge, drawn only, never read or focused. -->
+            <div aria-hidden="true" data-testid="grid-ghosts">
+              {#each { length: ghosts }, ghost (ghost)}
+                <div
+                  class="border-b border-border/60"
+                  style:display="grid"
+                  style:grid-template-columns={template}
+                  style:height="{rowHeight}px"
+                >
+                  {#each { length: colCount }, track (track)}
+                    <div
+                      class={cn(
+                        track < offset && "bg-surface-subtle",
+                        cellLines,
+                        "border-border/60"
+                      )}
+                      style={stickyStyle(track)}
+                    ></div>
+                  {/each}
+                  <div></div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
       </div>
-    </div>
+    {/snippet}
+    {#if contextMenu}
+      <ContextMenu.Root onOpenChange={(open) => !open && (menuCell = null)}>
+        <ContextMenu.Trigger>
+          {#snippet child({ props })}
+            {@render scrollArea({
+              ...props,
+              oncontextmenu: (event: MouseEvent) => {
+                if (onMenuOpen(event)) {
+                  (props.oncontextmenu as ((event: MouseEvent) => void) | undefined)?.(event);
+                } else if (!copyable) {
+                  // Outside every cell there is no menu of ours, and a guest gets no Copy either.
+                  event.preventDefault();
+                }
+              },
+            })}
+          {/snippet}
+        </ContextMenu.Trigger>
+        <ContextMenu.Content
+          class="w-60"
+          data-testid="cell-menu"
+          onCloseAutoFocus={(event) => {
+            // Back to the cell, unless an item moved focus somewhere on purpose (a dialog).
+            event.preventDefault();
+            requestAnimationFrame(() => {
+              const at = document.activeElement;
+              if (!at || at === document.body || scroller?.contains(at)) void focusCell(activeCell);
+            });
+          }}
+        >
+          {#if menuTarget}{@render contextMenu(menuTarget)}{/if}
+        </ContextMenu.Content>
+      </ContextMenu.Root>
+    {:else}
+      {@render scrollArea({})}
+    {/if}
 
     {#if statusBar}
       <div

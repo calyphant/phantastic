@@ -1,3 +1,4 @@
+import { cleanup } from "vitest-browser-svelte";
 import type { FetchRowsRequest } from "#lib/api/generated/types.gen.ts";
 import { answerRows } from "./fixtures/grid";
 import {
@@ -247,4 +248,15 @@ export function serveTable(table: string, answers: TableAnswers = {}): TableCall
     )
   );
   return calls;
+}
+
+/**
+ * Unmount the editor at the end of its own test, while its handlers are still in place, and let
+ * what unmounting sends (a lock release, a last read) land. `vitest-browser-svelte` would
+ * otherwise unmount it at the start of the next test, after the handlers were reset, and its
+ * requests would fail that test as unhandled. Call it in an `afterEach` of each editor spec.
+ */
+export async function unmountEditor(): Promise<void> {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 100));
 }

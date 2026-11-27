@@ -35,6 +35,15 @@ describe("routes", () => {
       `/w/${WS}/c/${CONN}/tables`
     );
     expect(() => pathOf("/w/[workspaceId]", {})).toThrow(/workspaceId/);
+    // A matched parameter is named before its matcher.
+    expect(
+      pathOf("/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]/export/[format=format]", {
+        ...params,
+        schema: "public",
+        table: "users",
+        format: "csv",
+      })
+    ).toBe(`/w/${WS}/c/${CONN}/tables/public/users/export/csv`);
   });
 
   it("knows exactly the pages on disk, for every route the navigation names", () => {

@@ -28,6 +28,12 @@ export interface Sort {
 export type Density = "compact" | "comfortable";
 
 /** The active cell, for a bar that shows or edits it (a formula bar). */
+/** The cell a context menu opened on, with the block it sits in (when it is inside one). */
+export interface MenuTarget<T> extends ActiveCell<T> {
+  /** The block of cells the menu acts on: the range, or this one cell. */
+  block: { rows: number; cols: number } | null;
+}
+
 export interface ActiveCell<T> {
   /** The row, or `undefined` on the header row or a row not loaded yet. */
   row: T | undefined;

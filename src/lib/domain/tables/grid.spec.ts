@@ -9,6 +9,7 @@ import { column, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import {
   BODY_LIMIT,
   encodeFilter,
+  filterForCell,
   filterOperators,
   fitsBody,
   gridBlocker,
@@ -164,5 +165,30 @@ describe("fitsBody", () => {
   it("counts UTF-8 bytes, not characters", () => {
     expect(fitsBody("é".repeat((BODY_LIMIT - 2) / 2))).toBe(true);
     expect(fitsBody("é".repeat((BODY_LIMIT - 2) / 2 + 1))).toBe(false);
+  });
+});
+
+describe("filterForCell", () => {
+  it("filters on a cell's value as the column reads it, and on NULL with is_null", () => {
+    expect(filterForCell(column("id", "bigint"), "9007199254740993", false)).toEqual({
+      column: "id",
+      operator: "eq",
+      value: "9007199254740993",
+    });
+    expect(filterForCell(column("age", "integer"), 36, false)).toEqual({
+      column: "age",
+      operator: "eq",
+      value: 36,
+    });
+    expect(filterForCell(column("age", "integer"), null, false)).toEqual({
+      column: "age",
+      operator: "is_null",
+    });
+  });
+
+  it("offers nothing for a masked column, a range, or NULL where the column cannot be null", () => {
+    expect(filterForCell(column("ssn", "text"), "••••••", true)).toBeNull();
+    expect(filterForCell(column("during", "tstzrange"), "[1,2)", false)).toBeNull();
+    expect(filterForCell(column("email", "text", { nullable: false }), null, false)).toBeNull();
   });
 });

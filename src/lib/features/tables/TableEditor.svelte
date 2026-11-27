@@ -3,7 +3,9 @@
   import LockIcon from "@lucide/svelte/icons/lock";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import PencilLineIcon from "@lucide/svelte/icons/pencil-line";
+  import PanelRightOpenIcon from "@lucide/svelte/icons/panel-right-open";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import XIcon from "@lucide/svelte/icons/x";
   import type { Snippet } from "svelte";
@@ -18,6 +20,8 @@
     type WireRow,
   } from "#lib/api/index.ts";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
+  import { DEFAULT, type CellInput } from "#lib/domain/values/encode.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { rowAddress, rowIdentity } from "#lib/domain/tables/address.ts";
   import { writable } from "#lib/domain/values/editor-kind.ts";
@@ -42,6 +46,7 @@
   import BulkEditPanel from "./bulk/BulkEditPanel.svelte";
   import { bulkLimitMessage } from "./bulk/messages.ts";
   import DeleteRowDialog from "./delete/DeleteRowDialog.svelte";
+  import ExportMenu from "./grid/ExportMenu.svelte";
   import { createSelection } from "./selection.svelte.ts";
 
   // The table editor (Phase 4 tasks 40 to 48): the grid with its edit layer, the row lock, the
@@ -123,7 +128,10 @@
     return kind !== undefined && INLINE.has(kind);
   };
 
-  let table = $state<{ focusActive: (move?: "stay" | "down" | "right") => Promise<void> }>();
+  let table = $state<{
+    focusActive: (move?: "stay" | "down" | "right") => Promise<void>;
+    copy: () => Promise<boolean>;
+  }>();
 
   /** Claim the row's lock; on another member's hold, say who and stop (D11). */
   async function claimFor(entry: WindowRow): Promise<boolean> {
@@ -268,6 +276,34 @@
 
   let bulkDeleteOpen = $state(false);
 
+  /**
+   * One cell set from the right-click menu (NULL or DEFAULT): the same lock, save path, refusal
+   * handling and undo as an edit in the cell.
+   */
+  async function setCell(entry: WindowRow, column: ColumnInfo, value: CellInput) {
+    if (!canWrite || !writable(column, "existing")) return;
+    const identity = identityOf(entry);
+    if (layer.draftOf(identity)) return;
+    if (!(await claimFor(entry))) return;
+    layer.edit(identity, entry.row, grid.columns, grid.sensitive);
+    layer.set(identity, column.name, value);
+    const draft = layer.draftOf(identity);
+    const outcome = draft ? await saver.save(draft, lock) : { kind: "nothing" as const };
+    layer.discard(identity);
+    if (outcome.kind === "refused") {
+      toast.error(
+        outcome.placed.fields[column.name] ??
+          outcome.placed.panel[0] ??
+          refusalMessage(outcome.refusal)
+      );
+    } else if (outcome.kind === "invalid") {
+      toast.error(refusalMessage({ kind: "unknown" }));
+    } else {
+      announce(outcome);
+    }
+    if (outcome.kind !== "updated") await lock.release();
+  }
+
   function openBulkEdit() {
     if (!host || selection.size === 0) return;
     host.open({
@@ -382,6 +418,42 @@
         if (read && panelIdentity) deleteRowOf(read, panelIdentity);
       }}
     />
+  {/if}
+{/snippet}
+
+{#snippet cellMenu(entry: WindowRow, column: ColumnInfo | null)}
+  {@const editable = canWrite && column !== null && writable(column, "existing")}
+  {#if editable && column}
+    <ContextMenu.Item onSelect={() => void startInline(entry, column.name)}>
+      <PencilIcon aria-hidden="true" />{m.cell_menu_edit()}
+      <ContextMenu.Shortcut>Enter</ContextMenu.Shortcut>
+    </ContextMenu.Item>
+  {/if}
+  {#if canWrite}
+    <ContextMenu.Item onSelect={() => void openRow(entry)}>
+      <PanelRightOpenIcon aria-hidden="true" />{m.cell_menu_open_row()}
+    </ContextMenu.Item>
+  {/if}
+  {#if editable && column && column.nullable && entry.row[column.name] !== null}
+    <ContextMenu.Item onSelect={() => void setCell(entry, column, null)}>
+      <span aria-hidden="true" class="w-4 text-center font-mono text-[10px]">∅</span>
+      {m.cell_menu_set_null()}
+    </ContextMenu.Item>
+  {/if}
+  {#if editable && column && (column.default != null || column.identity != null)}
+    <ContextMenu.Item onSelect={() => void setCell(entry, column, DEFAULT)}>
+      <RotateCcwIcon aria-hidden="true" />{m.cell_menu_reset_default()}
+    </ContextMenu.Item>
+  {/if}
+  {#if canWrite && grid.pkColumns.length > 0}
+    <ContextMenu.Separator />
+    <ContextMenu.Item
+      variant="destructive"
+      onSelect={() => deleteRowOf(entry.row, identityOf(entry))}
+      data-testid="cell-menu-delete"
+    >
+      <Trash2Icon aria-hidden="true" />{m.cell_menu_delete_row()}
+    </ContextMenu.Item>
   {/if}
 {/snippet}
 
@@ -502,6 +574,7 @@
     return typeof value === "string" ? value : null;
   }}
   bind:table
+  {cellMenu}
   selected={canSelect ? selection.keys : undefined}
   onSelectionChange={canSelect ? chooseRows : undefined}
 >
@@ -553,6 +626,9 @@
       </div>
     {/if}
     {@render actions?.()}
+    {#if grid.canExport}
+      <ExportMenu {grid} {workspaceId} />
+    {/if}
     {#if canWrite}
       <Button size="sm" onclick={newRow} data-testid="new-row">
         <PlusIcon aria-hidden="true" />{m.grid_new_row()}

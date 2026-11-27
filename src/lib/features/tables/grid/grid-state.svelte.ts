@@ -189,6 +189,28 @@ export function createGridState(input: () => GridInput) {
     }).allowed
   );
 
+  /** Masking and unmasking a column on the connection (D20, D21). */
+  const canMask = $derived(
+    can("tables.mask", {
+      role: input().role,
+      guest: input().guest,
+      impersonating: input().impersonating,
+    }).allowed
+  );
+
+  /** Downloading the table: never for a share-link guest (`rows.export`, D22). */
+  const canExport = $derived(
+    can("rows.export", {
+      role: input().role,
+      guest: input().guest,
+      impersonating: input().impersonating,
+    }).allowed
+  );
+
+  // Columns hidden from this view only, from the column menu; nothing is stored.
+  let hidden = $state<string[]>([]);
+  const visibleColumns = $derived(columns.filter((c) => !hidden.includes(c.name)));
+
   /** Selecting cells and copying them: never for a share-link guest (`rows.copy`). */
   const canCopy = $derived(
     can("rows.copy", {
@@ -304,6 +326,26 @@ export function createGridState(input: () => GridInput) {
     },
     get untouched() {
       return untouched;
+    },
+    /** The columns shown: every column but the hidden ones. */
+    get visibleColumns() {
+      return visibleColumns;
+    },
+    get hidden(): readonly string[] {
+      return hidden;
+    },
+    set hidden(next: readonly string[]) {
+      hidden = [...next];
+    },
+    get canMask() {
+      return canMask;
+    },
+    get canExport() {
+      return canExport;
+    },
+    /** `"schema.table"` to its display column, for the column menu and the pickers. */
+    get displayColumn(): string | null {
+      return displayQuery.data?.display_columns[`${ref.schema}.${ref.table}`] ?? null;
     },
     rows,
     presence,

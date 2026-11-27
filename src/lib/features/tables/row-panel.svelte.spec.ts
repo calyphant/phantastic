@@ -1,11 +1,11 @@
 import { toast } from "svelte-sonner";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { gridInput } from "#lib/testing/api/fixtures/grid.ts";
 import { otherHolder, readRows, SCHEMA_EPOCH } from "#lib/testing/api/fixtures/tables.ts";
 import { problem } from "#lib/testing/api/handlers.ts";
-import { serveTable } from "#lib/testing/api/table-server.ts";
+import { serveTable, unmountEditor } from "#lib/testing/api/table-server.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Fixture from "./editor.fixture.svelte";
 
@@ -14,6 +14,7 @@ import Fixture from "./editor.fixture.svelte";
 // a cell with its lock, and the undo toast.
 
 // Toasts live in one module-wide list: a test starts with none left from the one before.
+afterEach(unmountEditor);
 beforeEach(() => {
   toast.dismiss();
 });

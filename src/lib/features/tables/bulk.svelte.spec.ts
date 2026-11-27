@@ -1,17 +1,18 @@
 import { toast } from "svelte-sonner";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { gridInput } from "#lib/testing/api/fixtures/grid.ts";
 import { otherHolder, readRows, SCHEMA_EPOCH } from "#lib/testing/api/fixtures/tables.ts";
 import { problem } from "#lib/testing/api/handlers.ts";
-import { serveTable } from "#lib/testing/api/table-server.ts";
+import { serveTable, unmountEditor } from "#lib/testing/api/table-server.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Fixture from "./editor.fixture.svelte";
 
 // Phase 4 tasks 49 to 53 (D16 to D18): choosing rows, deleting one row and many through their
 // previews, and bulk edit with its per-row preview, for a one-column and a composite key.
 
+afterEach(unmountEditor);
 beforeEach(() => {
   toast.dismiss();
 });

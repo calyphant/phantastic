@@ -344,3 +344,11 @@
     }
   }
 }
+
+/* A share-link guest's table data never reaches paper (Phase 4 D27), even when the page did not
+   get to hide it itself: `useGuestGuard` marks the document while a guest is on a table page. */
+@media print {
+  html[data-print-blocked] [data-print-guarded] {
+    display: none !important;
+  }
+}

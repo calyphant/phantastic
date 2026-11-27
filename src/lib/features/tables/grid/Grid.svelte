@@ -1,5 +1,8 @@
 <script lang="ts">
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
+  import CopyIcon from "@lucide/svelte/icons/copy";
+  import EyeIcon from "@lucide/svelte/icons/eye";
+  import FilterIcon from "@lucide/svelte/icons/filter";
   import GitPullRequestArrowIcon from "@lucide/svelte/icons/git-pull-request-arrow";
   import LockIcon from "@lucide/svelte/icons/lock";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -8,14 +11,15 @@
   import type { Snippet } from "svelte";
   import { isApiError, type ColumnInfo, type PendingSchemaChange } from "#lib/api/index.ts";
   import DataTable from "#lib/components/data-table/DataTable.svelte";
-  import type { ActiveCell, Column, Sort } from "#lib/components/data-table/types.ts";
+  import type { ActiveCell, Column, MenuTarget, Sort } from "#lib/components/data-table/types.ts";
+  import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { rowIdentity } from "#lib/domain/tables/address.ts";
-  import { sortable } from "#lib/domain/tables/grid.ts";
+  import { filterForCell, sortable } from "#lib/domain/tables/grid.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
@@ -24,6 +28,9 @@
   import { blockerMessage } from "../messages.ts";
   import type { WindowRow } from "../rows-window.svelte.ts";
   import Cell from "./Cell.svelte";
+  import ColumnActions from "./ColumnActions.svelte";
+  import ColumnMenu from "./ColumnMenu.svelte";
+  import ColumnMenuItems from "./ColumnMenuItems.svelte";
   import FilterBar from "./FilterBar.svelte";
   import type { GridState } from "./grid-state.svelte.ts";
 
@@ -43,6 +50,7 @@
     height,
     selected,
     onSelectionChange,
+    cellMenu,
   }: {
     grid: GridState;
     workspaceId: string;
@@ -58,13 +66,31 @@
     /** What is being typed into a cell edited in place, for the formula bar to follow. */
     editingText?: (entry: WindowRow, column: string) => string | null;
     /** The data table, to put focus back on its active cell after an edit in a cell. */
-    table?: { focusActive: (move?: "stay" | "down" | "right") => Promise<void> };
+    table?: {
+      focusActive: (move?: "stay" | "down" | "right") => Promise<void>;
+      copy: () => Promise<boolean>;
+    };
     /** A fixed scroll height; by default the grid fills the window below where it starts. */
     height?: string;
     /** The chosen rows, by `rowIdentity`; the selection column shows when a handler is given. */
     selected?: ReadonlySet<string>;
     onSelectionChange?: (keys: Set<string>) => void;
+    /** The editor's items in a cell's right-click menu (edit, NULL, delete), for its row. */
+    cellMenu?: Snippet<[WindowRow, ColumnInfo | null]>;
   } = $props();
+
+  let filterBar = $state<{ startOn: (name: string) => void }>();
+  let columnActions = $state<{
+    setDisplay: (column: ColumnInfo) => Promise<void>;
+    mask: (column: ColumnInfo) => void;
+    unmask: (column: ColumnInfo) => void;
+  }>();
+  const menuProps = {
+    onfilter: (name: string) => filterBar?.startOn(name),
+    ondisplay: (column: ColumnInfo) => void columnActions?.setDisplay(column),
+    onmask: (column: ColumnInfo) => columnActions?.mask(column),
+    onunmask: (column: ColumnInfo) => columnActions?.unmask(column),
+  };
 
   const locale = $derived(getLocale());
   const rows = $derived(grid.rows);
@@ -94,7 +120,7 @@
     });
 
   const columns = $derived<Column<WindowRow>[]>(
-    grid.columns.map((column) => {
+    grid.visibleColumns.map((column) => {
       const masked = grid.sensitive.includes(column.name);
       return {
         id: column.name,
@@ -157,6 +183,48 @@
       ? rowIdentity(entry.lockKey, grid.pkColumns, entry.row)
       : `index:${entry.index}`;
 </script>
+
+{#snippet headerMenu(column: Column<WindowRow>)}
+  {@const info = infoOf.get(column.id)}
+  {#if info}<ColumnMenu {grid} column={info} {...menuProps} />{/if}
+{/snippet}
+
+<!-- The right-click menu (and Shift+F10, the Menu key): on a cell, what can be done with its
+     value, its row and its column; on a header, the column's items; on a row number, the row's. -->
+{#snippet contextMenu(target: MenuTarget<WindowRow>)}
+  {@const info = target.column ? infoOf.get(target.column.id) : undefined}
+  {@const entry = target.row}
+  {#if target.rowIndex === 0 && info}
+    <ColumnMenuItems kind="context" {grid} column={info} {...menuProps} />
+  {:else if entry}
+    {@const masked = info ? grid.sensitive.includes(info.name) : false}
+    {@const filter = info ? filterForCell(info, entry.row[info.name], masked) : null}
+    {#if grid.canCopy && target.block}
+      <ContextMenu.Item onSelect={() => void table?.copy()} data-testid="cell-menu-copy">
+        <CopyIcon aria-hidden="true" />
+        {target.block.rows * target.block.cols > 1
+          ? m.cell_menu_copy_block({ cells: String(target.block.rows * target.block.cols) })
+          : m.cell_menu_copy()}
+        <ContextMenu.Shortcut>Ctrl+C</ContextMenu.Shortcut>
+      </ContextMenu.Item>
+    {/if}
+    {@render cellMenu?.(entry, info ?? null)}
+    {#if filter}
+      <ContextMenu.Item onSelect={() => (grid.filters = [...grid.filters, filter])}>
+        <FilterIcon aria-hidden="true" />{m.cell_menu_filter_value()}
+      </ContextMenu.Item>
+    {/if}
+    {#if info}
+      <ContextMenu.Separator />
+      <ContextMenu.Sub>
+        <ContextMenu.SubTrigger>{m.cell_menu_column()}</ContextMenu.SubTrigger>
+        <ContextMenu.SubContent class="w-56">
+          <ColumnMenuItems kind="context" {grid} column={info} {...menuProps} />
+        </ContextMenu.SubContent>
+      </ContextMenu.Sub>
+    {/if}
+  {/if}
+{/snippet}
 
 {#snippet gridCell(entry: WindowRow, column: Column<WindowRow>)}
   {@const info = infoOf.get(column.id)}
@@ -291,12 +359,23 @@
 
   <div class="flex flex-wrap items-center justify-between gap-2">
     <FilterBar
+      bind:this={filterBar}
       columns={grid.columns}
       sensitive={grid.sensitive}
       filters={grid.filters}
       onchange={(next) => (grid.filters = next)}
     />
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      {#if grid.hidden.length > 0}
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={() => (grid.hidden = [])}
+          data-testid="show-all-columns"
+        >
+          <EyeIcon aria-hidden="true" />{m.column_show_all({ count: String(grid.hidden.length) })}
+        </Button>
+      {/if}
       {@render toolbar?.()}
       <Button variant="outline" size="sm" onclick={() => rows.refresh()}>
         <RefreshCwIcon aria-hidden="true" />{m.grid_refresh()}
@@ -341,6 +420,8 @@
       activeBar={formulaBar}
       {selected}
       {onSelectionChange}
+      {contextMenu}
+      {headerMenu}
       copyable={grid.canCopy}
       bind:this={table}
       rowKey={keyOf}
@@ -354,3 +435,5 @@
     />
   {/if}
 </div>
+
+<ColumnActions bind:this={columnActions} {grid} {workspaceId} />
