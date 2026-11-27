@@ -10,6 +10,7 @@
     type WireRow,
   } from "#lib/api/index.ts";
   import Combobox, { type ComboboxItem } from "#lib/components/combobox/Combobox.svelte";
+  import { likeContains } from "#lib/domain/tables/grid.ts";
   import { createWait } from "#lib/features/workspace/retry-after.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { FieldContext } from "../context.ts";
@@ -78,7 +79,9 @@
         browserClient(workspace(context.workspaceId)),
         ref,
         {
-          filters: text ? [{ column: searchColumn, operator: "ilike", value: `%${text}%` }] : [],
+          filters: text
+            ? [{ column: searchColumn, operator: "ilike", value: likeContains(text) }]
+            : [],
           sort: [{ column: searchColumn, direction: "asc" }],
           limit: LIMIT,
           offset: 0,

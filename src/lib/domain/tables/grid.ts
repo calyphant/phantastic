@@ -170,6 +170,15 @@ export function filterForCell(
   return encoded.ok ? encoded.filter : null;
 }
 
+/**
+ * An `ilike` value that finds `text` anywhere in the column. The server runs `"col"::text ILIKE
+ * $1` with PostgreSQL's default escape, the backslash, so `%`, `_` and `\` the person typed are
+ * escaped: searching `a_b` must not also list `aXb`.
+ */
+export function likeContains(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
 /** Every JSON body is capped at 1 MiB (tables.md, "Request size and row limits"). */
 export const BODY_LIMIT = 1024 * 1024;
 

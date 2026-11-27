@@ -67,6 +67,7 @@ function makeFlow(options: Partial<FlowOptions<AddColumnBody>> = {}) {
       ).data,
     epoch: () => 4,
     access: () => ALLOWED,
+    applyAccess: () => ALLOWED,
     policy: () => policy,
     onSettled,
     ...options,

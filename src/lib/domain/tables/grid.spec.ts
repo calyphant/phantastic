@@ -10,6 +10,7 @@ import {
   BODY_LIMIT,
   encodeFilter,
   filterForCell,
+  likeContains,
   filterOperators,
   fitsBody,
   gridBlocker,
@@ -190,5 +191,14 @@ describe("filterForCell", () => {
     expect(filterForCell(column("ssn", "text"), "••••••", true)).toBeNull();
     expect(filterForCell(column("during", "tstzrange"), "[1,2)", false)).toBeNull();
     expect(filterForCell(column("email", "text", { nullable: false }), null, false)).toBeNull();
+  });
+});
+
+describe("likeContains", () => {
+  it("matches the typed text anywhere, with LIKE's wildcards and escape taken literally", () => {
+    expect(likeContains("ada")).toBe("%ada%");
+    expect(likeContains("a_b")).toBe("%a\\_b%");
+    expect(likeContains("50%")).toBe("%50\\%%");
+    expect(likeContains("c:\\temp")).toBe("%c:\\\\temp%");
   });
 });

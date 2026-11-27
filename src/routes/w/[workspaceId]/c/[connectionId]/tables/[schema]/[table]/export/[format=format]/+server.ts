@@ -52,9 +52,14 @@ export const GET: RequestHandler = async ({ locals, params, url, request, cookie
   } catch {
     away(cookies, grid, "export_failed");
   }
-  if (upstream.status === 401) toLogin(new URL(grid, url));
-  if (upstream.status === 429) away(cookies, grid, "export_rate_limited");
-  if (!upstream.ok || !upstream.body) away(cookies, grid, "export_failed");
+  if (!upstream.ok || !upstream.body) {
+    // A refused export's body is not passed on: cancel it, so the Worker does not hold the
+    // upstream response open until it is collected (C22).
+    await upstream.body?.cancel().catch(() => {});
+    if (upstream.status === 401) toLogin(new URL(grid, url));
+    if (upstream.status === 429) away(cookies, grid, "export_rate_limited");
+    away(cookies, grid, "export_failed");
+  }
 
   // One window of a larger table is named by its rows, 1-based as the menu shows them. The menu
   // knows the table's count, so it says where the last window ends (`to`); the window's own

@@ -1,4 +1,5 @@
 import type { ColumnInfo, RowUpdate } from "#lib/api/index.ts";
+import { writable } from "#lib/domain/values/editor-kind.ts";
 import type { UpdateRecord } from "./save-row.svelte.ts";
 
 // Undo is an ordinary update (Phase 4 D15, tables.md "Undoing an edit"): `data` is what the
@@ -8,13 +9,17 @@ import type { UpdateRecord } from "./save-row.svelte.ts";
 
 export interface UndoPlan {
   update: RowUpdate;
-  /** Columns left as they are: masked (never read), or no longer writable. */
+  /** Columns left as they are: masked (never read), no longer writable, or gone. */
   leftAsIs: string[];
 }
 
 export function undoPlan(record: UpdateRecord, columns: readonly ColumnInfo[]): UndoPlan | null {
-  const writableNow = (name: string) =>
-    columns.find((c) => c.name === name)?.is_updatable !== false;
+  // A column the table no longer has is not writable either: sending it would refuse the whole
+  // undo with `UNKNOWN_COLUMN`, and the columns that can go back would not.
+  const writableNow = (name: string) => {
+    const column = columns.find((c) => c.name === name);
+    return column !== undefined && writable(column, "existing");
+  };
   const data = Object.fromEntries(
     Object.entries(record.replaced).filter(([name]) => writableNow(name))
   );

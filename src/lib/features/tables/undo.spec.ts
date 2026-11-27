@@ -42,4 +42,12 @@ describe("undoPlan (D15)", () => {
       leftAsIs: ["ssn", "age"],
     });
   });
+
+  it("leaves out a column the table no longer has, so the rest is still undone", () => {
+    const dropped = columns.filter((c) => c.name !== "score");
+    expect(undoPlan({ ...record, replaced: { age: 36, score: "2.00" } }, dropped)).toEqual({
+      update: { data: { age: 36 }, row_version: record.written },
+      leftAsIs: ["ssn", "score"],
+    });
+  });
 });

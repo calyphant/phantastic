@@ -190,4 +190,23 @@ describe("the export route", () => {
     expect(isRedirect(refused.thrown) && refused.thrown.location).toBe(GRID);
     expect(refused.cookies.set).toHaveBeenCalledWith("notice", "export_failed", expect.anything());
   });
+
+  it("hands back a refused export's body unread instead of leaving it open", async () => {
+    for (const status of [401, 429, 500]) {
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled = true;
+        },
+      });
+      exportStub.impl = () => Promise.resolve(new Response(body, { status }));
+      try {
+        const { thrown } = await run("?offset=0&limit=10");
+        expect(isRedirect(thrown)).toBe(true);
+        expect(cancelled).toBe(true);
+      } finally {
+        exportStub.impl = null;
+      }
+    }
+  });
 });
