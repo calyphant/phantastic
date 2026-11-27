@@ -41,6 +41,8 @@
     editingText,
     table = $bindable(),
     height,
+    selected,
+    onSelectionChange,
   }: {
     grid: GridState;
     workspaceId: string;
@@ -59,6 +61,9 @@
     table?: { focusActive: (move?: "stay" | "down" | "right") => Promise<void> };
     /** A fixed scroll height; by default the grid fills the window below where it starts. */
     height?: string;
+    /** The chosen rows, by `rowIdentity`; the selection column shows when a handler is given. */
+    selected?: ReadonlySet<string>;
+    onSelectionChange?: (keys: Set<string>) => void;
   } = $props();
 
   const locale = $derived(getLocale());
@@ -334,6 +339,8 @@
       {rowMarker}
       {onCellActivate}
       activeBar={formulaBar}
+      {selected}
+      {onSelectionChange}
       copyable={grid.canCopy}
       bind:this={table}
       rowKey={keyOf}

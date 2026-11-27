@@ -227,6 +227,18 @@ export function createRowsWindow(input: () => WindowInput) {
       if (row === undefined) return undefined;
       return { row, lockKey: page.lock_keys?.[offset] ?? null, index };
     },
+    /** Every row the held pages carry, in order: what a selection can be made from. */
+    loaded(): WindowRow[] {
+      return held.flatMap((page) => {
+        const data = pageData(page);
+        if (!data) return [];
+        return data.rows.map((row, offset) => ({
+          row,
+          lockKey: data.lock_keys?.[offset] ?? null,
+          index: page * PAGE_SIZE + offset,
+        }));
+      });
+    },
     /** Rows matching the shape, `null` until one page has answered. */
     get total() {
       return total;

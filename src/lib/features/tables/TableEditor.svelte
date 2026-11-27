@@ -2,7 +2,10 @@
   import CircleDotIcon from "@lucide/svelte/icons/circle-dot";
   import LockIcon from "@lucide/svelte/icons/lock";
   import PencilIcon from "@lucide/svelte/icons/pencil";
+  import PencilLineIcon from "@lucide/svelte/icons/pencil-line";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import Trash2Icon from "@lucide/svelte/icons/trash-2";
+  import XIcon from "@lucide/svelte/icons/x";
   import type { Snippet } from "svelte";
   import { toast } from "svelte-sonner";
   import { beforeNavigate, goto } from "$app/navigation";
@@ -35,6 +38,11 @@
   import type { WindowRow } from "./rows-window.svelte.ts";
   import { createSaveRow, type SaveOutcome, type UpdateRecord } from "./save-row.svelte.ts";
   import { undoPlan } from "./undo.ts";
+  import BulkDeleteDialog from "./bulk/BulkDeleteDialog.svelte";
+  import BulkEditPanel from "./bulk/BulkEditPanel.svelte";
+  import { bulkLimitMessage } from "./bulk/messages.ts";
+  import DeleteRowDialog from "./delete/DeleteRowDialog.svelte";
+  import { createSelection } from "./selection.svelte.ts";
 
   // The table editor (Phase 4 tasks 40 to 48): the grid with its edit layer, the row lock, the
   // one save path, the row panel and the undo toast. One row is in edit at a time, inline or in
@@ -55,6 +63,7 @@
 
   const host = usePanelHost();
   const layer = createEditLayer();
+  const selection = createSelection();
   const lock = createRowLock(() => ({ workspaceId, ref: grid.ref }));
   const locale = $derived(getLocale());
 
@@ -75,7 +84,10 @@
       table: grid.shape,
     }),
     {
-      onForgetRows: () => layer.forgetAddresses(),
+      onForgetRows: () => {
+        layer.forgetAddresses();
+        selection.clear();
+      },
       onStale: () => grid.markStale(),
       onPinned: (row) => (pinnedRows = [{ row, at: Date.now() }, ...pinnedRows]),
       onWritten: () => grid.rows.refresh(),
@@ -215,6 +227,59 @@
 
   let panelIdentity = $state<string | null>(null);
 
+  // --- Deleting and the bulk actions (tasks 49 to 52) ---------------------------------------
+
+  /** Only a keyed table can be chosen from: every bulk route names rows by their key. */
+  const canSelect = $derived(canWrite && grid.pkColumns.length > 0);
+
+  function chooseRows(keys: Set<string>) {
+    const loaded = new Map(grid.rows.loaded().map((entry) => [identityOf(entry), entry.row]));
+    selection.choose(keys, (identity) => loaded.get(identity));
+  }
+
+  /** How a row is named in a dialog: its display value, or its key when that is masked. */
+  function labelOf(row: WireRow): string {
+    const display = grid.pk?.display_column;
+    if (display && !grid.sensitive.includes(display) && row[display] != null) {
+      return String(row[display]);
+    }
+    return grid.pkColumns.map((c) => String(row[c] ?? "")).join(", ");
+  }
+
+  let deleting = $state<{ row: WireRow; identity: string } | null>(null);
+  let deleteOpen = $state(false);
+
+  function deleteRowOf(row: WireRow, identity: string) {
+    if (!canWrite) return;
+    deleting = { row, identity };
+    deleteOpen = true;
+  }
+
+  function onDeleted() {
+    const gone = deleting;
+    toast.success(m.delete_row_done());
+    if (gone) {
+      selection.remove([gone.identity]);
+      layer.discard(gone.identity);
+      if (panelIdentity === gone.identity) host?.close();
+    }
+    grid.rows.refresh();
+  }
+
+  let bulkDeleteOpen = $state(false);
+
+  function openBulkEdit() {
+    if (!host || selection.size === 0) return;
+    host.open({
+      id: "bulk-edit",
+      title: m.bulk_edit_title({
+        count: new Intl.NumberFormat(locale).format(selection.size),
+        table: grid.ref.table,
+      }),
+      content: bulkPanel,
+    });
+  }
+
   /** The toast after a save, with Undo for one's own update (D15). */
   function announce(outcome: SaveOutcome) {
     if (outcome.kind === "inserted") toast.success(m.row_panel_inserted());
@@ -312,8 +377,26 @@
         const next = layer.create(grid.columns);
         panelIdentity = next.identity;
       }}
+      ondelete={() => {
+        const read = panelIdentity ? layer.draftOf(panelIdentity)?.read : null;
+        if (read && panelIdentity) deleteRowOf(read, panelIdentity);
+      }}
     />
   {/if}
+{/snippet}
+
+{#snippet bulkPanel()}
+  <BulkEditPanel
+    {grid}
+    {workspaceId}
+    rows={selection.rows}
+    {saver}
+    onclose={() => host?.close()}
+    ondone={(updated) => {
+      selection.remove(updated);
+      grid.rows.refresh();
+    }}
+  />
 {/snippet}
 
 {#snippet overlay(entry: WindowRow, column: ColumnInfo)}
@@ -419,8 +502,56 @@
     return typeof value === "string" ? value : null;
   }}
   bind:table
+  selected={canSelect ? selection.keys : undefined}
+  onSelectionChange={canSelect ? chooseRows : undefined}
 >
   {#snippet toolbar()}
+    {#if selection.size > 0}
+      <div
+        class="flex flex-wrap items-center gap-2 rounded-md border bg-surface-subtle px-2 py-1"
+        role="group"
+        aria-label={m.bulk_count({ count: new Intl.NumberFormat(locale).format(selection.size) })}
+        data-testid="selection-bar"
+      >
+        <span class="text-xs font-medium" data-testid="selection-count"
+          >{m.bulk_count({ count: new Intl.NumberFormat(locale).format(selection.size) })}</span
+        >
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={selection.updateLimit !== null}
+          onclick={openBulkEdit}
+          data-testid="bulk-edit-open"
+        >
+          <PencilLineIcon aria-hidden="true" />{m.bulk_edit_action()}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          class="text-destructive hover:text-destructive"
+          disabled={selection.deleteLimit !== null}
+          onclick={() => (bulkDeleteOpen = true)}
+          data-testid="bulk-delete-open"
+        >
+          <Trash2Icon aria-hidden="true" />{m.bulk_delete_open()}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onclick={() => selection.clear()}
+          aria-label={m.bulk_clear()}><XIcon aria-hidden="true" /></Button
+        >
+        {#if selection.deleteLimit || selection.updateLimit}
+          <span class="text-xs text-text-secondary" data-testid="selection-limit">
+            {bulkLimitMessage(
+              "too_many",
+              selection.deleteLimit ? "delete" : "update",
+              selection.size
+            )}
+          </span>
+        {/if}
+      </div>
+    {/if}
     {@render actions?.()}
     {#if canWrite}
       <Button size="sm" onclick={newRow} data-testid="new-row">
@@ -429,6 +560,31 @@
     {/if}
   {/snippet}
 </Grid>
+
+<DeleteRowDialog
+  bind:open={deleteOpen}
+  {grid}
+  {workspaceId}
+  row={deleting?.row ?? null}
+  label={deleting ? labelOf(deleting.row) : ""}
+  ondeleted={onDeleted}
+/>
+
+<BulkDeleteDialog
+  bind:open={bulkDeleteOpen}
+  {grid}
+  {workspaceId}
+  rows={selection.rows.map((entry) => entry.row)}
+  ondeleted={(count) => {
+    toast.success(m.bulk_delete_done({ count: new Intl.NumberFormat(locale).format(count) }));
+    selection.clear();
+    grid.rows.refresh();
+  }}
+  onkeychanged={() => {
+    selection.clear();
+    layer.forgetAddresses();
+  }}
+/>
 
 <ConfirmDialog
   bind:open={

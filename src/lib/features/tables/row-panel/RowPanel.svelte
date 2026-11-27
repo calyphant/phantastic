@@ -38,6 +38,7 @@
     onclose,
     onsaved,
     onanother,
+    ondelete,
   }: {
     grid: GridState;
     layer: EditLayer;
@@ -49,6 +50,8 @@
     onsaved: (outcome: SaveOutcome) => void;
     /** "Save and add another": a new draft in the same panel. */
     onanother: () => void;
+    /** Delete this existing row, through its preview (D16). */
+    ondelete?: () => void;
   } = $props();
 
   const draft = $derived(layer.draftOf(identity));
@@ -271,6 +274,16 @@
         </Button>
       {/if}
       <Button type="button" variant="ghost" onclick={onclose}>{m.row_panel_cancel()}</Button>
+      {#if mode === "existing" && ondelete}
+        <Button
+          type="button"
+          variant="ghost"
+          class="ml-auto text-destructive hover:text-destructive"
+          disabled={blocked}
+          onclick={ondelete}
+          data-testid="row-delete">{m.delete_row_action()}</Button
+        >
+      {/if}
       {#if wait.waiting}
         <span role="status" class="text-xs text-text-secondary"
           >{m.row_panel_wait({ seconds: wait.seconds })}</span
