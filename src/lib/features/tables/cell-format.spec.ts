@@ -13,6 +13,8 @@ describe("formatCell", () => {
     expect(show("integer", "••••••")).toEqual({ kind: "masked" });
     expect(show("integer", "twelve")).toEqual({ kind: "unknown" });
     expect(show("timestamp with time zone", "yesterday")).toEqual({ kind: "unknown" });
+    // A column the row does not carry, as a write's answer can leave one out.
+    expect(show("jsonb", undefined)).toEqual({ kind: "unknown" });
   });
 
   it("shows a bigint past 2^53 exactly, aligned to the end", () => {

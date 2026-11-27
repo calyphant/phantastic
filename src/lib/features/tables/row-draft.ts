@@ -83,10 +83,25 @@ export function toUpdate(
   if (!encoded.ok) return encoded;
   const data = Object.fromEntries(
     Object.entries(encoded.body).filter(
-      ([name, wire]) => sensitive.includes(name) || !same(wire, read[name])
+      ([name, wire]) => sensitive.includes(name) || !unchanged(wire, read[name], specs[name])
     )
   );
   return { ok: true, body: { data, row_version: rowVersionOf(read, sensitive) } };
+}
+
+/**
+ * Whether a field's wire value is the value as read. Some types are sent in another form than
+ * they are read in (a `json` document is read as an object and sent as its text), so the value as
+ * read is also compared after the same decode and encode the field went through: an untouched
+ * document is then never sent as a change.
+ */
+function unchanged(wire: JsonValue, read: unknown, spec: EditorSpec | undefined): boolean {
+  if (same(wire, read)) return true;
+  if (!spec || read === undefined) return false;
+  const decoded = decodeValue(spec.pgType, read as JsonValue);
+  if (typeof decoded === "object" && decoded !== null && !Array.isArray(decoded)) return false;
+  const checked = checkField(spec, decoded as CellInput);
+  return checked.ok && same(wire, checked.wire);
 }
 
 /** The fields of a new row: every column untouched. */

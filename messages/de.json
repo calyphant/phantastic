@@ -2004,5 +2004,6 @@
   "json_problem_bad_number": "Diese Zahl ist kein gültiges JSON.",
   "json_problem_trailing_text": "Nach dem Ende des Dokuments folgt noch Text.",
   "time_input_end_of_day": "Tagesende (24:00:00)",
-  "time_input_end_of_day_value": "24:00:00, das Tagesende"
+  "time_input_end_of_day_value": "24:00:00, das Tagesende",
+  "conflict_column": "Spalte"
 }

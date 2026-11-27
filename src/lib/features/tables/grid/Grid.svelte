@@ -129,12 +129,20 @@
       fitted = `${Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top - BOTTOM_GAP))}px`;
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    // Fitting changes the body's height, which the observer is watching: done in the next frame,
+    // not inside the observer's own callback, so the browser never reports a resize loop.
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+    const observer = new ResizeObserver(later);
     observer.observe(document.body);
-    window.addEventListener("resize", fit);
+    window.addEventListener("resize", later);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("resize", fit);
+      window.removeEventListener("resize", later);
     };
   });
 

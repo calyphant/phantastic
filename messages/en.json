@@ -2004,5 +2004,6 @@
   "json_problem_bad_number": "This number is not valid JSON.",
   "json_problem_trailing_text": "Text follows the end of the document.",
   "time_input_end_of_day": "End of day (24:00:00)",
-  "time_input_end_of_day_value": "24:00:00, the end of the day"
+  "time_input_end_of_day_value": "24:00:00, the end of the day",
+  "conflict_column": "Column"
 }

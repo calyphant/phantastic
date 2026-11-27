@@ -27,6 +27,19 @@ describe("toUpdate (D14)", () => {
     expect(built.ok && "ssn" in built.body.row_version).toBe(false);
   });
 
+  it("does not send a column whose value starts as read but travels in another form", () => {
+    // Every field of an opened row starts from its value as read: a json document read as an
+    // object starts as its text, and a timestamp or numeric in its own text form.
+    const fields = Object.fromEntries(
+      columns.map((c) => [c.name, startValue(c, read, sensitive.includes(c.name))])
+    );
+    const built = toUpdate({ ...fields, age: "37" }, read, sensitive, specs);
+    expect(built.ok && built.body.data).toEqual({ age: 37 });
+    expect(isDirty({ identity: "x", mode: "existing", read, fields }, specs, sensitive)).toBe(
+      false
+    );
+  });
+
   it("leaves an untouched masked column out, and sends a typed one", () => {
     const untouched = toUpdate({ ...blankFields(columns), age: "1" }, read, sensitive, specs);
     expect(untouched.ok && untouched.body.data).toEqual({ age: 1 });

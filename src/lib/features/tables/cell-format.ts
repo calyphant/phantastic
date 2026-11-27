@@ -59,6 +59,9 @@ const arrayText = (value: readonly CellInput[]): string =>
 
 /** The grid's reading of one wire value in a column. */
 export function formatCell(column: ColumnInfo, wire: unknown, context: CellContext): CellDisplay {
+  // A row without the column (a write's answer that left it out, a column added since the read)
+  // has nothing to show; it is never read as a value.
+  if (wire === undefined) return { kind: "unknown" };
   const type = encodingType(column);
   const value = decodeValue(type, wire as never, { sensitive: context.sensitive });
   if (value === MASKED) return { kind: "masked" };

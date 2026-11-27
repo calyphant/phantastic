@@ -41,7 +41,9 @@
     <table class="mt-2 w-full text-left text-xs">
       <thead>
         <tr>
-          <th scope="col" class="py-1 pr-2 font-medium"></th>
+          <th scope="col" class="py-1 pr-2 font-medium"
+            ><span class="sr-only">{m.conflict_column()}</span></th
+          >
           <th scope="col" class="py-1 pr-2 font-medium">{m.conflict_mine()}</th>
           <th scope="col" class="py-1 pr-2 font-medium">{m.conflict_live()}</th>
           <th scope="col" class="py-1"><span class="sr-only">{m.conflict_keep()}</span></th>
