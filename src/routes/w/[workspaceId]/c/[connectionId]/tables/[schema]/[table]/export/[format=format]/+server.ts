@@ -56,11 +56,14 @@ export const GET: RequestHandler = async ({ locals, params, url, request, cookie
   if (upstream.status === 429) away(cookies, grid, "export_rate_limited");
   if (!upstream.ok || !upstream.body) away(cookies, grid, "export_failed");
 
-  // One window of a larger table is named by its rows, 1-based as the menu shows them.
+  // One window of a larger table is named by its rows, 1-based as the menu shows them. The menu
+  // knows the table's count, so it says where the last window ends (`to`); the window's own
+  // bound is used when it does not, or says something outside the window.
   const whole = url.searchParams.get("whole") === "1";
+  const to = wholeNumber(url.searchParams.get("to"), offset + 1, offset + limit) ?? offset + limit;
   const name = whole
     ? `${params.table}.${params.format}`
-    : `${params.table}_${offset + 1}-${offset + limit}.${params.format}`;
+    : `${params.table}_${offset + 1}-${to}.${params.format}`;
   return new Response(upstream.body, {
     status: 200,
     headers: {

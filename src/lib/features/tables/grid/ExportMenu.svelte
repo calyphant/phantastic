@@ -49,7 +49,7 @@
     { format: "json", label: m.export_json },
   ] as const;
 
-  function hrefOf(format: "csv" | "json", offset: number, limit: number) {
+  function hrefOf(format: "csv" | "json", offset: number, limit: number, to: number) {
     const path = pathOf(
       "/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]/export/[format=format]",
       {
@@ -60,8 +60,9 @@
         format,
       }
     );
-    const whole = plan.whole ? "&whole=1" : "";
-    return `${path}?offset=${offset}&limit=${limit}${whole}`;
+    // The server names the file; `to` tells it where the last window really ends.
+    const end = plan.whole ? "&whole=1" : plan.partial ? "" : `&to=${to}`;
+    return `${path}?offset=${offset}&limit=${limit}${end}`;
   }
   const fileOf = (format: string, from: number, to: number) =>
     plan.whole ? `${grid.ref.table}.${format}` : `${grid.ref.table}_${from}-${to}.${format}`;
@@ -89,7 +90,7 @@
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
               <a
                 {...props}
-                href={hrefOf(format, w.offset, w.limit)}
+                href={hrefOf(format, w.offset, w.limit, w.to)}
                 download={fileOf(format, w.from, w.to)}
                 data-testid="export-{format}"
                 ><DownloadIcon aria-hidden="true" />{label()}
@@ -113,7 +114,7 @@
                   <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
                   <a
                     {...props}
-                    href={hrefOf(format, w.offset, w.limit)}
+                    href={hrefOf(format, w.offset, w.limit, w.to)}
                     download={fileOf(format, w.from, w.to)}
                     data-testid="export-{format}-window"
                     >{m.export_rows({ from: numbers.format(w.from), to: numbers.format(w.to) })}</a

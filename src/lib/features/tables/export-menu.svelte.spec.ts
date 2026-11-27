@@ -90,6 +90,7 @@ describe("the export menu (task 59)", () => {
     expect(Object.fromEntries(hrefOf("export-csv-window", 2).searchParams)).toEqual({
       offset: "20000",
       limit: "10000",
+      to: "25000",
     });
     expect(links.elements()[2].getAttribute("download")).toBe("users_20001-25000.csv");
     await expect.element(page.getByTestId("export-windows-note")).toBeVisible();

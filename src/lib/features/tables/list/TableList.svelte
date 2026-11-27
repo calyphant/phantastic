@@ -93,7 +93,7 @@
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
     <a
       href={hrefOf(row.table_name)}
-      class="truncate font-medium text-brand underline-offset-2 hover:underline"
+      class="truncate font-medium text-primary underline-offset-2 hover:underline"
       data-testid="table-link">{row.table_name}</a
     >
   {:else}

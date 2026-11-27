@@ -40,7 +40,9 @@ describe("bulk delete (tasks 49, 51)", () => {
     await mount();
     await choose(1, 2);
     await page.getByTestId("bulk-delete-open").click();
-    await expect.element(page.getByTestId("bulk-delete-count")).toHaveTextContent("2 of the 2");
+    await expect
+      .element(page.getByTestId("bulk-delete-count"))
+      .toHaveTextContent("2 of the 2 selected");
     expect(calls.bulkDeletes[0].body).toEqual({
       base_schema_epoch: SCHEMA_EPOCH,
       base_table_epoch: expect.any(Number),
@@ -58,7 +60,7 @@ describe("bulk delete (tasks 49, 51)", () => {
       confirmed: true,
       confirm_token: "bulk-tok",
     });
-    await expect.element(page.getByText("2 rows deleted")).toBeVisible();
+    await expect.element(page.getByText("Rows deleted: 2")).toBeVisible();
     await expect.element(page.getByTestId("selection-bar")).not.toBeInTheDocument();
   });
 
@@ -221,7 +223,7 @@ describe("bulk edit (tasks 52, 53)", () => {
       confirmed: true,
       confirm_token: "upd-tok",
     });
-    await expect.element(page.getByTestId("bulk-result")).toHaveTextContent("2 rows changed");
+    await expect.element(page.getByTestId("bulk-result")).toHaveTextContent("Rows changed: 2");
     await expect.element(page.getByTestId("selection-bar")).not.toBeInTheDocument();
   });
 

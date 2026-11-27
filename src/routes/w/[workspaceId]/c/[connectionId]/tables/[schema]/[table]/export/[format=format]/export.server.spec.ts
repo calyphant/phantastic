@@ -118,6 +118,23 @@ describe("the export route", () => {
     expect(await response!.text()).toBe("id\n1\n");
   });
 
+  it("names the last window by where the table ends, never past the window", async () => {
+    server.use(
+      handle(
+        op.exportTableCsvApiV1TablesConnectionIdTableNameExportCsvGet,
+        () => new Response("x", { headers: { "content-type": "text/csv" } })
+      )
+    );
+    const last = await run("?offset=20000&limit=10000&to=25000");
+    expect(last.response!.headers.get("content-disposition")).toContain(
+      'filename="users_20001-25000.csv"'
+    );
+    const outside = await run("?offset=0&limit=10&to=99");
+    expect(outside.response!.headers.get("content-disposition")).toContain(
+      'filename="users_1-10.csv"'
+    );
+  });
+
   it("names a whole table by the table alone", async () => {
     server.use(
       handle(

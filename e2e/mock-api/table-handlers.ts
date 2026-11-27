@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type {
   ConnectionResponse,
@@ -61,6 +62,14 @@ const LOCK_TTL_MS = 30_000;
 const IDENT = /^[a-zA-Z0-9_]+$/;
 
 const clone = <T>(value: T): T => structuredClone(value);
+
+/**
+ * A frame's `entity_id`: the server hashes what changed (a table, or a row of it) into 32 hex
+ * digits, and the generated event schemas refuse anything else, so the console drops a frame
+ * whose id is a raw name.
+ */
+const entityOf = (...parts: string[]): string =>
+  createHash("md5").update(JSON.stringify(parts)).digest("hex");
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   HttpResponse.json(body as never, { status, headers });
 
@@ -285,7 +294,7 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
       schema_name: t.schema,
       table_name: t.table,
       workspace_id: t.who.workspaceId,
-      entity_id: t.table,
+      entity_id: entityOf(t.connection.id, t.schema, t.table),
       emitted_at: new Date().toISOString(),
     });
   }
@@ -990,7 +999,7 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
           pk_value: key,
           holder: { ...holder, pk_value: key },
           workspace_id: t.who.workspaceId,
-          entity_id: key,
+          entity_id: entityOf(t.connection.id, t.schema, t.table, key),
           emitted_at: new Date().toISOString(),
         });
         return {
@@ -1048,7 +1057,7 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
           table_name: t.table,
           pk_value: key,
           workspace_id: t.who.workspaceId,
-          entity_id: key,
+          entity_id: entityOf(t.connection.id, t.schema, t.table, key),
           emitted_at: new Date().toISOString(),
         });
         return { released: true };
@@ -1091,7 +1100,7 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
         pk_value: body.pkValue,
         ...(body.release ? {} : { holder: { ...holder, pk_value: body.pkValue } }),
         workspace_id: body.workspaceId,
-        entity_id: body.pkValue,
+        entity_id: entityOf(body.connectionId, schema, body.table, body.pkValue),
         emitted_at: new Date().toISOString(),
       });
       return new HttpResponse(null, { status: 204 });
@@ -1116,7 +1125,7 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
           schema_name: "public",
           table_name: body.table,
           workspace_id: body.workspaceId,
-          entity_id: body.table,
+          entity_id: entityOf(body.connectionId, "public", body.table),
           emitted_at: new Date().toISOString(),
         });
       }
