@@ -1,6 +1,6 @@
 import "../../../routes/layout.css";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { FetchRowsRequest } from "#lib/api/index.ts";
 import { answerRows, gridInput } from "#lib/testing/api/fixtures/grid.ts";
@@ -24,7 +24,8 @@ beforeEach(async () => {
 });
 
 /** The table's whole count (the menu's `limit: 1` read) and the plan's cap. */
-function serve(total: number, cap: number | null) {
+function serve(total: number | (() => number), cap: number | null) {
+  const count = typeof total === "number" ? () => total : total;
   serveTable("users");
   worker.use(
     handle(
@@ -32,7 +33,7 @@ function serve(total: number, cap: number | null) {
       async ({ request }) => {
         const body = (await request.json()) as FetchRowsRequest;
         return body.limit === 1
-          ? { ...answerRows("users", body), total }
+          ? { ...answerRows("users", body), total: count() }
           : answerRows("users", body);
       }
     ),
@@ -106,6 +107,23 @@ describe("the export menu (task 59)", () => {
     await openMenu();
     await expect.element(page.getByTestId("export-partial")).toBeVisible();
     await expect.element(page.getByTestId("export-csv")).toHaveTextContent("Rows 1 to 10,000");
+  });
+
+  it("reads the count again on each opening, so a table grown past the cap gets windows", async () => {
+    let total = 3;
+    serve(() => total, 10);
+    await mount();
+    await openMenu();
+    await expect.element(page.getByTestId("export-csv")).toHaveAttribute("download", "users.csv");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    // Rows were added well inside the count's 30 second cache.
+    total = 25;
+    await openMenu();
+    const links = page.getByTestId("export-csv-window");
+    await expect.element(links.first()).toBeVisible();
+    expect(links.elements()).toHaveLength(3);
+    await expect.element(page.getByTestId("export-csv")).not.toBeInTheDocument();
   });
 
   it("is not there for a share-link guest", async () => {

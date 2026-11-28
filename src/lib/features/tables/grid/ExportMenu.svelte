@@ -15,8 +15,8 @@
   // Export (Phase 4 task 59, D22): CSV or JSON of the whole table, in primary key order, through
   // the console's own server route, which streams the file. One export is at most the plan's
   // `export_max_rows`, so a larger table is offered as windows, each saved as its own file. The
-  // row count and the cap are read when the menu opens; when either is unknown, only the first
-  // window is offered. Filters and sort do not apply, which the menu says.
+  // row count is read on every opening, the cap when the menu first opens; when either is unknown,
+  // only the first window is offered. Filters and sort do not apply, which the menu says.
 
   let { grid, workspaceId }: { grid: GridState; workspaceId: string } = $props();
 
@@ -36,10 +36,14 @@
         }
       ),
     enabled: open,
+    // Each opening reads the count again: one cached from a minute ago can be under the cap while
+    // the table now holds more, and the "whole table" file would stop at the cap.
+    staleTime: 0,
   }));
   const limits = createQuery(() => limitsQuery(workspaceId, open));
 
-  const loading = $derived(total.isPending || limits.isPending);
+  // A count being read again is not offered from the old answer: the links wait for the new one.
+  const loading = $derived(total.isFetching || limits.isPending);
   const plan = $derived(
     exportWindows(total.data?.total ?? null, limits.data?.limits.export_max_rows ?? null)
   );

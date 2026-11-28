@@ -34,9 +34,11 @@ const CONNECTION = { connection: "detail" } as const;
  * keys are `tablesKeys` in `features/tables/keys.ts`. An event missing any of the three
  * refreshes the resource for every table once.
  */
-type TableTarget = { readonly table: "rows" | "locks" };
+type TableTarget = { readonly table: "rows" | "locks" | "total" };
 const TABLE_ROWS: TableTarget = { table: "rows" };
 const TABLE_LOCKS: TableTarget = { table: "locks" };
+/** The table's whole row count, which the export menu splits into windows (D22). */
+const TABLE_TOTAL: TableTarget = { table: "total" };
 
 const BOARD: Target = ["workspace", "board"];
 const CONNECTION_LIST: Target = ["connections", "list"];
@@ -83,7 +85,7 @@ const MAP = {
   row_lock_claimed: [TABLE_LOCKS],
   row_lock_released: [TABLE_LOCKS],
   // Rows were written through the table editor; the frame carries no values (Phase 4 D13).
-  table_rows_changed: [TABLE_ROWS],
+  table_rows_changed: [TABLE_ROWS, TABLE_TOTAL],
   migration_approval_requested: GOVERNANCE,
   migration_approval_approved: GOVERNANCE,
   migration_approval_rejected: GOVERNANCE,
