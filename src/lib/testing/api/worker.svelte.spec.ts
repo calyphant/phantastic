@@ -17,4 +17,11 @@ describe("msw in the browser project", () => {
     const response = await fetch("/api/v1/users/me");
     await expect(response.json()).resolves.toEqual(signedInUser);
   });
+
+  it("answers the fixtures' made-up CDN even after a spec's handlers were dropped", async () => {
+    worker.resetHandlers();
+    const response = await fetch("https://cdn.example.com/avatars/ada.png");
+    expect(response.status).toBe(404);
+    expect(() => assertNoUnhandled()).not.toThrow();
+  });
 });

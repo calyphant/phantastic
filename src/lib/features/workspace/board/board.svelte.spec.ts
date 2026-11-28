@@ -1,4 +1,3 @@
-import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -39,8 +38,6 @@ beforeEach(() => {
   worker.events.on("request:end", onEnd);
   worker.use(
     sessionFresh(),
-    // The fixture roster's avatars: no picture, so the initials show.
-    http.get("https://cdn.example.com/*", () => new HttpResponse(null, { status: 404 })),
     handle(
       op.listConnectionsApiV1ConnectionsGet,
       () =>
