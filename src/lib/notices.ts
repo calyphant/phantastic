@@ -15,6 +15,9 @@ export const NOTICES = {
   connection_create_refused: m.notice_connection_create_refused,
   connection_limit_reached: m.notice_connection_limit_reached,
   connection_deleted: m.notice_connection_deleted,
+  table_not_found: m.notice_table_not_found,
+  export_failed: m.notice_export_failed,
+  export_rate_limited: m.notice_export_rate_limited,
 } as const satisfies Record<string, () => string>;
 
 export type NoticeCode = keyof typeof NOTICES;

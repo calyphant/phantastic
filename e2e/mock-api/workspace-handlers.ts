@@ -11,6 +11,7 @@ import {
   teamLimits,
 } from "#lib/testing/api/fixtures/teams.ts";
 import { dataOf, state } from "./state.ts";
+import { exportCapOf } from "./table-handlers.ts";
 
 // The Phase 2 workspace routes (task 12): roster, invites, share links, settings, audit, support
 // access, API keys and the board's reads, over the fixtures in `src/lib/testing/api/fixtures`.
@@ -592,7 +593,11 @@ export function workspaceHandlers(h: Helpers): HttpHandler[] {
       if (who instanceof Response) return who;
       return {
         ...teamLimits,
-        limits: { ...teamLimits.limits, can_keep_alive: state.canKeepAlive },
+        limits: {
+          ...teamLimits.limits,
+          can_keep_alive: state.canKeepAlive,
+          export_max_rows: exportCapOf(teamLimits.limits.export_max_rows),
+        },
       };
     }),
 

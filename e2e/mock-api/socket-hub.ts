@@ -143,6 +143,16 @@ export function closeAll(workspaceId: string, code: number): number {
   return open.length;
 }
 
+/**
+ * Drop every socket, on `POST /__mock/reset`. A page from the previous test can keep its socket
+ * open past the test's end, and while it is in the hub a test's "the socket is open" wait passes
+ * before its own page has connected, so the frame it emits goes to the old page.
+ */
+export function dropAll(): void {
+  for (const peer of peers) peer.socket.destroy();
+  peers.clear();
+}
+
 /** The open sockets of a workspace and what their browsers sent. */
 export const snapshot = (workspaceId: string) => {
   const open = of(workspaceId);

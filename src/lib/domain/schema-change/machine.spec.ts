@@ -318,6 +318,7 @@ describe("offeredModes", () => {
       preferred: "now",
       reviewRequired: false,
       policyUnknown: false,
+      applyBlocked: null,
     });
   });
 
@@ -327,6 +328,7 @@ describe("offeredModes", () => {
       preferred: "review_required",
       reviewRequired: true,
       policyUnknown: false,
+      applyBlocked: null,
     });
   });
 
@@ -362,10 +364,25 @@ describe("offeredModes", () => {
       preferred: "pending",
       reviewRequired: false,
       policyUnknown: true,
+      applyBlocked: null,
     });
   });
 
   it("offers only the mode the server required", () => {
     expect(offeredModes(preview(), policy, "pending").modes).toEqual(["pending"]);
+  });
+
+  it("drops the modes that run SQL when the connection cannot apply, keeping save for later", () => {
+    const blocker = { code: "read_only_connection" as const, label: "Read-only" };
+    const named = preview({ next_actions: [{ code: "background", label: "Background" }] });
+    expect(offeredModes(named, policy, null, blocker)).toEqual({
+      modes: ["pending"],
+      preferred: "pending",
+      reviewRequired: false,
+      policyUnknown: false,
+      applyBlocked: blocker,
+    });
+    const reviewed = offeredModes(preview({ risk_level: "destructive" }), policy, null, blocker);
+    expect(reviewed.modes).toEqual(["review_required", "pending"]);
   });
 });

@@ -3261,6 +3261,93 @@ export const zConflictSummaryView = z.object({
 });
 
 /**
+ * ConnectionAccess
+ *
+ * What the connected role can do right now, as last observed from the database.
+ */
+export const zConnectionAccess = z.object({
+  can_ddl: z.boolean().nullable(),
+  can_read_stats: z.boolean().nullable(),
+  can_write: z.enum(["yes", "no", "unknown"]),
+  can_write_rows: z.boolean().nullable(),
+  current_role: z.string(),
+  observed_at: z.iso.datetime(),
+  reason: z.enum(["REPLICA", "SESSION_DEFAULT", "NO_WRITE_PRIVILEGES", "UNVERIFIED"]).nullable(),
+  server_read_only: z.boolean().nullable(),
+  source: z.enum(["connect", "refresh", "scan", "write_failure", "gate"]),
+  target_schema: z.string(),
+});
+
+/**
+ * ConnectionAccessChangedData
+ */
+export const zConnectionAccessChangedData = z.object({
+  current: z.enum(["yes", "no"]),
+  detected_by: z.enum(["scheduled_scan", "write_failure", "refresh"]),
+  previous: z.enum(["yes", "no"]),
+  reason: z.enum(["REPLICA", "SESSION_DEFAULT", "NO_WRITE_PRIVILEGES"]).nullable(),
+});
+
+/**
+ * ConnectionAccessChangedEvent
+ */
+export const zConnectionAccessChangedEvent = z.object({
+  actor_id: z.uuid().nullable(),
+  connection_id: z.uuid(),
+  data: zConnectionAccessChangedData,
+  emitted_at: z.iso.datetime(),
+  entity_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  event: z.literal("connection_access_changed").default("connection_access_changed"),
+  event_id: z.uuid(),
+  migration_id: z.uuid().nullable(),
+  type: z.literal("governance_event").default("governance_event"),
+  workspace_id: z.uuid(),
+});
+
+/**
+ * ConnectionAccessChangedNotice
+ */
+export const zConnectionAccessChangedNotice = z.object({
+  connection_id: z.uuid(),
+});
+
+/**
+ * ConnectionAccessChangedNotification
+ */
+export const zConnectionAccessChangedNotification = z.object({
+  attempt_count: z.int().gte(0),
+  channel: z.enum(["in_app", "toast", "email"]),
+  claimed_at: z.iso.datetime().nullable(),
+  connection_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+  dispatch_locked_until: z.iso.datetime().nullable(),
+  dispatch_token: z.uuid().nullable(),
+  event_id: z.uuid().nullable(),
+  id: z.uuid(),
+  last_error: z.string().nullable(),
+  migration_id: z.uuid().nullable(),
+  next_attempt_at: z.iso.datetime(),
+  notification_type: z.literal("connection_access_changed"),
+  payload: zConnectionAccessChangedNotice,
+  recipient_user_id: z.uuid().nullable(),
+  sent_at: z.iso.datetime().nullable(),
+  status: z.enum(["pending", "sent", "failed", "dead_lettered", "cancelled"]),
+  workspace_id: z.uuid(),
+});
+
+/**
+ * ConnectionAccessChangedPayload
+ *
+ * The connected role gained or lost the ability to write, as observed by the scheduled scan.
+ */
+export const zConnectionAccessChangedPayload = z.object({
+  current: z.enum(["yes", "no"]),
+  detected_by: z.enum(["scheduled_scan", "write_failure", "refresh"]),
+  previous: z.enum(["yes", "no"]),
+  reason: z.enum(["REPLICA", "SESSION_DEFAULT", "NO_WRITE_PRIVILEGES"]).nullable(),
+});
+
+/**
  * ConnectionCaBundleResponse
  */
 export const zConnectionCaBundleResponse = z.object({
@@ -3921,12 +4008,106 @@ export const zDriftFinding = z.object({
 });
 
 /**
+ * DriftScanFailingData
+ */
+export const zDriftScanFailingData = z.object({
+  consecutive_failures: z.int().gt(0),
+  error: z.enum([
+    "TIMEOUT",
+    "UNREACHABLE",
+    "TLS_FAILED",
+    "AUTH_FAILED",
+    "BLOCKED_HOST",
+    "NO_URL",
+    "SCAN_FAILED",
+  ]),
+});
+
+/**
+ * DriftScanFailingEvent
+ */
+export const zDriftScanFailingEvent = z.object({
+  actor_id: z.uuid().nullable(),
+  connection_id: z.uuid(),
+  data: zDriftScanFailingData,
+  emitted_at: z.iso.datetime(),
+  entity_id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  event: z.literal("drift_scan_failing").default("drift_scan_failing"),
+  event_id: z.uuid(),
+  migration_id: z.uuid().nullable(),
+  type: z.literal("governance_event").default("governance_event"),
+  workspace_id: z.uuid(),
+});
+
+/**
+ * DriftScanFailingNotice
+ */
+export const zDriftScanFailingNotice = z.object({
+  connection_id: z.uuid(),
+});
+
+/**
+ * DriftScanFailingNotification
+ */
+export const zDriftScanFailingNotification = z.object({
+  attempt_count: z.int().gte(0),
+  channel: z.enum(["in_app", "toast", "email"]),
+  claimed_at: z.iso.datetime().nullable(),
+  connection_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+  dispatch_locked_until: z.iso.datetime().nullable(),
+  dispatch_token: z.uuid().nullable(),
+  event_id: z.uuid().nullable(),
+  id: z.uuid(),
+  last_error: z.string().nullable(),
+  migration_id: z.uuid().nullable(),
+  next_attempt_at: z.iso.datetime(),
+  notification_type: z.literal("drift_scan_failing"),
+  payload: zDriftScanFailingNotice,
+  recipient_user_id: z.uuid().nullable(),
+  sent_at: z.iso.datetime().nullable(),
+  status: z.enum(["pending", "sent", "failed", "dead_lettered", "cancelled"]),
+  workspace_id: z.uuid(),
+});
+
+/**
+ * DriftScanFailingPayload
+ *
+ * The scheduled scan has failed on this connection several attempts in a row.
+ */
+export const zDriftScanFailingPayload = z.object({
+  consecutive_failures: z.int().gte(0),
+  error: z.enum([
+    "TIMEOUT",
+    "UNREACHABLE",
+    "TLS_FAILED",
+    "AUTH_FAILED",
+    "BLOCKED_HOST",
+    "NO_URL",
+    "SCAN_FAILED",
+  ]),
+});
+
+/**
  * DriftStatusResponse
  *
  * Out-of-band schema change state for the connection, from the scheduled drift scan.
  */
 export const zDriftStatusResponse = z.object({
+  consecutive_failures: z.int().gte(0).optional().default(0),
   detected_at: z.iso.datetime().nullish(),
+  last_attempt_at: z.iso.datetime().nullish(),
+  last_error: z
+    .enum([
+      "TIMEOUT",
+      "UNREACHABLE",
+      "TLS_FAILED",
+      "AUTH_FAILED",
+      "BLOCKED_HOST",
+      "NO_URL",
+      "SCAN_FAILED",
+    ])
+    .nullish(),
   last_scan_at: z.iso.datetime().nullish(),
 });
 
@@ -4464,7 +4645,6 @@ export const zExportUserAuditLog = z.object({
       "table_row.insert",
       "table_row.update",
       "table_row.delete",
-      "table_row.undo",
       "query.execute",
       "connection.create",
       "connection.delete",
@@ -4563,7 +4743,6 @@ export const zExportWorkspaceAuditLog = z.object({
       "table_row.insert",
       "table_row.update",
       "table_row.delete",
-      "table_row.undo",
       "query.execute",
       "connection.create",
       "connection.delete",
@@ -4924,6 +5103,9 @@ export const zForbiddenDetail = z.object({
     "IMPORT_SESSION_MISMATCH",
     "RESOURCE_SCOPE_VIOLATION",
     "READ_ONLY_CONNECTION",
+    "ACCESS_UNVERIFIED",
+    "RLS_VIOLATION",
+    "MISSING_GRANT",
     "INSUFFICIENT_PRIVILEGES",
     "API_KEY_SCOPE_INSUFFICIENT",
     "IMPERSONATION_READ_ONLY",
@@ -4962,6 +5144,9 @@ export const zForbiddenErrorResponse = z.object({
     "IMPORT_SESSION_MISMATCH",
     "RESOURCE_SCOPE_VIOLATION",
     "READ_ONLY_CONNECTION",
+    "ACCESS_UNVERIFIED",
+    "RLS_VIOLATION",
+    "MISSING_GRANT",
     "INSUFFICIENT_PRIVILEGES",
     "API_KEY_SCOPE_INSUFFICIENT",
     "IMPERSONATION_READ_ONLY",
@@ -5166,6 +5351,29 @@ export const zForeignKeyInfo = z.object({
   ref_columns: z.array(z.string()),
   ref_schema: z.string().nullable(),
   ref_table: z.string(),
+});
+
+/**
+ * ForeignKeyViolationDetail
+ *
+ * `detail` of a 409 when a foreign key blocks an insert, update or delete.
+ */
+export const zForeignKeyViolationDetail = z.object({
+  code: z.enum(["FK_VIOLATION", "INSERT_FK_VIOLATION", "UPDATE_FK_VIOLATION", "FK_DELETE_BLOCKED"]),
+  column: z.string().nullish(),
+  constraint: z.string(),
+  db_detail: z.string(),
+  message: z.string(),
+});
+
+/**
+ * ForeignKeyViolationResponse
+ */
+export const zForeignKeyViolationResponse = z.object({
+  code: z.enum(["FK_VIOLATION", "INSERT_FK_VIOLATION", "UPDATE_FK_VIOLATION", "FK_DELETE_BLOCKED"]),
+  detail: zForeignKeyViolationDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -6264,7 +6472,9 @@ export const zBulkUpdateResponse = z.object({
 /**
  * LockClaimResponse
  *
- * `redis_available` false means the lock service is down and the claim was not recorded.
+ * A claim this caller now holds. `conflict` is always false here: a row another member
+ * holds is a 409 ROW_LOCKED. `redis_available` false means the lock service is down and
+ * the claim was not recorded.
  */
 export const zLockClaimResponse = z.object({
   conflict: z.boolean(),
@@ -7581,6 +7791,8 @@ export const zNotificationFailureFinding = z.object({
     "failed_apply",
     "promotion_status_changed",
     "external_drift_detected",
+    "connection_access_changed",
+    "drift_scan_failing",
     "migration_series_created",
   ]),
   status: z.enum(["pending", "sent", "failed", "dead_lettered", "cancelled"]),
@@ -9007,7 +9219,7 @@ export const zPrimaryKeyDrift = z.object({
  */
 export const zPrivilegeReportView = z.object({
   can_create_schema: z.boolean(),
-  can_manage_extensions: z.boolean(),
+  can_manage_extensions: z.boolean().nullable(),
   can_read_stats: z.boolean(),
   current_role: z.string(),
   is_read_only: z.boolean(),
@@ -12288,6 +12500,66 @@ export const zRowLockReleasedEvent = z.object({
 });
 
 /**
+ * RowLockedDetail
+ *
+ * `detail` of a 409 when another member holds the row (claim, or a write the lock blocks).
+ */
+export const zRowLockedDetail = z.object({
+  code: z.literal("ROW_LOCKED"),
+  holder: zLockHolder.nullish(),
+  message: z.string(),
+  ttl: z.int().nullish(),
+});
+
+/**
+ * RowLockedResponse
+ */
+export const zRowLockedResponse = z.object({
+  code: z.literal("ROW_LOCKED"),
+  detail: zRowLockedDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
+ * RowRefusalDetail
+ *
+ * `detail` of a 422 that refuses a row write or lookup before any row is touched.
+ */
+export const zRowRefusalDetail = z.object({
+  code: z.enum([
+    "INVALID_DEFAULT",
+    "COLUMN_NOT_WRITABLE",
+    "SENSITIVE_COLUMN_QUERY",
+    "MASKED_VALUE_WRITE",
+    "PK_MISMATCH",
+    "NO_PRIMARY_KEY",
+  ]),
+  column: z.string().nullish(),
+  expected_columns: z.array(z.string()).nullish(),
+  message: z.string(),
+});
+
+/**
+ * RowRefusalResponse
+ *
+ * The envelope of a 422 row refusal: `code` repeats `detail.code`.
+ */
+export const zRowRefusalResponse = z.object({
+  code: z.enum([
+    "INVALID_DEFAULT",
+    "COLUMN_NOT_WRITABLE",
+    "SENSITIVE_COLUMN_QUERY",
+    "MASKED_VALUE_WRITE",
+    "PK_MISMATCH",
+    "NO_PRIMARY_KEY",
+  ]),
+  detail: zRowRefusalDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * RowSort
  */
 export const zRowSort = z.object({
@@ -12301,6 +12573,7 @@ export const zRowSort = z.object({
 export const zFetchRowsRequest = z.object({
   columns: z.array(z.string().regex(/^[a-zA-Z0-9_]+$/)).nullish(),
   filters: z.array(zRowFilter).optional(),
+  include_lock_keys: z.boolean().optional().default(false),
   limit: z.int().gte(1).lte(1000).optional().default(100),
   offset: z.int().gte(0).optional().default(0),
   sort: z.array(zRowSort).optional(),
@@ -12312,6 +12585,7 @@ export const zFetchRowsRequest = z.object({
 export const zRowsPageResponse = z.object({
   columns: z.array(z.string()),
   limit: z.int(),
+  lock_keys: z.array(z.union([z.string(), z.null()])).nullish(),
   offset: z.int(),
   rows: z.array(z.record(z.string(), zJsonValue)),
   total: z.int(),
@@ -12795,7 +13069,7 @@ export const zSensitiveColumnsRequest = z.object({
  */
 export const zSensitiveColumnsSet = z.object({
   connection_id: z.string(),
-  display_column_cleared: z.boolean(),
+  display_column_cleared: z.string().nullable(),
   sensitive_columns: z.array(z.string()),
   table: z.string(),
 });
@@ -12988,6 +13262,8 @@ export const zNotificationOutboxClaimResponse = z.object({
       zFailedApplyNotification,
       zPromotionStatusNotification,
       zExternalDriftNotification,
+      zConnectionAccessChangedNotification,
+      zDriftScanFailingNotification,
       zSeriesCreatedNotification,
       zLegacyNotification,
     ])
@@ -13014,6 +13290,8 @@ export const zNotificationOutboxDispatchResponse = z.object({
       zFailedApplyNotification,
       zPromotionStatusNotification,
       zExternalDriftNotification,
+      zConnectionAccessChangedNotification,
+      zDriftScanFailingNotification,
       zSeriesCreatedNotification,
       zLegacyNotification,
     ])
@@ -13036,6 +13314,8 @@ export const zNotificationOutboxListResponse = z.object({
       zFailedApplyNotification,
       zPromotionStatusNotification,
       zExternalDriftNotification,
+      zConnectionAccessChangedNotification,
+      zDriftScanFailingNotification,
       zSeriesCreatedNotification,
       zLegacyNotification,
     ])
@@ -13890,6 +14170,7 @@ export const zSslAdvisory = z.object({
  * document predates the key.
  */
 export const zConnectionCapabilities = z.object({
+  access: zConnectionAccess.nullable(),
   extensions: z.array(zInstalledExtension),
   has_pg_stat_statements: z.boolean().default(false),
   has_pg_trgm: z.boolean().default(false),
@@ -13958,6 +14239,36 @@ export const zStaleLeaseFinding = z.object({
 export const zFindingBucketStaleLeaseFinding = z.object({
   count: z.int().gte(0),
   items: z.array(zStaleLeaseFinding),
+});
+
+/**
+ * StaleRowConflict
+ */
+export const zStaleRowConflict = z.object({
+  actual: zJsonValue.optional(),
+  column: z.string(),
+  expected: zJsonValue.optional(),
+});
+
+/**
+ * StaleRowDetail
+ *
+ * `detail` of a 409 when the row changed since the `row_version` the caller sent.
+ */
+export const zStaleRowDetail = z.object({
+  code: z.literal("STALE_ROW"),
+  conflicts: z.array(zStaleRowConflict),
+  message: z.string(),
+});
+
+/**
+ * StaleRowResponse
+ */
+export const zStaleRowResponse = z.object({
+  code: z.literal("STALE_ROW"),
+  detail: zStaleRowDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -14718,6 +15029,7 @@ export const zTableExportMeta = z.object({
   connection_id: z.uuid(),
   format: z.enum(["json", "sql", "csv", "sse_stream"]),
   row_limit: z.int(),
+  row_offset: z.int().default(0),
   schema: z.string(),
   table: z.string(),
 });
@@ -14774,7 +15086,7 @@ export const zAccessMatrixResponse = z.object({
  * TableRowAuditEntry
  */
 export const zTableRowAuditEntry = z.object({
-  action: z.enum(["table_row.insert", "table_row.update", "table_row.delete", "table_row.undo"]),
+  action: z.enum(["table_row.insert", "table_row.update", "table_row.delete"]),
   actor_id: z.uuid().nullable(),
   created_at: z.iso.datetime(),
   diff: zRowImageDiff,
@@ -14784,6 +15096,21 @@ export const zTableRowAuditEntry = z.object({
   resource_id: z.string().nullable(),
   resource_type: z.literal("table_row"),
   workspace_id: z.uuid().nullable(),
+});
+
+/**
+ * TableRowsChangedEvent
+ *
+ * One or more rows in a table changed. ``entity_id`` is derived from the table so bursts collapse per table.
+ */
+export const zTableRowsChangedEvent = z.object({
+  connection_id: z.uuid(),
+  emitted_at: z.iso.datetime(),
+  entity_id: z.string().regex(/^[0-9a-f]{32}$/),
+  event: z.literal("table_rows_changed").default("table_rows_changed"),
+  schema_name: z.string().max(255),
+  table_name: z.string().max(255),
+  workspace_id: z.uuid(),
 });
 
 /**
@@ -15117,38 +15444,6 @@ export const zProjectionUncertaintyView = z.object({
   projection_complete: z.boolean(),
   unsupported_sql_fragments: z.array(zUncertainSqlFragmentView).default([]),
   unsupported_sql_present: z.boolean().default(false),
-});
-
-/**
- * UndoRowByKeyRequest
- */
-export const zUndoRowByKeyRequest = z.object({
-  pk: z.record(z.string(), zJsonValue),
-});
-
-/**
- * UndoRowByKeyResponse
- */
-export const zUndoRowByKeyResponse = z.object({
-  pk: z.record(z.string(), zJsonValue),
-  restored_row: z.record(z.string(), zJsonValue),
-  schema: z.string(),
-  skipped_columns: z.array(z.string()),
-  table: z.string(),
-  undone: z.boolean(),
-});
-
-/**
- * UndoRowResponse
- */
-export const zUndoRowResponse = z.object({
-  pk_column: z.string(),
-  pk_value: z.string(),
-  restored_row: z.record(z.string(), zJsonValue),
-  schema: z.string(),
-  skipped_columns: z.array(z.string()),
-  table: z.string(),
-  undone: z.boolean(),
 });
 
 /**
@@ -15668,6 +15963,8 @@ export const zMigrationEventListResponse = z.object({
       zConflictAiExplainedEvent,
       zExternalDriftCapturedEvent,
       zExternalDriftDetectedEvent,
+      zConnectionAccessChangedEvent,
+      zDriftScanFailingEvent,
       zLegacyMigrationEvent,
     ])
   ),
@@ -16695,6 +16992,30 @@ export const zHttpValidationError = z.object({
 });
 
 /**
+ * ValueRefusalDetail
+ *
+ * `detail` of a 400 for a written value or key that does not fit the table.
+ */
+export const zValueRefusalDetail = z.object({
+  code: z.enum(["INVALID_VALUE", "UNKNOWN_COLUMN"]),
+  column: z.string(),
+  expected: z.string().nullish(),
+  message: z.string(),
+});
+
+/**
+ * ValueRefusalResponse
+ *
+ * The envelope of a 400 value refusal: `code` repeats `detail.code`.
+ */
+export const zValueRefusalResponse = z.object({
+  code: z.enum(["INVALID_VALUE", "UNKNOWN_COLUMN"]),
+  detail: zValueRefusalDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * VerificationBody
  */
 export const zVerificationBody = z.object({
@@ -17369,6 +17690,7 @@ export const zWorkspaceEvent = z.discriminatedUnion("event", [
   zDrillProgressEvent,
   zRowLockClaimedEvent,
   zRowLockReleasedEvent,
+  zTableRowsChangedEvent,
   zMigrationApprovalRequestedEvent,
   zMigrationApprovalApprovedEvent,
   zMigrationApprovalRejectedEvent,
@@ -17411,6 +17733,8 @@ export const zWorkspaceEvent = z.discriminatedUnion("event", [
   zMigrationSeriesRebasedEvent,
   zMigrationSeriesDeletedEvent,
   zExternalDriftDetectedEvent,
+  zConnectionAccessChangedEvent,
+  zDriftScanFailingEvent,
   zExternalDriftCapturedEvent,
 ]);
 
@@ -17442,6 +17766,7 @@ export const zWorkspaceServerMessage = z.union([
     zDrillProgressEvent,
     zRowLockClaimedEvent,
     zRowLockReleasedEvent,
+    zTableRowsChangedEvent,
     zMigrationApprovalRequestedEvent,
     zMigrationApprovalApprovedEvent,
     zMigrationApprovalRejectedEvent,
@@ -17484,6 +17809,8 @@ export const zWorkspaceServerMessage = z.union([
     zMigrationSeriesRebasedEvent,
     zMigrationSeriesDeletedEvent,
     zExternalDriftDetectedEvent,
+    zConnectionAccessChangedEvent,
+    zDriftScanFailingEvent,
     zExternalDriftCapturedEvent,
   ]),
   z.discriminatedUnion("type", [zServerPingFrame, zServerPongFrame, zServerErrorFrame]),
@@ -20303,6 +20630,8 @@ export const zCancelMigrationNotificationApiV1MigrationsConnectionIdNotification
     zFailedApplyNotification,
     zPromotionStatusNotification,
     zExternalDriftNotification,
+    zConnectionAccessChangedNotification,
+    zDriftScanFailingNotification,
     zSeriesCreatedNotification,
     zLegacyNotification,
   ]);
@@ -20333,6 +20662,8 @@ export const zDeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotifica
     zFailedApplyNotification,
     zPromotionStatusNotification,
     zExternalDriftNotification,
+    zConnectionAccessChangedNotification,
+    zDriftScanFailingNotification,
     zSeriesCreatedNotification,
     zLegacyNotification,
   ]);
@@ -20363,6 +20694,8 @@ export const zMarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotifica
     zFailedApplyNotification,
     zPromotionStatusNotification,
     zExternalDriftNotification,
+    zConnectionAccessChangedNotification,
+    zDriftScanFailingNotification,
     zSeriesCreatedNotification,
     zLegacyNotification,
   ]);
@@ -20393,6 +20726,8 @@ export const zRetryMigrationNotificationApiV1MigrationsConnectionIdNotifications
     zFailedApplyNotification,
     zPromotionStatusNotification,
     zExternalDriftNotification,
+    zConnectionAccessChangedNotification,
+    zDriftScanFailingNotification,
     zSeriesCreatedNotification,
     zLegacyNotification,
   ]);
@@ -20423,6 +20758,8 @@ export const zMarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificati
     zFailedApplyNotification,
     zPromotionStatusNotification,
     zExternalDriftNotification,
+    zConnectionAccessChangedNotification,
+    zDriftScanFailingNotification,
     zSeriesCreatedNotification,
     zLegacyNotification,
   ]);
@@ -22745,7 +23082,8 @@ export const zExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetQuery = 
     .regex(/^[a-zA-Z0-9_]+$/)
     .optional()
     .default("public"),
-  limit: z.int().lte(500000).optional().default(100000),
+  limit: z.int().gte(1).lte(500000).optional().default(100000),
+  offset: z.int().gte(0).optional().default(0),
 });
 
 /**
@@ -22764,7 +23102,8 @@ export const zExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetQuery 
     .regex(/^[a-zA-Z0-9_]+$/)
     .optional()
     .default("public"),
-  limit: z.int().lte(500000).optional().default(100000),
+  limit: z.int().gte(1).lte(500000).optional().default(100000),
+  offset: z.int().gte(0).optional().default(0),
 });
 
 /**
@@ -23020,31 +23359,6 @@ export const zFetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostQuer
 export const zFetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostResponse =
   zRowsPageResponse;
 
-export const zUndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostBody =
-  zUndoRowByKeyRequest;
-
-export const zUndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostPath = z.object(
-  {
-    connection_id: z.uuid(),
-    table_name: z.string().regex(/^[a-zA-Z0-9_]+$/),
-  }
-);
-
-export const zUndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostQuery =
-  z.object({
-    schema_name: z
-      .string()
-      .regex(/^[a-zA-Z0-9_]+$/)
-      .optional()
-      .default("public"),
-  });
-
-/**
- * Successful Response
- */
-export const zUndoRowUpdateByKeyEndpointApiV1TablesConnectionIdTableNameRowsUndoPostResponse =
-  zUndoRowByKeyResponse;
-
 export const zDeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeletePath = z.object({
   connection_id: z.uuid(),
   table_name: z.string().regex(/^[a-zA-Z0-9_]+$/),
@@ -23189,33 +23503,6 @@ export const zRenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
 export const zRenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutResponse =
   zLockRenewedResponse;
 
-export const zUndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostPath =
-  z.object({
-    connection_id: z.uuid(),
-    table_name: z.string().regex(/^[a-zA-Z0-9_]+$/),
-    pk_value: z.string(),
-  });
-
-export const zUndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostQuery =
-  z.object({
-    schema_name: z
-      .string()
-      .regex(/^[a-zA-Z0-9_]+$/)
-      .optional()
-      .default("public"),
-    pk_column: z
-      .string()
-      .regex(/^[a-zA-Z0-9_]+$/)
-      .optional()
-      .default("id"),
-  });
-
-/**
- * Successful Response
- */
-export const zUndoRowUpdateEndpointApiV1TablesConnectionIdTableNameRowsPkValueUndoPostResponse =
-  zUndoRowResponse;
-
 export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetPath = z.object({
   connection_id: z.uuid(),
   table_name: z.string().regex(/^[a-zA-Z0-9_]+$/),
@@ -23230,7 +23517,7 @@ export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetQuery 
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true}` at the end, or `{error}` if the stream broke.
+ * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.
  */
 export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponse = z.string();
 

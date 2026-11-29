@@ -55,3 +55,39 @@ export function moveCell(key: string, from: Cell, bounds: GridBounds, ctrl: bool
       return null;
   }
 }
+
+/** A block of body cells, corners included, with `top <= bottom` and `left <= right`. */
+export interface CellRange {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** The block two corners span, whichever way the person dragged. */
+export function rangeOf(a: Cell, b: Cell): CellRange {
+  return {
+    top: Math.min(a.row, b.row),
+    bottom: Math.max(a.row, b.row),
+    left: Math.min(a.col, b.col),
+    right: Math.max(a.col, b.col),
+  };
+}
+
+export const inRange = (range: CellRange | null, row: number, col: number) =>
+  range !== null &&
+  row >= range.top &&
+  row <= range.bottom &&
+  col >= range.left &&
+  col <= range.right;
+
+/**
+ * One value as a TSV field, the way spreadsheets paste it: a field holding a tab, a line break or
+ * a quote is quoted, with its quotes doubled.
+ */
+export function tsvField(text: string): string {
+  return /[\t\n\r"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+export const toTsv = (lines: readonly (readonly string[])[]) =>
+  lines.map((line) => line.map(tsvField).join("\t")).join("\n");

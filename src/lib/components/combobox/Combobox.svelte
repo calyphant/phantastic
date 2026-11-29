@@ -2,6 +2,10 @@
   export interface ComboboxItem {
     value: string;
     label: string;
+    /** Shown but not choosable, with `hint` saying why. */
+    disabled?: boolean;
+    /** A second line under the label, such as the reason an item cannot be chosen. */
+    hint?: string;
   }
 </script>
 
@@ -20,6 +24,7 @@
     placeholder,
     label,
     onSearch,
+    onValueChange,
     id,
     disabled = false,
     class: className,
@@ -35,6 +40,8 @@
      * as already filtered. Without it the list filters the given items itself.
      */
     onSearch?: (query: string) => void;
+    /** Called with the chosen value, after `value` is set. */
+    onValueChange?: (value: string) => void;
     id?: string;
     disabled?: boolean;
     class?: string;
@@ -47,6 +54,7 @@
     value = next;
     // bits-ui returns focus to the trigger when the popover closes.
     open = false;
+    onValueChange?.(next);
   }
 </script>
 
@@ -87,13 +95,21 @@
             <Command.Item
               value={item.value}
               keywords={[item.label]}
+              disabled={item.disabled}
               onSelect={() => choose(item.value)}
             >
               <CheckIcon
                 aria-hidden="true"
                 class={cn(item.value !== value && "text-transparent")}
               />
-              {item.label}
+              {#if item.hint}
+                <span class="flex min-w-0 flex-col">
+                  <span class="truncate">{item.label}</span>
+                  <span class="text-xs text-text-secondary">{item.hint}</span>
+                </span>
+              {:else}
+                {item.label}
+              {/if}
             </Command.Item>
           {/each}
         </Command.Group>

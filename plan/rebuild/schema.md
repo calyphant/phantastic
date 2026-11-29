@@ -62,13 +62,13 @@ draft -> previewing -> previewed -> submitting -> applied | pending | needs_conf
 | `requires_confirmation`, with the token in the `CONFIRMATION_CHALLENGE` warning | Confirmation step: the SQL and risk again, the confirmation text from the response, a typed confirmation for destructive and security-decreasing changes; resend the same body with `confirmed: true` and the token. The token lasts `expires_in_seconds` from when the answer arrived; past that, preview again |
 | `STALE_SCHEMA` (409 or `code`)                                                  | Refetch the epoch and the object, show what changed, return to preview                                                                                                                                                                                                                                           |
 | `status: "refresh-needed"`                                                      | Same as `STALE_SCHEMA`: refetch the epoch and the object, then preview again                                                                                                                                                                                                                                     |
-| `READ_ONLY_CONNECTION` (403)                                                    | Show `hint`, `current_role` and `missing_privileges`; disable further edits on this connection                                                                                                                                                                                                                   |
+| `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED` (403)                             | Show `hint`, `current_role` and `missing_privileges`; offer only Save for later on this connection (`ACCESS_UNVERIFIED` is retryable after a refresh)                                                                                                                                                            |
 | `MIGRATION_REGISTRATION_REQUIRED`                                               | Resubmit with an explicit `apply_mode`, `pending` by default, after telling the user it will be saved as a pending migration                                                                                                                                                                                     |
 | `ENUM_VALUE_DROP_UNSUPPORTED`                                                   | Explain that enum values cannot be dropped; suggest a replacement migration                                                                                                                                                                                                                                      |
 | `status: "blocked"` or `"failed"` with `error`                                  | Show `message` and `error`; keep the draft for editing                                                                                                                                                                                                                                                           |
 | 422 field errors                                                                | On the fields named                                                                                                                                                                                                                                                                                              |
 
-6. **Rules**: editing the draft after a preview discards the preview and any token. SQL is never rewritten silently. SQL the backend could not classify is shown as risky. The panel is disabled for viewers, share-link guests and read-only connections, before any request (the backend refuses even dry runs from them).
+6. **Rules**: editing the draft after a preview discards the preview and any token. SQL is never rewritten silently. SQL the backend could not classify is shown as risky. The panel is disabled for viewers and share-link guests before any request, and while the connection's write access is unverified (the backend refuses even dry runs then). On a read-only connection, or one whose role cannot create objects in the schema (`can_ddl: false`), the preview runs and the change can be saved for later or for review, but Apply now and Background are not offered (`schema.apply`, migrations.md 2026-11-25).
 
 ## Editors
 
@@ -98,11 +98,12 @@ Every editor change registers a migration, so `auto-migrate` only catches change
 
 ## Roles
 
-| Action                                                                     | Minimum                                       |
-| -------------------------------------------------------------------------- | --------------------------------------------- |
-| Read structure, diagram, access, compare results, export                   | viewer, and share-link guests for reads       |
-| Preview or make any structural change, compare, save a diff as a migration | editor, on a connection that is not read-only |
-| Masked columns, display column                                             | admin                                         |
+| Action                                                                                            | Minimum                                                                                                   |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Read structure, diagram, access, compare results, export                                          | viewer, and share-link guests for reads                                                                   |
+| Preview a structural change, save it for later or for review, compare, save a diff as a migration | editor, on a connection whose write access is verified (`capabilities.access.can_write` is not `unknown`) |
+| Apply a structural change now or in the background                                                | editor, on a connection with `can_write: yes` and `can_ddl: true`                                         |
+| Masked columns, display column                                                                    | admin                                                                                                     |
 
 ## Backend answers
 

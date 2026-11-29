@@ -24,8 +24,19 @@ export interface ActionRule {
   write: boolean;
   /** A share-link guest may do it (reads only; the backend refuses guests every write). */
   guest?: true;
-  /** Needs a connection whose database role can write (`privileges.is_read_only === false`). */
+  /** Needs a connection whose role can write (`capabilities.access.can_write === "yes"`). */
   writableConnection?: true;
+  /**
+   * Also needs `CREATE` on the default schema (`capabilities.access.can_ddl === true`): schema
+   * changes, migration apply, rollback and rewind, and restore (connections.md, "capabilities.access").
+   */
+  ddl?: true;
+  /**
+   * Needs the connection's write access to be known, not `yes`: a schema-change preview runs as
+   * the role and rolls back, and one registered for later is allowed on a read-only connection,
+   * but both are refused while access is unverified (schema-editor.md, "Connection privilege").
+   */
+  verifiedAccess?: true;
   /** Refused while the connection is `baseline_required`: migration operations are blocked. */
   baseline?: true;
   /** Consumes this plan limit; refused once the caller reports it reached. */
@@ -89,19 +100,31 @@ export const ACTIONS = {
 
   // plan/rebuild/schema.md, "Roles"
   "schema.read": read("viewer", { guest: true }),
-  "schema.change": write("editor", { writableConnection: true, baseline: true }),
-  "schema.security": write("admin", { writableConnection: true }),
+  // Preview and register (pending, review_required) on any verified connection; applying now or in
+  // the background is `schema.apply`, which the flow uses to choose the modes it offers.
+  "schema.change": write("editor", { verifiedAccess: true, baseline: true }),
+  "schema.apply": write("editor", { writableConnection: true, ddl: true, baseline: true }),
+  "schema.security": write("admin", { writableConnection: true, ddl: true }),
 
   // plan/rebuild/spreadsheet.md, "Cannot write" (role viewer, guest or READ_ONLY_CONNECTION)
   "rows.read": read("viewer", { guest: true }),
   "rows.write": write("editor", { writableConnection: true }),
+  // An export moves up to the plan's cap of rows into a file, so guests are refused (tables.md).
+  "rows.export": read("viewer"),
+  // Selecting cells and copying them takes values out of the console too, so a share-link guest
+  // may look at rows but not copy them (the same rule as export and print).
+  "rows.copy": read("viewer"),
+  // Stored on the connection, not in the database, so a read-only connection does not block
+  // them (Phase 4 D20).
+  "tables.display_column": write("admin"),
+  "tables.mask": write("admin"),
 
   // plan/rebuild/migrations.md, "Roles"
   "migration.read": read("viewer"),
   "migration.create": write("editor", { baseline: true }),
-  "migration.apply": write("editor", { writableConnection: true, baseline: true }),
+  "migration.apply": write("editor", { writableConnection: true, ddl: true, baseline: true }),
   "migration.comment": write("editor"),
-  "migration.admin": write("admin", { writableConnection: true, baseline: true }),
+  "migration.admin": write("admin", { writableConnection: true, ddl: true, baseline: true }),
   "migration.governance": write("owner"),
 
   // plan/rebuild/query-and-ai.md, "Roles" and the query rules (writes: owner, admin, editor)
@@ -122,8 +145,8 @@ export const ACTIONS = {
   "backups.create": write("editor", { limit: "backups" }),
   "backups.admin": write("admin"),
   "restore.read": read("editor"),
-  "restore.run": write("editor", { writableConnection: true }),
-  "restore.rewind": write("admin", { writableConnection: true }),
+  "restore.run": write("editor", { writableConnection: true, ddl: true }),
+  "restore.rewind": write("admin", { writableConnection: true, ddl: true }),
 
   // plan/rebuild/monitoring.md (execute needs editor on a writable connection)
   "monitoring.read": read("viewer"),

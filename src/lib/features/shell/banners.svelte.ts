@@ -13,6 +13,7 @@ export const BANNER_ORDER = [
   "staff_support_session",
   "workspace_support_access",
   "read_only_connection",
+  "access_unverified",
   "baseline_required",
   "drift_detected",
   "pending_changes",

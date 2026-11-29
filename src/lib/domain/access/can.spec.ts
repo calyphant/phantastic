@@ -3,6 +3,8 @@ import {
   baselineRequiredConnection,
   readOnlyConnection,
   readWriteConnection,
+  rowsOnlyConnection,
+  unverifiedConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { ACTIONS, ROLE_RANK, rolesBelow, type Action, type ActionRule } from "./actions.ts";
@@ -11,6 +13,8 @@ import { can, connectionAccess, type AccessContext } from "./can.ts";
 const writable = connectionAccess(readWriteConnection);
 const readOnly = connectionAccess(readOnlyConnection);
 const baseline = connectionAccess(baselineRequiredConnection);
+const unverified = connectionAccess(unverifiedConnection);
+const rowsOnly = connectionAccess(rowsOnlyConnection);
 
 const actions = Object.entries(ACTIONS) as [Action, ActionRule][];
 const roles = Object.keys(workspaces) as (keyof typeof workspaces)[];
@@ -69,6 +73,13 @@ describe("can, by role", () => {
     ["workspace.api_keys", "viewer", "allowed"],
     ["support_access.manage", "editor", "hidden:role_required"],
     ["support_access.manage", "admin", "allowed"],
+    ["rows.export", "viewer", "allowed"],
+    ["rows.copy", "viewer", "allowed"],
+    ["tables.display_column", "editor", "hidden:role_required"],
+    ["tables.display_column", "admin", "allowed"],
+    ["tables.mask", "editor", "hidden:role_required"],
+    ["tables.mask", "admin", "allowed"],
+    ["tables.mask", "owner", "allowed"],
   ] as const)("%s as %s: %s", (action, role, expected) => {
     expect(codeOf(action, as(role))).toBe(expected);
   });
@@ -115,35 +126,111 @@ describe("can, connection state", () => {
 
   it.each(actions)("no connection known: %s", (action, rule) => {
     expect(codeOf(action, as("owner", { connection: undefined }))).toBe(
-      rule.writableConnection || rule.baseline ? "disabled:connection_unknown" : "allowed"
+      rule.writableConnection || rule.verifiedAccess || rule.baseline
+        ? "disabled:connection_unknown"
+        : "allowed"
     );
   });
 
-  it("treats a connection without a privilege report as read-only", () => {
-    const unreported = connectionAccess({
-      ...readWriteConnection,
-      capabilities: { ...readWriteConnection.capabilities, privileges: null },
-    });
-    expect(unreported.readOnly).toBe(true);
-    expect(codeOf("rows.write", as("owner", { connection: unreported }))).toBe(
+  it.each(actions)("unverified write access: %s", (action, rule) => {
+    expect(codeOf(action, as("owner", { connection: unverified }))).toBe(
+      rule.writableConnection || rule.verifiedAccess ? "disabled:access_unverified" : "allowed"
+    );
+  });
+
+  it.each(actions)("rows but no CREATE on the schema: %s", (action, rule) => {
+    expect(codeOf(action, as("owner", { connection: rowsOnly }))).toBe(
+      rule.ddl ? "disabled:read_only_connection" : "allowed"
+    );
+  });
+
+  it("lets a schema change be previewed and saved for later on a read-only connection", () => {
+    expect(codeOf("schema.change", as("editor", { connection: readOnly }))).toBe("allowed");
+    expect(codeOf("schema.apply", as("editor", { connection: readOnly }))).toBe(
       "disabled:read_only_connection"
     );
   });
 
-  it("treats a connection the API sent without capabilities as read-only (task 94)", () => {
+  it("says why a read-only connection cannot write", () => {
+    const access = can("rows.write", as("owner", { connection: readOnly }));
+    expect(access.allowed ? null : access.blocker.message).toMatch(/standby/);
+  });
+
+  it("reads a connection stored before `access` from its privilege report, with DDL unverified", () => {
+    const legacy = connectionAccess({
+      ...readWriteConnection,
+      capabilities: { ...readWriteConnection.capabilities, access: null },
+    });
+    expect(legacy).toMatchObject({ write: "yes", ddl: null });
+    expect(codeOf("rows.write", as("owner", { connection: legacy }))).toBe("allowed");
+    expect(codeOf("schema.apply", as("owner", { connection: legacy }))).toBe(
+      "disabled:access_unverified"
+    );
+  });
+
+  it("treats a connection with neither `access` nor a privilege report as unverified", () => {
+    const unreported = connectionAccess({
+      ...readWriteConnection,
+      capabilities: { ...readWriteConnection.capabilities, access: null, privileges: null },
+    });
+    expect(unreported.write).toBe("unknown");
+    expect(codeOf("rows.write", as("owner", { connection: unreported }))).toBe(
+      "disabled:access_unverified"
+    );
+  });
+
+  it("treats a connection the API sent without capabilities as unverified (task 94)", () => {
     // The schema says `capabilities` is always there; a response that breaks that still fails closed.
     const { capabilities: _dropped, ...rest } = readWriteConnection;
     void _dropped;
-    const bare = connectionAccess(rest as unknown as typeof readWriteConnection);
-    expect(bare.readOnly).toBe(true);
+    const bare = connectionAccess(rest);
+    expect(bare.write).toBe("unknown");
     expect(codeOf("rows.write", as("owner", { connection: bare }))).toBe(
-      "disabled:read_only_connection"
+      "disabled:access_unverified"
     );
   });
 
-  it("fails closed on a context whose read-only flag is unknown", () => {
-    const ctx = as("owner", { connection: { readOnly: undefined, lifecycle: "ready" } });
+  it("fails closed on a context whose write state is unknown", () => {
+    const ctx = as("owner", {
+      connection: { write: undefined, reason: null, ddl: null, lifecycle: "ready" },
+    });
     expect(codeOf("rows.write", ctx)).toBe("disabled:connection_unknown");
+  });
+
+  it("refuses a write state this build does not know, rather than reading it as writable", () => {
+    const ctx = as("owner", {
+      connection: {
+        write: "partial" as unknown as "yes",
+        reason: null,
+        ddl: true,
+        lifecycle: "ready",
+      },
+    });
+    expect(codeOf("rows.write", ctx)).toBe("disabled:read_only_connection");
+    expect(codeOf("schema.change", ctx)).toBe("allowed");
+  });
+});
+
+describe("Phase 4 table actions (D20, D22)", () => {
+  it("refuses a guest an export, though a guest may read rows", () => {
+    expect(codeOf("rows.read", as(null, { guest: true }))).toBe("allowed");
+    expect(codeOf("rows.export", as(null, { guest: true }))).toBe("hidden:guest");
+    expect(codeOf("rows.copy", as(null, { guest: true }))).toBe("hidden:guest");
+  });
+
+  it("lets an admin set the display column and masking on a read-only connection", () => {
+    for (const action of ["tables.display_column", "tables.mask"] as const) {
+      expect(codeOf(action, as("admin", { connection: readOnly }))).toBe("allowed");
+      expect(codeOf(action, as("admin", { connection: unverified }))).toBe("allowed");
+    }
+    expect(codeOf("rows.export", as("viewer", { connection: readOnly }))).toBe("allowed");
+  });
+
+  it("refuses both while impersonating, since they write to the connection", () => {
+    expect(codeOf("tables.mask", as("owner", { impersonating: true }))).toBe(
+      "disabled:impersonation_read_only"
+    );
+    expect(codeOf("rows.export", as("owner", { impersonating: true }))).toBe("allowed");
   });
 });
 

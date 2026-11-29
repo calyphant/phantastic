@@ -26,7 +26,7 @@ All routes require `Authorization: Bearer <access_token>`.
 Every mutating endpoint (any endpoint whose operation is not a pure read) enforces two independent checks, in this order, **regardless of `dry_run`**:
 
 1. **Actor authorization.** The calling principal must hold workspace role `owner`, `admin`, or `editor`. Share-link guests are always rejected. This check runs even when `dry_run=true` — a preview still executes real DDL against the live connection inside a rolled-back transaction, so a `dry_run=true` request from a `viewer`-role member or a share-link guest is rejected with `403` before that DDL runs, not silently allowed through. Read-only introspection endpoints (`GET` routes under this domain) are not gated by this check and remain open to any workspace member.
-2. **Connection privilege.** `Connection.capabilities.privileges.is_read_only` is checked before opening a database connection. Read-only connections receive HTTP 403 with a structured error containing `code`, `hint`, `current_role`, and `missing_privileges`. This check only applies when the request would actually write (`dry_run=false`).
+2. **Connection privilege.** `Connection.capabilities.access.can_write` is checked before opening a database connection (see [Connections](./connections.md#capabilitiesaccess)). A connection that cannot write, or whose role can change rows but cannot create objects in the connection's schema (`access.can_ddl` is `false`), receives HTTP 403 `READ_ONLY_CONNECTION`, and one whose write access has not been verified yet receives `ACCESS_UNVERIFIED`, each with a structured error containing `code`, `hint`, `current_role`, and `missing_privileges`. This check only applies when the request would actually write (`dry_run=false`). A dry run still executes the DDL as the connection's role and rolls back, so when that role is not known (the access check never completed) it is refused with `ACCESS_UNVERIFIED` too.
 
 ### Migration Registration and Confirmation
 
@@ -157,6 +157,7 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below editor. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `READ_ONLY_CONNECTION` | 403 | Connection role lacks write privileges. |
+| `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retryable. |
 | `MIGRATION_REGISTRATION_REQUIRED` | 409 | Direct mutation blocked; must route through migration registry. |
 | `STALE_SCHEMA` | 409 | Client schema epoch is stale relative to the server epoch. |
 | `ENUM_VALUE_DROP_UNSUPPORTED` | 409 | PostgreSQL does not support safe enum value removal. |
@@ -1804,6 +1805,7 @@ Returns `SqlPreviewResponse`.
 | Code | When |
 | --- | --- |
 | `READ_ONLY_CONNECTION` | Connection role lacks write privileges. |
+| `ACCESS_UNVERIFIED` | Write access has not been verified yet. Retryable. |
 | `MIGRATION_REGISTRATION_REQUIRED` | Direct mutation blocked. |
 
 ---

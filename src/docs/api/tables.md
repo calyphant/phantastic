@@ -2,9 +2,9 @@
 
 ## Overview
 
-The tables domain is the spreadsheet-style data editor for live PostgreSQL databases. It exposes paginated reads, single and bulk row mutations with optimistic concurrency, two-phase confirmation gates on destructive operations, server-sent event streaming, chunked data import with tier metering, streaming CSV/JSON export with tier-based row caps, row-level editing presence via Redis, visual schema mutations through the migration registry, single-level undo via audit log snapshots, and sensitive column masking.
+The tables domain is the spreadsheet-style data editor for live PostgreSQL databases. It exposes paginated reads, single and bulk row mutations with optimistic concurrency, two-phase confirmation gates on destructive operations, server-sent event streaming, chunked data import with tier metering, streaming CSV/JSON export with tier-based row caps, row-level editing presence via Redis, visual schema mutations through the migration registry, and sensitive column masking.
 
-Every response that carries row values masks columns marked sensitive on the connection with `••••••`. This includes reads, streams, exports, and the rows returned by insert, update, delete (preview and executed), bulk update preview, and undo. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited.
+Every response that carries row values masks columns marked sensitive on the connection with `••••••`. This includes reads, streams, exports, and the rows returned by insert, update, delete (preview and executed), and bulk update preview. All write operations are audited. All destructive operations require explicit confirmation. All endpoints are rate-limited. Committed row writes (insert, update, confirmed delete/bulk-delete/bulk-update affecting at least one row, and `import/chunk`) also emit a best-effort `table_rows_changed` WebSocket event on the workspace channel (see [sse-pubsub-websocket.md](./sse-pubsub-websocket.md)); dry-run previews, zero-row no-ops, and raw SQL in the query runner do not emit it.
 
 ### Base URL
 
@@ -29,14 +29,28 @@ Table names, schema names, column names, and PK column names must match `^[a-zA-
 
 ### Permission Guard
 
-Every row-mutating endpoint (insert, update, delete, bulk delete, bulk update, undo, claim/renew row lock, import init, import chunk, and the `import/schema/*` shortcuts) enforces two checks before touching data, in this order:
+Every row-mutating endpoint (insert, update, delete, bulk delete, bulk update, claim/renew row lock, import init, import chunk, and the `import/schema/*` shortcuts) enforces two checks before touching data, in this order:
 
 1. **Actor authorization.** The calling principal must hold workspace role `owner`, `admin`, or `editor`. Share-link guests and `viewer`-role members are rejected with `403`. This applies uniformly regardless of any preview/dry-run flag the specific endpoint supports.
-2. **Connection write privilege.** If the connection's stored capabilities mark it `is_read_only`, the request is rejected with `403` and `code: "READ_ONLY_CONNECTION"` — a connection you can't write to through the schema editor can't be written to through the row editor either.
+2. **Connection write privilege.** The connection's stored `capabilities.access.can_write` (see [Connections](./connections.md#capabilitiesaccess)) must be `yes`. `no` is refused with `403 READ_ONLY_CONNECTION`, and `unknown` (the access check has not completed) with `403 ACCESS_UNVERIFIED`, which is retryable. A missing or inactive connection is `404`. Row writes need only `can_write: yes`; schema changes registered from this editor are also checked for `CREATE` on the schema when they apply (see [Schema editor](./schema-editor.md)).
 
-**Sensitive columns** (set with `PUT /{connection_id}/sensitive-columns`) are masked on every read and cannot shape a result either: a `rows/query` filter or sort on one, or a sensitive column used to identify rows (`pk_column` on the path, bulk-delete and bulk-update routes, or a key in a body `pk`), returns 422 `SENSITIVE_COLUMN_QUERY` before the target database is read. This also applies when the sensitive column is the table's real primary key: such rows can be read (masked) but not edited, deleted or undone through the row editor.
+If the stored state allowed the write but the database still refuses it, the response is a coded `403` too: `MISSING_GRANT` (the role lacks a grant on that table), `RLS_VIOLATION` (a row-level security policy rejected the row) or `READ_ONLY_CONNECTION` (the session is read-only). The connection's access is then re-checked, at most once a minute.
 
-Read-only endpoints (row fetch, stream, export, list locks) are not gated by either check and remain open to any workspace member. `DELETE .../rows/{pk_value}/lock` and `DELETE .../rows/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
+**Sensitive columns** (set with `PUT /{connection_id}/sensitive-columns`) are masked on every read and cannot shape a result either: a `rows/query` filter or sort on one, or a sensitive column used to identify rows (`pk_column` on the path, bulk-delete and bulk-update routes, or a key in a body `pk`), returns 422 `SENSITIVE_COLUMN_QUERY` before the target database is read. This also applies when the sensitive column is the table's real primary key: such rows can be read (masked) but not edited or deleted through the row editor.
+
+Read-only endpoints (row fetch, stream, list locks) are not gated by either check and remain open to any workspace member. The two export routes are the exception: they refuse share-link guests with `403` `INSUFFICIENT_ROLE`, since an export moves up to the tier cap of rows into a file. `DELETE .../rows/{pk_value}/lock` and `DELETE .../rows/lock` (release your own lock) and `POST /import/complete` (free the import concurrency slot) are also ungated, since they only ever affect state the calling user themself created.
+
+#### Guest UI Restrictions (Export & Print Blocking)
+
+When a session is authenticated with a share-link `guest_session_token`, the frontend must enforce matching read-only viewing boundaries on table pages:
+
+- **Exports:** Hide/disable CSV and JSON export actions (`GET .../export/csv` and `GET .../export/json` always return `403` `INSUFFICIENT_ROLE` for guests).
+- **Printing & print shortcuts:**
+  - Hide/disable any Print buttons or table-export/print menu items.
+  - Intercept print keyboard shortcuts on `keydown` (`Ctrl+P` / `Cmd+P` and `Ctrl+Shift+P` / `Cmd+Shift+P`) with `preventDefault()` and `stopPropagation()`.
+  - Override/guard `window.print()` to a no-op (and react to `beforeprint` if triggered) during guest sessions.
+  - Apply `@media print` CSS rules that hide all table/data-grid contents and render a restricted notice when printed.
+  - *Platform limitation:* Web JS/CSS cannot block OS-level screenshots or browser-chrome native print menus that bypass page key listeners, though `@media print` ensures page printouts omit table data.
 
 ### Error Codes
 
@@ -45,11 +59,21 @@ Every error response is the standard envelope `{"error": message, "code": code, 
 | Code | HTTP | When |
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below the route's minimum. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write, or the database refused the write because the session is read-only. `detail` adds `hint`, `current_role` and `missing_privileges`. |
+| `ACCESS_UNVERIFIED` | 403 | Write access to the connection has not been verified yet. Retryable: the check repeats automatically, or refresh the connection. |
+| `MISSING_GRANT` | 403 | The database refused the statement for a missing privilege on the table. |
+| `RLS_VIOLATION` | 403 | A row-level security policy rejected the row. |
 | `STALE_SCHEMA` | 409 | Client's schema epoch is behind the current epoch. Row write blocked until client refreshes. |
 | `IMPORT_SCHEMA_NOT_READY` | 409 | Import chunks submitted before required schema migrations are applied. |
 | `INVALID_VALUE` | 400 | A written value does not fit its column type. See [Value encoding](#value-encoding). |
 | `UNKNOWN_COLUMN` | 400 | A written key is not a column of the table. |
 | `CONFIRMATION_REQUIRED` | 409 | A delete or bulk write was sent with `confirmed=true` without the `confirm_token` its preview returned, or with one bound to a different request. Run the preview again and resend with the new token. Tokens are single use. |
+| `ROW_LOCKED` | 409 | Another member holds the row: a lock claim, or a write the lock blocks. `detail`: `{code, message, holder, ttl?}`. `holder` is `{user_id, user_email, claimed_at}` or `null`; `ttl` (seconds left on their lock) is present only on a claim. |
+| `STALE_ROW` | 409 | The row changed since the `row_version` sent. `detail`: `{code, message, conflicts: [{column, expected, actual}]}`. |
+| `FK_VIOLATION` | 409 | A delete is blocked by a foreign key and `cascade` was not set. `detail`: `{code, message, constraint, db_detail}`. |
+| `FK_DELETE_BLOCKED` | 409 | `cascade=true` was sent but the foreign key has no `ON DELETE CASCADE`. Same `detail` as `FK_VIOLATION`. |
+| `INSERT_FK_VIOLATION` | 409 | An insert names a parent row that does not exist. Same `detail`, plus `column`. |
+| `UPDATE_FK_VIOLATION` | 409 | An update sets a foreign key to a parent row that does not exist. Same `detail` as `FK_VIOLATION`. |
 | `CHECK_VIOLATION` | 422 | A write breaks a check constraint, or the check of a domain type. See [Constraint violations](#constraint-violations). |
 | `NOT_NULL_VIOLATION` | 422 | A write sets a `NOT NULL` column to `null`. |
 | `VALUE_TOO_LONG` | 422 | A value exceeds a `varchar(n)` / `char(n)` limit. |
@@ -61,23 +85,27 @@ Every error response is the standard envelope `{"error": message, "code": code, 
 | `NO_PRIMARY_KEY` | 422 | The table has no primary key, so a row cannot be addressed by key. |
 | `INVALID_DEFAULT` | 422 | A value contains `"$default"` but is not exactly `{"$default": true}`. |
 | `COLUMN_NOT_WRITABLE` | 422 | A write included an identity `GENERATED ALWAYS` or a generated column (stored, or `VIRTUAL` on PostgreSQL 18); PostgreSQL computes these. Body: `{"detail": {"code", "column", "message"}}`. Leave the column out; `is_updatable: false` on the column metadata marks them in advance. |
-| `SENSITIVE_COLUMN_QUERY` | 422 | A `rows/query` filter or sort, or the column that identifies rows on a write, delete, undo or lock, names a sensitive column. Body: `{"detail": {"code", "column", "message"}}`. Nothing is read or written. |
+| `SENSITIVE_COLUMN_QUERY` | 422 | A `rows/query` filter or sort, or the column that identifies rows on a write, delete or lock, names a sensitive column. Body: `{"detail": {"code", "column", "message"}}`. Nothing is read or written. |
 | `MASKED_VALUE_WRITE` | 422 | A write sent the mask placeholder `••••••` as the value of a sensitive column. Body: `{"detail": {"code", "column", "message"}}`. Nothing is written. |
 
 ### Concurrency Error Shapes
 
-| Exception | HTTP | Response shape |
-| --- | --- | --- |
-| `RowLockConflict` | 409 | `{"detail": {"message": str, "holder": dict or null}}` |
-| `StaleRowError` | 409 | `{"detail": {"message": str, "conflicts": [{"column", "expected", "actual"}]}}`. `actual` follows [Value encoding](#value-encoding); timestamps are ISO 8601 strings. |
-| `FKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
-| `InsertFKViolationError` | 409 | `{"detail": {"message": str, "column": str, "constraint": str, "db_detail": str}}` |
-| `UpdateFKViolationError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
-| `StructuredFKBlockedError` | 409 | `{"detail": {"message": str, "constraint": str, "db_detail": str}}` |
+Each is a `409` whose envelope `code` repeats `detail.code`. `code` is a closed set, declared per route in `openapi.json` (`RowLockedResponse`, `StaleRowResponse`, `ForeignKeyViolationResponse`).
+
+| `code` | Response shape |
+| --- | --- |
+| `ROW_LOCKED` | `{"detail": {"code", "message": str, "holder": dict or null}}`, plus `ttl` on a lock claim. |
+| `STALE_ROW` | `{"detail": {"code", "message": str, "conflicts": [{"column", "expected", "actual"}]}}`. `actual` follows [Value encoding](#value-encoding); timestamps are ISO 8601 strings. |
+| `FK_VIOLATION` | `{"detail": {"code", "message": str, "constraint": str, "db_detail": str}}` |
+| `INSERT_FK_VIOLATION` | `{"detail": {"code", "message": str, "column": str, "constraint": str, "db_detail": str}}` |
+| `UPDATE_FK_VIOLATION` | `{"detail": {"code", "message": str, "constraint": str, "db_detail": str}}` |
+| `FK_DELETE_BLOCKED` | `{"detail": {"code", "message": str, "constraint": str, "db_detail": str}}` |
+
+Before this, these bodies had no `code`, and the envelope's `code` read `HTTP_ERROR`. Read `detail.code` or the envelope `code`; the `holder`, `conflicts` and `constraint` fields are unchanged.
 
 ### Constraint violations
 
-Insert, update (path and body key), bulk update and undo return a typed error when a write breaks a database rule, in place of a generic `400`:
+Insert, update (path and body key) and bulk update return a typed error when a write breaks a database rule, in place of a generic `400`:
 
 ```json
 {
@@ -203,7 +231,7 @@ Status: `200`
 | --- | --- | --- |
 | `tables` | array | One entry per table in the schema. |
 | `table_name` | string | PostgreSQL table name. |
-| `table_type` | string | `BASE TABLE` or `VIEW`. |
+| `table_type` | string | `BASE TABLE`, `VIEW`, `FOREIGN` or `LOCAL TEMPORARY`. |
 | `size` | string | Human-readable total relation size. |
 | `row_estimate` | integer | `pg_class.reltuples` estimate, not exact count. |
 | `column_count` | integer | Number of columns in the table. |
@@ -254,6 +282,7 @@ Body: `application/json`
 | `limit` | integer | No | 1-1000 | Default 100. |
 | `offset` | integer | No | >= 0 | Default 0. |
 | `columns` | array of strings | No | Each must match `^[a-zA-Z0-9_]+$`. | `null` = `SELECT *`. |
+| `include_lock_keys` | boolean | No | Default `false`. | Return `lock_keys`, so the client never rebuilds a lock key itself. Costs one catalog lookup per request, so send it only when the grid shows row presence. |
 
 **Filter operators:** `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is_null`, `is_not_null`, `in`.
 
@@ -298,6 +327,7 @@ Status: `200`
 | `columns` | array | Column names from the result set. |
 | `limit` | integer | Echoed back. |
 | `offset` | integer | Echoed back. |
+| `lock_keys` | array of string or null | Only when `include_lock_keys` was sent. One entry per row, in row order: that row's canonical lock key, the same string `GET .../locks`, the lock routes and the `row_lock_claimed` and `row_lock_released` frames use (see [Lock keys](#lock-keys)). An entry is `null` when the row has no lockable key: the table has no primary key, a key column is sensitive, a key column was left out of `columns`, or the key type cannot be coerced back from its wire form (`interval`). |
 
 ### Backend behavior
 
@@ -360,8 +390,10 @@ Each SSE `data:` line is a JSON chunk:
 Final message:
 
 ```json
-{"done": true}
+{"done": true, "truncated": false}
 ```
+
+`truncated` is `true` when the table has more rows than the plan's export cap and the stream stopped at the cap.
 
 On error:
 
@@ -372,6 +404,7 @@ On error:
 ### Backend behavior
 
 - Uses a PostgreSQL server-side cursor under `REPEATABLE READ` isolation.
+- Bounded by the plan's `export_max_rows`, in primary key order. A table larger than the cap streams its first `export_max_rows` rows and ends with `truncated: true`.
 - Connection lifecycle managed by `_managed_pg_conn()` — guaranteed close on disconnect.
 - Sensitive columns are masked per chunk.
 - An audit entry (`table.export` format `sse_stream`) is written when the stream ends.
@@ -379,7 +412,7 @@ On error:
 ### Frontend behavior
 
 - Process chunks as they arrive. Do not buffer the entire stream in memory.
-- Close the EventSource when `done: true` is received.
+- Close the EventSource when `done: true` is received. If `truncated` is `true`, say that only part of the table was loaded.
 - On `error`, show a toast and offer retry.
 
 ### Status Codes
@@ -387,7 +420,7 @@ On error:
 | Code | When |
 | --- | --- |
 | `200` | Stream started. |
-| `429` | Rate limit exceeded (10/minute). |
+| `429` | Rate limit exceeded: 10 per minute per user, counted separately on each export route. |
 | `503` | Target database unreachable. |
 
 ---
@@ -444,14 +477,14 @@ The full inserted row as returned by `RETURNING *`.
 - The returned row masks sensitive columns with `••••••`, even though the caller just wrote them.
 - Rejects `••••••` as the value of a sensitive column with 422 `MASKED_VALUE_WRITE`.
 - Maps a unique or primary key conflict to `UNIQUE_VIOLATION` (409), the same body an update returns.
-- Catches `ForeignKeyViolationError` → `InsertFKViolationError` (409) with the violating column.
+- Catches `ForeignKeyViolationError` → `INSERT_FK_VIOLATION` (409) with the violating column.
 - Writes an audit entry (`table_row.insert`).
 
 ### Frontend behavior
 
 - On 201, append the returned row to the grid.
 - On 409 `UNIQUE_VIOLATION`, highlight `columns` and show the constraint name.
-- On 409 `InsertFKViolationError`, highlight the FK column and explain the referenced row is missing.
+- On 409 `INSERT_FK_VIOLATION`, highlight the FK column and explain the referenced row is missing.
 - On 409 `STALE_SCHEMA`, prompt the user to refresh.
 
 ### Status Codes
@@ -519,18 +552,18 @@ The full updated row as returned by `RETURNING *`.
 - Checks stale schema epoch before writing.
 - Acquires `SELECT FOR UPDATE SKIP LOCKED` on the row within a transaction.
 - If the row is locked by another transaction, enriches the error with the presence-layer holder identity (user email, claimed_at) via Redis lookup using `workspace_id`.
-- Compares each `row_version` column against the live row using type-aware comparison (`_values_equal`). Raises `StaleRowError` with per-column conflict details on mismatch.
-- Catches `ForeignKeyViolationError` → `UpdateFKViolationError` (409).
+- Compares each `row_version` column against the live row using type-aware comparison (`_values_equal`). Returns 409 `STALE_ROW` with per-column conflict details on mismatch.
+- Catches `ForeignKeyViolationError` → `UPDATE_FK_VIOLATION` (409).
 - Writes an audit entry (`table_row.update`) with before/after snapshots.
 - The returned row masks sensitive columns with `••••••`.
 - Rejects `••••••` as the value of a sensitive column in `data` with 422 `MASKED_VALUE_WRITE`. To keep a masked column's stored value, leave it out of `data`; a column left out is never touched.
-- Sensitive columns in `row_version` are ignored, so sending the `••••••` the client read never raises a false `StaleRowError`. Leave them out.
+- Sensitive columns in `row_version` are ignored, so sending the `••••••` the client read never raises a false `STALE_ROW`. Leave them out.
 
 ### Frontend behavior
 
 - On 200, replace the row in the grid with the returned row.
-- On 409 `RowLockConflict`, show who is editing (`holder.user_email`) and when they started.
-- On 409 `StaleRowError`, show the conflicting columns and their current values. Offer reload.
+- On 409 `ROW_LOCKED`, show who is editing (`holder.user_email`) and when they started.
+- On 409 `STALE_ROW`, show the conflicting columns and their current values. Offer reload.
 
 ### Status Codes
 
@@ -607,7 +640,7 @@ Status: `200`
 - Execute: needs that token (409 `CONFIRMATION_REQUIRED` otherwise), then `DELETE ... RETURNING *` with audit trail.
 - `row` in both the preview and the executed response masks sensitive columns with `••••••`.
 - `cascade=false` (default): catches `ForeignKeyViolationError` → structured 409.
-- `cascade=true`: if FK constraint lacks `ON DELETE CASCADE`, raises `StructuredFKBlockedError` (409).
+- `cascade=true`: if FK constraint lacks `ON DELETE CASCADE`, returns 409 `FK_DELETE_BLOCKED`.
 
 ### Status Codes
 
@@ -678,7 +711,7 @@ Status: `200`. The updated row, as for the path route.
 | `422` | `SENSITIVE_COLUMN_QUERY` (a `pk` key is a sensitive column; checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, `MASKED_VALUE_WRITE`, `COLUMN_NOT_WRITABLE`, or an invalid `pk` shape. |
 | `429` | Rate limit exceeded (60/minute). |
 
-Composite keys also have body-key routes for row locks (`POST`/`PUT`/`DELETE .../rows/lock`) and undo (`POST .../rows/undo`).
+Composite keys also have body-key routes for row locks (`POST`/`PUT`/`DELETE .../rows/lock`).
 
 ---
 
@@ -870,7 +903,7 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 
 - Execute needs the `confirm_token` the preview returned, for the same `rows`; otherwise 409 `CONFIRMATION_REQUIRED`.
 - Preview: batched Redis MGET for presence locks + batched PostgreSQL fetch under `REPEATABLE READ`. No writes. Keys are coerced to the key column's type before both lookups, so a row and its lock are found whatever form the key was sent in (see [Lock keys](#lock-keys)); a key that does not fit the type returns 400 `INVALID_VALUE`.
-- Execute: all updates in one transaction. Any `RowLockConflict` or `StaleRowError` rolls back the entire batch.
+- Execute: all updates in one transaction. Any `ROW_LOCKED` or `STALE_ROW` refusal rolls back the entire batch.
 - Any row carrying `••••••` for a sensitive column is rejected with 422 `MASKED_VALUE_WRITE` before the preview or execution. Sensitive columns in a row's `__version__` are ignored.
 - Preview entries mask sensitive columns in `current` and `proposed`; a sensitive column's `changes` entry is `{"from": "••••••", "to": "••••••"}`, and its `stale_conflicts` entry reports `expected` and `actual` as `••••••`.
 - Batch audit logs written in a single transaction after commit.
@@ -892,130 +925,17 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 
 ---
 
-## POST /{connection_id}/{table_name}/rows/{pk_value}/undo
+## Undoing an edit
 
-Undo the most recent update for a row.
+There is no server-side undo. The console undoes an edit with the update routes, which already guard against overwriting someone else's change:
 
-### Frontend intent
+1. Keep, per row, the values your own update replaced (read before you sent it) and the values it wrote (the update response).
+2. To undo, send the same update (`PATCH .../rows/{pk_value}` or `PATCH .../rows`) with `data` set to the replaced values and `row_version` set to the values your update wrote.
+3. On `200`, show the returned row. On `409` `STALE_ROW`, someone changed the row after you; show `conflicts` and offer a reload instead of undoing. On `409` `ROW_LOCKED`, someone is editing it.
 
-Call when the user clicks "undo" on a recently edited row. On success, replace the row in the grid with the restored values.
-
-### Authentication
-
-Bearer token required.
-
-### Request
-
-No body.
-
-**Query Parameters**
-
-| Parameter | Type | Required | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `schema_name` | string | No | `public` | Must match identifier regex. |
-| `pk_column` | string | No | `id` | Must match identifier regex. |
-
-### Response
-
-Status: `200`
-
-```json
-{
-  "undone": true,
-  "pk_column": "id",
-  "pk_value": "1",
-  "table": "users",
-  "schema": "public",
-  "restored_row": {"id": 1, "name": "Alice", "email": "alice@example.com"},
-  "skipped_columns": []
-}
-```
-
-`skipped_columns` lists columns the snapshot could not restore; they keep their current value. Only columns of audit entries recorded before snapshots kept exact values appear here: bytea columns, and numeric columns whose stored float has more than 15 significant digits and so may have been rounded.
-
-### Backend behavior
-
-- Reads the most recent `table_row.update` audit log entry for this row, scoped to the caller's workspace and this connection.
-- Re-applies the `before` snapshot as a blind UPDATE (no row_version check).
-- Leaves out the key columns, identity `GENERATED ALWAYS` columns and generated columns (stored or virtual): PostgreSQL computes those, and a generated column is recomputed from the restored values. Identity `BY DEFAULT` and serial columns are restored.
-- Audit snapshots store values in the write form of [Value encoding](#value-encoding) (bytea as base64, numeric as an exact decimal string), so they restore unchanged.
-- A json/jsonb value is restored as the document it was, including a JSON string scalar such as `"hello"`.
-- Older audit entries stored bytea as the placeholder `"<binary>"` and numeric as a float. Undo of such an entry restores every other column and lists the bytea columns in `skipped_columns`. A numeric stored as a float with up to 15 significant digits (`12.34`) is exact and is restored; one with more digits may have been rounded when the entry was taken, so it is listed in `skipped_columns` and keeps its current value. A text column holding the string `"<binary>"` is a real value and is restored.
-- Records an `undo` audit entry.
-- `restored_row` masks sensitive columns with `••••••`.
-- Single-level only — cannot undo an undo.
-
-### Status Codes
-
-| Code | When |
-| --- | --- |
-| `200` | Row restored. |
-| `400` | Row was deleted after the update, or the before snapshot has no restorable column. |
-| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `404` | No undoable audit record exists for this row. |
-| `409` | The row is locked by another transaction (`{"detail": {"message", "holder"}}`), or restoring the snapshot gives another row's unique value (`UNIQUE_VIOLATION`). |
-| `422` | `CHECK_VIOLATION`, `NOT_NULL_VIOLATION` or `VALUE_TOO_LONG`: the snapshot no longer satisfies the table's rules. See [Constraint violations](#constraint-violations). |
-| `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
-| `429` | Rate limit exceeded (30/minute). |
-| `500` | Internal error during undo. |
+Leave out generated and identity `ALWAYS` columns (`is_updatable: false` on the column metadata), as with any update. Because an undo is an ordinary update, it takes the same role and scope checks, the same lock and constraint handling, and is audited as `table_row.update`.
 
 ---
-
-## POST /{connection_id}/{table_name}/rows/undo
-
-Undo the most recent update of a row identified by its full primary key in the body.
-
-### Frontend intent
-
-Use instead of `POST .../rows/{pk_value}/undo` for composite keys and key values the URL path cannot carry. Works for updates made through either `PATCH .../rows` or `PATCH .../rows/{pk_value}`.
-
-### Authentication
-
-Bearer token required.
-
-### Request
-
-```json
-{"pk": {"a": 1, "b": "x/y"}}
-```
-
-`pk` must name exactly the primary key columns, as on `PATCH .../rows`.
-
-### Response
-
-Status: `200`
-
-```json
-{
-  "undone": true,
-  "pk": {"a": 1, "b": "x/y"},
-  "table": "line_items",
-  "schema": "public",
-  "restored_row": {"a": 1, "b": "x/y", "v": "before"},
-  "skipped_columns": []
-}
-```
-
-### Backend behavior
-
-- Same restore rules as the path undo: key, identity `ALWAYS` and generated columns are left out; legacy bytea placeholders are skipped and listed in `skipped_columns`; `restored_row` masks sensitive columns.
-- Finds the audit entry by the same resource id the body update records (`schema.table:<JSON array of key values>` for a composite key, the plain value for a single-column key), with the key coerced first, so `{"a": "1"}` and `{"a": 1}` find the same entry.
-
-### Status Codes
-
-| Code | When |
-| --- | --- |
-| `200` | Row restored. |
-| `400` | `INVALID_VALUE` for a key part, the row was deleted after the update, or the snapshot has no restorable column. |
-| `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `404` | No undoable audit record exists for this row. |
-| `409` | The row is locked by another transaction, or `UNIQUE_VIOLATION` on restore. |
-| `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or `CHECK_VIOLATION` / `NOT_NULL_VIOLATION` / `VALUE_TOO_LONG` (see [Constraint violations](#constraint-violations)). |
-| `429` | Rate limit exceeded (30/minute). |
-| `500` | Internal error during undo. |
-
----
-
 ## GET /{connection_id}/{table_name}/pk
 
 Detect the primary key column and column list for a table.
@@ -1086,7 +1006,7 @@ No body.
 
 ### Response
 
-Status: `200`
+Status: `200`. The caller now holds the lock.
 
 ```json
 {
@@ -1099,17 +1019,23 @@ Status: `200`
 }
 ```
 
-On conflict (another user holds the lock):
+`conflict` is always `false` on a `200`. When another member holds the row the route answers `409` `ROW_LOCKED` instead:
 
 ```json
 {
-  "conflict": true,
-  "holder": {"user_id": "uuid", "user_email": "bob@example.com", "claimed_at": "..."},
-  "lock_key": "...",
-  "ttl": 25,
-  "redis_available": true
+  "error": "Row is currently being edited by bob@example.com.",
+  "code": "ROW_LOCKED",
+  "detail": {
+    "code": "ROW_LOCKED",
+    "message": "Row is currently being edited by bob@example.com.",
+    "holder": {"user_id": "uuid", "user_email": "bob@example.com", "claimed_at": "..."},
+    "ttl": 25
+  },
+  "request_id": "…"
 }
 ```
+
+`detail.ttl` is the seconds left on the holder's lock.
 
 ### Backend behavior
 
@@ -1124,24 +1050,26 @@ On conflict (another user holds the lock):
 
 | Code | When |
 | --- | --- |
-| `200` | Lock claimed or conflict returned. |
+| `200` | Lock claimed. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `400` | `INVALID_VALUE`: `pk_value` does not fit the `pk_column` type, or `UNKNOWN_COLUMN`: `pk_column` is not a column. |
-| `409` | Row is being edited by another user. `holder` contains their identity. |
+| `409` | `ROW_LOCKED`: the row is being edited by another user. `detail.holder` contains their identity. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute). |
 
 ### Lock keys
 
-A row's lock is stored under one string, so the lock routes, the 409 `RowLockConflict` on update, and `GET .../locks` all name the same row the same way, however the client wrote the key:
+A row's lock is stored under one string, so the lock routes, the 409 `ROW_LOCKED` on update, and `GET .../locks` all name the same row the same way, however the client wrote the key:
 
 | Key | Lock `pk_value` |
 | --- | --- |
 | integer, text, uuid | The value as text: `"42"`, `"abc"`, `"1234...-5678"` (uuid lowercase). |
-| numeric | No trailing zeros: `"1.50"` and `1.5` both give `"1.5"`. |
+| numeric | Normalized, written without an exponent and without trailing zeros: `"1.50"` and `1.5` give `"1.5"`; `"100"`, `"1E+2"` and `"1.0"` give `"100"`, `"100"` and `"1"`; `"0.00"` gives `"0"`. |
 | timestamptz | ISO 8601 in UTC: `"2026-03-04T05:06:07Z"` and `"2026-03-04T06:06:07+01:00"` both give `"2026-03-04T05:06:07+00:00"`. |
 | timestamp, date, time | ISO 8601. |
-| composite | A JSON array of the parts above, in key column order: `"[\"1\", \"x/y\"]"`. |
+| composite | A JSON array of the parts above as strings, in primary key column order, serialized as Python `json.dumps` does by default: `", "` between parts and non-ASCII escaped as `\uXXXX`. `("1", "x/y")` gives `"[\"1\", \"x/y\"]"` and `(2, "é")` gives `"[\"2\", \"\\u00e9\"]"`. |
+
+Do not rebuild these strings in a client. Send `include_lock_keys` to `rows/query` and read `lock_keys`; a client that derives them itself must match the rules above exactly, and the server's `409` still decides.
 
 Locks claimed before this format (numeric and temporal keys only) expire within 30 seconds and are not seen by the new lookups.
 
@@ -1623,11 +1551,11 @@ Export table data as streaming CSV.
 
 ### Frontend intent
 
-Call when the user clicks "Export CSV". The response streams directly to a file download. Check `X-Export-Row-Limit` and `X-Export-Truncated-At` headers to detect truncation.
+Call when the user clicks "Export CSV". The response streams directly to a file download. The export is one window of the table: rows `offset` to `offset + limit`, capped by the plan. Work out the windows before you download, see [Exporting a whole table](#exporting-a-whole-table).
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Share-link guests get `403`.
 
 ### Request
 
@@ -1638,7 +1566,8 @@ No body.
 | Parameter | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | `public` | Must match identifier regex. |
-| `limit` | integer | No | `100000` | Max 500,000. Capped by tier limit. |
+| `limit` | integer | No | `100000` | `1` to `500000`. The most rows this export returns, capped by the tier limit. `0` and negative values are `422`. |
+| `offset` | integer | No | `0` | `>= 0`. Rows to skip first, in primary key order. |
 
 ### Response
 
@@ -1650,7 +1579,8 @@ Status: `200`, `Content-Type: text/csv`
 | --- | --- |
 | `Content-Disposition` | `attachment; filename="table_name.csv"` |
 | `X-Export-Row-Limit` | The effective row limit after tier capping. |
-| `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap. |
+| `X-Export-Offset` | Rows skipped before the export started. |
+| `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap, to the cap applied. Empty otherwise. It does not say whether rows remain after the window. |
 
 ```csv
 id,name,email,created_at
@@ -1660,10 +1590,11 @@ id,name,email,created_at
 
 ### Backend behavior
 
-- Effective limit = `min(requested, tier.export_max_rows)`.
+- Effective limit = `min(requested, tier.export_max_rows)`, and it is enforced: the response never holds more rows. The window is `[offset, offset + effective limit)`.
+- Rows are in primary key order (physical order for a table with no key; a view or foreign table with no key has no stable order, so its windows are best effort). Skipping `offset` rows costs a scan of those rows, so a late window is slower than an early one.
 - Uses a server-side cursor for zero-memory streaming.
 - Sensitive columns are masked in the CSV output.
-- Writes an audit entry (`table.export` format `csv`) with row count and truncation flag.
+- Writes an audit entry (`table.export` format `csv`) with the row count, `offset`, and whether rows remained after the window (`truncated`).
 
 ### Tier limits
 
@@ -1674,13 +1605,38 @@ id,name,email,created_at
 | Business | 500,000 |
 | Enterprise | 500,000 |
 
+### Frontend behavior
+
+- Triggers a browser download of `table_name.csv`. Hidden/disabled for share-link guests.
+- To detect cap truncation (`X-Export-Truncated-At`) when downloading through a same-origin streaming route that does not expose upstream response headers to the page, read `limits.export_max_rows` from `GET /api/v1/billing/limits/{workspace_id}` before starting the download (`requested_limit > limits.export_max_rows`), or forward `X-Export-*` headers from the proxy. `HEAD` on export routes returns `405`, and `GET .../pk` does not include the export cap.
+
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `200` | CSV streaming. |
-| `429` | Rate limit exceeded (10/minute). |
+| `403` | Caller is a share-link guest (`INSUFFICIENT_ROLE`). Guests cannot export. |
+| `422` | `limit` below 1 or above 500,000, or a negative `offset`. |
+| `429` | Rate limit exceeded: 10 per minute per user, counted separately on each export route. |
 | `503` | Target database unreachable. |
+
+---
+
+## Exporting a whole table
+
+A plan caps how many rows one export returns (`export_max_rows`, see the tier table under the CSV export). A larger table is exported in windows, and the frontend works the windows out itself; no extra call is needed:
+
+1. Get `total` from `POST .../rows/query` (any request, `limit: 1` is enough), with the same filters you export under. Exports take no filters, so use none.
+2. Read the workspace's export cap (`limits.export_max_rows`) from `GET /api/v1/billing/limits/{workspace_id}` (or use the tier table above). It equals `X-Export-Row-Limit` on every export; `HEAD` is not supported on export routes (`405`) and `GET .../pk` does not return the cap, so same-origin streaming proxies that hide download headers from browser JS should use `GET /api/v1/billing/limits/{workspace_id}` (or forward `X-Export-*` headers).
+3. Window `k` is `offset = k * cap`, `limit = cap`, for `k = 0` to `ceil(total / cap) - 1`. The last window is shorter. A window is the final one when `offset + cap >= total`.
+4. Send each window as its own request and name the files by their range, for example `orders_0-9999.csv`.
+
+Notes for the UI:
+
+- Windows read in primary key order, so they do not overlap while the table is unchanged. Rows inserted or deleted between two downloads can shift later windows; export from a quiet table, or re-read `total` before the last window.
+- Each download counts against the export rate limit: 10 per minute per user, per route. A 50-window export takes at least five minutes, so queue the windows and show progress instead of firing them together.
+- `X-Export-Truncated-At` only reports that the plan cap lowered your `limit`. Whether rows remain is known from `total`, not from a header.
+- The same cap bounds `GET .../stream`. Its last frame is `{"done": true, "truncated": true}` when rows remain beyond the cap, so a client that loads a whole table through it can tell it got part.
 
 ---
 
@@ -1690,11 +1646,11 @@ Export table data as streaming JSON array.
 
 ### Frontend intent
 
-Call when the user clicks "Export JSON". The response streams directly to a file download. Check `X-Export-Row-Limit` and `X-Export-Truncated-At` headers to detect truncation.
+Call when the user clicks "Export JSON". The response streams directly to a file download. The export is one window of the table: rows `offset` to `offset + limit`, capped by the plan. Work out the windows before you download, see [Exporting a whole table](#exporting-a-whole-table).
 
 ### Authentication
 
-Bearer token required.
+Bearer token required. Share-link guests get `403`.
 
 ### Request
 
@@ -1705,7 +1661,8 @@ No request body.
 | Parameter | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `schema_name` | string | No | `public` | Must match identifier regex. |
-| `limit` | integer | No | `100000` | Max 500,000. Capped by tier limit. |
+| `limit` | integer | No | `100000` | `1` to `500000`. The most rows this export returns, capped by the tier limit. `0` and negative values are `422`. |
+| `offset` | integer | No | `0` | `>= 0`. Rows to skip first, in primary key order. |
 
 ### Response
 
@@ -1717,7 +1674,8 @@ Status: `200`, `Content-Type: application/json`
 | --- | --- |
 | `Content-Disposition` | `attachment; filename="table_name.json"` |
 | `X-Export-Row-Limit` | The effective row limit after tier capping. |
-| `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap. |
+| `X-Export-Offset` | Rows skipped before the export started. |
+| `X-Export-Truncated-At` | Set when the requested limit exceeds the tier cap, to the cap applied. Empty otherwise. It does not say whether rows remain after the window. |
 
 ```json
 [
@@ -1738,16 +1696,17 @@ Status: `200`, `Content-Type: application/json`
 
 ### Backend behavior
 
-- Effective limit = `min(requested, tier.export_max_rows)`.
+- Effective limit = `min(requested, tier.export_max_rows)`, and it is enforced: the response never holds more rows. The window is `[offset, offset + effective limit)`.
+- Rows are in primary key order (physical order for a table with no key; a view or foreign table with no key has no stable order, so its windows are best effort). Skipping `offset` rows costs a scan of those rows, so a late window is slower than an early one.
 - Uses a server-side cursor for streaming JSON array output.
 - Values follow [Value encoding](#value-encoding): `json`/`jsonb` columns are nested JSON values (previously JSON text strings), `bytea` is base64.
 - Sensitive columns are masked in the output.
-- Writes an audit entry (`table.export` format `json`) with row count and truncation flag.
+- Writes an audit entry (`table.export` format `json`) with the row count, `offset`, and whether rows remained after the window (`truncated`).
 
 ### Frontend behavior
 
-- Triggers a browser download of `table_name.json`.
-- Displays a toast alert if `X-Export-Truncated-At` header is present.
+- Triggers a browser download of `table_name.json`. Hidden/disabled for share-link guests.
+- Displays a toast alert if `X-Export-Truncated-At` header is present, or (when downloading via a same-origin streaming route that hides upstream headers) if `requested_limit > limits.export_max_rows` from `GET /api/v1/billing/limits/{workspace_id}`. (`HEAD` returns `405`, and `GET .../pk` does not return the export cap.)
 
 ### Status Codes
 
@@ -1756,9 +1715,10 @@ Status: `200`, `Content-Type: application/json`
 | `200` | Table data exported as streaming JSON array. |
 | `400` | Invalid connection or schema parameters. |
 | `401` | Authentication required. |
-| `403` | Insufficient workspace permissions. |
+| `403` | Caller is a share-link guest (`INSUFFICIENT_ROLE`). Guests cannot export. |
 | `404` | Connection or table not found. |
-| `429` | Rate limit exceeded (10/minute). |
+| `422` | `limit` below 1 or above 500,000, or a negative `offset`. |
+| `429` | Rate limit exceeded: 10 per minute per user, counted separately on each export route. |
 | `503` | Target database unreachable. |
 
 ---
@@ -2197,6 +2157,7 @@ Status: `200`
 - Stored in the connection's capabilities under `display_columns` as `"schema.table" -> column`.
 - Rejects a column that does not exist on the table (422 `UNKNOWN_COLUMN`) and a sensitive column (422 `DISPLAY_COLUMN_SENSITIVE`), since a masked label is useless.
 - Marking the display column sensitive later with `PUT /sensitive-columns` clears it (that response's `display_column_cleared` names it).
+- A sensitive column is never reported as a display column, whatever is stored: `display_column` on `GET .../pk` and `GET /schema/{id}/tables/{table}` is `null`, and `GET /display-columns` omits the table, if its display column is also sensitive. This holds even when two requests setting each one raced and stored both.
 
 ### Status Codes
 
@@ -2260,7 +2221,6 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Writes | insert, update, delete, claim/release lock | 60/minute |
 | Import chunks | import/chunk | 60/minute |
 | Import control | import/init, import/complete | 30/minute |
-| Undo | undo | 30/minute |
 | Schema changes | all schema/import schema endpoints | 20/minute |
 | Sensitive columns mgmt | set_sensitive_columns | 20/minute |
 | Display columns mgmt | set_display_column | 20/minute |
@@ -2268,9 +2228,13 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 
 ### Changelog
 
-| 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
 | Date | Type | Breaking | Change |
 |---|---|---|---|
+| 2026-11-26 | Added | No | Committed table-editor row writes (`POST .../rows`, `PATCH .../rows/{pk}`, `PATCH .../rows`, confirmed deletes/bulk-deletes/bulk-updates affecting ≥ 1 row, and `POST .../import/chunk`) emit `table_rows_changed` on the workspace WebSocket. |
+| 2026-11-26 | Documentation | No | Clarified guest export refusal (`403 INSUFFICIENT_ROLE`), same-origin download truncation detection via `GET /api/v1/billing/limits/{workspace_id}` (no `HEAD` / `/pk` cap), and frontend guest print/shortcut blocking (`Ctrl+P`/`Cmd+P`, `window.print()`, `@media print`). |
+| 2026-11-20 | Documentation | No | The import schema routes' `apply_mode` lists the real values (`now`, `pending`, `review_required`, `background`, `queued`). `manual` was never accepted. |
+| 2026-11-25 | Contract | No | Row writes are gated on `capabilities.access`: `403 ACCESS_UNVERIFIED` while write access is unverified, `403 MISSING_GRANT` / `RLS_VIOLATION` when the database refuses a write the stored state allowed, and `404` for a missing or inactive connection (the gate used to be skipped). |
+| 2026-11-25 | Fixed | No | A column that is both sensitive and a table's display column is no longer reported as the display column: `display_column` is `null` and `GET /display-columns` omits the table. Two requests racing could store both settings. |
 | 2026-11-22 | Contract | No | Import session mismatches return `403` `IMPORT_SESSION_MISMATCH` instead of a bare message. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-22 | Contract | No | Role refusals return `code: "INSUFFICIENT_ROLE"` with `required_role` and `current_role` in `detail` instead of a bare message. See [Role refusals](./teams.md#role-refusals). |
 | 2026-11-20 | Fixed | No | The import row cap is metered per workspace, connection and table over one hour instead of per session, so a new or expired session no longer resets it. A `402` now means the cap for that table is used up across sessions. |

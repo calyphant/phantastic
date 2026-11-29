@@ -1,6 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/svelte-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkspaceEvent } from "#lib/api/index.ts";
+import { ACCOUNT, workspace, type WorkspaceEvent } from "#lib/api/index.ts";
+import { scopedKey } from "#lib/features/query/keys.ts";
 import { createInvalidator } from "#lib/features/realtime/invalidation.ts";
 import { workspaceKeys } from "#lib/features/workspace/keys.ts";
 import { connectionsKeys } from "./keys.ts";
@@ -34,6 +35,15 @@ const capabilities = (connectionId: string): WorkspaceEvent =>
     affected_objects: [],
   }) as unknown as WorkspaceEvent;
 
+const access = (connectionId: string): WorkspaceEvent =>
+  ({
+    event: "connection_access_changed",
+    connection_id: connectionId,
+    entity_id: connectionId,
+    workspace_id: WS,
+    emitted_at: "2026-11-24T12:00:00Z",
+  }) as unknown as WorkspaceEvent;
+
 describe("connection events", () => {
   let client: QueryClient;
   let reads: Record<string, number>;
@@ -63,6 +73,8 @@ describe("connection events", () => {
     await observe("other", connectionsKeys.detail(WS, OTHER));
     await observe("list", connectionsKeys.list(WS));
     await observe("board", workspaceKeys.board(WS, "summary"));
+    await observe("migrations", scopedKey(workspace(WS), "migrations", "list"));
+    await observe("notifications", scopedKey(ACCOUNT, "notifications", "unread"));
     vi.useFakeTimers();
   });
 
@@ -76,7 +88,28 @@ describe("connection events", () => {
     const invalidator = createInvalidator(client, WS);
     invalidator.event("connection_lifecycle_changed", lifecycle(HERE));
     await vi.advanceTimersByTimeAsync(300);
-    expect(reads).toEqual({ here: 1, other: 0, list: 1, board: 1 });
+    expect(reads).toMatchObject({ here: 1, other: 0, list: 1, board: 1, migrations: 0 });
+  });
+
+  it("refetches this connection, the list, the board and governance on an access change", async () => {
+    const invalidator = createInvalidator(client, WS);
+    invalidator.event("connection_access_changed", access(HERE));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reads).toEqual({
+      here: 1,
+      other: 0,
+      list: 1,
+      board: 1,
+      migrations: 1,
+      notifications: 1,
+    });
+  });
+
+  it("leaves this connection alone on another connection's access change", async () => {
+    const invalidator = createInvalidator(client, WS);
+    invalidator.event("connection_access_changed", access(OTHER));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reads).toMatchObject({ here: 0, other: 1 });
   });
 
   it("refetches nothing on this page for another connection's event", async () => {

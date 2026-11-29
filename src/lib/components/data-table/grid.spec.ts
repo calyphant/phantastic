@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveCell, uniqueByKey } from "./grid.ts";
+import { inRange, moveCell, rangeOf, toTsv, tsvField, uniqueByKey } from "./grid.ts";
 
 describe("uniqueByKey", () => {
   it("keeps the first of rows that share a key, in order", () => {
@@ -43,5 +43,43 @@ describe("moveCell", () => {
 
   it("ignores other keys", () => {
     expect(moveCell("a", at, bounds, false)).toBeNull();
+  });
+});
+
+describe("rangeOf", () => {
+  it("orders the corners whichever way the block was dragged", () => {
+    expect(rangeOf({ row: 5, col: 4 }, { row: 2, col: 1 })).toEqual({
+      top: 2,
+      bottom: 5,
+      left: 1,
+      right: 4,
+    });
+  });
+
+  it("holds its corners and edges, and nothing outside", () => {
+    const range = rangeOf({ row: 2, col: 1 }, { row: 3, col: 2 });
+    expect(inRange(range, 2, 1)).toBe(true);
+    expect(inRange(range, 3, 2)).toBe(true);
+    expect(inRange(range, 4, 2)).toBe(false);
+    expect(inRange(range, 2, 0)).toBe(false);
+    expect(inRange(null, 2, 1)).toBe(false);
+  });
+});
+
+describe("toTsv", () => {
+  it("joins fields with tabs and lines with line breaks", () => {
+    expect(
+      toTsv([
+        ["1", "ada"],
+        ["2", ""],
+      ])
+    ).toBe("1\tada\n2\t");
+  });
+
+  it("quotes a field with a tab, a line break or a quote, doubling its quotes", () => {
+    expect(tsvField('say "hi"')).toBe('"say ""hi"""');
+    expect(tsvField("a\tb")).toBe('"a\tb"');
+    expect(tsvField("a\nb")).toBe('"a\nb"');
+    expect(tsvField("plain")).toBe("plain");
   });
 });

@@ -147,7 +147,7 @@ Fields that are optional inside a `diff` or `meta` are marked `?` below. They ar
 | `support.code_rejected` | `support_access_grant` | none | `actor`, `reason` |
 | `support.session_ended` | `support_access_grant` | none | `actor`, `ticket`, `ended_by` |
 | `table.export` | `table` | `format` (`json`, `sql`, `csv`, `sse_stream`), `rows_exported`, `truncated` | `table`, `schema`, `format`, `row_limit`, `connection_id` |
-| `table_row.insert`, `table_row.update`, `table_row.delete`, `table_row.undo` | `table_row` | `before`, `after` | `connection_id`, `table`, `schema`, `pk_column`, `snapshot_format` |
+| `table_row.insert`, `table_row.update`, `table_row.delete` | `table_row` | `before`, `after` | `connection_id`, `table`, `schema`, `pk_column`, `snapshot_format` |
 
 #### Rows this contract does not classify
 
@@ -164,7 +164,7 @@ New writes never produce this. A producer hands over a typed payload for a liste
 #### Notes for readers of the table
 
 - `admin.workspace_deleted`, `admin.user_deleted`, `admin.connection_deleted` and similar record the name or email as it was, because the target no longer exists.
-- `table_row.*` entries carry the workspace in `workspace_id`, the connection in `meta.connection_id`, and a `resource_id` of `{connection_id}:{schema}.{table}:{pk}`, so one workspace's or connection's history is never another's. Entries written before this carry neither and are not used by undo. They carry the row before and after as JSON in the encoding `snapshot_format` names. `{}` means there was no such image (an insert has no `before`, a delete no `after`).
+- `table_row.*` entries carry the workspace in `workspace_id`, the connection in `meta.connection_id`, and a `resource_id` of `{connection_id}:{schema}.{table}:{pk}`, so one workspace's or connection's history is never another's. Entries written before this carry neither. They carry the row before and after as JSON in the encoding `snapshot_format` names. `{}` means there was no such image (an insert has no `before`, a delete no `after`).
 - `support.*` and `recovery.*` entries carry `actor`, which says who acted: `Calyphant support`, or `account owner` for a change the account holder applied or cancelled from their own email link.
 - `query.execute` stores a SHA-256 of the statement and its first 200 characters, never the full statement.
 

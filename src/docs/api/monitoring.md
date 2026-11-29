@@ -1437,7 +1437,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 | Code | When |
 | --- | --- |
 | `200` | Previewed action returned (`executed` true/false — check the flag) |
-| `403` | Plan is below Business, share-link token, workspace role below editor, read-only connection (`detail.code: READ_ONLY_CONNECTION`), or insufficient target-DB privileges |
+| `403` | Plan is below Business, share-link token, workspace role below editor, read-only connection (`detail.code: READ_ONLY_CONNECTION`, or `ACCESS_UNVERIFIED` while write access has not been verified), or insufficient target-DB privileges |
 | `404` | Connection not found, unknown `metric`, or `action_kind` not available for the metric |
 | `409` | Action requires `confirm: true` |
 | `422` | Request body failed validation |

@@ -92,7 +92,10 @@ It is published in `openapi.json` as `ForbiddenErrorResponse` (with `ForbiddenDe
 | `WORKSPACE_CONTEXT_REQUIRED` | The route needs a workspace-scoped credential and the caller has none. |
 | `IMPORT_SESSION_MISMATCH` | A table import chunk or completion named a session that belongs to another import. |
 | `RESOURCE_SCOPE_VIOLATION` | A migration record outside the requested connection or workspace was found. A server-side invariant; report it. |
-| `READ_ONLY_CONNECTION` | The connected database role is read-only. `detail` may add `hint` and the database role. |
+| `READ_ONLY_CONNECTION` | The connected database role cannot write: a standby, a read-only session default, or no write privileges. Schema changes also return it when the role can change rows but cannot create objects in the connection's schema. `detail` adds `hint`, `current_role` and `missing_privileges`. Not fixed by retrying. |
+| `ACCESS_UNVERIFIED` | Write access to the database could not be verified yet. Same `detail` fields as `READ_ONLY_CONNECTION`. Retryable: the check is repeated automatically, and on refresh. |
+| `MISSING_GRANT` | The database refused a write for lack of a grant. `message` is the database's own text. |
+| `RLS_VIOLATION` | A row-level security policy rejected the write. A different fix from `MISSING_GRANT`. |
 | `INSUFFICIENT_PRIVILEGES` | The database role lacks the DDL privilege the operation needs. |
 | `API_KEY_SCOPE_INSUFFICIENT` | The API key's scope (`read`, `write`, `admin`) is below what the route needs. |
 | `IMPERSONATION_READ_ONLY` | An admin impersonation session tried a write. |
@@ -2465,6 +2468,7 @@ Some events close affected sockets instead of only delivering a message:
 - Debounce HTTP hydration after receiving workspace events by at least 250ms to avoid request bursts.
 - Treat query `token` as sensitive. Do not write WebSocket URLs containing tokens to application logs, analytics, crash reports, or browser-visible debug output.
 - Use workspace-scoped JWTs for authenticated users and `guest_session_token` from share-link redemption for share-link guests.
+- For share-link guest UI boundaries on table views (export `403` refusal plus blocking print UI, `Ctrl+P`/`Cmd+P`, `window.print()`, and `@media print` data rendering), see [Guest UI Restrictions](./tables.md#guest-ui-restrictions-export--print-blocking).
 - Do not use API keys or account-scoped JWTs for this WebSocket route.
 - On `4003`, assume the current token no longer has stream access. Do not reconnect with the same token. Do not blindly call `POST /refresh` and retry — if the close was caused by an `auth_version` bump, refresh will also fail (`"Refresh token has been revoked."`); fall back to full re-login instead.
 
@@ -2476,6 +2480,7 @@ Some events close affected sockets instead of only delivering a message:
 | --- | --- | --- | --- |
 | 2026-11-23 | Contract | No | `POST /workspaces` accepts an optional `Idempotency-Key`. A retry with the same key and name returns the original workspace instead of creating another and using a second slot; keys expire after 24 hours; a key reused with a different name returns `409` `IDEMPOTENCY_KEY_REUSED`. |
 | 2026-11-22 | Contract | No | Coded `403`s extended to every domain: admin, AI, audit, extensions, monitoring, query, support, users and billing, with the typed `403` declared on every authenticated route. |
+| 2026-11-25 | Contract | No | Added `ACCESS_UNVERIFIED`, `MISSING_GRANT` and `RLS_VIOLATION` to the `ForbiddenCode` enum. See [Connection access](./connections.md#capabilitiesaccess). |
 | 2026-11-22 | Contract | No | Every other `403` now carries a `code` too, published as `ForbiddenErrorResponse` with the closed `ForbiddenCode` enum; see [Coded 403s](#coded-403s). Messages are unchanged. |
 | 2026-11-22 | Contract | No | Role refusals carry `detail.allowed_roles`. Migration force-apply refusals moved from `409` to this `403` body. |
 | 2026-11-22 | Contract | No | The role refusal body is published in `openapi.json` as `InsufficientRoleErrorResponse` on the `403` of every route that can refuse on role, in teams, connections, tables, schema, backups and migrations. Migrations refusals now carry `code` and `message` in `detail` too, and migration branch refusals carry the two roles. |

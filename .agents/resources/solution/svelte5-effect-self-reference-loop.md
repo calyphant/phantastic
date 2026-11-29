@@ -80,3 +80,12 @@ exactly that kind of comment next to the unguarded call.
 Correct existing examples to pattern-match against: `MigrationValidationPanel.svelte`
 and `MigrationSimulationPreviewPanel.svelte`, both of which already wrap the
 setter call in `untrack(...)`.
+- **A one-shot "on open" effect that calls an async loader** (Phase 4 delete
+  dialogs, `DeleteRowDialog` and `BulkDeleteDialog`). The effect meant to run
+  only when `open` turns true called `preview()`, whose synchronous part read
+  `cascade` and the rows. That made the effect depend on them, so ticking
+  "Also delete rows that reference it" re-ran the effect, which set `cascade`
+  back to `false` and previewed twice. No loop and no error: the checkbox just
+  would not stay on. Fix: read `open` in the effect and run the rest in
+  `untrack(() => { ...; void preview(); })`. Look for it in any effect that
+  calls a function doing work "when shown".

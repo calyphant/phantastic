@@ -1,4 +1,5 @@
 import type { ApplyMode, GovernancePolicyResponse, RiskLevel } from "#lib/api/index.ts";
+import type { Blocker } from "#lib/domain/access/can.ts";
 import type { Answer } from "./machine.ts";
 
 // Which apply modes the console offers for a previewed change (schema.md, step 3). No field
@@ -14,12 +15,20 @@ export interface ModeOffer {
   reviewRequired: boolean;
   /** The policy could not be read, so only the mode that runs nothing is offered. */
   policyUnknown: boolean;
+  /**
+   * Why the change cannot run on this connection now (`can("schema.apply")` refused: read-only,
+   * no `CREATE` on the schema, or unverified access). `now` and `background` are then dropped and
+   * the change can only be registered to apply later (migrations.md, 2026-11-25).
+   */
+  applyBlocked: Blocker | null;
 }
 
 type Preview = Pick<Answer, "risk_level" | "next_actions">;
 type Policy = Pick<GovernancePolicyResponse, "review_required_risk_levels">;
 
 const DIRECT: readonly ApplyMode[] = ["now", "pending", "background"];
+/** The modes that run SQL on the connection; the others only register the change. */
+const RUNS: ReadonlySet<ApplyMode> = new Set(["now", "background"]);
 const REVIEWED: readonly ApplyMode[] = ["review_required", "pending"];
 const OFFERABLE = new Set<ApplyMode>(["now", "pending", "review_required", "background"]);
 
@@ -47,12 +56,28 @@ const isOfferable = (code: string): code is ApplyMode => OFFERABLE.has(code as A
  *   `review_required` is offered.
  * - A `next_actions` code that names an offerable mode is preferred, and `review_required` named
  *   there is offered even when the policy does not list the level: the server asked for it (C1).
+ * - `applyBlocked` drops `now` and `background`, whatever else applies, since the server refuses
+ *   them on that connection before any SQL runs.
  */
 export function offeredModes(
   preview: Preview,
   policy: Policy | null,
-  requiredMode: ApplyMode | null = null
+  requiredMode: ApplyMode | null = null,
+  applyBlocked: Blocker | null = null
 ): ModeOffer {
+  const offer = choose(preview, policy, requiredMode);
+  if (!applyBlocked) return { ...offer, applyBlocked: null };
+  const modes = offer.modes.filter((mode) => !RUNS.has(mode));
+  const kept = modes.length > 0 ? modes : (["pending"] as ApplyMode[]);
+  const preferred = kept.includes(offer.preferred) ? offer.preferred : kept[0];
+  return { ...offer, modes: kept, preferred, applyBlocked };
+}
+
+function choose(
+  preview: Preview,
+  policy: Policy | null,
+  requiredMode: ApplyMode | null
+): Omit<ModeOffer, "applyBlocked"> {
   if (requiredMode) {
     return {
       modes: [requiredMode],

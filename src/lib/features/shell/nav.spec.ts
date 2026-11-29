@@ -35,6 +35,15 @@ describe("routes", () => {
       `/w/${WS}/c/${CONN}/tables`
     );
     expect(() => pathOf("/w/[workspaceId]", {})).toThrow(/workspaceId/);
+    // A matched parameter is named before its matcher.
+    expect(
+      pathOf("/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]/export/[format=format]", {
+        ...params,
+        schema: "public",
+        table: "users",
+        format: "csv",
+      })
+    ).toBe(`/w/${WS}/c/${CONN}/tables/public/users/export/csv`);
   });
 
   it("knows exactly the pages on disk, for every route the navigation names", () => {
@@ -52,6 +61,25 @@ describe("NAV", () => {
       expect(new Set(routes).size, level).toBe(routes.length);
       for (const route of routes) expect(() => pathOf(route, params)).not.toThrow();
     }
+  });
+
+  it("shows the connection's Tables, which resolves to the page on disk (Phase 4 task 20)", () => {
+    expect(pageExists("/w/[workspaceId]/c/[connectionId]/tables")).toBe(true);
+    const tables = navFor("connection", { params, access: viewer, current: null })
+      .flatMap((s) => s.items)
+      .find((item) => item.id === "tables");
+    expect(tables?.href).toBe(`/w/${WS}/c/${CONN}/tables`);
+    // A guest reads rows too (`rows.read`).
+    expect(ids("connection", guest)).toContain("tables");
+    // A table's grid keeps Tables current, for the breadcrumb and the title.
+    const onGrid = navFor("connection", {
+      params,
+      access: viewer,
+      current: "/w/[workspaceId]/c/[connectionId]/tables/[schema]/[table]",
+    })
+      .flatMap((s) => s.items)
+      .find((item) => item.current);
+    expect(onGrid?.id).toBe("tables");
   });
 
   it("shows nothing whose page does not exist", () => {
@@ -156,9 +184,11 @@ describe("Phase 3 connection pages (task 38)", () => {
   });
 
   it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["tables", "schema", "query", "migrations", "backups", "monitoring"]) {
+    for (const id of ["schema", "query", "migrations", "backups", "monitoring"]) {
       expect(shown("connection", owner), id).not.toContain(id);
     }
+    // Phase 4 built Tables, so it shows.
+    expect(shown("connection", owner)).toContain("tables");
   });
 
   it("keeps Connections current on the new-connection form", () => {

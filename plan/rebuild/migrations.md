@@ -187,7 +187,7 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 | `ui_toast`                                                                                                                                                                                                                                                                          | not yet documented                                                                                                     | Show as a toast                                                                                                                                                                         |
 | Reconnect                                                                                                                                                                                                                                                                           |                                                                                                                        | Reload the timeline and read `apply-status`                                                                                                                                             |
 
-**Drift banner.** The governance policy read carries `drift` (`last_scan_at`, `detected_at`), which is not part of the policy itself. While `detected_at` is set, the timeline shows "Changes were made outside Calyphant on {date}" with "Adopt changes" (`POST .../drift/adopt`); adopting clears it. `last_scan_at: null` means never scanned, shown as unknown, not as clean. An `external_drift_detected` socket event refetches the policy so the banner appears without a reload.
+**Drift banner.** The governance policy read carries `drift` (`last_scan_at`, `detected_at`, `last_attempt_at`, `last_error`, `consecutive_failures`), which is not part of the policy itself. A scan that keeps failing leaves `last_scan_at` where it was, so the console reads `consecutive_failures` and `last_error` and shows "Drift isn't being checked: {last_error}" rather than a clean state; `drift_scan_failing` (socket, governance event and notification) is sent once at the third failure in a row. While `detected_at` is set, the timeline shows "Changes were made outside Calyphant on {date}" with "Adopt changes" (`POST .../drift/adopt`); adopting clears it. `last_scan_at: null` means never scanned, shown as unknown, not as clean. An `external_drift_detected` socket event refetches the policy so the banner appears without a reload.
 
 ## Roles
 
@@ -200,15 +200,17 @@ From the workspace socket, filtered by `connection_id`. Payload fields as given 
 
 ## Answered backend questions
 
-| Question                 | Answer                                                                                                                                       |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overnight apply windows  | Supported; the guide is right. Only equal start and end, or an unknown time zone, are refused. The changelog line saying otherwise is stale. |
-| Apply status and polling | `migration_apply_started` is on the socket. Read `apply-status` on load, focus and reconnect, not on a timer.                                |
-| Approval updates         | Broadcast as governance events (`type: "governance_event"`, name in `event`).                                                                |
-| Socket event catalogue   | Lifecycle events are in the guide's section 10; the console should also handle the three refresh events, governance events and `ui_toast`.   |
-| Detecting drift          | `drift {last_scan_at, detected_at}` on the governance policy read, plus the `external_drift_detected` event.                                 |
-| Rollback-to or rewind    | `rollback_to_allowed` (default true) gates rollback-to; `rewind_allowed` (default false) gates rewind.                                       |
-| Export path              | `GET /migrations/{connection_id}/{migration_id}/export`; the guide is wrong.                                                                 |
+| Question                 | Answer                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overnight apply windows  | Supported; the guide is right. Only equal start and end, or an unknown time zone, are refused. The changelog line saying otherwise is stale.                                                                              |
+| Apply status and polling | `migration_apply_started` is on the socket. Read `apply-status` on load, focus and reconnect, not on a timer.                                                                                                             |
+| Approval updates         | Broadcast as governance events (`type: "governance_event"`, name in `event`).                                                                                                                                             |
+| Socket event catalogue   | Lifecycle events are in the guide's section 10; the console should also handle the three refresh events, governance events and `ui_toast`.                                                                                |
+| Detecting drift          | `drift {last_scan_at, detected_at}` on the governance policy read, plus the `external_drift_detected` event.                                                                                                              |
+| Scan health (2026-11-25) | `drift {last_attempt_at, last_error, consecutive_failures}`, plus `drift_scan_failing` after three failures in a row.                                                                                                     |
+| Read-only connections    | Creating and stacking migrations works on a read-only connection; apply, apply all, rollback, rollback-to, rewind and promotion apply are refused with `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED` before any SQL runs. |
+| Rollback-to or rewind    | `rollback_to_allowed` (default true) gates rollback-to; `rewind_allowed` (default false) gates rewind.                                                                                                                    |
+| Export path              | `GET /migrations/{connection_id}/{migration_id}/export`; the guide is wrong.                                                                                                                                              |
 
 ## Open items
 

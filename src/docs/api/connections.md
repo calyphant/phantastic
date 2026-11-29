@@ -130,6 +130,18 @@ Status: `200`
       "missing_roles": [],
       "privilege_warnings": []
     },
+    "access": {
+      "can_write": "yes",
+      "reason": null,
+      "can_ddl": true,
+      "can_write_rows": true,
+      "server_read_only": false,
+      "can_read_stats": true,
+      "current_role": "neondb_owner",
+      "target_schema": "public",
+      "observed_at": "2026-11-25T08:12:00+00:00",
+      "source": "connect"
+    },
     "ssl_advisory": {
       "code": "SSL_REQUIRE_NO_CA_VERIFY",
       "severity": "warning",
@@ -152,7 +164,7 @@ Status: `200`
 | `pg_version` | string or null | Human-readable PostgreSQL version string. |
 | `pg_version_num` | integer or null | Numeric version for comparison (e.g. 160001). |
 | `cloud_provider` | string or null | Detected provider from hostname patterns. |
-| `capabilities` | object or null | Closed shape: `has_pgvector`, `has_postgis`, `has_pg_trgm`, `has_uuid_ossp`, `has_pg_stat_statements` (booleans), `extensions` (`name`, `default_version`, `installed_version`), `pg_version_supported`, `pg_major`, `pg_supported_range` (`[min, max]`), `pg_version_warning`, `privileges` and `ssl_advisory`. Keys the test did not reach are `null` (`privileges`, `ssl_advisory`, `pg_version_warning`) or empty. Documents stored before a key existed read as if the test had not reached it. |
+| `capabilities` | object or null | Closed shape: `has_pgvector`, `has_postgis`, `has_pg_trgm`, `has_uuid_ossp`, `has_pg_stat_statements` (booleans), `extensions` (`name`, `default_version`, `installed_version`), `pg_version_supported`, `pg_major`, `pg_supported_range` (`[min, max]`), `pg_version_warning`, `privileges`, `access` and `ssl_advisory`. Keys the test did not reach are `null` (`privileges`, `access`, `ssl_advisory`, `pg_version_warning`) or empty. Documents stored before a key existed read as if the test had not reached it. |
 | `was_sleeping` | boolean | True if the provider is known to suspend idle databases and the connection exhibited sleep-like behavior. |
 | `error` | string or null | Human-readable error message on failure. |
 | `effective_sslmode` | string or null | The `sslmode` value that actually connected — `"verify-full"` when the backend picked it because the caller's URL had no sslmode, or the caller's own value verbatim. Present on both success and failure so the SPA can display it and, on failure, know what to fall back from. |
@@ -160,19 +172,46 @@ Status: `200`
 | `available_fallbacks` | array of strings or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. The set of sslmodes the SPA may offer as retry options. Today: `["verify-ca", "require"]`. |
 | `ca_bundle_upload_supported` | boolean or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. `true` means the SPA can offer "Add a CA bundle": send the PEM as `ca_bundle_pem` on `POST /test` to retry, then on `POST /` to save it with the connection. No save-first step is needed. |
 
+#### capabilities.access
+
+Whether the connected role can write, observed from the database itself. It is the single answer every write path reads: the schema editor, the row editor, the query runner, migration apply, backup restore and monitoring actions all refuse or allow on this value.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `can_write` | `"yes"`, `"no"` or `"unknown"` | `yes`: Postgres confirmed the role can change data or schema. `no`: it cannot. `unknown`: the check itself did not complete. Writes are refused while `unknown`, with `ACCESS_UNVERIFIED` (retryable) rather than `READ_ONLY_CONNECTION`. |
+| `reason` | `"REPLICA"`, `"SESSION_DEFAULT"`, `"NO_WRITE_PRIVILEGES"`, `"UNVERIFIED"` or `null` | Why `can_write` is not `yes`. Use it to choose the message and the fix; behavior is the same for all of them. `REPLICA`: the server is a standby, nothing can write through it. `SESSION_DEFAULT`: the role or database defaults to read-only transactions (`default_transaction_read_only`). `NO_WRITE_PRIVILEGES`: the role can neither create objects in the default schema nor change rows in any of its tables. `UNVERIFIED`: matches `can_write: "unknown"`. |
+| `can_ddl` | boolean or null | `CREATE` on the connection's `default_schema`. `null` when not checked. |
+| `can_write_rows` | boolean or null | `INSERT`, `UPDATE` or `DELETE` on at least one table in the default schema. `null` when not checked or when the probe was cut off by its 3 second limit. |
+| `server_read_only` | boolean or null | `true` on a standby or when the session defaults to read-only transactions. |
+| `can_read_stats` | boolean or null | Member of `pg_monitor`. |
+| `current_role` | string | The role the connection authenticated as. |
+| `target_schema` | string | The schema the checks ran against: the connection's `default_schema`, not `public`. |
+| `observed_at` | datetime | When the observation was made. |
+| `source` | string enum | What triggered it: `connect`, `refresh`, `scan`, `write_failure` or `gate`. |
+
+Schema changes need more than `can_write: "yes"`. The schema editor, migration apply, rollback and rewind, schema changes registered from the table editor, DDL in the query runner and backup restore also require `can_ddl: true`. A role that can change rows but not create objects in the default schema is refused there with `READ_ONLY_CONNECTION` (`missing_privileges` names `CREATE on schema '<schema>'`), and with `ACCESS_UNVERIFIED` when `can_ddl` is `null`. Row edits, imports, data statements in the query runner and monitoring actions need only `can_write: "yes"`.
+
+A read-only database is a normal connection. Reading, schema introspection, drift detection and building migration stacks all work; only writes are refused.
+
+The value is kept current without anyone refreshing the connection:
+
+- The scheduled drift scan (see [Migrations](./migrations.md)) re-observes it every cycle. When it flips between `yes` and `no` the new value is stored and a `connection_access_changed` governance event is emitted. An inconclusive check never replaces a known value; the first observation of a connection, including the first one replacing a `privileges` report stored before `access` existed, is stored without an event.
+- When the database refuses a write that the stored value allowed (`MISSING_GRANT`, `RLS_VIOLATION`, or `READ_ONLY_CONNECTION` from a read-only session), the stored value is re-checked, at most once per connection per minute.
+- `POST /{connection_id}/refresh` re-observes it on demand, and a flip found there emits `connection_access_changed` with `detected_by: refresh`. As in the scan, an inconclusive check there keeps a known `yes` or `no` (and the `privileges` report beside it) rather than storing `unknown`; the same holds for the refresh that follows an extension install.
+
 #### capabilities.privileges fields
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `is_read_only` | boolean | `true` if the role cannot `CREATE` in the `public` schema. Gates the schema editor, migration apply, and data import UI. |
+| `is_read_only` | boolean | `true` unless Postgres confirmed the role can write, so it is also `true` while `access.can_write` is `unknown`. Derived from `access`; prefer `access.can_write` and `access.reason`. |
 | `can_create_schema` | boolean | `true` if the role has `CREATE` on the current database. |
-| `can_manage_extensions` | boolean | `true` if the role can install extensions. Determined by an actual `CREATE EXTENSION` attempt (rolled back), not role membership — see backend behavior above. Superuser roles always report `true` without running the probe. |
+| `can_manage_extensions` | boolean or null | `true` if a rolled-back `CREATE EXTENSION` of an extension that is not installed yet succeeded, `false` if Postgres refused it for lack of permission, `null` if the probe could not finish (lock or statement timeout, dropped connection), failed for another reason (for example a missing shared library), or every candidate extension is already installed. `null` means not verified, not denied. The probe takes DDL locks, so it gives up after 2 seconds on a lock and 5 seconds in total, and it is skipped (`false`) on a read-only server. |
 | `can_read_stats` | boolean | `true` if the role is a member of `pg_monitor`. Gates access to `pg_stat_statements`/`pg_locks`-backed monitoring views. |
 | `current_role` | string | The role name used for this connection (`current_user`). |
-| `missing_roles` | array of strings | Human-readable list of missing capabilities for UI display. **Not a stable enum** — do not switch on these strings; use the boolean fields above instead. |
-| `privilege_warnings` | array of strings | Human-readable warning messages for UI display. **Not a stable enum** — do not switch on these strings. |
+| `missing_roles` | array of strings | Human-readable list of missing capabilities for UI display. **Not a stable enum**: do not switch on these strings; use the fields above instead. |
+| `privilege_warnings` | array of strings | Human-readable warning messages for UI display. **Not a stable enum**: do not switch on these strings. |
 
-If privilege introspection itself fails (e.g. the connection drops mid-check), `capabilities.privileges` is a conservative default: `is_read_only: true`, all other booleans `false`, `current_role: "unknown"`, with one warning noting privileges could not be determined. `capabilities` may also omit the `privileges` key entirely if introspection raised before producing a report — treat an absent key the same as the conservative default.
+If the write-access check itself fails (for example the connection drops mid-check), `access.can_write` is `unknown`, `privileges.is_read_only` is `true`, and one warning says write access could not be verified. A connection stored before `access` existed has `access: null` and reads from `privileges`; one with neither is treated as `unknown`, so no stored shape lets a write through.
 
 #### capabilities.ssl_advisory (optional)
 
@@ -230,7 +269,7 @@ Every path's certificates are added to the system trust store used by every `ver
 - Extends timeout to 20s for providers known to suspend idle databases (Neon, Supabase, Railway, Render).
 - Runs privilege introspection and includes the result in `capabilities.privileges`. Introspection failures are swallowed — the test still succeeds.
   - Most checks are read-only, O(1) queries (`current_user`, `usesuper`, `has_database_privilege`, `has_schema_privilege`, `pg_monitor` membership).
-  - `can_manage_extensions` is determined by an actual transactional probe — `CREATE EXTENSION IF NOT EXISTS pg_trgm` inside `BEGIN`/`ROLLBACK` — rather than a role-membership check. Static signals (`pg_extension_owner` membership, the `superuser` column in `pg_available_extension_versions`) do not reliably predict this on managed providers: Aiven and Neon both permit non-superuser roles to install extensions their own catalogs mark as superuser-only. The probe always rolls back, so it never persists an extension the role didn't already have installed.
+  - `can_manage_extensions` is determined by an actual transactional probe (`CREATE EXTENSION` of the first candidate extension that is not installed yet, inside `BEGIN`/`ROLLBACK`) rather than a role-membership check. Static signals (`pg_extension_owner` membership, the `superuser` column in `pg_available_extension_versions`) do not reliably predict this on managed providers: Aiven and Neon both permit non-superuser roles to install extensions their own catalogs mark as superuser-only. The probe always rolls back, so it never persists an extension the role didn't already have installed.
 
 ### Frontend behavior
 
@@ -1424,6 +1463,20 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 ---
 
 ## Changelog
+
+### 2026-11-25 NON-BREAKING
+
+**Added**
+- `capabilities.access`: whether the role can write (`yes`, `no`, `unknown`), why not, and when it was observed. It is re-observed by the scheduled drift scan and after a refused write, so a role that gains or loses write access is picked up without a refresh.
+- `403 ACCESS_UNVERIFIED` on write paths while write access has not been verified. It is retryable; `READ_ONLY_CONNECTION` is not.
+- `403 MISSING_GRANT` and `403 RLS_VIOLATION` when the database refuses a write that no route handled, instead of a `500`.
+
+**Changed**
+- Write access is judged on the connection's `default_schema` and on row grants, not on `CREATE` in `public`. A role with `INSERT`, `UPDATE` or `DELETE` on its tables but no `CREATE` on `public` (the usual application role on PostgreSQL 15 and later) is no longer reported read-only.
+- A standby, or a role or database defaulting to read-only transactions, is `can_write: "no"` even for a superuser.
+- `privileges.can_manage_extensions` is `boolean or null`. The probe now installs an extension that is not present yet: it answered `true` for every role on a database where `pg_trgm` already existed. It gives up on lock and statement timeouts and reports `null`.
+- `POST /{connection_id}/refresh` replaces only the detected-capability keys. It previously replaced the whole document, which reset the schema epoch and erased drift, baseline and column settings.
+- A failed write-access check is stored as `unknown`, never as a stored `privileges: null`.
 
 ### 2026-11-24 NON-BREAKING
 

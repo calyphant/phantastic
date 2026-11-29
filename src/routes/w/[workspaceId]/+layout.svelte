@@ -117,7 +117,15 @@
 </script>
 
 <svelte:head>
-  <title>{pageTitle(here?.label, connection?.name, data.name)}</title>
+  <!-- A page that names one thing (a table) puts it first: "users · Tables · Production". -->
+  <title
+    >{pageTitle(
+      typeof page.data.titleLead === "string" ? page.data.titleLead : null,
+      here?.label,
+      connection?.name,
+      data.name
+    )}</title
+  >
 </svelte:head>
 
 <AppShell

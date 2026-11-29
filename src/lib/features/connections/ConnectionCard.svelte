@@ -4,6 +4,7 @@
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { connectionAccess } from "#lib/domain/access/can.ts";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { blockerOf } from "./blocker.ts";
@@ -30,7 +31,7 @@
   const sleepy = $derived(connection.status === "sleeping" || connection.status === "unreachable");
   /** The last Wake up answer, kept here because the button goes once the database is awake. */
   let woke = $state<string | null>(null);
-  const privileges = $derived(connection.capabilities?.privileges ?? null);
+  const access = $derived(connectionAccess(connection));
 </script>
 
 <article
@@ -67,11 +68,11 @@
   <div class="flex flex-wrap items-center gap-2">
     <StatusBadge kind="connection" value={connection.status} />
     <StatusBadge kind="baseline" value={connection.lifecycle_state} />
-    {#if !privileges}
+    {#if access.write === "unknown"}
       <Badge variant="outline" data-testid="privileges-unknown"
         >{m.conn_card_privileges_unknown()}</Badge
       >
-    {:else if privileges.is_read_only}
+    {:else if access.write === "no"}
       <Badge variant="outline" data-testid="read-only">{m.conn_card_read_only()}</Badge>
     {/if}
   </div>

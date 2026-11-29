@@ -18,6 +18,7 @@ import {
 } from "./generated/sdk.gen";
 import type {
   CloudProvider,
+  ConnectionAccess,
   ConnectionBaselineState,
   ConnectionCaBundleResponse,
   ConnectionErrorResponse,
@@ -40,6 +41,7 @@ import type {
 export type { PaginatedResponseConnectionResponse as ConnectionPage };
 export type {
   CloudProvider,
+  ConnectionAccess,
   ConnectionBaselineState,
   ConnectionCaBundleResponse,
   ConnectionErrorResponse,

@@ -187,6 +187,8 @@ The `RestoreSession` routes (`restore-proposal` through `restore-sessions/{id}/*
 | `RESTORE_PROPOSAL_STALE` | 409 | The live schema changed since `proposal_fingerprint` was computed. Fetch a fresh `restore-proposal` and retry with the new fingerprint — do not retry with the same one. |
 | `REWIND_ANCHOR_REQUIRED` | 422 | `strategy: "rewind_then_restore"` was requested for a backup with no `head_migration_id` (pre-anchoring backup, or an imported one). |
 | `ENTITLEMENT_EXCEEDED` | 403 or 429 | One of: `rewind_allowed` is off; delta severity exceeds `restore_reconcile_max_severity`; `handpick` table count exceeds `handpick_max_tables`; `simulate-rewind` exceeds `can_run_simulation_dry_run` or `rewind_max_hops`; or (429) the workspace is at `max_concurrent_restore_jobs`. |
+| `READ_ONLY_CONNECTION` | 403 | `POST .../start`, the legacy `/restore` and `recreate-tables`: the connection's role cannot write, or can change rows but cannot create objects in the connection's schema, which a restore needs. Refused before anything is queued. `detail` adds `hint`, `current_role` and `missing_privileges`. |
+| `ACCESS_UNVERIFIED` | 403 | The same routes while write access has not been verified yet. Retryable: the check repeats automatically, or refresh the connection. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | `idempotency_key` was already used for a session with a different backup, strategy, or proposal fingerprint. |
 | `RESTORE_SESSION_TRANSITION_INVALID` | 409 | The session is not in the state this route requires, or (on `abort` specifically) the session id does not exist — see the `abort` route's note. |
 | `RESTORE_LOCK_CONTENTION` | 409 | Another restore, or an active migration apply lease, already holds this connection's mutual-exclusion lock. Safe to retry after a short delay. |
@@ -2558,6 +2560,11 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 
 ## Changelog
 
+
+### 2026-11-25 NON-BREAKING
+
+**Changed**
+- Restores are refused with `403 ACCESS_UNVERIFIED` while the connection's write access is unverified, and with `403 READ_ONLY_CONNECTION` when the role can change rows but cannot create objects in the connection's schema. See [Connections](./connections.md#capabilitiesaccess).
 
 ### 2026-11-22 NON-BREAKING
 

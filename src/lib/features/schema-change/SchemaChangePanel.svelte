@@ -234,6 +234,11 @@
     {#if offer.policyUnknown}
       <p class="text-sm">{m.schema_change_policy_unknown()}</p>
     {/if}
+    {#if offer.applyBlocked}
+      <p class="text-sm" data-testid="apply-blocked">
+        {m.schema_change_apply_blocked({ reason: offer.applyBlocked.label })}
+      </p>
+    {/if}
     <fieldset class="grid gap-2">
       <legend class="mb-1 text-sm font-medium">{m.schema_change_mode_legend()}</legend>
       <RadioGroup.Root value={mode} onValueChange={(value) => (picked = value as ApplyMode)}>

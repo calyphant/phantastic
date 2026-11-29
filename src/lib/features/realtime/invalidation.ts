@@ -13,7 +13,8 @@ import { areaKey, type Area } from "#lib/features/query/keys.ts";
 // refreshed from here, debounced per key (the doc's Hydration Debounce Mandate).
 
 /** An area or one resource of it in the workspace, or the person's own notifications. */
-type Target = Area | readonly [Area, string] | typeof NOTIFICATIONS | typeof CONNECTION;
+type Target =
+  Area | readonly [Area, string] | typeof NOTIFICATIONS | typeof CONNECTION | TableTarget;
 
 /**
  * The notification badge and inbox are account data (task 41): an event that may have put a
@@ -26,6 +27,18 @@ const NOTIFICATIONS = { account: "notifications" } as const;
  * does not refetch (Phase 3 task 29). An event without the id refreshes every connection.
  */
 const CONNECTION = { connection: "detail" } as const;
+
+/**
+ * One resource of the one table the event names (`connection_id`, `schema_name`, `table_name`),
+ * so a grid open on another table, or another connection, does not refetch (Phase 4 D13). The
+ * keys are `tablesKeys` in `features/tables/keys.ts`. An event missing any of the three
+ * refreshes the resource for every table once.
+ */
+type TableTarget = { readonly table: "rows" | "locks" | "total" };
+const TABLE_ROWS: TableTarget = { table: "rows" };
+const TABLE_LOCKS: TableTarget = { table: "locks" };
+/** The table's whole row count, which the export menu splits into windows (D22). */
+const TABLE_TOTAL: TableTarget = { table: "total" };
 
 const BOARD: Target = ["workspace", "board"];
 const CONNECTION_LIST: Target = ["connections", "list"];
@@ -62,11 +75,17 @@ const MAP = {
   policy_metadata_refresh_required: ["schema"],
   connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
   connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
+  // The role gained or lost write access (connections.md, "capabilities.access"); it is also a
+  // governance event with a notification.
+  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, ...GOVERNANCE],
   backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
-  row_lock_claimed: [["tables", "locks"]],
-  row_lock_released: [["tables", "locks"]],
+  // Presence only: a lock says nothing about the row's values.
+  row_lock_claimed: [TABLE_LOCKS],
+  row_lock_released: [TABLE_LOCKS],
+  // Rows were written through the table editor; the frame carries no values (Phase 4 D13).
+  table_rows_changed: [TABLE_ROWS, TABLE_TOTAL],
   migration_approval_requested: GOVERNANCE,
   migration_approval_approved: GOVERNANCE,
   migration_approval_rejected: GOVERNANCE,
@@ -109,6 +128,8 @@ const MAP = {
   migration_series_rebased: GOVERNANCE,
   migration_series_deleted: GOVERNANCE,
   external_drift_detected: GOVERNANCE,
+  // Three scans in a row failed, so drift is no longer being watched on that connection.
+  drift_scan_failing: GOVERNANCE,
   external_drift_captured: [...GOVERNANCE, "schema", "tables"],
 } as const satisfies Record<WorkspaceEventName, readonly Target[]>;
 
@@ -134,9 +155,9 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
 
   type Parts = Parameters<typeof areaKey> extends [Scope, ...infer Rest] ? Rest : never;
 
-  function schedule(parts: Parts, keyScope: Scope = scope, entity?: string) {
-    // One entity under the resource, when the event names it (a connection id).
-    const tail = entity === undefined ? [] : [entity];
+  function schedule(parts: Parts, keyScope: Scope = scope, entity?: string | readonly string[]) {
+    // One entity under the resource, when the event names it (a connection id, or a table).
+    const tail = entity === undefined ? [] : typeof entity === "string" ? [entity] : [...entity];
     const id = JSON.stringify([keyScope === scope ? "ws" : "account", ...parts, ...tail]);
     const previous = pending.get(id);
     if (previous) clearTimeout(previous);
@@ -155,6 +176,17 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
     return typeof id === "string" && id ? id : undefined;
   };
 
+  /** The connection, schema and table an event names, or `undefined` when any is missing. */
+  const tableOf = (payload: WorkspaceEvent | undefined): readonly string[] | undefined => {
+    const id = connectionOf(payload);
+    const record = payload as Partial<Record<"schema_name" | "table_name", unknown>> | undefined;
+    const schema = record?.schema_name;
+    const table = record?.table_name;
+    return id && typeof schema === "string" && schema && typeof table === "string" && table
+      ? [id, schema, table]
+      : undefined;
+  };
+
   return {
     event(name, payload) {
       const targets = MAP[name] as readonly Target[];
@@ -165,6 +197,7 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
       for (const target of targets) {
         if (typeof target === "string") schedule([target]);
         else if ("account" in target) schedule([target.account], ACCOUNT);
+        else if ("table" in target) schedule(["tables", target.table], scope, tableOf(payload));
         else if ("connection" in target) {
           const id = connectionOf(payload);
           if (id) schedule(["connections", target.connection], scope, id);

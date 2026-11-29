@@ -19,6 +19,7 @@
     connectionId,
     size = "sm",
     onresult,
+    onanswer,
   }: {
     workspaceId: string;
     connectionId: string;
@@ -28,6 +29,8 @@
      * the caller removes this button, so the line must outlive it.
      */
     onresult?: (text: string) => void;
+    /** Whether the ping woke the database, so a page that could not read can read again. */
+    onanswer?: (woke: boolean) => void;
   } = $props();
 
   const queryClient = useQueryClient();
@@ -53,6 +56,7 @@
       result = { ok: false, text: connectionErrorText(error, "ping") };
     }
     onresult?.(result.text);
+    onanswer?.(result.ok);
     await Promise.all([
       queryClient.invalidateQueries({
         queryKey: connectionsKeys.detail(workspaceId, connectionId),

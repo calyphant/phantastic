@@ -242,6 +242,8 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           label: m.nav_tables,
           icon: TableIcon,
           route: `${CONN}/tables`,
+          // A table's grid sits under the list, so Tables stays current there.
+          section: `${CONN}/tables`,
           action: "rows.read",
         },
         {

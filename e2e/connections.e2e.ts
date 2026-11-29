@@ -39,14 +39,22 @@ test("every card shows its state, newest first, with one blocker line", async ({
   await page.waitForURL(`**/w/${WS}/c/${readWriteConnection.id}`);
 });
 
-test("a card says privileges are unknown rather than read-only", async ({
+test("a card says unverified write access is unknown rather than read-only", async ({
   page,
   request,
   signedIn,
 }) => {
   void signedIn;
   await patch(request, readWriteConnection.id, {
-    capabilities: { ...readWriteConnection.capabilities, privileges: null },
+    capabilities: {
+      ...readWriteConnection.capabilities,
+      access: readWriteConnection.capabilities.access && {
+        ...readWriteConnection.capabilities.access,
+        can_write: "unknown",
+        reason: "UNVERIFIED",
+        can_ddl: null,
+      },
+    },
   });
   await page.goto(list());
   const card = page.getByTestId("connection-card").filter({ hasText: readWriteConnection.name });
@@ -154,6 +162,11 @@ test("entering a connection swaps the sidebar to its sections", async ({ page, s
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Members" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Back to workspace" })).toBeVisible();
+  // Phase 4 task 20: the connection's Tables entry opens the Tables list.
+  await nav.getByRole("link", { name: "Tables" }).click();
+  await page.waitForURL(`**/w/${WS}/c/${readWriteConnection.id}/tables`);
+  await expect(page.getByRole("heading", { level: 1, name: "Tables" })).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Tables in public" })).toBeVisible();
 });
 
 for (const width of WIDTHS) {

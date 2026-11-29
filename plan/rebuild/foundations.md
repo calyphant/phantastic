@@ -55,7 +55,7 @@ Desktop first, usable on phone, efficient on tablet, as decided. Navigation is C
 
 `src/lib/domain/access` decides what the viewer may do; every control asks it. Hiding is presentation only; the backend stays the gate (C7).
 
-- **Inputs**: workspace role (`owner`, `admin`, `editor`, `viewer`), share-link guest, impersonation (read-only), connection read-only (`capabilities.privileges.is_read_only`), connection lifecycle (`baseline_required`), plan tier and limits, `is_superadmin`.
+- **Inputs**: workspace role (`owner`, `admin`, `editor`, `viewer`), share-link guest, impersonation (read-only), connection write access (`capabilities.access`: `can_write` yes, no or unknown, its `reason`, and `can_ddl` for schema changes), connection lifecycle (`baseline_required`), plan tier and limits, `is_superadmin`.
 - **Output**: `can(action, context)` returns `{ allowed: true }` or a blocker `{ code, label, message? }` (A8). A control is hidden when the viewer can never do it (guest, viewer), and shown disabled with the blocker's label when the reason is temporary (read-only connection, baseline, plan limit).
 - **Actions** are named once in a table (`schema.change`, `rows.write`, `migration.apply`, `members.invite`, ...) with the minimum role and the conditions from each area plan's Roles table.
 - **Unknown fails closed**: a missing role or capability blocks writes.
@@ -140,7 +140,7 @@ Confirmation tokens live only in the dialog's state, are dropped when the input 
 ## F9. Forms and validation
 
 - superforms with formsnap over the shadcn form primitives. Validation in the browser uses the generated zod schemas (`src/lib/api/generated/zod.gen.ts`, re-exported through `#lib/api/index.ts`), so lengths, patterns and enums come from `openapi.json` and are never restated by hand. The backend's `422` is the final word.
-- Field editors for Postgres values (date and time with a calendar, intervals, enums as selects, foreign keys as a searchable picker using display columns, JSON with a code editor, arrays, ranges) live in `src/lib/features/values` and are shared by the row panel, import mapping and query parameters (see [spreadsheet.md](./spreadsheet.md)).
+- Field editors for Postgres values (date and time with a calendar, intervals, enums as selects, foreign keys as a searchable picker using display columns, JSON with a code editor, arrays, ranges) live in `src/lib/features/values` and are shared by the row panel, import mapping and query parameters (see [spreadsheet.md](./spreadsheet.md)). `editorFor` in `src/lib/domain/values/editor-kind.ts` picks each one from the column's `ColumnInfo` (`type_kind`, `base_type`, `is_array`, the `element_*` fields), the table's foreign keys and the enums list, never from the type name alone ([phase-4.md](./phase-4.md) D24).
 - Drafts that matter (row edits, SQL, migration bodies) survive navigation inside the session; leaving with unsaved changes asks first.
 
 ## F10. Formatting and values

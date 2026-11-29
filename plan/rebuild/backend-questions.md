@@ -66,3 +66,15 @@ Nothing is open.
 38. **The keep-alive entitlement**: `limits.can_keep_alive` is the 30th plan limit, checked on the workspace's plan (not the user's), and the sweep stops pinging a workspace that downgrades. Applied in phase-3.md D8.
 
 The same change made every connection refusal a typed `ConnectionErrorResponse` with a closed `code` enum, applied in phase-3.md D2 and D18.
+
+## Answered on 2026-11-26 (bb9a2e7, 5b2b195)
+
+39. **Typed tables refusals** (Phase 4): every row-route refusal now has a closed `code` and a declared schema (`ValueRefusalResponse`, `RowRefusalResponse`, `RowLockedResponse`, `StaleRowResponse`, `ForeignKeyViolationResponse`, with `ConstraintViolationResponse` and the coded `403`s). Applied in phase-4.md D10.
+40. **Lock claim conflicts** (Phase 4): a conflict is always `409 ROW_LOCKED` with `holder` and `ttl`; a `200` claim always holds the lock. Applied in D11.
+41. **The canonical lock key** (Phase 4): the rules are specified in full, and `rows/query` returns `lock_keys` with `include_lock_keys`, so the console never rebuilds one. Applied in D7.
+42. **A row-change event** (Phase 4): `table_rows_changed` (connection, schema, table; no values) after committed table-editor writes and import chunks, collapsed per table in 250 ms. Applied in D13.
+43. **Undo without a version check** (Phase 4): the server undo routes are removed; an undo is the same update sent back with `row_version` set to the values the first update wrote, so a later change by someone else is refused with `STALE_ROW`. Applied in D15.
+44. **`display_column_cleared`** (Phase 4): a column name or `null`, as tables.md says; the schema now agrees. Applied in D21.
+45. **Exports for guests, and truncation on a native download** (Phase 4): guests get `403 INSUFFICIENT_ROLE`; exports take `offset` and are planned in windows from `total` and `export_max_rows`; `HEAD` is `405` and `GET .../pk` carries no cap. tables.md also asks guest sessions to block printing. Applied in D22 and D27.
+
+The same change gated every write on `capabilities.access` (`can_write`, `can_ddl`, `403 ACCESS_UNVERIFIED`, `MISSING_GRANT`, `RLS_VIOLATION`), applied in e998039 and in connections.md, schema.md and foundations.md F2, and reported drift-scan health (`last_attempt_at`, `last_error`, `consecutive_failures`, `drift_scan_failing`), applied in migrations.md.

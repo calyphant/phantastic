@@ -5,7 +5,12 @@
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
-  import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
+  import {
+    can,
+    connectionAccess,
+    readOnlyMessage,
+    type AccessContext,
+  } from "#lib/domain/access/can.ts";
   import { formatAbsolute, formatRelative } from "#lib/domain/format/time.ts";
   import { createNow } from "#lib/features/clock/now.svelte.ts";
   import Fingerprint from "#lib/features/connections/Fingerprint.svelte";
@@ -37,10 +42,11 @@
     loadedAt: data.connectionLoadedAt,
   }));
   const connection = $derived(live.current);
+  const access = $derived(connectionAccess(connection));
   const ctx = $derived<AccessContext>({
     role: data.role,
     guest: data.access === "guest",
-    connection: connectionAccess(connection),
+    connection: access,
   });
   const allowed = (action: Parameters<typeof can>[0]) => can(action, ctx).allowed;
 
@@ -147,17 +153,27 @@
           <dt class="text-text-secondary">{m.conn_role()}</dt>
           <dd class="font-mono text-xs leading-5">{privileges.current_role}</dd>
           <dt class="text-text-secondary">{m.conn_priv_write()}</dt>
-          <dd data-testid="priv-write">{yes(!privileges.is_read_only)}</dd>
+          <dd data-testid="priv-write">
+            {#if access.write === "unknown"}<Unknown />{:else}{yes(access.write === "yes")}{/if}
+          </dd>
+          <dt class="text-text-secondary">{m.conn_priv_ddl()}</dt>
+          <dd data-testid="priv-ddl">
+            {#if access.ddl === null}<Unknown />{:else}{yes(access.ddl)}{/if}
+          </dd>
           <dt class="text-text-secondary">{m.conn_priv_schema()}</dt>
           <dd>{yes(privileges.can_create_schema)}</dd>
           <dt class="text-text-secondary">{m.conn_priv_extensions()}</dt>
-          <dd>{yes(privileges.can_manage_extensions)}</dd>
+          <dd data-testid="priv-extensions">
+            {#if privileges.can_manage_extensions === null}<Unknown />{:else}{yes(
+                privileges.can_manage_extensions
+              )}{/if}
+          </dd>
           <dt class="text-text-secondary">{m.conn_priv_stats()}</dt>
           <dd>{yes(privileges.can_read_stats)}</dd>
         </dl>
-        {#if privileges.is_read_only}
+        {#if access.write === "no"}
           <p class={cn("rounded-lg border p-2 text-sm", TONE_CLASS.warning)}>
-            {m.conn_read_only_warning()}
+            {readOnlyMessage(access.reason)}
           </p>
         {/if}
         {#if privileges.privilege_warnings.length > 0}

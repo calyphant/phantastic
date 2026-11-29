@@ -81,6 +81,8 @@ export * from "./audit";
 export * from "./support-access";
 export * from "./users";
 export * from "./notifications";
+export * from "./schema";
+export * from "./tables";
 export type {
   InsufficientRoleDetail,
   ApplyMode,

@@ -18,8 +18,21 @@ describe("pgKind", () => {
     ["numeric(10,2)", { array: false, kind: "numeric" }],
     ["timestamp(3) with time zone", { array: false, kind: "timestamptz" }],
     ["timestamp without time zone", { array: false, kind: "timestamp" }],
-    ["jsonb", { array: false, kind: "json" }],
-    ["uuid", { array: false, kind: "text" }],
+    ["jsonb", { array: false, kind: "json", binary: true }],
+    ["uuid", { array: false, kind: "uuid" }],
+    ["time(3) with time zone", { array: false, kind: "timetz" }],
+    ["time without time zone", { array: false, kind: "time" }],
+    ["vector(3)", { array: false, kind: "vector", dimensions: 3 }],
+    ["extensions.halfvec(2)", { array: false, kind: "vector", dimensions: 2 }],
+    ["vector", { array: false, kind: "vector" }],
+    ["sparsevec(5)", { array: false, kind: "sparsevec" }],
+    ["cidr", { array: false, kind: "cidr" }],
+    ["macaddr8", { array: false, kind: "macaddr8" }],
+    ["tstzrange", { array: false, kind: "range" }],
+    ["int4multirange", { array: false, kind: "multirange" }],
+    ["public.my_multirange", { array: false, kind: "multirange" }],
+    ["public.user_status", { array: false, kind: "text" }],
+    ["vector(3)[]", { array: true, element: { array: false, kind: "vector", dimensions: 3 } }],
     ["_int4", { array: true, element: { array: false, kind: "integer" } }],
     ["bigint[]", { array: true, element: { array: false, kind: "bigint" } }],
   ])("%s", (type, kind) => {
@@ -49,6 +62,21 @@ describe("round trip: decode(encode(x)) === x", () => {
     ["bytea", ""],
     ["text", "••••••"],
     ["uuid", "0b3e0c0e-5c55-4a52-9d2f-6a1d0f0e8a11"],
+    ["time", "05:06:07"],
+    ["time", "05:06:07.123456"],
+    ["time(0) with time zone", "05:06:07+02:00"],
+    ["vector(3)", "[1,2.5,-3]"],
+    ["halfvec", "[0.5]"],
+    ["sparsevec", "{1:1.5,3:2}/5"],
+    ["inet", "192.168.0.1/24"],
+    ["cidr", "2001:db8::/32"],
+    ["macaddr", "08:00:2b:01:02:03"],
+    ["macaddr8", "08:00:2b:01:02:03:04:05"],
+    ["int4range", "(,10]"],
+    ["tstzrange", '["2026-01-01 00:00:00+00","2026-01-02 00:00:00+00")'],
+    ["daterange", "empty"],
+    ["int4multirange", "{[1,3),[5,9)}"],
+    ["int4multirange", "{}"],
   ])("%s %j", (type, input) => {
     expect(roundTrip(type, input)).toBe(input);
   });
@@ -81,6 +109,55 @@ describe("round trip: decode(encode(x)) === x", () => {
       // The read form is the parsed document, not the text.
       expect(decodeValue("jsonb", JSON.parse(sent as string))).toBe(text);
     }
+  });
+});
+
+describe("encodeValue, Phase 4 kinds (task 10)", () => {
+  const refusal = (type: string, input: CellInput) => {
+    const encoded = encodeValue(type, input);
+    return encoded.ok ? null : encoded.reason;
+  };
+
+  it("sends a vector as a JSON array of finite numbers with its dimension checked", () => {
+    expect(wire("vector(3)", "[1, 2, 3]")).toEqual([1, 2, 3]);
+    expect(wire("vector(3)", "1,2,3")).toEqual([1, 2, 3]);
+    expect(refusal("vector(3)", "[1,2,3,4]")).toBe("wrong_dimensions");
+    expect(refusal("vector(3)", "[1,NaN,3]")).toBe("not_a_vector");
+    expect(refusal("vector(3)", "[1,Infinity,3]")).toBe("not_a_vector");
+    expect(refusal("vector", "[]")).toBe("not_a_vector");
+    expect(refusal("vector", "[1,,2]")).toBe("not_a_vector");
+  });
+
+  it("checks each element of a vector array", () => {
+    expect(wire("vector(2)[]", ["[1,2]", null])).toEqual([[1, 2], null]);
+    expect(refusal("vector(2)[]", ["[1,2]", "[1]"])).toBe("wrong_dimensions");
+  });
+
+  it("passes ranges and multiranges through as their text", () => {
+    expect(wire("int4range", "(,10]")).toBe("(,10]");
+    expect(wire("int4multirange", "{[1,3),[5,9)}")).toBe("{[1,3),[5,9)}");
+    expect(wire("int4range[]", ["[1,2)", "empty"])).toEqual(["[1,2)", "empty"]);
+    expect(refusal("int4range", "1 to 10")).toBe("not_a_range");
+    expect(refusal("int4multirange", "[1,3)")).toBe("not_a_multirange");
+  });
+
+  it("checks the format of uuid, time and address types", () => {
+    expect(wire("uuid", "0B3E0C0E-5C55-4A52-9D2F-6A1D0F0E8A11")).toBe(
+      "0b3e0c0e-5c55-4a52-9d2f-6a1d0f0e8a11"
+    );
+    expect(refusal("uuid", "0b3e0c0e")).toBe("not_a_uuid");
+    expect(wire("timetz", "05:06:07")).toBe("05:06:07+00:00");
+    expect(wire("time", "24:00:00")).toBe("24:00:00");
+    expect(wire("timetz", "24:00:00+02:00")).toBe("24:00:00+02:00");
+    expect(refusal("time", "24:00:00.5")).toBe("not_a_time");
+    expect(refusal("time", "24:00:01")).toBe("not_a_time");
+    expect(refusal("time", "25:00")).toBe("not_a_time");
+    expect(refusal("time", "05:61")).toBe("not_a_time");
+    expect(refusal("inet", "300.1.1.1")).toBe("not_an_address");
+    expect(refusal("inet", "10.0.0.1/33")).toBe("not_an_address");
+    expect(refusal("cidr", "2001::db8::1")).toBe("not_an_address");
+    expect(refusal("macaddr", "08:00:2b:01:02")).toBe("not_an_address");
+    expect(refusal("sparsevec", "[1,2]")).toBe("not_a_vector");
   });
 });
 
@@ -118,6 +195,9 @@ describe("encodeValue", () => {
     ["bytea", "not base64!", "not_base64"],
     ["bytea", "\\xabc", "not_base64"],
     ["json", "{a:1}", "not_json"],
+    ["jsonb", '"\\u0000"', "jsonb_null_character"],
+    ["jsonb", "1e200000", "jsonb_number_out_of_range"],
+    ["json", '"\\ud83d"', "json_lone_surrogate"],
     ["integer[]", "1", "not_an_array"],
     ["integer", ["1"], "not_text"],
   ] as const)("refuses %s %j as %s, without throwing", (type, input, reason) => {

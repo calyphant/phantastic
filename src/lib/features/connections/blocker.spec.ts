@@ -3,6 +3,7 @@ import {
   baselineRequiredConnection,
   readOnlyConnection,
   readWriteConnection,
+  unverifiedConnection,
 } from "#lib/testing/api/fixtures/connections.ts";
 import { blockerOf } from "./blocker.ts";
 
@@ -28,14 +29,26 @@ describe("blockerOf", () => {
   it("names the baseline, then sleep, then a read-only role", () => {
     expect(blockerOf(baselineRequiredConnection)).toMatch(/baseline/);
     expect(blockerOf({ ...readWriteConnection, status: "sleeping" })).toMatch(/asleep/);
-    expect(blockerOf(readOnlyConnection)).toMatch(/read but not write/);
+    expect(blockerOf(readOnlyConnection)).toMatch(/standby/);
+    const noGrants = {
+      ...readOnlyConnection,
+      capabilities: {
+        ...readOnlyConnection.capabilities,
+        access: readOnlyConnection.capabilities.access && {
+          ...readOnlyConnection.capabilities.access,
+          reason: "NO_WRITE_PRIVILEGES" as const,
+        },
+      },
+    };
+    expect(blockerOf(noGrants)).toMatch(/read but not write/);
   });
 
-  it("says an absent privilege report is unknown, not read-only", () => {
-    const c = {
+  it("says unverified write access is unknown, not read-only", () => {
+    expect(blockerOf(unverifiedConnection)).toBe("The role's privileges could not be read.");
+    const neither = {
       ...readWriteConnection,
-      capabilities: { ...readWriteConnection.capabilities, privileges: null },
+      capabilities: { ...readWriteConnection.capabilities, access: null, privileges: null },
     };
-    expect(blockerOf(c)).toBe("The role's privileges could not be read.");
+    expect(blockerOf(neither)).toBe("The role's privileges could not be read.");
   });
 });
