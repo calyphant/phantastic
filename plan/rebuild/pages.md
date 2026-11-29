@@ -72,34 +72,34 @@ The public site, for people who have not signed in (`src/routes/(site)`). Its co
 
 Every connection page has the AI panel and the connection banners (read-only, baseline, drift, pending changes).
 
-| Page                                 | Guard           | Load                                     | Client                                                          | Plan                                 |
-| ------------------------------------ | --------------- | ---------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| `/c/[c]` (Overview)                  | member or guest | connection, monitoring summary           | ping, refresh, lifecycle events                                 | [connections.md](./connections.md)   |
-| `/c/[c]/settings`                    | admin           | connection                               | edit, TLS, CA, re-onboard, delete                               | [connections.md](./connections.md)   |
-| `/c/[c]/tables`                      | member or guest | `GET /tables/{id}` for the chosen schema | schema dropdown                                                 | [spreadsheet.md](./spreadsheet.md)   |
-| `/c/[c]/tables/[schema]/[table]`     | member or guest | table metadata, first page of rows       | grid, row panel, locks, bulk, export, Structure panel           | [spreadsheet.md](./spreadsheet.md)   |
-| `/c/[c]/tables/import`               | editor          | schemas, limits                          | worker parse, init, chunks, complete                            | [import.md](./import.md)             |
-| `/c/[c]/schema/[schema]`             | member or guest | object list                              | diagram, access matrix, projected                               | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/[table]`     | member or guest | table detail                             | tabs, schema-change flow                                        | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/types`       | member or guest | enums                                    | schema-change flow                                              | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/sequences`   | member or guest | sequences                                | schema-change flow                                              | [schema.md](./schema.md)             |
-| `/c/[c]/schema/extensions`           | member or guest | installed and available                  | enable, update, drop through the flow                           | [extensions.md](./extensions.md)     |
-| `/c/[c]/schema/compare`              | editor          | connections list                         | diff jobs (bounded), save as migration                          | [schema.md](./schema.md)             |
-| `/c/[c]/query`                       | member or guest | saved queries, history                   | run, stream (SSE), explain, confirm token, chart                | [query-and-ai.md](./query-and-ai.md) |
-| `/c/[c]/migrations`                  | member or guest | timeline, apply status, policy           | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/[migrationId]`    | member or guest | migration, approvals, conflicts          | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/new`              | editor          | policy                                   | SQL editor, classify, register                                  | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/approvals`        | member          | pending approvals                        | approve, reject                                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/activity`         | member          | event log, deliveries                    | dispatch, dead-letter                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches`         | member          | branches                                 | create, merge, delete                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches/compare` | member          | both branches                            | none                                                            | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/governance`       | admin           | policy, windows, diagnostics             | edit policy, windows, drift adopt                               | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/promote`          | editor          | environments                             | start promotion                                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/promote/[runId]`  | member          | run                                      | follow, approve steps                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/revert`           | admin           | rewind and rollback-to options           | simulate, run                                                   | [migrations.md](./migrations.md)     |
-| `/c/[c]/backups`                     | member or guest | backups, schedule, open restore sessions | create, delete, download, drill, backup drawer, socket progress | [backups.md](./backups.md)           |
-| `/c/[c]/backups/[backupId]/restore`  | editor          | backup, restore session from `?session=` | the restore wizard                                              | [backups.md](./backups.md)           |
-| `/c/[c]/monitoring`                  | member or guest | overview                                 | metrics tabs, findings, recommendations                         | [monitoring.md](./monitoring.md)     |
+| Page                                    | Guard           | Load                                     | Client                                                          | Plan                                 |
+| --------------------------------------- | --------------- | ---------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
+| `/c/[c]` (Overview)                     | member or guest | connection, monitoring summary           | ping, refresh, lifecycle events                                 | [connections.md](./connections.md)   |
+| `/c/[c]/settings`                       | admin           | connection                               | edit, TLS, CA, re-onboard, delete                               | [connections.md](./connections.md)   |
+| `/c/[c]/tables`                         | member or guest | `GET /tables/{id}` for the chosen schema | schema dropdown                                                 | [spreadsheet.md](./spreadsheet.md)   |
+| `/c/[c]/tables/[schema]/[table]`        | member or guest | table metadata, first page of rows       | grid, row panel, locks, bulk, export, Structure panel           | [spreadsheet.md](./spreadsheet.md)   |
+| `/c/[c]/tables/import`                  | editor          | schemas, limits                          | worker parse, init, chunks, complete                            | [import.md](./import.md)             |
+| `/c/[c]/schema/[schema]`                | member or guest | object list                              | diagram, access matrix, projected                               | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/tables/[table]` | member or guest | table detail                             | tabs, schema-change flow                                        | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/types`          | member or guest | enums                                    | schema-change flow                                              | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/sequences`      | member or guest | sequences                                | schema-change flow                                              | [schema.md](./schema.md)             |
+| `/c/[c]/extensions`                     | member or guest | installed and available                  | enable and remove through the flow                              | [extensions.md](./extensions.md)     |
+| `/c/[c]/schema/[schema]/compare`        | member or guest | connections list                         | live diff, diff jobs (bounded), save as migration (editor)      | [schema.md](./schema.md)             |
+| `/c/[c]/query`                          | member or guest | saved queries, history                   | run, stream (SSE), explain, confirm token, chart                | [query-and-ai.md](./query-and-ai.md) |
+| `/c/[c]/migrations`                     | member or guest | timeline, apply status, policy           | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/[migrationId]`       | member or guest | migration, approvals, conflicts          | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/new`                 | editor          | policy                                   | SQL editor, classify, register                                  | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/approvals`           | member          | pending approvals                        | approve, reject                                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/activity`            | member          | event log, deliveries                    | dispatch, dead-letter                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches`            | member          | branches                                 | create, merge, delete                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches/compare`    | member          | both branches                            | none                                                            | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/governance`          | admin           | policy, windows, diagnostics             | edit policy, windows, drift adopt                               | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/promote`             | editor          | environments                             | start promotion                                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/promote/[runId]`     | member          | run                                      | follow, approve steps                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/revert`              | admin           | rewind and rollback-to options           | simulate, run                                                   | [migrations.md](./migrations.md)     |
+| `/c/[c]/backups`                        | member or guest | backups, schedule, open restore sessions | create, delete, download, drill, backup drawer, socket progress | [backups.md](./backups.md)           |
+| `/c/[c]/backups/[backupId]/restore`     | editor          | backup, restore session from `?session=` | the restore wizard                                              | [backups.md](./backups.md)           |
+| `/c/[c]/monitoring`                     | member or guest | overview                                 | metrics tabs, findings, recommendations                         | [monitoring.md](./monitoring.md)     |
 
 ### Admin (`/admin`, superadmin)
 
@@ -213,18 +213,20 @@ Sliced in [phase-4.md](./phase-4.md), with the decisions that settle where [spre
 
 ### Phase 5: schema
 
+Sliced in [phase-5.md](./phase-5.md), with the decisions that settle where [schema.md](./schema.md), [extensions.md](./extensions.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (46 to 52). The table page moves to `/schema/[schema]/tables/[table]`, compare under the schema and extensions beside Schema, so no table or schema name can collide with a fixed page (phase-5.md D1).
+
 | #    | Task                                                                                                             | Done when                                                                      |
 | ---- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 5.1  | Schema list, projected toggle, pending banner, unknowns                                                          | Tests for `Unknown` rendering and the banner                                   |
-| 5.2  | Diagram (elkjs, xyflow)                                                                                          | Browser test: layout of a fixture with cycles; keyboard focus on nodes         |
+| 5.1  | Schema list, live or projected view, pending banner, unknowns                                                    | Tests for `Unknown` rendering, the banner and the projected read only while on |
+| 5.2  | Diagram (elkjs in a worker, xyflow), loaded only on the Diagram view                                             | Browser test: layout of a fixture with cycles; keyboard focus on nodes         |
 | 5.3  | Table page tabs, read side, and the Structure panel beside the grid with Open in Schema                          | Tests per tab; the panel and the page read one query                           |
 | 5.4  | Column, index, constraint and relationship editors, and the grid column menu's rename, change type and add index | Tests: each body matches the generated request type; flow through preview      |
 | 5.5  | Security tab: RLS, policy editor from capabilities, grants, masked columns                                       | Tests: depth and length limits; security-decreasing changes need typed confirm |
-| 5.6  | New table bundle                                                                                                 | Test: one request with every part                                              |
-| 5.7  | Types and sequences                                                                                              | Tests; enum value drop shown disabled                                          |
+| 5.6  | New table bundle, from the Tables list and the Schema list                                                       | Test: one request with every part                                              |
+| 5.7  | Enum types and sequences                                                                                         | Tests; enum value drop shown disabled; sequence bounds past 2^53 not exact     |
 | 5.8  | Access matrix                                                                                                    | Tests for summary counts and Unknown cells                                     |
-| 5.9  | Compare (connection, SQL, backup file) and save as migration                                                     | Bounded poll tests; 429 pauses the button                                      |
-| 5.10 | Extensions                                                                                                       | Tests per [extensions.md](./extensions.md)                                     |
+| 5.9  | Compare (connection live, SQL and backup file jobs) and save as migration                                        | Bounded poll tests; 429 pauses the button                                      |
+| 5.10 | Extensions, beside Schema                                                                                        | Tests per [extensions.md](./extensions.md)                                     |
 
 ### Phase 6: migrations
 
