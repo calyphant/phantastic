@@ -91,6 +91,14 @@ export const isBusy = (state: State): boolean =>
   state.status === "previewing" || state.status === "submitting";
 
 const STALE = "STALE_SCHEMA";
+/**
+ * The registry's confirmation answers (schema-editor.md, "Confirmation tokens"): `status:
+ * "blocked"` with `CONFIRMATION_REQUIRED` the first time, or `CONFIRMATION_INVALID` with a fresh
+ * challenge after a refused token. Both carry the token in the `CONFIRMATION_CHALLENGE` warning.
+ */
+const CONFIRMATION_CODES = new Set(["CONFIRMATION_REQUIRED", "CONFIRMATION_INVALID"]);
+/** No token could be issued (the token store is down): no confirm button, try again later. */
+const CONFIRMATION_UNAVAILABLE = "CONFIRMATION_UNAVAILABLE";
 const REGISTRATION_REQUIRED = "MIGRATION_REGISTRATION_REQUIRED";
 const ENUM_DROP = "ENUM_VALUE_DROP_UNSUPPORTED";
 const READ_ONLY = "READ_ONLY_CONNECTION";
@@ -128,15 +136,13 @@ function readOnly(error: { message: string; detail: unknown }): Blocked {
   };
 }
 
-/** A failed request, read for the codes that change the flow and otherwise kept to show. */
+/**
+ * A failed request, read for the codes that change the flow and otherwise kept to show. A stale
+ * schema is never an HTTP error: it arrives as a `200` answer with `STALE_SCHEMA` (schema-editor.md,
+ * "Registry refusals"), so only `fromAnswer` reads it.
+ */
 function fromError(error: unknown, preview: Answer | null): State {
   if (!isApiError(error)) return { status: "failed", failure: { kind: "error", error }, preview };
-  if (error.code === STALE) {
-    const detail = isRecord(error.detail) ? error.detail : {};
-    const current =
-      typeof detail.current_schema_epoch === "number" ? detail.current_schema_epoch : null;
-    return { status: "stale", reason: "schema_changed", currentEpoch: current };
-  }
   if (error.code === READ_ONLY) {
     return { status: "blocked", blocked: readOnly(error), preview };
   }
@@ -178,6 +184,18 @@ function fromAnswer(answer: Answer, preview: Answer | null, mode: ApplyMode | nu
   if (answer.code === REGISTRATION_REQUIRED) {
     return { status: "previewed", preview: preview ?? answer, requiredMode: "pending" };
   }
+  // A confirmation request is a `blocked` answer, so it is read before any other block. A preview
+  // never asks: a dry run issues no token, even when it says confirmation will be needed.
+  const asksToConfirm = answer.requires_confirmation || CONFIRMATION_CODES.has(answer.code ?? "");
+  if (!answer.dry_run && asksToConfirm && preview && mode) {
+    // Confirmation needs the server's token; without the warning that carries it there is
+    // nothing to confirm with, and the change is not applied.
+    if (hasChallenge(answer)) return { status: "needs_confirmation", preview, answer, mode };
+    return { status: "failed", failure: { kind: "answer", ...words(answer) }, preview };
+  }
+  if (answer.code === CONFIRMATION_UNAVAILABLE) {
+    return { status: "failed", failure: { kind: "answer", ...words(answer) }, preview };
+  }
   if (answer.status === "blocked") {
     return { status: "blocked", blocked: { kind: "refused", ...words(answer), answer }, preview };
   }
@@ -186,12 +204,6 @@ function fromAnswer(answer: Answer, preview: Answer | null, mode: ApplyMode | nu
   }
   if (answer.dry_run) {
     return { status: "previewed", preview: answer, requiredMode: null };
-  }
-  if (answer.requires_confirmation && preview && mode) {
-    // Confirmation needs the server's token; without the warning that carries it there is
-    // nothing to confirm with, and the change is not applied.
-    if (hasChallenge(answer)) return { status: "needs_confirmation", preview, answer, mode };
-    return { status: "failed", failure: { kind: "answer", ...words(answer) }, preview };
   }
   if (answer.status === "applied" || ("applied" in answer && answer.applied === true)) {
     return { status: "applied", answer };

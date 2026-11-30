@@ -127,7 +127,10 @@ const MAP = {
   migration_series_merged: GOVERNANCE,
   migration_series_rebased: GOVERNANCE,
   migration_series_deleted: GOVERNANCE,
-  external_drift_detected: GOVERNANCE,
+  // The live database changed outside the console. Since 2026-11-30 that includes triggers
+  // (`triggers_changed`, with equal schema fingerprints), which the table reads now carry, so the
+  // structure is read again whatever changed.
+  external_drift_detected: [...GOVERNANCE, "schema", "tables"],
   // Three scans in a row failed, so drift is no longer being watched on that connection.
   drift_scan_failing: GOVERNANCE,
   external_drift_captured: [...GOVERNANCE, "schema", "tables"],

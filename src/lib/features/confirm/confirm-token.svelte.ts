@@ -25,7 +25,7 @@ export interface Challenge {
 
 type SchemaChangeAnswer = Pick<
   SqlPreviewResponse | SchemaChangeApplyResponse,
-  "dry_run" | "requires_confirmation" | "warnings" | "risk_level" | "risk_reasons" | "message"
+  "dry_run" | "warnings" | "risk_level" | "risk_reasons" | "message"
 >;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -41,16 +41,17 @@ const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 /**
- * The challenge in a schema-change submit answer: `requires_confirmation`, with the token in the
- * `CONFIRMATION_CHALLENGE` warning. A preview (`dry_run: true`) never yields one, and the
- * top-level `confirm_token` is ignored: schema-editor.md says no dry-run token is valid for an
- * apply, and the warning is where the registry puts the token that is.
+ * The challenge in a schema-change submit answer. The token is only ever in the
+ * `CONFIRMATION_CHALLENGE` warning (schema-editor.md, "Confirmation tokens"): it comes with
+ * `CONFIRMATION_REQUIRED` the first time and, fresh, with `CONFIRMATION_INVALID` after a refused
+ * one, so the warning is read on any submit answer that carries it. A preview (`dry_run: true`)
+ * never yields one, and `CONFIRMATION_UNAVAILABLE` carries none.
  */
 export function challengeFromSchemaChange(
   answer: SchemaChangeAnswer,
   receivedAt: number = Date.now()
 ): Challenge | null {
-  if (answer.dry_run || !answer.requires_confirmation) return null;
+  if (answer.dry_run) return null;
   const warning = answer.warnings?.find(
     (item): item is ConfirmationChallengeWarning => item.code === "CONFIRMATION_CHALLENGE"
   );

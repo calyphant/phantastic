@@ -121,7 +121,7 @@ describe("SchemaChangePanel", () => {
     const challenge = {
       code: "CONFIRMATION_CHALLENGE" as const,
       confirm_token: "cf_1",
-      expires_in_seconds: 900,
+      expires_in_seconds: 600,
     };
     const { send, bodies } = sender(
       [

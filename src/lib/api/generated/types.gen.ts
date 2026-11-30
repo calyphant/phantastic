@@ -4060,21 +4060,21 @@ export type AlterSequenceBody = {
   /**
    * Increment
    */
-  increment?: number | null;
+  increment?: number | string | null;
   /**
    * Max Value
    */
-  max_value?: number | null;
+  max_value?: number | string | null;
   /**
    * Min Value
    */
-  min_value?: number | null;
+  min_value?: number | string | null;
   /**
    * Restart
    *
    * RESTART WITH value. Omit to leave unchanged.
    */
-  restart?: number | null;
+  restart?: number | string | null;
   /**
    * Save As Migration
    *
@@ -7600,6 +7600,22 @@ export type BlockedApplyNotification = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * BlockedMessageWarning
+ *
+ * The reason a blocked apply gives. ``code`` is the apply block's own code, an open registry.
+ */
+export type BlockedMessageWarning = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
 };
 
 /**
@@ -11554,15 +11570,15 @@ export type CreateSequenceBody = {
   /**
    * Increment
    */
-  increment?: number;
+  increment?: number | string;
   /**
    * Max Value
    */
-  max_value?: number | null;
+  max_value?: number | string | null;
   /**
    * Min Value
    */
-  min_value?: number | null;
+  min_value?: number | string | null;
   /**
    * Name
    */
@@ -11580,7 +11596,7 @@ export type CreateSequenceBody = {
   /**
    * Start Value
    */
-  start_value?: number;
+  start_value?: number | string;
 };
 
 /**
@@ -12327,11 +12343,9 @@ export type DiffJobResponse = {
    */
   job_id: string;
   /**
-   * Result
-   *
-   * Set when COMPLETED: a diff result for a diff against SQL or a backup, a list of changes for a diff between connections.
+   * Set when COMPLETED. Every diff job returns the same shape: `diff_source` is `live` between two connections and `schema_only` against SQL or a backup.
    */
-  result: DiffResult | Array<SchemaChangeView> | null;
+  result: DiffResult | null;
   status: DiffJobStatus;
 };
 
@@ -13126,6 +13140,52 @@ export type DropEnumBody = {
 };
 
 /**
+ * DropIndexBody
+ *
+ * Options of `DELETE /indexes/{index_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export type DropIndexBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+};
+
+/**
  * DropPolicyBody
  */
 export type DropPolicyBody = {
@@ -13175,6 +13235,56 @@ export type DropPolicyBody = {
  * DropSequenceBody
  */
 export type DropSequenceBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+};
+
+/**
+ * DropTableBody
+ *
+ * Options of `DELETE /tables/{table_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export type DropTableBody = {
   /**
    * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
    */
@@ -14823,6 +14933,10 @@ export type ExternalDriftDetectedData = {
    * Schema Fingerprint Before
    */
   schema_fingerprint_before: string | null;
+  /**
+   * Triggers Changed
+   */
+  triggers_changed: boolean;
 };
 
 /**
@@ -14896,6 +15010,10 @@ export type ExternalDriftDetectedPayload = {
    * Schema Fingerprint Before
    */
   schema_fingerprint_before: string | null;
+  /**
+   * Triggers Changed
+   */
+  triggers_changed: boolean;
 };
 
 /**
@@ -18932,6 +19050,174 @@ export type MigrationAppliedMeta = {
 };
 
 /**
+ * MigrationApplyBlockedDetail
+ *
+ * `detail` of a `409` raised by an apply, apply-all or rollback gate.
+ */
+export type MigrationApplyBlockedDetail = {
+  /**
+   * Present on APPLY_LOCK_CONTENTION: who holds the lease now.
+   */
+  apply_lease_state?: ApplyLeaseStateView | null;
+  /**
+   * Client Schema Epoch
+   */
+  client_schema_epoch?: number | null;
+  /**
+   * Code
+   *
+   * The gate that refused: lineage, lease, governance or SQL shape.
+   */
+  code:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED";
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<ConflictDetailView>;
+  /**
+   * Current Schema Epoch
+   */
+  current_schema_epoch?: number | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Next Actions
+   */
+  next_actions?: Array<{
+    [key: string]: string;
+  }>;
+  next_window?: NextApplyWindowView | null;
+  /**
+   * Pending Predecessor Count
+   */
+  pending_predecessor_count?: number;
+  /**
+   * Sql
+   */
+  sql?: Array<string>;
+  /**
+   * Status
+   */
+  status: "blocked";
+  /**
+   * Warnings
+   */
+  warnings?: Array<RiskLevelWarning | MigrationConflictsWarning | BlockedMessageWarning>;
+};
+
+/**
  * MigrationApplyBlockedEvent
  */
 export type MigrationApplyBlockedEvent = {
@@ -18976,6 +19262,145 @@ export type MigrationApplyBlockedEvent = {
    * Always the workspace this socket is connected to.
    */
   workspace_id: string;
+};
+
+/**
+ * MigrationApplyConflictResponse
+ *
+ * Error envelope of a `409` from apply, apply-all, rollback or rollback-to.
+ */
+export type MigrationApplyConflictResponse = {
+  /**
+   * Code
+   *
+   * `detail.code` for a gate block or policy refusal. `HTTP_ERROR` marks a drift gate failure, whose `detail` is the external drift failure body (`terminal_state`, `message`, `conflict_report`, ...) documented in migrations.md.
+   */
+  code:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | "ROLLBACK_TO_NOT_ALLOWED"
+    | "HTTP_ERROR";
+  /**
+   * Detail
+   */
+  detail: MigrationApplyBlockedDetail | RollbackToNotAllowedDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -19849,6 +20274,80 @@ export type MigrationConflictResolvedEvent = {
    * Always the workspace this socket is connected to.
    */
   workspace_id: string;
+};
+
+/**
+ * MigrationConflictsWarning
+ *
+ * The conflicts a blocked migration carries, as the full report.
+ */
+export type MigrationConflictsWarning = {
+  /**
+   * Code
+   */
+  code: "MIGRATION_CONFLICTS";
+  /**
+   * Conflicts
+   */
+  conflicts: Array<ConflictDetailView>;
+  /**
+   * Divergent Heads
+   *
+   * Versions of divergent heads. Null when the producer did not check.
+   */
+  divergent_heads: Array<string> | null;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Options
+   */
+  options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
+  /**
+   * Projection Details
+   *
+   * Null when the producer did not build a projection, and for version 1 documents: their stored projection details are not mapped.
+   */
+  projection_details:
+    | ({
+        mode: "no_pending_projection";
+      } & NoPendingProjection)
+    | ({
+        mode: "affected_object_fallback";
+      } & FallbackProjection)
+    | ({
+        mode: "projected_schema";
+      } & ProjectedSchemaContext)
+    | null;
+  /**
+   * Schema Version
+   *
+   * 2 for reports the server built after this contract. 1 for a stored document read through the legacy adapter.
+   */
+  schema_version: 1 | 2;
+  /**
+   * Severity
+   *
+   * Highest severity among conflicts. Null when no conflict was classified.
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Summary
+   */
+  summary: string;
 };
 
 /**
@@ -23412,6 +23911,22 @@ export type ParsedSqlObject = {
     | "table"
     | "trigger"
     | "view";
+};
+
+/**
+ * PartitionParent
+ *
+ * The partitioned table a partition belongs to.
+ */
+export type PartitionParent = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
 };
 
 /**
@@ -30631,6 +31146,22 @@ export type RollbackSimulationResponse = {
 };
 
 /**
+ * RollbackToNotAllowedDetail
+ *
+ * `detail` of the `409` rollback-to returns when the policy keeps history forward-only.
+ */
+export type RollbackToNotAllowedDetail = {
+  /**
+   * Code
+   */
+  code: "ROLLBACK_TO_NOT_ALLOWED";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
  * RolloutAuditPageResponse
  */
 export type RolloutAuditPageResponse = {
@@ -31436,7 +31967,119 @@ export type SchemaChangeApplyResponse = {
   /**
    * Code
    */
-  code?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -31660,7 +32303,119 @@ export type SchemaChangeResult = {
   /**
    * Code
    */
-  code?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -32067,6 +32822,65 @@ export type SchemaListResponse = {
 };
 
 /**
+ * SchemaRefusalDetail
+ *
+ * `detail` of a schema route refusal that is not a registry result.
+ */
+export type SchemaRefusalDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "DIRECT_APPLY_NOT_ALLOWED"
+    | "GRANTEE_ROLE_NOT_FOUND"
+    | "BODY_PATH_MISMATCH"
+    | "OPTIONS_MOVED_TO_BODY";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   *
+   * Present, as `blocked`, on the two 409 refusals.
+   */
+  status?: "blocked" | null;
+};
+
+/**
+ * SchemaRefusalResponse
+ *
+ * The body of a `400` or `409` from a schema write route: the standard error envelope.
+ *
+ * `code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation
+ * message, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
+ * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
+ * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
+ */
+export type SchemaRefusalResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "DIRECT_APPLY_NOT_ALLOWED"
+    | "GRANTEE_ROLE_NOT_FOUND"
+    | "BODY_PATH_MISMATCH"
+    | "OPTIONS_MOVED_TO_BODY"
+    | "HTTP_ERROR";
+  detail?: SchemaRefusalDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * SchemaSnapshot
  *
  * Full structural snapshot of a database at a point in time.
@@ -32095,7 +32909,7 @@ export type SchemaSnapshotInput = {
   /**
    * Sequences
    */
-  sequences: Array<SequenceInfo>;
+  sequences: Array<SequenceInfoInput>;
   /**
    * Tables
    */
@@ -32135,7 +32949,7 @@ export type SchemaSnapshotOutput = {
   /**
    * Sequences
    */
-  sequences: Array<SequenceInfo>;
+  sequences: Array<SequenceInfoOutput>;
   /**
    * Tables
    */
@@ -32285,7 +33099,7 @@ export type SequenceCounter = {
 /**
  * SequenceInfo
  */
-export type SequenceInfo = {
+export type SequenceInfoInput = {
   /**
    * Cycle
    */
@@ -32321,6 +33135,44 @@ export type SequenceInfo = {
 };
 
 /**
+ * SequenceInfo
+ */
+export type SequenceInfoOutput = {
+  /**
+   * Cycle
+   */
+  cycle: boolean;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Increment
+   */
+  increment: string;
+  /**
+   * Max Value
+   */
+  max_value: string;
+  /**
+   * Min Value
+   */
+  min_value: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Start
+   */
+  start: string;
+};
+
+/**
  * SequenceListResponse
  */
 export type SequenceListResponse = {
@@ -32349,15 +33201,15 @@ export type SequenceResponse = {
   /**
    * Increment
    */
-  increment: number;
+  increment: string;
   /**
    * Max Value
    */
-  max_value: number;
+  max_value: string;
   /**
    * Min Value
    */
-  min_value: number;
+  min_value: string;
   /**
    * Name
    */
@@ -32369,7 +33221,7 @@ export type SequenceResponse = {
   /**
    * Start
    */
-  start: number;
+  start: string;
 };
 
 /**
@@ -33875,15 +34727,121 @@ export type SqlPreviewResponse = {
   /**
    * Code
    *
-   * Stable schema-change code when status is blocked, queued, failed, or refresh-needed.
+   * Stable schema-change code when status is blocked, queued, failed, or refresh-needed. A closed set.
    */
-  code?: string | null;
-  /**
-   * Confirm Token
-   *
-   * One-time token returned when requires_confirmation=true. Re-submit with confirmed=true and this token to execute.
-   */
-  confirm_token?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -33928,6 +34886,8 @@ export type SqlPreviewResponse = {
   projection_banner?: ProjectionBanner | null;
   /**
    * Requires Confirmation
+   *
+   * True when the change must be confirmed before it applies. The one-time token is the `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings`; re-submit with confirmed=true and that token.
    */
   requires_confirmation?: boolean;
   risk_level?: RiskLevel | null;
@@ -35635,6 +36595,12 @@ export type TableBlueprint = {
    */
   comment?: string | null;
   /**
+   * Is Partitioned
+   *
+   * True for a partitioned table (the parent). Its `kind` is still `table`.
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35642,6 +36608,10 @@ export type TableBlueprint = {
    * Name
    */
   name: string;
+  /**
+   * The partitioned table this table is a partition of, or null. A partition's `kind` is `table`.
+   */
+  partition_of?: PartitionParent | null;
   /**
    * Row Count Estimate
    */
@@ -35706,6 +36676,10 @@ export type TableDetailResponse = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35721,6 +36695,7 @@ export type TableDetailResponse = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Pending Schema Changes
    */
@@ -35753,6 +36728,14 @@ export type TableDetailResponse = {
    */
   schema_epoch: number;
   schema_epochs: SchemaEpochsMetadata;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -35982,6 +36965,10 @@ export type TableInfoInput = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35993,6 +36980,7 @@ export type TableInfoInput = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Policies
    */
@@ -36014,6 +37002,14 @@ export type TableInfoInput = {
    * Schema
    */
   schema: string;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -36057,6 +37053,10 @@ export type TableInfoOutput = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -36068,6 +37068,7 @@ export type TableInfoOutput = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Policies
    */
@@ -36089,6 +37090,14 @@ export type TableInfoOutput = {
    * Schema
    */
   schema: string;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -36689,6 +37698,44 @@ export type TrendPoint = {
 };
 
 /**
+ * TriggerInfo
+ */
+export type TriggerInfo = {
+  /**
+   * Enable State
+   */
+  enable_state?: "origin" | "disabled" | "replica" | "always" | null;
+  /**
+   * Events
+   */
+  events?: Array<string>;
+  /**
+   * Function Binding
+   */
+  function_binding?: string | null;
+  /**
+   * Level
+   */
+  level?: "ROW" | "STATEMENT" | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Timing
+   */
+  timing?: string | null;
+  /**
+   * Update Columns
+   */
+  update_columns?: Array<string>;
+  /**
+   * When Expression
+   */
+  when_expression?: string | null;
+};
+
+/**
  * UiToastEvent
  *
  * A transient in-app toast for one user. ``entity_id`` is that user's id.
@@ -36873,7 +37920,7 @@ export type UnreadableEntity = {
   /**
    * Type
    */
-  type: "schema";
+  type: "schema" | "trigger";
 };
 
 /**
@@ -43260,6 +44307,10 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
+     * RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.
+     */
+    409: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -43267,6 +44318,10 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.
+     */
+    503: unknown;
   };
 
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostError =
@@ -43463,6 +44518,10 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
+     * RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.
+     */
+    409: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -43470,6 +44529,10 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.
+     */
+    503: unknown;
   };
 
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostError =
@@ -48619,6 +49682,10 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -50565,6 +51632,10 @@ export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrat
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -51707,6 +52778,10 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors 
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -52414,6 +53489,10 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostE
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
   /**
    * Validation Error
    */
@@ -55103,9 +56182,9 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteData = {
 
 export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55116,6 +56195,10 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55153,9 +56236,9 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchData = {
 
 export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55166,6 +56249,10 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55203,9 +56290,9 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostData = {
 
 export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55216,6 +56303,10 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55308,9 +56399,9 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostData = 
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55321,6 +56412,10 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55358,9 +56453,9 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostData = {
 
 export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55371,6 +56466,10 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55412,9 +56511,9 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
 
 export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55425,6 +56524,10 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55466,9 +56569,9 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
 
 export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55479,6 +56582,10 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55517,9 +56624,9 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostData = {
 
 export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55530,6 +56637,10 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55567,9 +56678,9 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostData 
 
 export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55580,6 +56691,10 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55621,9 +56736,9 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
 
 export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55634,6 +56749,10 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55981,9 +57100,9 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostData = {
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -55994,6 +57113,10 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56035,9 +57158,9 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteData = {
 
 export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56048,6 +57171,10 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56089,9 +57216,9 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchData =
 
 export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56102,6 +57229,10 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56143,9 +57274,9 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostData = {
 
 export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56156,6 +57287,10 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56303,9 +57438,9 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData = {
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56316,6 +57451,10 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56353,9 +57492,9 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostData = {
 
 export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56366,6 +57505,10 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56453,9 +57596,9 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostData = {
 
 export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56466,6 +57609,10 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56490,7 +57637,10 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostResponse =
   CreateIndexApiV1SchemaConnectionIdIndexesPostResponses[keyof CreateIndexApiV1SchemaConnectionIdIndexesPostResponses];
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteData = {
-  body?: never;
+  /**
+   * Body
+   */
+  body?: DropIndexBody | null;
   path: {
     /**
      * Connection Id
@@ -56501,38 +57651,15 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteData = {
      */
     index_name: string;
   };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-    /**
-     * Dry Run
-     */
-    dry_run?: boolean;
-    /**
-     * Apply Mode
-     */
-    apply_mode?: ApplyMode | null;
-    /**
-     * Base Schema Epoch
-     */
-    base_schema_epoch?: number | null;
-    /**
-     * Confirmed
-     */
-    confirmed?: boolean;
-    /**
-     * Confirm Token
-     *
-     * Token from a previous confirmed=false call.
-     */
-    confirm_token?: string | null;
-  };
+  query?: never;
   url: "/api/v1/schema/{connection_id}/indexes/{index_name}";
 };
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56543,6 +57670,10 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56584,9 +57715,9 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchData = 
 
 export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56597,6 +57728,10 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56926,9 +58061,9 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostData = {
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56939,6 +58074,10 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56980,9 +58119,9 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteData =
 
 export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -56993,6 +58132,10 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57094,9 +58237,9 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchData =
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57107,6 +58250,10 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57246,9 +58393,9 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostData = {
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57263,6 +58410,10 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57287,7 +58438,10 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostResponse =
   CreateTableApiV1SchemaConnectionIdTablesPostResponses[keyof CreateTableApiV1SchemaConnectionIdTablesPostResponses];
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData = {
-  body?: never;
+  /**
+   * Body
+   */
+  body?: DropTableBody | null;
   path: {
     /**
      * Connection Id
@@ -57298,42 +58452,15 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData = {
      */
     table_name: string;
   };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-    /**
-     * Cascade
-     */
-    cascade?: boolean;
-    /**
-     * Dry Run
-     */
-    dry_run?: boolean;
-    /**
-     * Apply Mode
-     */
-    apply_mode?: ApplyMode | null;
-    /**
-     * Base Schema Epoch
-     */
-    base_schema_epoch?: number | null;
-    /**
-     * Confirmed
-     */
-    confirmed?: boolean;
-    /**
-     * Confirm Token
-     *
-     * Token from a previous confirmed=false call.
-     */
-    confirm_token?: string | null;
-  };
+  query?: never;
   url: "/api/v1/schema/{connection_id}/tables/{table_name}";
 };
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57344,6 +58471,10 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57444,9 +58575,9 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57457,6 +58588,10 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57504,9 +58639,9 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
 export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
      */
-    400: HttpValidationError;
+    400: SchemaRefusalResponse;
     /**
      * Authentication required
      */
@@ -57517,6 +58652,10 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+     */
+    409: SchemaRefusalResponse;
     /**
      * Validation Error
      */
@@ -57559,9 +58698,9 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutData 
 
 export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57572,6 +58711,10 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57792,9 +58935,9 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostData =
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57809,6 +58952,10 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57854,9 +59001,9 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
 
 export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57871,6 +59018,10 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57916,9 +59067,9 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
 
 export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -57933,6 +59084,10 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58091,9 +59246,9 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchData = {
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -58104,6 +59259,10 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58145,9 +59304,9 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostData =
 
 export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -58162,6 +59321,10 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58203,9 +59366,9 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostData = {
 
 export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -58220,6 +59383,10 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58261,9 +59428,9 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostData = {
 
 export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -58278,6 +59445,10 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58319,9 +59490,9 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostData =
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
@@ -58336,6 +59507,10 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    * Connection not found
    */
   404: unknown;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */

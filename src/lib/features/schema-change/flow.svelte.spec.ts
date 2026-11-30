@@ -208,7 +208,7 @@ describe("SchemaChangeFlow: duplicate submits and closing mid-flight (task 98)",
     const challenge = {
       code: "CONFIRMATION_CHALLENGE" as const,
       confirm_token: "cf_1",
-      expires_in_seconds: 900,
+      expires_in_seconds: 600,
     };
     const bodies = route([
       submitted({ requires_confirmation: true, warnings: [challenge] }),
@@ -268,10 +268,16 @@ describe("SchemaChangeFlow: the Answer table", () => {
     const challenge = {
       code: "CONFIRMATION_CHALLENGE" as const,
       confirm_token: "cf_9",
-      expires_in_seconds: 900,
+      expires_in_seconds: 600,
     };
     const bodies = route([
-      submitted({ requires_confirmation: true, warnings: [challenge], risk_level: "risky" }),
+      submitted({
+        status: "blocked",
+        code: "CONFIRMATION_REQUIRED",
+        requires_confirmation: true,
+        warnings: [challenge],
+        risk_level: "risky",
+      }),
       submitted({ status: "applied" }),
     ]);
     const { flow } = makeFlow();
@@ -279,7 +285,7 @@ describe("SchemaChangeFlow: the Answer table", () => {
     expect(flow.state.status).toBe("needs_confirmation");
     expect(flow.challenge).toMatchObject({
       token: "cf_9",
-      expiresInSeconds: 900,
+      expiresInSeconds: 600,
       riskLevel: "risky",
     });
     await flow.confirm(flow.challenge!.token);
@@ -295,12 +301,9 @@ describe("SchemaChangeFlow: the Answer table", () => {
     });
   });
 
-  it("STALE_SCHEMA as a 409: refetches, then previews again with the newer epoch", async () => {
+  it("STALE_SCHEMA (a blocked 200): refetches, then previews again with the newer epoch", async () => {
     const bodies = route([
-      problem(409, {
-        code: "STALE_SCHEMA",
-        detail: { code: "STALE_SCHEMA", current_schema_epoch: 6 } as never,
-      }),
+      submitted({ status: "blocked", code: "STALE_SCHEMA", current_schema_epoch: 6 }),
     ]);
     const onStale = vi.fn();
     const { flow } = makeFlow({ onStale });

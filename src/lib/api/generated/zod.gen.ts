@@ -1369,10 +1369,30 @@ export const zAlterSequenceBody = z.object({
   confirmed: z.boolean().optional().default(false),
   cycle: z.boolean().nullish(),
   dry_run: z.boolean().optional().default(false),
-  increment: z.int().nullish(),
-  max_value: z.int().nullish(),
-  min_value: z.int().nullish(),
-  restart: z.int().nullish(),
+  increment: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  max_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  min_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  restart: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
   save_as_migration: z.boolean().nullish(),
 });
 
@@ -2394,13 +2414,23 @@ export const zBlockedApplyNotification = z.object({
 });
 
 /**
+ * BlockedMessageWarning
+ *
+ * The reason a blocked apply gives. ``code`` is the apply block's own code, an open registry.
+ */
+export const zBlockedMessageWarning = z.object({
+  code: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/),
+  message: z.string(),
+});
+
+/**
  * Body_diff_live_against_calyph_api_v1_schema__connection_id__diff_against_calyph_post
  */
 export const zBodyDiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost = z.object({
   backup_file: z.string(),
   calyph_label: z.string().optional().default("backup schema"),
   live_label: z.string().optional().default("live"),
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
 });
 
 /**
@@ -3656,13 +3686,35 @@ export const zCreateSequenceBody = z.object({
   cycle: z.boolean().optional().default(false),
   data_type: z.string().optional().default("bigint"),
   dry_run: z.boolean().optional().default(false),
-  increment: z.int().optional().default(1),
-  max_value: z.int().nullish(),
-  min_value: z.int().nullish(),
+  increment: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .optional()
+    .default(1),
+  max_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  min_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
   name: z.string().min(1).max(63),
   save_as_migration: z.boolean().nullish(),
   schema_name: z.string().optional().default("public"),
-  start_value: z.int().optional().default(1),
+  start_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .optional()
+    .default(1),
 });
 
 /**
@@ -3836,7 +3888,7 @@ export const zDiagnosticSingleDiff = z.object({
  */
 export const zDiffAgainstSqlRequest = z.object({
   live_label: z.string().optional().default("live"),
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   schema_sql: z.string(),
   sql_label: z.string().optional().default("provided schema"),
 });
@@ -3867,7 +3919,7 @@ export const zDiffMigrationRequest = z.object({
  * DiffRequest
  */
 export const zDiffRequest = z.object({
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   source_label: z.string().optional().default("source"),
   target_connection_id: z.uuid(),
   target_label: z.string().optional().default("target"),
@@ -3877,7 +3929,7 @@ export const zDiffRequest = z.object({
  * DiffRequestPayload
  */
 export const zDiffRequestPayload = z.object({
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   source_connection_id: z.uuid(),
   target_connection_id: z.uuid(),
 });
@@ -4172,9 +4224,40 @@ export const zDropEnumBody = z.object({
 });
 
 /**
+ * DropIndexBody
+ *
+ * Options of `DELETE /indexes/{index_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export const zDropIndexBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+});
+
+/**
  * DropSequenceBody
  */
 export const zDropSequenceBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  cascade: z.boolean().optional().default(false),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+});
+
+/**
+ * DropTableBody
+ *
+ * Options of `DELETE /tables/{table_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export const zDropTableBody = z.object({
   apply_mode: zApplyMode.nullish(),
   base_schema_epoch: z.int().gte(0).nullish(),
   cascade: z.boolean().optional().default(false),
@@ -4948,6 +5031,7 @@ export const zExternalDriftDetectedData = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .nullable(),
+  triggers_changed: z.boolean().default(false),
 });
 
 /**
@@ -4975,6 +5059,7 @@ export const zExternalDriftDetectedPayload = z.object({
   schema_epoch: z.int(),
   schema_fingerprint_after: z.string(),
   schema_fingerprint_before: z.string().nullable(),
+  triggers_changed: z.boolean().default(false),
 });
 
 /**
@@ -8448,6 +8533,16 @@ export const zParsedSqlObject = z.object({
     "trigger",
     "view",
   ]),
+});
+
+/**
+ * PartitionParent
+ *
+ * The partitioned table a partition belongs to.
+ */
+export const zPartitionParent = z.object({
+  name: z.string(),
+  schema: z.string(),
 });
 
 /**
@@ -12309,6 +12404,16 @@ export const zRollbackSimulationResponse = z.object({
 });
 
 /**
+ * RollbackToNotAllowedDetail
+ *
+ * `detail` of the `409` rollback-to returns when the policy keeps history forward-only.
+ */
+export const zRollbackToNotAllowedDetail = z.object({
+  code: z.literal("ROLLBACK_TO_NOT_ALLOWED"),
+  message: z.string(),
+});
+
+/**
  * RolloutAuditResponse
  */
 export const zRolloutAuditResponse = z.object({
@@ -12864,7 +12969,7 @@ export const zDiffResult = z.object({
 export const zDiffJobResponse = z.object({
   error: z.string().nullable(),
   job_id: z.string(),
-  result: z.union([zDiffResult, z.array(zSchemaChangeView)]).nullable(),
+  result: zDiffResult.nullable(),
   status: zDiffJobStatus,
 });
 
@@ -13044,6 +13149,47 @@ export const zSchemaListResponse = z.object({
 });
 
 /**
+ * SchemaRefusalDetail
+ *
+ * `detail` of a schema route refusal that is not a registry result.
+ */
+export const zSchemaRefusalDetail = z.object({
+  code: z.enum([
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "DIRECT_APPLY_NOT_ALLOWED",
+    "GRANTEE_ROLE_NOT_FOUND",
+    "BODY_PATH_MISMATCH",
+    "OPTIONS_MOVED_TO_BODY",
+  ]),
+  message: z.string(),
+  status: z.literal("blocked").nullish(),
+});
+
+/**
+ * SchemaRefusalResponse
+ *
+ * The body of a `400` or `409` from a schema write route: the standard error envelope.
+ *
+ * `code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation
+ * message, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
+ * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
+ * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
+ */
+export const zSchemaRefusalResponse = z.object({
+  code: z.enum([
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "DIRECT_APPLY_NOT_ALLOWED",
+    "GRANTEE_ROLE_NOT_FOUND",
+    "BODY_PATH_MISMATCH",
+    "OPTIONS_MOVED_TO_BODY",
+    "HTTP_ERROR",
+  ]),
+  detail: zSchemaRefusalDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * SensitiveColumnsMap
  */
 export const zSensitiveColumnsMap = z.object({
@@ -13140,7 +13286,7 @@ export const zHealthReport = z.object({
 /**
  * SequenceInfo
  */
-export const zSequenceInfo = z.object({
+export const zSequenceInfoInput = z.object({
   cycle: z.boolean(),
   data_type: z.string(),
   increment: z.int(),
@@ -13152,17 +13298,31 @@ export const zSequenceInfo = z.object({
 });
 
 /**
+ * SequenceInfo
+ */
+export const zSequenceInfoOutput = z.object({
+  cycle: z.boolean(),
+  data_type: z.string(),
+  increment: z.string(),
+  max_value: z.string(),
+  min_value: z.string(),
+  name: z.string(),
+  schema: z.string(),
+  start: z.string(),
+});
+
+/**
  * SequenceResponse
  */
 export const zSequenceResponse = z.object({
   cycle: z.boolean(),
   data_type: z.string(),
-  increment: z.int(),
-  max_value: z.int(),
-  min_value: z.int(),
+  increment: z.string().regex(/^-?[0-9]{1,19}$/),
+  max_value: z.string().regex(/^-?[0-9]{1,19}$/),
+  min_value: z.string().regex(/^-?[0-9]{1,19}$/),
   name: z.string(),
   schema_name: z.string(),
-  start: z.int(),
+  start: z.string().regex(/^-?[0-9]{1,19}$/),
 });
 
 /**
@@ -14987,8 +15147,10 @@ export const zSystemSettingAuditEntry = z.object({
  */
 export const zTableBlueprint = z.object({
   comment: z.string().nullish(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
+  partition_of: zPartitionParent.nullish(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
 });
@@ -15388,6 +15550,20 @@ export const zHistoryResponse = z.object({
 });
 
 /**
+ * TriggerInfo
+ */
+export const zTriggerInfo = z.object({
+  enable_state: z.enum(["origin", "disabled", "replica", "always"]).nullish(),
+  events: z.array(z.string()).optional(),
+  function_binding: z.string().nullish(),
+  level: z.enum(["ROW", "STATEMENT"]).nullish(),
+  name: z.string(),
+  timing: z.string().nullish(),
+  update_columns: z.array(z.string()).optional(),
+  when_expression: z.string().nullish(),
+});
+
+/**
  * UiToastMeta
  */
 export const zUiToastMeta = z.object({
@@ -15538,15 +15714,19 @@ export const zTableInfoInput = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   policies: z.array(zPolicyInfoInput).optional(),
   policy_count: z.int().optional().default(0),
   primary_key: z.array(z.string()).optional(),
   rls: zRlsInfo.optional(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -15562,15 +15742,19 @@ export const zTableInfoOutput = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   policies: z.array(zPolicyInfoOutput).optional(),
   policy_count: z.int().optional().default(0),
   primary_key: z.array(z.string()).optional(),
   rls: zRlsInfo.optional(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -15630,7 +15814,7 @@ export const zUnreadCountResponse = z.object({
 export const zUnreadableEntity = z.object({
   name: z.string(),
   reason: z.string(),
-  type: z.literal("schema"),
+  type: z.enum(["schema", "trigger"]),
 });
 
 /**
@@ -15644,7 +15828,7 @@ export const zSchemaSnapshotInput = z.object({
   extensions: z.array(zExtensionRow),
   pg_version: z.string(),
   schemas: z.array(z.string()),
-  sequences: z.array(zSequenceInfo),
+  sequences: z.array(zSequenceInfoInput),
   tables: z.array(zTableInfoInput),
   unreadable_entities: z.array(zUnreadableEntity).optional(),
 });
@@ -15669,7 +15853,7 @@ export const zSchemaSnapshotOutput = z.object({
   extensions: z.array(zExtensionRow),
   pg_version: z.string(),
   schemas: z.array(z.string()),
-  sequences: z.array(zSequenceInfo),
+  sequences: z.array(zSequenceInfoOutput),
   tables: z.array(zTableInfoOutput),
   unreadable_entities: z.array(zUnreadableEntity).optional(),
 });
@@ -15918,6 +16102,304 @@ export const zForceAuditView = z.object({
   reason: z.string(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]).nullable(),
   workspace_id: z.uuid(),
+});
+
+/**
+ * MigrationConflictsWarning
+ *
+ * The conflicts a blocked migration carries, as the full report.
+ */
+export const zMigrationConflictsWarning = z.object({
+  code: z.literal("MIGRATION_CONFLICTS"),
+  conflicts: z.array(zConflictDetailView),
+  divergent_heads: z.array(z.string()).nullable(),
+  has_conflicts: z.boolean(),
+  options: z.array(
+    z.enum([
+      "accept",
+      "rebase",
+      "skip",
+      "squash",
+      "split",
+      "convert_to_rename",
+      "apply_predecessor_first",
+      "queue_after_predecessor",
+      "refresh",
+      "cancel",
+      "review",
+    ])
+  ),
+  projection_details: z
+    .discriminatedUnion("mode", [
+      zNoPendingProjection,
+      zFallbackProjection,
+      zProjectedSchemaContext,
+    ])
+    .nullable(),
+  schema_version: z.union([z.literal(1), z.literal(2)]),
+  severity: z.enum(["info", "ordering", "review_required", "hard_block"]).nullable(),
+  summary: z.string(),
+});
+
+/**
+ * MigrationApplyBlockedDetail
+ *
+ * `detail` of a `409` raised by an apply, apply-all or rollback gate.
+ */
+export const zMigrationApplyBlockedDetail = z.object({
+  apply_lease_state: zApplyLeaseStateView.nullish(),
+  client_schema_epoch: z.int().nullish(),
+  code: z.enum([
+    "ACCESS_UNVERIFIED",
+    "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+    "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+    "ACTIVE_SERIES_CANNOT_BE_DELETED",
+    "AFFECTED_OBJECTS_REQUIRED",
+    "APPLY_FAILED",
+    "APPLY_LOCK_CONTENTION",
+    "APPLY_WINDOW_NOT_FOUND",
+    "APPROVAL_ALREADY_RESOLVED",
+    "APPROVAL_NOT_REQUIRED",
+    "APPROVAL_REQUEST_NOT_FOUND",
+    "BACKGROUND_APPLY_DEFERRED",
+    "BACKGROUND_APPLY_ENQUEUE_FAILED",
+    "BACKUP_REQUIRED",
+    "BACKUP_TOO_OLD",
+    "BASELINE_ROLLBACK_FORBIDDEN",
+    "BATCH_GOVERNANCE_INPUT_REQUIRED",
+    "CONCURRENT_STATE_TRANSITION_CONFLICT",
+    "CONFIRMATION_INVALID",
+    "CONFIRMATION_REQUIRED",
+    "CONFIRMATION_UNAVAILABLE",
+    "CONFLICT_BLOCKED",
+    "CONNECTION_BASELINE_REQUIRED",
+    "CONNECTION_NOT_FOUND",
+    "DOWN_SQL_MISSING",
+    "DUPLICATE_REVIEWER_DECISION",
+    "EMPTY_SQL",
+    "ENTITLEMENT_EXCEEDED",
+    "ENUM_VALUE_DROP_UNSUPPORTED",
+    "EXPIRED_APPROVAL_REQUEST",
+    "EXTENSION_DEPENDENCY_MISSING",
+    "EXTENSION_PREREQUISITE_MISSING",
+    "EXTERNAL_DRIFT_CONFLICT",
+    "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+    "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+    "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+    "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+    "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+    "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+    "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+    "FORCE_APPLY_DISABLED",
+    "FORCE_AUDIT_NOT_FOUND",
+    "FORCE_REASON_MISSING",
+    "GOVERNANCE_POLICY_MALFORMED",
+    "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+    "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+    "IDEMPOTENT_REPLAY",
+    "INSUFFICIENT_APPROVAL_COUNT",
+    "INSUFFICIENT_PRIVILEGES",
+    "INSUFFICIENT_ROLE",
+    "INVALID_EXTENSION_NAME",
+    "INVALID_MIGRATION_SQL",
+    "IRREVERSIBLE_CHAIN_MIGRATION",
+    "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+    "MIGRATION_CREATE_FAILED",
+    "MIGRATION_EVENT_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+    "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+    "MIGRATION_SERIES_NOT_ACTIVATABLE",
+    "MIGRATION_SERIES_NOT_FOUND",
+    "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+    "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+    "NOTIFICATION_NOT_FOUND",
+    "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+    "OUTSIDE_APPLY_WINDOW",
+    "PARENT_NOT_APPLIED",
+    "PENDING_PREDECESSORS",
+    "PROJECTED_CHAIN_VALIDATION_FAILED",
+    "PROMOTION_BUNDLE_EXPIRED",
+    "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+    "PROMOTION_CANCELLED",
+    "PROMOTION_EMPTY",
+    "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+    "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+    "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+    "PROMOTION_INACTIVE_SERIES",
+    "PROMOTION_NOT_READY",
+    "PROMOTION_PARENT_NOT_APPLIED",
+    "PROMOTION_PARENT_ORDER_INVALID",
+    "PROMOTION_RUN_NOT_FOUND",
+    "PROMOTION_SERIES_MISMATCH",
+    "PROMOTION_TARGET_MISMATCH",
+    "PROMOTION_TERMINAL",
+    "READ_ONLY_CONNECTION",
+    "REJECTION_COMMENT_REQUIRED",
+    "REVIEWER_REQUIRED",
+    "REVIEW_REQUIRED",
+    "ROLLBACK_ORDER_VIOLATION",
+    "ROW_PRESENCE_REVIEW_REQUIRED",
+    "ROW_PRESENCE_UNSAFE_APPLY",
+    "SCHEMA_CONFLICT_HARD_BLOCK",
+    "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+    "SELF_APPROVAL_FORBIDDEN",
+    "SERIES_HAS_APPLIED_MIGRATIONS",
+    "SERIES_HAS_CHILD_BRANCHES",
+    "SERIES_NAME_NOT_UNIQUE",
+    "SERIES_OPERATION_LOCK_CONTENTION",
+    "STALE_IDEMPOTENCY_KEY",
+    "STALE_SCHEMA",
+    "SYNTAX_VALIDATION_FAILED",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "UNRESOLVED_CONFLICTS",
+    "USER_PERMISSION_DENIED",
+    "VALIDATION_BLOCKED",
+  ]),
+  conflicts: z.array(zConflictDetailView).optional(),
+  current_schema_epoch: z.int().nullish(),
+  message: z.string(),
+  next_actions: z.array(z.record(z.string(), z.string())).optional(),
+  next_window: zNextApplyWindowView.nullish(),
+  pending_predecessor_count: z.int().optional().default(0),
+  sql: z.array(z.string()).optional(),
+  status: z.literal("blocked"),
+  warnings: z
+    .array(z.union([zRiskLevelWarning, zMigrationConflictsWarning, zBlockedMessageWarning]))
+    .optional(),
+});
+
+/**
+ * MigrationApplyConflictResponse
+ *
+ * Error envelope of a `409` from apply, apply-all, rollback or rollback-to.
+ */
+export const zMigrationApplyConflictResponse = z.object({
+  code: z.union([
+    z.enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ]),
+    z.enum(["ROLLBACK_TO_NOT_ALLOWED", "HTTP_ERROR"]),
+  ]),
+  detail: z.union([zMigrationApplyBlockedDetail, zRollbackToNotAllowedDetail]),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -16361,8 +16843,119 @@ export const zSchemaChangeApplyResponse = z.object({
   applied: z.boolean().optional().default(false),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
@@ -16410,8 +17003,119 @@ export const zSchemaChangeResult = z.object({
   applied: z.boolean().optional().default(false),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
@@ -16511,10 +17215,120 @@ export const zSqlPreviewResponse = z.object({
   affected_objects: z.array(zAffectedObjectView).optional().default([]),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
-  confirm_token: z.string().nullish(),
   conflicts: z.array(zConflictDetailView).optional().default([]),
   current_schema_epoch: z.int().nullish(),
   dry_run: z.boolean(),
@@ -16563,10 +17377,12 @@ export const zTableDetailResponse = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   object_schema_epochs: z.array(zSchemaEpochRow),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   pending_schema_changes: z.array(zPendingSchemaChange),
   policies: z.array(zPolicyInfoOutput).optional(),
   policy_count: z.int().optional().default(0),
@@ -16578,6 +17394,8 @@ export const zTableDetailResponse = z.object({
   schema: z.string(),
   schema_epoch: z.int(),
   schema_epochs: zSchemaEpochsMetadata,
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -22205,18 +23023,15 @@ export const zCreateIndexApiV1SchemaConnectionIdIndexesPostPath = z.object({
  */
 export const zCreateIndexApiV1SchemaConnectionIdIndexesPostResponse = zSqlPreviewResponse;
 
+/**
+ * Body
+ */
+export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteBody =
+  zDropIndexBody.nullable();
+
 export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeletePath = z.object({
   connection_id: z.uuid(),
   index_name: z.string(),
-});
-
-export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteQuery = z.object({
-  schema_name: z.string().optional().default("public"),
-  dry_run: z.boolean().optional().default(false),
-  apply_mode: zApplyMode.nullish(),
-  base_schema_epoch: z.int().gte(0).nullish(),
-  confirmed: z.boolean().optional().default(false),
-  confirm_token: z.string().nullish(),
 });
 
 /**
@@ -22418,19 +23233,14 @@ export const zCreateTableApiV1SchemaConnectionIdTablesPostPath = z.object({
  */
 export const zCreateTableApiV1SchemaConnectionIdTablesPostResponse = zSqlPreviewResponse;
 
+/**
+ * Body
+ */
+export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeleteBody = zDropTableBody.nullable();
+
 export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeletePath = z.object({
   connection_id: z.uuid(),
   table_name: z.string(),
-});
-
-export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeleteQuery = z.object({
-  schema_name: z.string().optional().default("public"),
-  cascade: z.boolean().optional().default(false),
-  dry_run: z.boolean().optional().default(false),
-  apply_mode: zApplyMode.nullish(),
-  base_schema_epoch: z.int().gte(0).nullish(),
-  confirmed: z.boolean().optional().default(false),
-  confirm_token: z.string().nullish(),
 });
 
 /**

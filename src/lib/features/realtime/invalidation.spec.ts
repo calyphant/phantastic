@@ -89,6 +89,13 @@ describe("invalidation map", () => {
     });
   });
 
+  it("reads the structure again on external_drift_detected, which now covers triggers", async () => {
+    const invalidator = createInvalidator(client, WS);
+    invalidator.event("external_drift_detected", frame("external_drift_detected"));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reads).toMatchObject({ schema: 1, tableList: 1, migrations: 1 });
+  });
+
   it("refetches governance and the inbox on drift_scan_failing", async () => {
     const invalidator = createInvalidator(client, WS);
     invalidator.event("drift_scan_failing", frame("drift_scan_failing"));

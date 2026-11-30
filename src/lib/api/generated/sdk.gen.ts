@@ -10013,6 +10013,10 @@ export const dropIndexApiV1SchemaConnectionIdIndexesIndexNameDelete = <
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/schema/{connection_id}/indexes/{index_name}",
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
@@ -10366,6 +10370,10 @@ export const dropTableApiV1SchemaConnectionIdTablesTableNameDelete = <
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/schema/{connection_id}/tables/{table_name}",
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

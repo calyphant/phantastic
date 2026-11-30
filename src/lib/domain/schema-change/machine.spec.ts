@@ -19,7 +19,7 @@ const submitted = (extra: Partial<SqlPreviewResponse> = {}): SqlPreviewResponse 
 const challenge = {
   code: "CONFIRMATION_CHALLENGE" as const,
   confirm_token: "cf_123",
-  expires_in_seconds: 900,
+  expires_in_seconds: 600,
 };
 
 const run = (...events: Event[]): State => events.reduce(transition, INITIAL);
@@ -145,9 +145,48 @@ describe("transition: submit", () => {
     expect(Object.keys(state)).not.toContain("token");
   });
 
-  it("fails when confirmation is required but no challenge came with it", () => {
-    const state = answered(submitted({ requires_confirmation: true, confirm_token: "top" }));
-    expect(state.status).toBe("failed");
+  it("asks for confirmation on the registry's blocked CONFIRMATION_REQUIRED answer", () => {
+    const answer = submitted({
+      status: "blocked",
+      code: "CONFIRMATION_REQUIRED",
+      requires_confirmation: true,
+      warnings: [challenge],
+    });
+    expect(answered(answer)).toEqual({
+      status: "needs_confirmation",
+      preview: preview(),
+      answer,
+      mode: "now",
+    });
+  });
+
+  it("asks again with the fresh challenge after CONFIRMATION_INVALID", () => {
+    const asking = answered(submitted({ requires_confirmation: true, warnings: [challenge] }));
+    const refused = submitted({
+      status: "blocked",
+      code: "CONFIRMATION_INVALID",
+      warnings: [challenge],
+    });
+    const again = transition(transition(asking, { type: "confirm" }), {
+      type: "submit_answered",
+      answer: refused,
+    });
+    expect(again.status).toBe("needs_confirmation");
+  });
+
+  it("fails without a confirm step when no challenge came with it", () => {
+    expect(answered(submitted({ requires_confirmation: true })).status).toBe("failed");
+    const unavailable = answered(
+      submitted({
+        status: "blocked",
+        code: "CONFIRMATION_UNAVAILABLE",
+        requires_confirmation: true,
+      })
+    );
+    expect(unavailable).toMatchObject({
+      status: "failed",
+      failure: { kind: "answer", code: "CONFIRMATION_UNAVAILABLE" },
+    });
   });
 
   it("resubmits the confirmation with the same mode", () => {
@@ -178,18 +217,14 @@ describe("transition: submit", () => {
     });
   });
 
-  it("goes stale on STALE_SCHEMA, as an answer or as a 409", () => {
-    expect(answered(submitted({ code: "STALE_SCHEMA", current_schema_epoch: 9 }))).toEqual({
+  it("goes stale on the blocked STALE_SCHEMA answer and on refresh-needed", () => {
+    expect(
+      answered(submitted({ status: "blocked", code: "STALE_SCHEMA", current_schema_epoch: 9 }))
+    ).toEqual({
       status: "stale",
       reason: "schema_changed",
       currentEpoch: 9,
     });
-    const error = new ApiError({
-      status: 409,
-      code: "STALE_SCHEMA",
-      detail: { code: "STALE_SCHEMA", current_schema_epoch: 11 },
-    });
-    expect(failed(error)).toEqual({ status: "stale", reason: "schema_changed", currentEpoch: 11 });
     expect(answered(submitted({ status: "refresh-needed" })).status).toBe("stale");
   });
 
