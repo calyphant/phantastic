@@ -48,7 +48,7 @@ Restore uses restore sessions only. A session moves through `proposed`, `preflig
 7. **Missing tables**: `RESTORE_TABLE_MISSING_LIVE` offers "Recreate tables" (`recreate-tables`), which goes through the schema-change flow as a migration, then returns to the wizard.
 8. **Done**: committed shows what changed; `recovery_required` says an operator is needed and links to support.
 
-Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `RESTORE_LOCK_CONTENTION` (another restore is running), `ENTITLEMENT_EXCEEDED` (plan or policy limit, with the reason) and `REWIND_ANCHOR_REQUIRED` each map to a message and next step.
+Error codes such as `RESTORE_PROPOSAL_STALE` (start again from the proposal), `RESTORE_LOCK_CONTENTION` (another restore or an apply holds the connection), `RESTORE_LEASE_UNAVAILABLE` (`503` on preflight and start: the lock service is down, nothing was queued and the session is unchanged; retry later, and never say another restore is running), `ENTITLEMENT_EXCEEDED` (plan or policy limit, with the reason) and `REWIND_ANCHOR_REQUIRED` each map to a message and next step.
 
 **The wizard survives a reload.** The session id goes into the page URL (`?session=`) the moment the session is created. On load the wizard reads it with `GET /backups/restore-sessions/{id}` and renders the step for its `state`; a `404` means it belongs to another workspace or is gone, and the wizard starts over. The backups page lists open sessions (`GET /backups/{connection_id}/restore-sessions`, `open=true`) and shows a "Resume restore" banner for each, including `recovery_required`, which still needs a person. Both reads need editor.
 

@@ -18,6 +18,7 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 
 **Confirmation**
 
+- Which statements ask (query.md, 2026-11-30): every `ddl` and `unknown` statement, and any risky write. Classification fails closed, so `MERGE`, `COPY` and a statement with a data-modifying `WITH` now ask too (`COPY ... PROGRAM` is `security_sensitive`), and an unrecognised statement is `risky`. The console decides nothing: it shows whatever the `409` says.
 - The first send has no token. A `409 CONFIRMATION_REQUIRED` runs nothing; its `detail` carries `confirm_token`, `expires_in_seconds` (300), `statement_class`, `risk_level` and `risk_reasons`.
 - The confirm dialog shows the SQL, the class, the risk level and reasons, and a countdown. Destructive and security-sensitive statements need a typed confirmation. Confirm resends the exact same SQL with the token.
 - The token is single-use and bound to the user, the connection and the SQL text. Editing the SQL while the dialog is open closes it and drops the token.
