@@ -126,7 +126,7 @@ Checks run in this order, before anything touches the database. Each failure is 
 3. A `ddl` statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
 4. Confirmation (below).
 
-**When a confirmation is needed.** Every `ddl` and `unknown` statement, and any `write` that classifies as risky, destructive or security-sensitive. In practice that means `DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO` blocks, `ALTER TABLE ... DROP COLUMN` or a type change, row-level-security changes, and broad `GRANT`s. An `INSERT`, or an `UPDATE` or `DELETE` that has a `WHERE`, runs without confirmation. Unparseable SQL is treated as risky.
+**When a confirmation is needed.** Every `ddl` and `unknown` statement, and any `write` that classifies as risky, destructive or security-sensitive. In practice that means `DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO` blocks, `ALTER TABLE ... DROP COLUMN` or a type change, row-level-security changes, and broad `GRANT`s. Among writes, `MERGE`, `COPY` (`COPY ... PROGRAM` is security-sensitive) and any statement whose `WITH` clause holds an `INSERT`, `UPDATE`, `DELETE` or `MERGE` also need confirmation; a writing CTE is judged like the statement it contains, so an unfiltered `DELETE` inside one is destructive. A plain `INSERT`, or an `UPDATE` or `DELETE` that has a `WHERE`, runs without confirmation. Unparseable SQL, and any statement kind the classifier does not recognise, is treated as risky.
 
 **How it works.**
 
@@ -916,6 +916,11 @@ Status: `204 No Content` — empty body.
 ---
 
 ## Changelog
+
+### 2026-11-30 NON-BREAKING
+
+**Changed**
+- `execute` and `explain` (`analyze: true`) ask for confirmation on more writes, because risk classification now fails closed: `MERGE`, `COPY`, and statements with a data-modifying `WITH` clause return `409 CONFIRMATION_REQUIRED` with `risk_level` `risky` (or higher), and `COPY ... PROGRAM` is `security_sensitive`. Statement kinds the classifier does not recognise are `risky` instead of `normal`.
 
 
 ### 2026-11-22 BREAKING

@@ -71,11 +71,11 @@ Every `403` the API returns carries a `code`, in every domain. A role refusal is
 
 ```json
 {
-  "error": "Table limit reached (20). Upgrade your plan to create more.",
+  "error": "Selected tables exceed the workspace plan limit.",
   "code": "ENTITLEMENT_EXCEEDED",
   "detail": {
     "code": "ENTITLEMENT_EXCEEDED",
-    "message": "Table limit reached (20). Upgrade your plan to create more."
+    "message": "Selected tables exceed the workspace plan limit."
   },
   "request_id": "6c1f..."
 }

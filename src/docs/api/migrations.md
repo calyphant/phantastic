@@ -358,7 +358,8 @@ Status: `200`
 ### Backend behavior
 
 - Validates connection ownership within the workspace.
-- Dry-run parses the SQL against the live database — no execution.
+- Parses the SQL via PostgreSQL AST (`pglast`) first, rejecting empty SQL, syntax errors, and explicit transaction control statements (`BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`) before acquiring a target DB connection.
+- Runs transactional statements one by one inside a rolled-back dry-run transaction with `lock_timeout=2s` and `statement_timeout=5s`. Non-transactional DDL (`CONCURRENTLY`, `VACUUM`, `CLUSTER`, `ALTER SYSTEM`, tablespace/database DDL) must be the only statement in its migration; it is validated by AST and not dry-run. A script that mixes it with other statements is rejected (`syntax_valid: false`).
 
 ### Frontend behavior
 
@@ -519,10 +520,10 @@ Returns a `MigrationResponse` object.
 
 - Rejects `generated_by` values other than `manual`, `diff`, `ai` with code `UNSUPPORTED_GENERATED_BY`.
 - Rejects `skip_validation: true` or `skip_conflict_check: true` with code `MIGRATION_SAFETY_CHECKS_REQUIRED`.
-- Validates SQL syntax against the live database.
+- Validates SQL syntax the same way as `POST /{connection_id}/validate`: AST parse first (empty SQL, syntax errors, `BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`, and non-transactional DDL mixed with other statements give `syntax_valid: false` with `validation_error`), then a bounded rolled-back dry-run on the live database.
 - Runs conflict detection against pending migrations.
 - Creates the record even if conflicts are detected — `has_conflict` blocks apply, not creation.
-- Computes risk analysis (risk level, affected objects, extensions required).
+- Computes risk analysis (risk level, affected objects, extensions required). Raw SQL is classified per statement from its AST and the highest level wins. Statements the classifier does not recognise are `risky`, never `normal`, and unparseable SQL is `risky`. The per-statement rules are listed in the 2026-11-28 changelog entry below.
 - Works on a read-only connection: creating a migration only records SQL and reads the schema. The write gate runs when the migration is applied.
 
 ### Frontend behavior
@@ -682,7 +683,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. The caller's role must be in the policy's `force_apply_allowed_roles` (default `owner`, `admin`), checked before any work: otherwise `403` `INSUFFICIENT_ROLE` with `allowed_roles` set to that list; see [Role refusals](./teams.md#role-refusals). |
+| `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. Requires `admin` API key scope when using an API key (`403` `API_KEY_SCOPE_INSUFFICIENT`) and a role in the policy's `force_apply_allowed_roles` (default `owner`, `admin`), checked before any work: otherwise `403` `INSUFFICIENT_ROLE` with `allowed_roles` set to that list; see [Role refusals](./teams.md#role-refusals). |
 | `force_reason` | string or null | Conditional | 1–2000 chars, required when `force_apply=true` | Stored in audit history. |
 | `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
@@ -711,14 +712,14 @@ Returns a `MigrationResponse` with `applied: true`.
 - Checks governance rules (approval, apply windows, backup, confirmation) via `check_apply_governance_allowed`.
 - Acquires an apply lease (TTL-based). Returns 409 with `APPLY_LOCK_CONTENTION` on contention.
 - Runs inline external drift detection.
-- Executes SQL against the target database with `lock_timeout=2s` and `statement_timeout=30s`.
+- Executes SQL against the target database inside one transaction with `lock_timeout=2s` and `statement_timeout=30s`. A migration whose only statement is non-transactional DDL (such as `CREATE INDEX CONCURRENTLY`) runs outside a transaction block with `lock_timeout=2s` and `statement_timeout` = `MIGRATION_NON_TRANSACTIONAL_STATEMENT_TIMEOUT_SECONDS` (default 30 minutes), and session timeouts are reset afterward. Prefer `async_apply=true` for these. If a concurrent index build fails, the INVALID index it leaves is dropped so a retry starts clean.
 - On success: commits, clears lease, broadcasts WebSocket event, dispatches notification.
 - On failure: broadcasts failure event, clears lease.
 
 ### Frontend behavior
 
 - On 200, mark as applied, refetch timeline, invalidate schema caches.
-- On 409, inspect `detail.code`: `APPLY_LOCK_CONTENTION`, `UNRESOLVED_CONFLICTS`, `PENDING_PREDECESSORS`, etc.
+- On 409, inspect `detail.code`: `APPLY_LOCK_CONTENTION`, `UNRESOLVED_CONFLICTS`, `PENDING_PREDECESSORS`, etc. A gate block's `detail` (`MigrationApplyBlockedDetail` in OpenAPI) has `status: "blocked"`, `code`, `message`, `pending_predecessor_count`, `conflicts`, `warnings`, `next_actions` and `sql`, plus when they apply: `apply_lease_state` (who holds the lease, on `APPLY_LOCK_CONTENTION`), `next_window` (the next allowed window, on `OUTSIDE_APPLY_WINDOW`), `client_schema_epoch` and `current_schema_epoch`. A drift gate failure instead carries the drift failure body (`terminal_state`, `message`, `conflict_report`, ...).
 - On 403, show insufficient-privileges message.
 
 ### Status Codes
@@ -743,12 +744,14 @@ Returns a `MigrationResponse` with `applied: true`.
 | `PENDING_PREDECESSORS` | 409 | Earlier migrations must be applied first. |
 | `PARENT_NOT_APPLIED` | 409 | Parent migration not applied. |
 | `SYNTAX_VALIDATION_FAILED` | 409 | SQL syntax invalid. |
+| `INVALID_MIGRATION_SQL` | 409 | `up_sql` cannot run as one unit: it holds transaction control (`BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), cannot be parsed, or mixes non-transactional DDL (`CREATE INDEX CONCURRENTLY`, `VACUUM`, ...) with other statements. Refused before any SQL runs; split the non-transactional statement into its own migration. |
 | `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
 | `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for this migration (destructive or security-sensitive). |
 | `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying this migration per governance policy. |
 | `STALE_IDEMPOTENCY_KEY` | 409 | Apply transition already completed for this idempotency key. |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
-| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent. `detail` adds `hint`, `current_role` and `missing_privileges`. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | API key lacks `admin` scope when `force_apply=true`. |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent or when the target database rejects the session as read-only. `detail` adds `hint`, `current_role` and `missing_privileges`. |
 | `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retry after the next scan or a refresh. |
 
 ---
@@ -800,9 +803,9 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 - Rejects head-first ordering violations with `ROLLBACK_ORDER_VIOLATION` when a later migration is still applied. Ordering-check DB failures fail closed (`500`), never silent rollback.
 - Idempotent by `idempotency_key` (`migration_rollback` scope, keyed per requesting user).
 - Acquires an apply lease. Returns 409 on contention.
-- Executes `down_sql` with `lock_timeout=2s` and `statement_timeout=30s`.
+- Executes `down_sql` the same way as apply: one transaction with `lock_timeout=2s` and `statement_timeout=30s`, or a standalone non-transactional statement with the longer non-transactional timeout.
 - On success: updates record + schema epochs, invalidates caches, broadcasts `migration_rolled_back`.
-- Returns 400 if: not applied, no `down_sql`, or restore record.
+- Returns 400 if: not applied, no `down_sql`, restore record, or `down_sql` cannot run as one unit (transaction control, unparseable, or non-transactional DDL mixed with other statements). Checked before any SQL runs.
 - Returns 409 with `BASELINE_ROLLBACK_FORBIDDEN` if the migration is a baseline record.
 
 ### Frontend behavior
@@ -839,7 +842,7 @@ Returns a `MigrationResponse` with `applied: false` and `rolled_back_at` populat
 | `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH` | 409 | Idempotency key reused with different rollback parameters — retry with a new key. |
 | `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Idempotency key is locked by an in-flight rollback — wait, then retry (with a new key if it persists). |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
-| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent. |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent or when the target database rejects the session as read-only. |
 | `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retryable. |
 
 ---
@@ -909,7 +912,7 @@ Returns a list of `MigrationResponse` objects for all migrations that were rolle
 | `400` | Target migration not applied, or invalid parameters. |
 | `403` | Insufficient workspace role or database privileges, or `READ_ONLY_CONNECTION` / `ACCESS_UNVERIFIED` when the connection cannot be written. |
 | `404` | Connection or target migration not found. |
-| `409` | `ROLLBACK_TO_NOT_ALLOWED` (policy keeps history forward-only), or rollback blocked by governance, baseline constraint, or irreversible migration in chain. |
+| `409` | `ROLLBACK_TO_NOT_ALLOWED` (policy keeps history forward-only), or rollback blocked by governance, baseline constraint, or irreversible migration in chain. `INVALID_MIGRATION_SQL` when a `down_sql` in the chain holds transaction control, cannot be parsed, or contains non-transactional DDL (the chain runs in one transaction). |
 | `500` | Multi-step rollback execution failed. |
 
 ---
@@ -961,7 +964,7 @@ Status: `200`
     "DROP TABLE audit_events;"
   ],
   "combined_sql": "ALTER TABLE orders DROP COLUMN notes;\nDROP TABLE audit_events;",
-  "risk_level": "moderate",
+  "risk_level": "destructive",
   "risk_reasons": ["Dropping table audit_events will cause permanent data loss."]
 }
 ```
@@ -977,7 +980,7 @@ Status: `200`
 | `versions` | array of strings | Versions in reverse execution order. |
 | `sql` | array of strings | Compensating SQL statements. |
 | `combined_sql` | string | Full concatenated compensating DDL script. |
-| `risk_level` | string | Risk severity level. |
+| `risk_level` | string | Risk severity level: `"safe"`, `"normal"`, `"risky"`, `"destructive"`, or `"security_sensitive"` (`"safe"` when `sql` is empty). |
 | `risk_reasons` | array of strings | Identified risk factors. |
 
 ### Backend behavior
@@ -1385,14 +1388,14 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. Same role check as single apply: `403` `INSUFFICIENT_ROLE` when the caller's role is not in `force_apply_allowed_roles`. |
+| `force_apply` | boolean | No | Default: `false` | Override blocking for the batch. Same role and API key scope check as single apply: requires `admin` API key scope (`403` `API_KEY_SCOPE_INSUFFICIENT`) and a role in `force_apply_allowed_roles` (`403` `INSUFFICIENT_ROLE`). |
 | `force_reason` | string or null | Conditional | 1–2000 chars | Required when `force_apply=true`. |
 | `confirmed` | boolean | No | Default: `false` | Required when any pending migration is destructive. |
 | `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed`. |
 | `backup_id` | UUID or null | No | — | Required when backup policy applies. |
 | `auto_backup` | boolean | No | Default: `false` | When true, automatically orchestrates snapshot-then-apply before running migration batch. |
 | `async_apply` | boolean | No | Default: `false` | When true, queues batch apply in background worker and returns 202 Accepted. |
-| `idempotency_key` | string or null | No | 8–160 chars | For safely retrying the batch. |
+| `idempotency_key` | string or null | No | 8–160 chars | For safely retrying the batch. Scoped per migration during execution: each item uses `sha256("{idempotency_key}:{migration_id}")` (64 hex chars), so a 160-char key never overflows storage. |
 
 ```json
 {
@@ -1445,7 +1448,11 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 | `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
 | `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for a migration in the batch. |
 | `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying per governance policy. |
+| `INVALID_MIGRATION_SQL` | 409 | `up_sql` cannot run as one unit: it holds transaction control (`BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), cannot be parsed, or mixes non-transactional DDL (`CREATE INDEX CONCURRENTLY`, `VACUUM`, ...) with other statements. Refused before any SQL runs; split the non-transactional statement into its own migration. |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | API key lacks `admin` scope when `force_apply=true`. |
+| `READ_ONLY_CONNECTION` | 403 | The connection's role cannot write. Refused before any SQL is sent or when the target database rejects the session as read-only. |
+| `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retry after the next scan or a refresh. |
 
 ---
 
@@ -2765,7 +2772,7 @@ Status: `200`
 | Event type | Payload |
 | --- | --- |
 | `external_drift_captured` | `captured_before_migration_id`, `capture_version`, `schema_fingerprint_before`, `schema_fingerprint_after` |
-| `external_drift_detected` | `schema_fingerprint_before`, `schema_fingerprint_after`, `access_changed`, `schema_epoch`, `detected_by` |
+| `external_drift_detected` | `schema_fingerprint_before`, `schema_fingerprint_after`, `access_changed`, `triggers_changed` (a trigger was added, removed or changed; the schema fingerprints can then be equal), `schema_epoch`, `detected_by` |
 | `connection_access_changed` | `previous` (`yes` or `no`), `current` (`yes` or `no`), `reason` (`REPLICA`, `SESSION_DEFAULT`, `NO_WRITE_PRIVILEGES` or `null`), `detected_by` (`scheduled_scan`, `write_failure` or `refresh`) |
 | `drift_scan_failing` | `error` (a `drift.last_error` code), `consecutive_failures` (always the threshold, `3`) |
 | `migration_apply_blocked` | `code`, `message` |
@@ -4608,7 +4615,7 @@ Body: `application/json`
 | `current_target_schema_epoch` | integer | No | -- | Optimistic concurrency: the schema epoch the frontend last saw on the target. |
 | `current_target_schema_checksum` | string | No | 1-128 characters | Optimistic concurrency: the schema checksum the frontend last saw. |
 | `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name. |
-| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. The caller's role must be in the target connection's `force_apply_allowed_roles`, or the request gets `403` `INSUFFICIENT_ROLE`. |
+| `force_apply` | boolean | No | Defaults to `false` | Use the audited force-apply path for emergency applies. Requires `admin` API key scope (`403` `API_KEY_SCOPE_INSUFFICIENT`) and a role in the target connection's `force_apply_allowed_roles`, or the request gets `403` `INSUFFICIENT_ROLE`. |
 | `force_reason` | string | No | 1-2000 characters. Required when `force_apply=true`. | Stored in audit history. |
 | `confirmed` | boolean | No | Defaults to `false` | Required for destructive or security-sensitive promotions. |
 | `confirm_token` | string | No | 8-512 characters | Required for destructive or security-sensitive promotions. |
@@ -4660,6 +4667,8 @@ Returns the updated `PromotionRunResponse` with `status` reflecting the apply ou
 | Code | HTTP | When |
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | API key lacks `admin` scope when `force_apply=true`. |
+| `READ_ONLY_CONNECTION` | 403 | Target connection cannot write or session is read-only. |
 | `PROMOTION_DRIFT_STALE` | 409 | Target schema changed since last drift-check. |
 | `CONNECTION_NOT_FOUND` | 404 | Target connection not found. |
 
@@ -6506,6 +6515,27 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-11-30 NON-BREAKING
+
+**Added**
+- `external_drift_detected` (governance event and workspace socket frame) carries `triggers_changed`. The scheduled drift scan now detects trigger drift (added, removed, enabled/disabled, level, `WHEN`, `UPDATE OF`) against baselines that recorded triggers; baselines stored before trigger introspection never raise a trigger alert.
+
+**Fixed**
+- `apply-all` and promotion-run apply derive each item's idempotency key as a 64-char digest, so a 160-char request key no longer fails with a server error.
+- `409 OUTSIDE_APPLY_WINDOW` on apply, apply-all, rollback and promotion-run apply returned `500 INTERNAL_ERROR` because `next_window` could not be serialized. It now returns the `409` with `detail.next_window` as JSON.
+- The informational post-restore migration record (`generated_by: "restore"`) is stored with `syntax_valid: true` again. The AST validator rejects SQL that is only comments, so its `up_sql` now ends with a no-op `SELECT 1;`, like external drift capture records.
+- OpenAPI declares the `409` envelope (`MigrationApplyConflictResponse` with `MigrationApplyBlockedDetail`) on `apply`, `apply-all`, `rollback` and `rollback-to`. Wire shapes are unchanged.
+
+### 2026-11-28 NON-BREAKING
+
+**Fixed**
+- `POST /{connection_id}/validate`: parses SQL via PostgreSQL AST (`pglast`) before touching the target database, rejects explicit transaction control statements (`BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), bounds dry-run execution with `lock_timeout=2s` and `statement_timeout=5s`, executes statements individually, and accepts non-transactional DDL (`CONCURRENTLY`, `VACUUM`, `CLUSTER`, `ALTER SYSTEM`, tablespace/database DDL) by AST only when it is the migration's only statement.
+- `POST /{connection_id}/{migration_id}/apply` and `POST /{connection_id}/{migration_id}/rollback`: a migration whose only statement is non-transactional DDL (`CONCURRENTLY`, `VACUUM`, ...) executes outside a transaction block with `MIGRATION_NON_TRANSACTIONAL_STATEMENT_TIMEOUT_SECONDS` (default 30 minutes) and session timeouts reset afterward; a failed concurrent index build drops the INVALID index it left. Scripts that mix non-transactional DDL with other statements, or hold transaction control, are refused before any SQL runs (`INVALID_MIGRATION_SQL` 409 on apply, 400 on rollback), because they could not run atomically. Multi-step rollback-to and rewind refuse any `down_sql` with transaction control or non-transactional DDL.
+- `POST /{connection_id}/{migration_id}/apply`, `POST /{connection_id}/apply-all`, `POST /{connection_id}/{migration_id}/rollback`, `POST /{connection_id}/rollback-to/{target_migration_id}`, and `POST /promotion-runs/{promotion_run_id}/apply`: `403 READ_ONLY_CONNECTION` (`ConnectionNotWritable` and `asyncpg.ReadOnlySQLTransactionError`), `403 INSUFFICIENT_PRIVILEGES`, and `409` drift/governance blocks (`apply_lease_state` JSON-serialized in `detail`, `MigrationApplyBlocked` on mixed `apply-all` and `promotion-runs/{id}/apply`) propagate with their coded envelopes instead of collapsing into `400` or `500`.
+- `POST /{connection_id}/apply-all`: scopes `idempotency_key` per migration (`{idempotency_key}:{migration_id}`) and forwards `force_reason`, `confirmed`, `confirm_token`, and `backup_id` into inline drift dependencies.
+- `POST /{connection_id}/rewind-plan`: returns `risk_level: "safe"` (matching `RiskLevelName`) instead of `"low"` when there is no compensating SQL; AST risk classification fails closed (`risky`/`destructive`/`security_sensitive`) on writable CTEs (including set-operation branches), `EXPLAIN ANALYZE` (plain `EXPLAIN` stays `normal`), `CREATE TABLE AS`, `SECURITY DEFINER` functions, `COPY ... PROGRAM`, `ALTER SYSTEM`, sensitive `SET` GUCs, and trigger/rule/owner changes. `DROP DATABASE` and `DROP TABLESPACE` are `destructive`, `CREATE EXTENSION` is `security_sensitive`, and routine type/schema DDL (`CREATE TYPE`, `ALTER TYPE ... ADD VALUE`, `CREATE SCHEMA`, `ALTER SEQUENCE`, `CREATE DOMAIN`) stays `normal`; any other unrecognized statement is `risky`.
+- `POST /{connection_id}/{migration_id}/apply`, `POST /{connection_id}/apply-all`, and `POST /promotion-runs/{promotion_run_id}/apply`: `force_apply=true` enforces `admin` API key scope (`403 API_KEY_SCOPE_INSUFFICIENT`).
 
 ### 2026-11-25 NON-BREAKING
 

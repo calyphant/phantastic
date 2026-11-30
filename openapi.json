@@ -6969,7 +6969,13 @@
           "increment": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6980,7 +6986,13 @@
           "max_value": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6991,7 +7003,13 @@
           "min_value": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -7002,7 +7020,13 @@
           "restart": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -14117,6 +14141,27 @@
         "title": "BlockedApplyNotification",
         "type": "object"
       },
+      "BlockedMessageWarning": {
+        "additionalProperties": false,
+        "description": "The reason a blocked apply gives. ``code`` is the apply block's own code, an open registry.",
+        "properties": {
+          "code": {
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "BlockedMessageWarning",
+        "type": "object"
+      },
       "Body_diff_live_against_calyph_api_v1_schema__connection_id__diff_against_calyph_post": {
         "properties": {
           "backup_file": {
@@ -14137,6 +14182,8 @@
           },
           "schema_name": {
             "default": "public",
+            "maxLength": 63,
+            "minLength": 1,
             "title": "Schema Name",
             "type": "string"
           }
@@ -21759,14 +21806,30 @@
             "type": "boolean"
           },
           "increment": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
+              }
+            ],
             "default": 1,
-            "title": "Increment",
-            "type": "integer"
+            "title": "Increment"
           },
           "max_value": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -21777,7 +21840,13 @@
           "min_value": {
             "anyOf": [
               {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
                 "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
               },
               {
                 "type": "null"
@@ -21809,9 +21878,19 @@
             "type": "string"
           },
           "start_value": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
+                "type": "integer"
+              },
+              {
+                "pattern": "^-?[0-9]{1,19}$",
+                "type": "string"
+              }
+            ],
             "default": 1,
-            "title": "Start Value",
-            "type": "integer"
+            "title": "Start Value"
           }
         },
         "required": [
@@ -23196,6 +23275,8 @@
           },
           "schema_name": {
             "default": "public",
+            "maxLength": 63,
+            "minLength": 1,
             "title": "Schema Name",
             "type": "string"
           },
@@ -23261,17 +23342,10 @@
                 "$ref": "#/components/schemas/DiffResult"
               },
               {
-                "items": {
-                  "$ref": "#/components/schemas/SchemaChangeView"
-                },
-                "type": "array"
-              },
-              {
                 "type": "null"
               }
             ],
-            "description": "Set when COMPLETED: a diff result for a diff against SQL or a backup, a list of changes for a diff between connections.",
-            "title": "Result"
+            "description": "Set when COMPLETED. Every diff job returns the same shape: `diff_source` is `live` between two connections and `schema_only` against SQL or a backup."
           },
           "status": {
             "$ref": "#/components/schemas/DiffJobStatus"
@@ -23422,6 +23496,8 @@
         "properties": {
           "schema_name": {
             "default": "public",
+            "maxLength": 63,
+            "minLength": 1,
             "title": "Schema Name",
             "type": "string"
           },
@@ -23451,6 +23527,8 @@
         "properties": {
           "schema_name": {
             "default": "public",
+            "maxLength": 63,
+            "minLength": 1,
             "title": "Schema Name",
             "type": "string"
           },
@@ -24694,6 +24772,78 @@
         "title": "DropEnumBody",
         "type": "object"
       },
+      "DropIndexBody": {
+        "description": "Options of `DELETE /indexes/{index_name}`. A body keeps the confirmation token out of URLs and access logs.",
+        "properties": {
+          "apply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules."
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.",
+            "title": "Base Schema Epoch"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time confirmation token returned by the registry for confirmation-required changes.",
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "Set true only when resubmitting with a registry confirmation token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Preview-only mode. dry_run=true must not register or mutate schema.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "save_as_migration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.",
+            "title": "Save As Migration"
+          },
+          "schema_name": {
+            "default": "public",
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "title": "DropIndexBody",
+        "type": "object"
+      },
       "DropPolicyBody": {
         "example": {
           "confirmed": false,
@@ -24859,6 +25009,83 @@
           }
         },
         "title": "DropSequenceBody",
+        "type": "object"
+      },
+      "DropTableBody": {
+        "description": "Options of `DELETE /tables/{table_name}`. A body keeps the confirmation token out of URLs and access logs.",
+        "properties": {
+          "apply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules."
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.",
+            "title": "Base Schema Epoch"
+          },
+          "cascade": {
+            "default": false,
+            "title": "Cascade",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time confirmation token returned by the registry for confirmation-required changes.",
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "Set true only when resubmitting with a registry confirmation token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Preview-only mode. dry_run=true must not register or mutate schema.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "save_as_migration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.",
+            "title": "Save As Migration"
+          },
+          "schema_name": {
+            "default": "public",
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "title": "DropTableBody",
         "type": "object"
       },
       "DropTableTarget": {
@@ -27669,12 +27896,18 @@
               }
             ],
             "title": "Schema Fingerprint Before"
+          },
+          "triggers_changed": {
+            "default": false,
+            "title": "Triggers Changed",
+            "type": "boolean"
           }
         },
         "required": [
           "schema_fingerprint_before",
           "schema_fingerprint_after",
           "access_changed",
+          "triggers_changed",
           "schema_epoch",
           "detected_by"
         ],
@@ -27796,12 +28029,18 @@
               }
             ],
             "title": "Schema Fingerprint Before"
+          },
+          "triggers_changed": {
+            "default": false,
+            "title": "Triggers Changed",
+            "type": "boolean"
           }
         },
         "required": [
           "schema_fingerprint_before",
           "schema_fingerprint_after",
           "access_changed",
+          "triggers_changed",
           "schema_epoch",
           "detected_by"
         ],
@@ -35618,6 +35857,234 @@
         "title": "MigrationAppliedMeta",
         "type": "object"
       },
+      "MigrationApplyBlockedDetail": {
+        "description": "`detail` of a `409` raised by an apply, apply-all or rollback gate.",
+        "properties": {
+          "apply_lease_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyLeaseStateView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present on APPLY_LOCK_CONTENTION: who holds the lease now."
+          },
+          "client_schema_epoch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Schema Epoch"
+          },
+          "code": {
+            "description": "The gate that refused: lineage, lease, governance or SQL shape.",
+            "enum": [
+              "ACCESS_UNVERIFIED",
+              "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+              "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+              "ACTIVE_SERIES_CANNOT_BE_DELETED",
+              "AFFECTED_OBJECTS_REQUIRED",
+              "APPLY_FAILED",
+              "APPLY_LOCK_CONTENTION",
+              "APPLY_WINDOW_NOT_FOUND",
+              "APPROVAL_ALREADY_RESOLVED",
+              "APPROVAL_NOT_REQUIRED",
+              "APPROVAL_REQUEST_NOT_FOUND",
+              "BACKGROUND_APPLY_DEFERRED",
+              "BACKGROUND_APPLY_ENQUEUE_FAILED",
+              "BACKUP_REQUIRED",
+              "BACKUP_TOO_OLD",
+              "BASELINE_ROLLBACK_FORBIDDEN",
+              "BATCH_GOVERNANCE_INPUT_REQUIRED",
+              "CONCURRENT_STATE_TRANSITION_CONFLICT",
+              "CONFIRMATION_INVALID",
+              "CONFIRMATION_REQUIRED",
+              "CONFIRMATION_UNAVAILABLE",
+              "CONFLICT_BLOCKED",
+              "CONNECTION_BASELINE_REQUIRED",
+              "CONNECTION_NOT_FOUND",
+              "DOWN_SQL_MISSING",
+              "DUPLICATE_REVIEWER_DECISION",
+              "EMPTY_SQL",
+              "ENTITLEMENT_EXCEEDED",
+              "ENUM_VALUE_DROP_UNSUPPORTED",
+              "EXPIRED_APPROVAL_REQUEST",
+              "EXTENSION_DEPENDENCY_MISSING",
+              "EXTENSION_PREREQUISITE_MISSING",
+              "EXTERNAL_DRIFT_CONFLICT",
+              "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+              "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+              "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+              "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+              "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+              "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+              "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+              "FORCE_APPLY_DISABLED",
+              "FORCE_AUDIT_NOT_FOUND",
+              "FORCE_REASON_MISSING",
+              "GOVERNANCE_POLICY_MALFORMED",
+              "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+              "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+              "IDEMPOTENT_REPLAY",
+              "INSUFFICIENT_APPROVAL_COUNT",
+              "INSUFFICIENT_PRIVILEGES",
+              "INSUFFICIENT_ROLE",
+              "INVALID_EXTENSION_NAME",
+              "INVALID_MIGRATION_SQL",
+              "IRREVERSIBLE_CHAIN_MIGRATION",
+              "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+              "MIGRATION_CREATE_FAILED",
+              "MIGRATION_EVENT_NOT_FOUND",
+              "MIGRATION_NOT_FOUND",
+              "MIGRATION_REGISTRATION_REQUIRED",
+              "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+              "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+              "MIGRATION_SERIES_NOT_ACTIVATABLE",
+              "MIGRATION_SERIES_NOT_FOUND",
+              "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+              "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+              "NOTIFICATION_NOT_FOUND",
+              "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+              "OUTSIDE_APPLY_WINDOW",
+              "PARENT_NOT_APPLIED",
+              "PENDING_PREDECESSORS",
+              "PROJECTED_CHAIN_VALIDATION_FAILED",
+              "PROMOTION_BUNDLE_EXPIRED",
+              "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+              "PROMOTION_CANCELLED",
+              "PROMOTION_EMPTY",
+              "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+              "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+              "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+              "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+              "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+              "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+              "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+              "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+              "PROMOTION_INACTIVE_SERIES",
+              "PROMOTION_NOT_READY",
+              "PROMOTION_PARENT_NOT_APPLIED",
+              "PROMOTION_PARENT_ORDER_INVALID",
+              "PROMOTION_RUN_NOT_FOUND",
+              "PROMOTION_SERIES_MISMATCH",
+              "PROMOTION_TARGET_MISMATCH",
+              "PROMOTION_TERMINAL",
+              "READ_ONLY_CONNECTION",
+              "REJECTION_COMMENT_REQUIRED",
+              "REVIEWER_REQUIRED",
+              "REVIEW_REQUIRED",
+              "ROLLBACK_ORDER_VIOLATION",
+              "ROW_PRESENCE_REVIEW_REQUIRED",
+              "ROW_PRESENCE_UNSAFE_APPLY",
+              "SCHEMA_CONFLICT_HARD_BLOCK",
+              "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+              "SELF_APPROVAL_FORBIDDEN",
+              "SERIES_HAS_APPLIED_MIGRATIONS",
+              "SERIES_HAS_CHILD_BRANCHES",
+              "SERIES_NAME_NOT_UNIQUE",
+              "SERIES_OPERATION_LOCK_CONTENTION",
+              "STALE_IDEMPOTENCY_KEY",
+              "STALE_SCHEMA",
+              "SYNTAX_VALIDATION_FAILED",
+              "TARGET_MIGRATION_NOT_FOUND",
+              "UNRESOLVED_CONFLICTS",
+              "USER_PERMISSION_DENIED",
+              "VALIDATION_BLOCKED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictDetailView"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "current_schema_epoch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Schema Epoch"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "next_actions": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Next Actions",
+            "type": "array"
+          },
+          "next_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextApplyWindowView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_predecessor_count": {
+            "default": 0,
+            "title": "Pending Predecessor Count",
+            "type": "integer"
+          },
+          "sql": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sql",
+            "type": "array"
+          },
+          "status": {
+            "const": "blocked",
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiskLevelWarning"
+                },
+                {
+                  "$ref": "#/components/schemas/MigrationConflictsWarning"
+                },
+                {
+                  "$ref": "#/components/schemas/BlockedMessageWarning"
+                }
+              ]
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "code",
+          "message"
+        ],
+        "title": "MigrationApplyBlockedDetail",
+        "type": "object"
+      },
       "MigrationApplyBlockedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -35701,6 +36168,173 @@
           "data"
         ],
         "title": "MigrationApplyBlockedEvent",
+        "type": "object"
+      },
+      "MigrationApplyConflictResponse": {
+        "description": "Error envelope of a `409` from apply, apply-all, rollback or rollback-to.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ACCESS_UNVERIFIED",
+                  "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+                  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+                  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+                  "AFFECTED_OBJECTS_REQUIRED",
+                  "APPLY_FAILED",
+                  "APPLY_LOCK_CONTENTION",
+                  "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVAL_ALREADY_RESOLVED",
+                  "APPROVAL_NOT_REQUIRED",
+                  "APPROVAL_REQUEST_NOT_FOUND",
+                  "BACKGROUND_APPLY_DEFERRED",
+                  "BACKGROUND_APPLY_ENQUEUE_FAILED",
+                  "BACKUP_REQUIRED",
+                  "BACKUP_TOO_OLD",
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+                  "CONCURRENT_STATE_TRANSITION_CONFLICT",
+                  "CONFIRMATION_INVALID",
+                  "CONFIRMATION_REQUIRED",
+                  "CONFIRMATION_UNAVAILABLE",
+                  "CONFLICT_BLOCKED",
+                  "CONNECTION_BASELINE_REQUIRED",
+                  "CONNECTION_NOT_FOUND",
+                  "DOWN_SQL_MISSING",
+                  "DUPLICATE_REVIEWER_DECISION",
+                  "EMPTY_SQL",
+                  "ENTITLEMENT_EXCEEDED",
+                  "ENUM_VALUE_DROP_UNSUPPORTED",
+                  "EXPIRED_APPROVAL_REQUEST",
+                  "EXTENSION_DEPENDENCY_MISSING",
+                  "EXTENSION_PREREQUISITE_MISSING",
+                  "EXTERNAL_DRIFT_CONFLICT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+                  "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+                  "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+                  "FORCE_APPLY_DISABLED",
+                  "FORCE_AUDIT_NOT_FOUND",
+                  "FORCE_REASON_MISSING",
+                  "GOVERNANCE_POLICY_MALFORMED",
+                  "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+                  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+                  "IDEMPOTENT_REPLAY",
+                  "INSUFFICIENT_APPROVAL_COUNT",
+                  "INSUFFICIENT_PRIVILEGES",
+                  "INSUFFICIENT_ROLE",
+                  "INVALID_EXTENSION_NAME",
+                  "INVALID_MIGRATION_SQL",
+                  "IRREVERSIBLE_CHAIN_MIGRATION",
+                  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+                  "MIGRATION_CREATE_FAILED",
+                  "MIGRATION_EVENT_NOT_FOUND",
+                  "MIGRATION_NOT_FOUND",
+                  "MIGRATION_REGISTRATION_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+                  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+                  "MIGRATION_SERIES_NOT_FOUND",
+                  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+                  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+                  "NOTIFICATION_NOT_FOUND",
+                  "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+                  "OUTSIDE_APPLY_WINDOW",
+                  "PARENT_NOT_APPLIED",
+                  "PENDING_PREDECESSORS",
+                  "PROJECTED_CHAIN_VALIDATION_FAILED",
+                  "PROMOTION_BUNDLE_EXPIRED",
+                  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+                  "PROMOTION_CANCELLED",
+                  "PROMOTION_EMPTY",
+                  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+                  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+                  "PROMOTION_INACTIVE_SERIES",
+                  "PROMOTION_NOT_READY",
+                  "PROMOTION_PARENT_NOT_APPLIED",
+                  "PROMOTION_PARENT_ORDER_INVALID",
+                  "PROMOTION_RUN_NOT_FOUND",
+                  "PROMOTION_SERIES_MISMATCH",
+                  "PROMOTION_TARGET_MISMATCH",
+                  "PROMOTION_TERMINAL",
+                  "READ_ONLY_CONNECTION",
+                  "REJECTION_COMMENT_REQUIRED",
+                  "REVIEWER_REQUIRED",
+                  "REVIEW_REQUIRED",
+                  "ROLLBACK_ORDER_VIOLATION",
+                  "ROW_PRESENCE_REVIEW_REQUIRED",
+                  "ROW_PRESENCE_UNSAFE_APPLY",
+                  "SCHEMA_CONFLICT_HARD_BLOCK",
+                  "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+                  "SELF_APPROVAL_FORBIDDEN",
+                  "SERIES_HAS_APPLIED_MIGRATIONS",
+                  "SERIES_HAS_CHILD_BRANCHES",
+                  "SERIES_NAME_NOT_UNIQUE",
+                  "SERIES_OPERATION_LOCK_CONTENTION",
+                  "STALE_IDEMPOTENCY_KEY",
+                  "STALE_SCHEMA",
+                  "SYNTAX_VALIDATION_FAILED",
+                  "TARGET_MIGRATION_NOT_FOUND",
+                  "UNRESOLVED_CONFLICTS",
+                  "USER_PERMISSION_DENIED",
+                  "VALIDATION_BLOCKED"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "ROLLBACK_TO_NOT_ALLOWED",
+                  "HTTP_ERROR"
+                ],
+                "type": "string"
+              }
+            ],
+            "description": "`detail.code` for a gate block or policy refusal. `HTTP_ERROR` marks a drift gate failure, whose `detail` is the external drift failure body (`terminal_state`, `message`, `conflict_report`, ...) documented in migrations.md.",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MigrationApplyBlockedDetail"
+              },
+              {
+                "$ref": "#/components/schemas/RollbackToNotAllowedDetail"
+              }
+            ],
+            "title": "Detail"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code",
+          "detail"
+        ],
+        "title": "MigrationApplyConflictResponse",
         "type": "object"
       },
       "MigrationApplyFailedEvent": {
@@ -37270,6 +37904,137 @@
           "data"
         ],
         "title": "MigrationConflictResolvedEvent",
+        "type": "object"
+      },
+      "MigrationConflictsWarning": {
+        "additionalProperties": false,
+        "description": "The conflicts a blocked migration carries, as the full report.",
+        "properties": {
+          "code": {
+            "const": "MIGRATION_CONFLICTS",
+            "title": "Code",
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictDetailView"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "divergent_heads": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Versions of divergent heads. Null when the producer did not check.",
+            "title": "Divergent Heads"
+          },
+          "has_conflicts": {
+            "title": "Has Conflicts",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "enum": [
+                "accept",
+                "rebase",
+                "skip",
+                "squash",
+                "split",
+                "convert_to_rename",
+                "apply_predecessor_first",
+                "queue_after_predecessor",
+                "refresh",
+                "cancel",
+                "review"
+              ],
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "projection_details": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "affected_object_fallback": "#/components/schemas/FallbackProjection",
+                    "no_pending_projection": "#/components/schemas/NoPendingProjection",
+                    "projected_schema": "#/components/schemas/ProjectedSchemaContext"
+                  },
+                  "propertyName": "mode"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NoPendingProjection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FallbackProjection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ProjectedSchemaContext"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the producer did not build a projection, and for version 1 documents: their stored projection details are not mapped.",
+            "title": "Projection Details"
+          },
+          "schema_version": {
+            "description": "2 for reports the server built after this contract. 1 for a stored document read through the legacy adapter.",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "info",
+                  "ordering",
+                  "review_required",
+                  "hard_block"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest severity among conflicts. Null when no conflict was classified.",
+            "title": "Severity"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "has_conflicts",
+          "severity",
+          "conflicts",
+          "divergent_heads",
+          "options",
+          "summary",
+          "projection_details",
+          "code"
+        ],
+        "title": "MigrationConflictsWarning",
         "type": "object"
       },
       "MigrationEnvironmentCreateRequest": {
@@ -43935,6 +44700,25 @@
           "operation"
         ],
         "title": "ParsedSqlObject",
+        "type": "object"
+      },
+      "PartitionParent": {
+        "description": "The partitioned table a partition belongs to.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "name"
+        ],
+        "title": "PartitionParent",
         "type": "object"
       },
       "PasswordResetConfirm": {
@@ -58011,6 +58795,26 @@
         "title": "RollbackSimulationResponse",
         "type": "object"
       },
+      "RollbackToNotAllowedDetail": {
+        "description": "`detail` of the `409` rollback-to returns when the policy keeps history forward-only.",
+        "properties": {
+          "code": {
+            "const": "ROLLBACK_TO_NOT_ALLOWED",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RollbackToNotAllowedDetail",
+        "type": "object"
+      },
       "RolloutAuditPageResponse": {
         "properties": {
           "has_more": {
@@ -59448,7 +60252,119 @@
           "code": {
             "anyOf": [
               {
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "enum": [
+                  "ACCESS_UNVERIFIED",
+                  "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+                  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+                  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+                  "AFFECTED_OBJECTS_REQUIRED",
+                  "APPLY_FAILED",
+                  "APPLY_LOCK_CONTENTION",
+                  "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVAL_ALREADY_RESOLVED",
+                  "APPROVAL_NOT_REQUIRED",
+                  "APPROVAL_REQUEST_NOT_FOUND",
+                  "BACKGROUND_APPLY_DEFERRED",
+                  "BACKGROUND_APPLY_ENQUEUE_FAILED",
+                  "BACKUP_REQUIRED",
+                  "BACKUP_TOO_OLD",
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+                  "CONCURRENT_STATE_TRANSITION_CONFLICT",
+                  "CONFIRMATION_INVALID",
+                  "CONFIRMATION_REQUIRED",
+                  "CONFIRMATION_UNAVAILABLE",
+                  "CONFLICT_BLOCKED",
+                  "CONNECTION_BASELINE_REQUIRED",
+                  "CONNECTION_NOT_FOUND",
+                  "DOWN_SQL_MISSING",
+                  "DUPLICATE_REVIEWER_DECISION",
+                  "EMPTY_SQL",
+                  "ENTITLEMENT_EXCEEDED",
+                  "ENUM_VALUE_DROP_UNSUPPORTED",
+                  "EXPIRED_APPROVAL_REQUEST",
+                  "EXTENSION_DEPENDENCY_MISSING",
+                  "EXTENSION_PREREQUISITE_MISSING",
+                  "EXTERNAL_DRIFT_CONFLICT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+                  "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+                  "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+                  "FORCE_APPLY_DISABLED",
+                  "FORCE_AUDIT_NOT_FOUND",
+                  "FORCE_REASON_MISSING",
+                  "GOVERNANCE_POLICY_MALFORMED",
+                  "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+                  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+                  "IDEMPOTENT_REPLAY",
+                  "INSUFFICIENT_APPROVAL_COUNT",
+                  "INSUFFICIENT_PRIVILEGES",
+                  "INSUFFICIENT_ROLE",
+                  "INVALID_EXTENSION_NAME",
+                  "INVALID_MIGRATION_SQL",
+                  "IRREVERSIBLE_CHAIN_MIGRATION",
+                  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+                  "MIGRATION_CREATE_FAILED",
+                  "MIGRATION_EVENT_NOT_FOUND",
+                  "MIGRATION_NOT_FOUND",
+                  "MIGRATION_REGISTRATION_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+                  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+                  "MIGRATION_SERIES_NOT_FOUND",
+                  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+                  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+                  "NOTIFICATION_NOT_FOUND",
+                  "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+                  "OUTSIDE_APPLY_WINDOW",
+                  "PARENT_NOT_APPLIED",
+                  "PENDING_PREDECESSORS",
+                  "PROJECTED_CHAIN_VALIDATION_FAILED",
+                  "PROMOTION_BUNDLE_EXPIRED",
+                  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+                  "PROMOTION_CANCELLED",
+                  "PROMOTION_EMPTY",
+                  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+                  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+                  "PROMOTION_INACTIVE_SERIES",
+                  "PROMOTION_NOT_READY",
+                  "PROMOTION_PARENT_NOT_APPLIED",
+                  "PROMOTION_PARENT_ORDER_INVALID",
+                  "PROMOTION_RUN_NOT_FOUND",
+                  "PROMOTION_SERIES_MISMATCH",
+                  "PROMOTION_TARGET_MISMATCH",
+                  "PROMOTION_TERMINAL",
+                  "READ_ONLY_CONNECTION",
+                  "REJECTION_COMMENT_REQUIRED",
+                  "REVIEWER_REQUIRED",
+                  "REVIEW_REQUIRED",
+                  "ROLLBACK_ORDER_VIOLATION",
+                  "ROW_PRESENCE_REVIEW_REQUIRED",
+                  "ROW_PRESENCE_UNSAFE_APPLY",
+                  "SCHEMA_CONFLICT_HARD_BLOCK",
+                  "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+                  "SELF_APPROVAL_FORBIDDEN",
+                  "SERIES_HAS_APPLIED_MIGRATIONS",
+                  "SERIES_HAS_CHILD_BRANCHES",
+                  "SERIES_NAME_NOT_UNIQUE",
+                  "SERIES_OPERATION_LOCK_CONTENTION",
+                  "STALE_IDEMPOTENCY_KEY",
+                  "STALE_SCHEMA",
+                  "SYNTAX_VALIDATION_FAILED",
+                  "TARGET_MIGRATION_NOT_FOUND",
+                  "UNRESOLVED_CONFLICTS",
+                  "USER_PERMISSION_DENIED",
+                  "VALIDATION_BLOCKED"
+                ],
                 "type": "string"
               },
               {
@@ -59900,7 +60816,119 @@
           "code": {
             "anyOf": [
               {
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "enum": [
+                  "ACCESS_UNVERIFIED",
+                  "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+                  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+                  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+                  "AFFECTED_OBJECTS_REQUIRED",
+                  "APPLY_FAILED",
+                  "APPLY_LOCK_CONTENTION",
+                  "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVAL_ALREADY_RESOLVED",
+                  "APPROVAL_NOT_REQUIRED",
+                  "APPROVAL_REQUEST_NOT_FOUND",
+                  "BACKGROUND_APPLY_DEFERRED",
+                  "BACKGROUND_APPLY_ENQUEUE_FAILED",
+                  "BACKUP_REQUIRED",
+                  "BACKUP_TOO_OLD",
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+                  "CONCURRENT_STATE_TRANSITION_CONFLICT",
+                  "CONFIRMATION_INVALID",
+                  "CONFIRMATION_REQUIRED",
+                  "CONFIRMATION_UNAVAILABLE",
+                  "CONFLICT_BLOCKED",
+                  "CONNECTION_BASELINE_REQUIRED",
+                  "CONNECTION_NOT_FOUND",
+                  "DOWN_SQL_MISSING",
+                  "DUPLICATE_REVIEWER_DECISION",
+                  "EMPTY_SQL",
+                  "ENTITLEMENT_EXCEEDED",
+                  "ENUM_VALUE_DROP_UNSUPPORTED",
+                  "EXPIRED_APPROVAL_REQUEST",
+                  "EXTENSION_DEPENDENCY_MISSING",
+                  "EXTENSION_PREREQUISITE_MISSING",
+                  "EXTERNAL_DRIFT_CONFLICT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+                  "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+                  "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+                  "FORCE_APPLY_DISABLED",
+                  "FORCE_AUDIT_NOT_FOUND",
+                  "FORCE_REASON_MISSING",
+                  "GOVERNANCE_POLICY_MALFORMED",
+                  "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+                  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+                  "IDEMPOTENT_REPLAY",
+                  "INSUFFICIENT_APPROVAL_COUNT",
+                  "INSUFFICIENT_PRIVILEGES",
+                  "INSUFFICIENT_ROLE",
+                  "INVALID_EXTENSION_NAME",
+                  "INVALID_MIGRATION_SQL",
+                  "IRREVERSIBLE_CHAIN_MIGRATION",
+                  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+                  "MIGRATION_CREATE_FAILED",
+                  "MIGRATION_EVENT_NOT_FOUND",
+                  "MIGRATION_NOT_FOUND",
+                  "MIGRATION_REGISTRATION_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+                  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+                  "MIGRATION_SERIES_NOT_FOUND",
+                  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+                  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+                  "NOTIFICATION_NOT_FOUND",
+                  "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+                  "OUTSIDE_APPLY_WINDOW",
+                  "PARENT_NOT_APPLIED",
+                  "PENDING_PREDECESSORS",
+                  "PROJECTED_CHAIN_VALIDATION_FAILED",
+                  "PROMOTION_BUNDLE_EXPIRED",
+                  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+                  "PROMOTION_CANCELLED",
+                  "PROMOTION_EMPTY",
+                  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+                  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+                  "PROMOTION_INACTIVE_SERIES",
+                  "PROMOTION_NOT_READY",
+                  "PROMOTION_PARENT_NOT_APPLIED",
+                  "PROMOTION_PARENT_ORDER_INVALID",
+                  "PROMOTION_RUN_NOT_FOUND",
+                  "PROMOTION_SERIES_MISMATCH",
+                  "PROMOTION_TARGET_MISMATCH",
+                  "PROMOTION_TERMINAL",
+                  "READ_ONLY_CONNECTION",
+                  "REJECTION_COMMENT_REQUIRED",
+                  "REVIEWER_REQUIRED",
+                  "REVIEW_REQUIRED",
+                  "ROLLBACK_ORDER_VIOLATION",
+                  "ROW_PRESENCE_REVIEW_REQUIRED",
+                  "ROW_PRESENCE_UNSAFE_APPLY",
+                  "SCHEMA_CONFLICT_HARD_BLOCK",
+                  "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+                  "SELF_APPROVAL_FORBIDDEN",
+                  "SERIES_HAS_APPLIED_MIGRATIONS",
+                  "SERIES_HAS_CHILD_BRANCHES",
+                  "SERIES_NAME_NOT_UNIQUE",
+                  "SERIES_OPERATION_LOCK_CONTENTION",
+                  "STALE_IDEMPOTENCY_KEY",
+                  "STALE_SCHEMA",
+                  "SYNTAX_VALIDATION_FAILED",
+                  "TARGET_MIGRATION_NOT_FOUND",
+                  "UNRESOLVED_CONFLICTS",
+                  "USER_PERMISSION_DENIED",
+                  "VALIDATION_BLOCKED"
+                ],
                 "type": "string"
               },
               {
@@ -60713,6 +61741,93 @@
         "title": "SchemaListResponse",
         "type": "object"
       },
+      "SchemaRefusalDetail": {
+        "description": "`detail` of a schema route refusal that is not a registry result.",
+        "properties": {
+          "code": {
+            "enum": [
+              "MIGRATION_REGISTRATION_REQUIRED",
+              "DIRECT_APPLY_NOT_ALLOWED",
+              "GRANTEE_ROLE_NOT_FOUND",
+              "BODY_PATH_MISMATCH",
+              "OPTIONS_MOVED_TO_BODY"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "const": "blocked",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present, as `blocked`, on the two 409 refusals.",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SchemaRefusalDetail",
+        "type": "object"
+      },
+      "SchemaRefusalResponse": {
+        "description": "The body of a `400` or `409` from a schema write route: the standard error envelope.\n\n`code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation\nmessage, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,\n`CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`\n`SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.",
+        "properties": {
+          "code": {
+            "enum": [
+              "MIGRATION_REGISTRATION_REQUIRED",
+              "DIRECT_APPLY_NOT_ALLOWED",
+              "GRANTEE_ROLE_NOT_FOUND",
+              "BODY_PATH_MISMATCH",
+              "OPTIONS_MOVED_TO_BODY",
+              "HTTP_ERROR"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SchemaRefusalDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "code"
+        ],
+        "title": "SchemaRefusalResponse",
+        "type": "object"
+      },
       "SchemaSnapshot-Input": {
         "description": "Full structural snapshot of a database at a point in time.",
         "properties": {
@@ -60747,7 +61862,7 @@
           },
           "sequences": {
             "items": {
-              "$ref": "#/components/schemas/SequenceInfo"
+              "$ref": "#/components/schemas/SequenceInfo-Input"
             },
             "title": "Sequences",
             "type": "array"
@@ -60813,7 +61928,7 @@
           },
           "sequences": {
             "items": {
-              "$ref": "#/components/schemas/SequenceInfo"
+              "$ref": "#/components/schemas/SequenceInfo-Output"
             },
             "title": "Sequences",
             "type": "array"
@@ -61115,7 +62230,7 @@
         "title": "SequenceCounter",
         "type": "object"
       },
-      "SequenceInfo": {
+      "SequenceInfo-Input": {
         "properties": {
           "cycle": {
             "title": "Cycle",
@@ -61163,6 +62278,54 @@
         "title": "SequenceInfo",
         "type": "object"
       },
+      "SequenceInfo-Output": {
+        "properties": {
+          "cycle": {
+            "title": "Cycle",
+            "type": "boolean"
+          },
+          "data_type": {
+            "title": "Data Type",
+            "type": "string"
+          },
+          "increment": {
+            "title": "Increment",
+            "type": "string"
+          },
+          "max_value": {
+            "title": "Max Value",
+            "type": "string"
+          },
+          "min_value": {
+            "title": "Min Value",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "schema",
+          "data_type",
+          "start",
+          "increment",
+          "min_value",
+          "max_value",
+          "cycle"
+        ],
+        "title": "SequenceInfo",
+        "type": "object"
+      },
       "SequenceListResponse": {
         "properties": {
           "sequences": {
@@ -61195,16 +62358,19 @@
             "type": "string"
           },
           "increment": {
+            "pattern": "^-?[0-9]{1,19}$",
             "title": "Increment",
-            "type": "integer"
+            "type": "string"
           },
           "max_value": {
+            "pattern": "^-?[0-9]{1,19}$",
             "title": "Max Value",
-            "type": "integer"
+            "type": "string"
           },
           "min_value": {
+            "pattern": "^-?[0-9]{1,19}$",
             "title": "Min Value",
-            "type": "integer"
+            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -61215,8 +62381,9 @@
             "type": "string"
           },
           "start": {
+            "pattern": "^-?[0-9]{1,19}$",
             "title": "Start",
-            "type": "integer"
+            "type": "string"
           }
         },
         "required": [
@@ -64134,27 +65301,127 @@
           "code": {
             "anyOf": [
               {
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+                "enum": [
+                  "ACCESS_UNVERIFIED",
+                  "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+                  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+                  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+                  "AFFECTED_OBJECTS_REQUIRED",
+                  "APPLY_FAILED",
+                  "APPLY_LOCK_CONTENTION",
+                  "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVAL_ALREADY_RESOLVED",
+                  "APPROVAL_NOT_REQUIRED",
+                  "APPROVAL_REQUEST_NOT_FOUND",
+                  "BACKGROUND_APPLY_DEFERRED",
+                  "BACKGROUND_APPLY_ENQUEUE_FAILED",
+                  "BACKUP_REQUIRED",
+                  "BACKUP_TOO_OLD",
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+                  "CONCURRENT_STATE_TRANSITION_CONFLICT",
+                  "CONFIRMATION_INVALID",
+                  "CONFIRMATION_REQUIRED",
+                  "CONFIRMATION_UNAVAILABLE",
+                  "CONFLICT_BLOCKED",
+                  "CONNECTION_BASELINE_REQUIRED",
+                  "CONNECTION_NOT_FOUND",
+                  "DOWN_SQL_MISSING",
+                  "DUPLICATE_REVIEWER_DECISION",
+                  "EMPTY_SQL",
+                  "ENTITLEMENT_EXCEEDED",
+                  "ENUM_VALUE_DROP_UNSUPPORTED",
+                  "EXPIRED_APPROVAL_REQUEST",
+                  "EXTENSION_DEPENDENCY_MISSING",
+                  "EXTENSION_PREREQUISITE_MISSING",
+                  "EXTERNAL_DRIFT_CONFLICT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+                  "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+                  "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+                  "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+                  "FORCE_APPLY_DISABLED",
+                  "FORCE_AUDIT_NOT_FOUND",
+                  "FORCE_REASON_MISSING",
+                  "GOVERNANCE_POLICY_MALFORMED",
+                  "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+                  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+                  "IDEMPOTENT_REPLAY",
+                  "INSUFFICIENT_APPROVAL_COUNT",
+                  "INSUFFICIENT_PRIVILEGES",
+                  "INSUFFICIENT_ROLE",
+                  "INVALID_EXTENSION_NAME",
+                  "INVALID_MIGRATION_SQL",
+                  "IRREVERSIBLE_CHAIN_MIGRATION",
+                  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+                  "MIGRATION_CREATE_FAILED",
+                  "MIGRATION_EVENT_NOT_FOUND",
+                  "MIGRATION_NOT_FOUND",
+                  "MIGRATION_REGISTRATION_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+                  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+                  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+                  "MIGRATION_SERIES_NOT_FOUND",
+                  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+                  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+                  "NOTIFICATION_NOT_FOUND",
+                  "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+                  "OUTSIDE_APPLY_WINDOW",
+                  "PARENT_NOT_APPLIED",
+                  "PENDING_PREDECESSORS",
+                  "PROJECTED_CHAIN_VALIDATION_FAILED",
+                  "PROMOTION_BUNDLE_EXPIRED",
+                  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+                  "PROMOTION_CANCELLED",
+                  "PROMOTION_EMPTY",
+                  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+                  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+                  "PROMOTION_INACTIVE_SERIES",
+                  "PROMOTION_NOT_READY",
+                  "PROMOTION_PARENT_NOT_APPLIED",
+                  "PROMOTION_PARENT_ORDER_INVALID",
+                  "PROMOTION_RUN_NOT_FOUND",
+                  "PROMOTION_SERIES_MISMATCH",
+                  "PROMOTION_TARGET_MISMATCH",
+                  "PROMOTION_TERMINAL",
+                  "READ_ONLY_CONNECTION",
+                  "REJECTION_COMMENT_REQUIRED",
+                  "REVIEWER_REQUIRED",
+                  "REVIEW_REQUIRED",
+                  "ROLLBACK_ORDER_VIOLATION",
+                  "ROW_PRESENCE_REVIEW_REQUIRED",
+                  "ROW_PRESENCE_UNSAFE_APPLY",
+                  "SCHEMA_CONFLICT_HARD_BLOCK",
+                  "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+                  "SELF_APPROVAL_FORBIDDEN",
+                  "SERIES_HAS_APPLIED_MIGRATIONS",
+                  "SERIES_HAS_CHILD_BRANCHES",
+                  "SERIES_NAME_NOT_UNIQUE",
+                  "SERIES_OPERATION_LOCK_CONTENTION",
+                  "STALE_IDEMPOTENCY_KEY",
+                  "STALE_SCHEMA",
+                  "SYNTAX_VALIDATION_FAILED",
+                  "TARGET_MIGRATION_NOT_FOUND",
+                  "UNRESOLVED_CONFLICTS",
+                  "USER_PERMISSION_DENIED",
+                  "VALIDATION_BLOCKED"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Stable schema-change code when status is blocked, queued, failed, or refresh-needed.",
+            "description": "Stable schema-change code when status is blocked, queued, failed, or refresh-needed. A closed set.",
             "title": "Code"
-          },
-          "confirm_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "One-time token returned when requires_confirmation=true. Re-submit with confirmed=true and this token to execute.",
-            "title": "Confirm Token"
           },
           "conflicts": {
             "default": [],
@@ -64273,6 +65540,7 @@
           },
           "requires_confirmation": {
             "default": false,
+            "description": "True when the change must be confirmed before it applies. The one-time token is the `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings`; re-submit with confirmed=true and that token.",
             "title": "Requires Confirmation",
             "type": "boolean"
           },
@@ -67696,6 +68964,12 @@
             ],
             "title": "Comment"
           },
+          "is_partitioned": {
+            "default": false,
+            "description": "True for a partitioned table (the parent). Its `kind` is still `table`.",
+            "title": "Is Partitioned",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "table",
@@ -67708,6 +68982,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "partition_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartitionParent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The partitioned table this table is a partition of, or null. A partition's `kind` is `table`."
           },
           "row_count_estimate": {
             "anyOf": [
@@ -67822,6 +69107,11 @@
             "title": "Indexes",
             "type": "array"
           },
+          "is_partitioned": {
+            "default": false,
+            "title": "Is Partitioned",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "table",
@@ -67852,6 +69142,16 @@
               }
             ],
             "title": "Owning Extension"
+          },
+          "partition_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartitionParent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pending_schema_changes": {
             "items": {
@@ -67916,6 +69216,18 @@
           },
           "schema_epochs": {
             "$ref": "#/components/schemas/SchemaEpochsMetadata"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerInfo"
+            },
+            "title": "Triggers",
+            "type": "array"
+          },
+          "triggers_known": {
+            "default": false,
+            "title": "Triggers Known",
+            "type": "boolean"
           },
           "unique_constraints": {
             "items": {
@@ -68339,6 +69651,11 @@
             "title": "Indexes",
             "type": "array"
           },
+          "is_partitioned": {
+            "default": false,
+            "title": "Is Partitioned",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "table",
@@ -68362,6 +69679,16 @@
               }
             ],
             "title": "Owning Extension"
+          },
+          "partition_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartitionParent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policies": {
             "items": {
@@ -68399,6 +69726,18 @@
           "schema": {
             "title": "Schema",
             "type": "string"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerInfo"
+            },
+            "title": "Triggers",
+            "type": "array"
+          },
+          "triggers_known": {
+            "default": false,
+            "title": "Triggers Known",
+            "type": "boolean"
           },
           "unique_constraints": {
             "items": {
@@ -68480,6 +69819,11 @@
             "title": "Indexes",
             "type": "array"
           },
+          "is_partitioned": {
+            "default": false,
+            "title": "Is Partitioned",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "table",
@@ -68503,6 +69847,16 @@
               }
             ],
             "title": "Owning Extension"
+          },
+          "partition_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartitionParent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policies": {
             "items": {
@@ -68540,6 +69894,18 @@
           "schema": {
             "title": "Schema",
             "type": "string"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerInfo"
+            },
+            "title": "Triggers",
+            "type": "array"
+          },
+          "triggers_known": {
+            "default": false,
+            "title": "Triggers Known",
+            "type": "boolean"
           },
           "unique_constraints": {
             "items": {
@@ -68750,10 +70116,10 @@
           "workspace_id",
           "emitted_at",
           "entity_id",
+          "event",
           "connection_id",
           "schema_name",
-          "table_name",
-          "event"
+          "table_name"
         ],
         "title": "TableRowsChangedEvent",
         "type": "object"
@@ -69790,6 +71156,99 @@
         "title": "TrendPoint",
         "type": "object"
       },
+      "TriggerInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "enable_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "origin",
+                  "disabled",
+                  "replica",
+                  "always"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable State"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "function_binding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Function Binding"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ROW",
+                  "STATEMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          },
+          "update_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Update Columns",
+            "type": "array"
+          },
+          "when_expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When Expression"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TriggerInfo",
+        "type": "object"
+      },
       "UiToastEvent": {
         "additionalProperties": false,
         "description": "A transient in-app toast for one user. ``entity_id`` is that user's id.",
@@ -70072,7 +71531,10 @@
             "type": "string"
           },
           "type": {
-            "const": "schema",
+            "enum": [
+              "schema",
+              "trigger"
+            ],
             "title": "Type",
             "type": "string"
           }
@@ -89116,6 +90578,23 @@
               }
             }
           },
+          "409": {
+            "description": "RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -89156,6 +90635,23 @@
                   "type": "integer"
                 }
               },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.",
+            "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
                 "schema": {
@@ -89832,6 +91328,23 @@
               }
             }
           },
+          "409": {
+            "description": "RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -89872,6 +91385,23 @@
                   "type": "integer"
                 }
               },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.",
+            "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
                 "schema": {
@@ -108896,6 +110426,30 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationApplyConflictResponse"
+                }
+              }
+            },
+            "description": "Blocked before or during apply. `detail.code` names the gate.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -116051,6 +117605,30 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationApplyConflictResponse"
+                }
+              }
+            },
+            "description": "Blocked before or during apply. `detail.code` names the gate.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -120346,6 +121924,30 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationApplyConflictResponse"
+                }
+              }
+            },
+            "description": "Blocked before or during apply. `detail.code` names the gate.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/json": {
@@ -123010,6 +124612,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationApplyConflictResponse"
+                }
+              }
+            },
+            "description": "Blocked before or during apply. `detail.code` names the gate.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -132636,11 +134262,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -132696,6 +134322,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -132830,11 +134480,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -132890,6 +134540,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133024,11 +134698,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133084,6 +134758,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133408,11 +135106,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133468,6 +135166,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133604,11 +135326,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133664,6 +135386,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133809,11 +135555,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -133869,6 +135615,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134014,11 +135784,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134074,6 +135844,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134210,11 +136004,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134270,6 +136064,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134406,11 +136224,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134466,6 +136284,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134611,11 +136453,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134671,6 +136513,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135956,11 +137822,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136016,6 +137882,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136161,11 +138051,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136221,6 +138111,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136366,11 +138280,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136426,6 +138340,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136569,11 +138507,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136629,6 +138567,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137164,11 +139126,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137224,6 +139186,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137358,11 +139344,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137418,6 +139404,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137750,11 +139760,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137810,6 +139820,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137914,89 +139948,25 @@
               "title": "Index Name",
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "schema_name",
-            "required": false,
-            "schema": {
-              "default": "public",
-              "title": "Schema Name",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dry_run",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Dry Run",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "apply_mode",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ApplyMode"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Apply Mode"
-            }
-          },
-          {
-            "in": "query",
-            "name": "base_schema_epoch",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Base Schema Epoch"
-            }
-          },
-          {
-            "in": "query",
-            "name": "confirmed",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Confirmed",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Token from a previous confirmed=false call.",
-            "in": "query",
-            "name": "confirm_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Token from a previous confirmed=false call.",
-              "title": "Confirm Token"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DropIndexBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -138007,6 +139977,30 @@
               }
             },
             "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138062,6 +140056,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138207,11 +140225,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138267,6 +140285,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139381,11 +141423,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139441,6 +141483,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139586,11 +141652,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139646,6 +141712,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139978,11 +142068,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140038,6 +142128,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140516,11 +142630,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140593,6 +142707,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140697,99 +142835,25 @@
               "title": "Table Name",
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "schema_name",
-            "required": false,
-            "schema": {
-              "default": "public",
-              "title": "Schema Name",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cascade",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Cascade",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "dry_run",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Dry Run",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "apply_mode",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/ApplyMode"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Apply Mode"
-            }
-          },
-          {
-            "in": "query",
-            "name": "base_schema_epoch",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Base Schema Epoch"
-            }
-          },
-          {
-            "in": "query",
-            "name": "confirmed",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Confirmed",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Token from a previous confirmed=false call.",
-            "in": "query",
-            "name": "confirm_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Token from a previous confirmed=false call.",
-              "title": "Confirm Token"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DropTableBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -140800,6 +142864,30 @@
               }
             },
             "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140855,6 +142943,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141188,11 +143300,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141248,6 +143360,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141402,11 +143538,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141462,6 +143598,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141607,11 +143767,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141667,6 +143827,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142387,11 +144571,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142464,6 +144648,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142618,11 +144826,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142695,6 +144903,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142847,11 +145079,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142924,6 +145156,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143448,11 +145704,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143508,6 +145764,30 @@
               }
             },
             "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143653,11 +145933,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143730,6 +146010,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143875,11 +146179,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143952,6 +146256,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144097,11 +146425,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144174,6 +146502,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144319,11 +146671,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
                 }
               }
             },
-            "description": "Malformed request body (not valid JSON)",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144396,6 +146748,30 @@
           },
           "404": {
             "description": "Connection not found",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",

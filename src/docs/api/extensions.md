@@ -342,8 +342,8 @@ Body: `application/json`
 | `dry_run` | boolean | No | Default `false` | Preview SQL and risk without executing. |
 | `apply_mode` | string or null | No | One of: `now`, `pending`, `review_required`, `background`, `queued`. Default `null` (backend defaults to `now`). | Schema-change apply mode. |
 | `base_schema_epoch` | integer or null | No | `>= 0` | Stale-state detection epoch. |
-| `confirmed` | boolean | No | Default `false` | Explicit confirmation for high-risk operations. |
-| `confirm_token` | string or null | No | — | Confirmation token from a prior dry-run response. |
+| `confirmed` | boolean | No | Default `false` | Set `true` only when resubmitting with `confirm_token`. `confirmed: true` without a valid token is refused. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings` from the previous non-dry-run response. A dry run never issues a token. |
 
 ```json
 {
@@ -395,13 +395,13 @@ When `dry_run: false`, the response is the schema-change result from the governa
 | `sql` | string[] | The SQL statement(s) executed or planned. |
 | `dry_run` | boolean | `true` for preview, `false` for applied. |
 | `status` | string | One of: `applied`, `pending`, `queued`, `blocked`, `needs-review`, `failed`, `applying`, `refresh-needed`. |
-| `code` | string or null | Machine-readable code when blocked, e.g. `STALE_SCHEMA`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `INSUFFICIENT_PRIVILEGES`. `null` on success. |
+| `code` | string or null | Machine-readable code when blocked, e.g. `STALE_SCHEMA`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE`, `INSUFFICIENT_PRIVILEGES`. `null` on success. Refusals are HTTP `200`; see [Registry refusals](./schema-editor.md#registry-refusals-http-200). |
 | `message` | string or null | Human-readable explanation when blocked or failed. |
 | `affected_objects` | array | Objects affected by this change. |
 | `risk_level` | string | Always `security_sensitive` for extension operations. |
 | `risk_reasons` | string[] | Human-readable reasons for the risk level. |
 | `conflicts` | array | Conflict details when schema conflicts exist. Empty array otherwise. |
-| `warnings` | array | Warning details. Empty array otherwise. |
+| `warnings` | array | Warning details. Holds the `CONFIRMATION_CHALLENGE` entry with the one-time `confirm_token` when `code` is `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `next_actions` | array | Suggested next steps when blocked. Each entry has `code` and `label`. |
 | `requires_confirmation` | boolean | `true` if the operation needs explicit confirmation before applying. |
 | `extensions_required` | string[] | Dependencies declared by the caller. |
@@ -427,8 +427,11 @@ When `dry_run: false`, the response is the schema-change result from the governa
 
 ### Frontend behavior
 
-- Default flow: call with `dry_run: true` first, display the risk assessment and SQL preview, then call again with `dry_run: false, confirmed: true` if the user approves.
-- If `requires_confirmation` is `true`, the frontend must collect explicit user confirmation before the non-dry-run call.
+- Default flow, always three calls because every extension change needs confirmation:
+  1. `dry_run: true`: display the risk assessment and SQL preview. It returns `requires_confirmation: true` and **no token**.
+  2. `dry_run: false` with no `confirmed`: the answer is `status: "blocked"`, `code: "CONFIRMATION_REQUIRED"`, and a `warnings` entry `{ "code": "CONFIRMATION_CHALLENGE", "confirm_token": "…", "expires_in_seconds": 600 }`. Nothing is applied yet.
+  3. After the user approves, repeat step 2 with `confirmed: true` and `confirm_token` set to that token.
+- A token is single use, lasts 10 minutes and is tied to this user and this exact change. A refused token answers `CONFIRMATION_INVALID` with a fresh `CONFIRMATION_CHALLENGE`; `CONFIRMATION_UNAVAILABLE` (no warning) means no token could be issued, so retry. See [Confirmation tokens](./schema-editor.md#migration-registration-and-confirmation).
 - Store `migration_id` for tracking the schema change in the migrations view.
 
 ### Status Codes
@@ -483,8 +486,8 @@ Body: `application/json` — **optional**. Callers may omit the body entirely; d
 | `dry_run` | boolean | No | Default `false` | Preview SQL and risk without executing. |
 | `apply_mode` | string or null | No | One of: `now`, `pending`, `review_required`, `background`, `queued`. Default `null` (backend defaults to `now`). | Schema-change apply mode. |
 | `base_schema_epoch` | integer or null | No | `>= 0` | Stale-state detection epoch. |
-| `confirmed` | boolean | No | Default `false` | Explicit confirmation for high-risk operations. |
-| `confirm_token` | string or null | No | — | Confirmation token from a prior dry-run response. |
+| `confirmed` | boolean | No | Default `false` | Set `true` only when resubmitting with `confirm_token`. `confirmed: true` without a valid token is refused. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings` from the previous non-dry-run response. A dry run never issues a token. |
 
 ```json
 {
@@ -553,7 +556,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 - Default `cascade` to `false` in the UI. If the backend rejects the drop because of dependent objects, prompt the user: "This extension is in use. Force remove all dependent objects?"
 - Only send `cascade: true` after explicit user confirmation of the destructive operation.
-- Same dry-run → confirm → apply flow as the enable endpoint.
+- Same three-call flow as the enable endpoint: dry run, then a non-dry-run call that returns the token, then the same call with `confirmed: true` and the token.
 
 ### Status Codes
 

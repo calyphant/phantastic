@@ -142,6 +142,7 @@ Status: `200`
 | `200` | Diff completed successfully. |
 | `403` | No workspace context. |
 | `404` | Source or target connection not found. |
+| `429` | More than 5 diffs per minute. All four diff routes (`POST /schema/diff` and these three) share the limit. Freeze the Compare button instead of retrying. |
 
 ### Error Response Shape
 
@@ -231,6 +232,7 @@ Status: `202`
 | `202` | Job accepted and queued for background processing. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
+| `429` | More than 5 diffs per minute (shared by all four diff routes). |
 
 ### Error Response Shape
 
@@ -321,6 +323,7 @@ Status: `202`
 | `400` | File is not `.calyph.gz`, is empty, or contains no schema DDL. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
+| `429` | More than 5 diffs per minute (shared by all four diff routes). |
 
 ### Error Response Shape
 
@@ -629,7 +632,7 @@ Status: `200`
 | --- | --- | --- |
 | `table` | string | Table name. |
 | `schema` | string | PostgreSQL schema name. |
-| `kind` | string | `"table"` or `"partitioned_table"`. |
+| `kind` | string | Always `"table"`. A partitioned table is not a separate kind; read `is_partitioned` and `partition_of` from `GET /schema/{connection_id}/tables` (see [schema-editor.md](./schema-editor.md#get-connection_idtables)). |
 | `row_count_estimate` | integer or null | Approximate row count from pg_class. |
 | `sql` | string | Full DDL text including comments, CREATE TABLE, constraints, and indexes. |
 | `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `generated`, `generation_expression`, `is_primary_key`, `is_array`, `element_type`, and `comment`. `default` is `null` for generated columns; their expression is in `generation_expression`, and the `sql` DDL renders them as `GENERATED ALWAYS AS (expr) STORED`, or `... VIRTUAL` for a virtual column (PostgreSQL 18). `generated` is `"stored"`, `"virtual"` or `null`. |
@@ -984,6 +987,21 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 ---
 
 ## Changelog
+
+### 2026-11-29
+
+**Fixed**
+- `POST /{connection_id}/diff-against-sql` and `/diff-against-calyph` jobs could not be read: the worker rewrote the job state without its workspace, so `GET /schema/diff/{job_id}/status` returned `404` from the moment the job started. They are readable again.
+- A diff job ends as `TIMEOUT` when it passes the plan's `query_timeout_seconds`; migra is bounded on both databases and in total.
+
+- Live diffs failed in any environment with setuptools 82 or later: migra's `schemainspect` imports `pkg_resources`, which setuptools 82 removed. setuptools is now pinned to 81.
+- A failed diff returns a fixed `error` message instead of migra's or the database's own text, which named hosts, roles and databases. The cause is logged on the server with passwords removed.
+- Database passwords no longer appear on migra's command line, where any process on the worker could read them.
+
+**Changed**
+- The diff routes (`POST /{connection_id}/diff`, `/diff-against-sql`, `/diff-against-calyph`) share the `5/minute` limit of `POST /schema/diff` and answer `429` past it. They had only the 100/minute default.
+- `POST /schema/diff` jobs return the same diff result object as these jobs.
+- The export's `kind` is always `table`; there is no `partitioned_table`.
 
 ### 2026-11-22
 

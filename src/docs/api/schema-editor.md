@@ -30,7 +30,17 @@ Every mutating endpoint (any endpoint whose operation is not a pure read) enforc
 
 ### Migration Registration and Confirmation
 
-Non-`dry_run` mutating requests are registered as migrations through the migration registry (`register_schema_change`), which is the layer that actually enforces `confirmed`/`confirm_token` and produces the applied/pending result. A `dry_run=true` request never reaches the registry — it returns a preview only, and no `confirm_token` from a `dry_run=true` call is valid for a later `confirmed=true` submission. Treat `dry_run` previews and real applies as two distinct request/response cycles: get a preview, then submit the same parameters with `dry_run=false` (and `confirmed`/`confirm_token` if the response asked for confirmation) to apply.
+Non-`dry_run` mutating requests are registered as migrations through the migration registry (`register_schema_change`), which is the layer that actually enforces `confirmed`/`confirm_token` and produces the applied/pending result. A `dry_run=true` request never reaches the registry — it returns a preview only, and no token from a `dry_run=true` call exists or is valid for a later `confirmed=true` submission. Treat `dry_run` previews and real applies as two distinct request/response cycles: get a preview, then submit the same parameters with `dry_run=false` (and `confirmed`/`confirm_token` if the response asked for confirmation) to apply.
+
+**Confirmation tokens.**
+
+1. Submit the real request (`dry_run=false`) without a token. A change that needs confirmation answers `200` with `status: "blocked"`, `code: "CONFIRMATION_REQUIRED"` and `requires_confirmation: true`.
+2. The token is in `warnings`, on the entry whose `code` is `CONFIRMATION_CHALLENGE`: `{ "code": "CONFIRMATION_CHALLENGE", "confirm_token": "…", "expires_in_seconds": 600 }`. **This is the only place a token appears.** `SqlPreviewResponse` has no top-level `confirm_token`. Read `expires_in_seconds` rather than assuming a lifetime (it is 600, ten minutes).
+3. Show the SQL and risk to the user, then resubmit the same request with `confirmed: true` and `confirm_token` set to that token. The routes that take a body (every route except `GET`) read both from the body. `DELETE /tables/{table_name}` and `DELETE /indexes/{index_name}` also take them in a body.
+4. A token is single use and bound to the user, the connection and the exact change. It is spent the moment it is checked, even when it is refused. A refused token answers `200` with `status: "blocked"`, `code: "CONFIRMATION_INVALID"` and **a new `CONFIRMATION_CHALLENGE` warning**: send the same request again with the new token. Two submits racing on one token cannot both pass.
+5. If the server cannot issue a token (its token store is unavailable) the answer is `code: "CONFIRMATION_UNAVAILABLE"` with no `CONFIRMATION_CHALLENGE` warning. Do not offer a confirm button. Retry the request in a moment.
+
+Extension install and uninstall (`extensions.md`) use the same flow.
 
 ### WebSocket Broadcasts
 
@@ -58,7 +68,6 @@ Every DDL endpoint returns this shape:
   "dry_run": false,
   "error": null,
   "requires_confirmation": false,
-  "confirm_token": null,
   "message": "Execution successful.",
   "extensions_required": [],
   "affected_objects": [
@@ -89,11 +98,10 @@ Every DDL endpoint returns this shape:
 | --- | --- | --- |
 | `sql` | array of strings | Generated SQL statements. |
 | `status` | string or null | `"applied"`, `"blocked"`, `"failed"`, or null (dry_run preview). |
-| `code` | string or null | Stable machine code when blocked or failed: `MIGRATION_REGISTRATION_REQUIRED`, `STALE_SCHEMA`, `ENUM_VALUE_DROP_UNSUPPORTED`. |
+| `code` | string or null | Stable machine code when `status` is `blocked`, `failed`, `needs-review`, `queued` or refresh-needed. A **closed** set, published in OpenAPI as an enum: see [Registry refusals](#registry-refusals-http-200). |
 | `dry_run` | boolean | Whether this was a preview-only execution. |
 | `error` | string or null | Human-readable error message on failure. |
-| `requires_confirmation` | boolean | True when confirmation flow phase 1 returns a token. |
-| `confirm_token` | string or null | One-time token for phase 2 resubmission. Expires in 15 minutes. |
+| `requires_confirmation` | boolean | True when the change must be confirmed before it applies. The token is the `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings` (see [Confirmation tokens](#migration-registration-and-confirmation)). |
 | `message` | string or null | Human-readable result or instruction message. |
 | `extensions_required` | array of strings | PostgreSQL extensions that must be installed (e.g. `["vector"]`). |
 | `affected_objects` | array of objects | Objects affected by this operation. Each has `type`, `schema_name`, `name`, `table_name`, `operation`. |
@@ -118,7 +126,7 @@ Every DDL endpoint returns this shape:
 | `apply_mode` | string or null | No | `null` | `"now"`, `"pending"`, `"review_required"`, `"background"`, `"queued"`, or null. See Apply modes below. |
 | `base_schema_epoch` | integer or null | No | `null` | Client-observed epoch for staleness detection. Must be >= 0. |
 | `confirmed` | boolean | No | `false` | Set true when resubmitting with a confirmation token. |
-| `confirm_token` | string or null | No | `null` | One-time token from a previous unconfirmed call. |
+| `confirm_token` | string or null | No | `null` | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. Single use, 10 minutes. |
 | `save_as_migration` | boolean or null | No | `null` | Legacy compatibility. `true` maps to pending mode on every mutating route whose body accepts the field, so a pending migration is always created instead of the change running directly. |
 
 #### Apply modes
@@ -151,16 +159,43 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 }
 ```
 
-### Error Codes
+### Registry refusals (HTTP 200)
+
+A change the registry will not apply is **not an HTTP error**. The response is `200` with a normal `SqlPreviewResponse` whose `status` is `blocked` (or `failed`, `needs-review`) and whose `code` says why. Tell refusals apart by `code`, not by HTTP status.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `STALE_SCHEMA` | `base_schema_epoch` is older than the server's epoch. `current_schema_epoch` and `client_schema_epoch` say by how much. | Refresh the schema and retry. |
+| `CONFIRMATION_REQUIRED` | The change needs confirmation. The token is in `warnings`. | Confirm, then resubmit with the token. |
+| `CONFIRMATION_INVALID` | The token is wrong, expired, already used or for a different change. A new token is in `warnings`. | Resubmit with the new token. |
+| `CONFIRMATION_UNAVAILABLE` | No token could be issued right now. | Retry in a moment. |
+| `REVIEW_REQUIRED` | The migration waits for configured risk review. | Request review. |
+| `SCHEMA_CONFLICT_HARD_BLOCK`, `SCHEMA_CONFLICT_REVIEW_REQUIRED`, `CONFLICT_BLOCKED` | Conflicts with pending migrations. `conflicts` carries the report. | Resolve or review the conflicts. |
+| `PENDING_PREDECESSORS`, `PARENT_NOT_APPLIED`, `APPLY_LOCK_CONTENTION` | Earlier migrations are unapplied, or another apply holds the lock. | Apply the earlier migrations, or wait. |
+| `EXTENSION_PREREQUISITE_MISSING`, `EXTENSION_DEPENDENCY_MISSING` | A needed extension is not installed. | Install it first. |
+| `VALIDATION_BLOCKED`, `EMPTY_SQL`, `AFFECTED_OBJECTS_REQUIRED`, `INVALID_EXTENSION_NAME` | The request cannot be registered as sent. | Fix the request. |
+| `ROW_PRESENCE_REVIEW_REQUIRED`, `ROW_PRESENCE_UNSAFE_APPLY` | People are editing rows in an affected table. | Review, or wait. |
+| `USER_PERMISSION_DENIED`, `INSUFFICIENT_PRIVILEGES`, `CONNECTION_NOT_FOUND` | The caller or the connection cannot apply it. | Check access. |
+| `APPLY_FAILED`, `MIGRATION_CREATE_FAILED`, `BACKGROUND_APPLY_ENQUEUE_FAILED` | The apply or registration failed. `message` says why. | Fix and retry. |
+| `ENUM_VALUE_DROP_UNSUPPORTED` | PostgreSQL has no safe enum value removal. Always `200`, never an error. | Use the replacement workflow. |
+
+The full set is closed and published in OpenAPI as the `code` enum of `SqlPreviewResponse` (about 110 codes, including the migration governance codes such as `OUTSIDE_APPLY_WINDOW`, `BACKUP_REQUIRED` or `INSUFFICIENT_APPROVAL_COUNT`, and `EXTERNAL_DRIFT_*` when the live database changed underneath the migration). A client can switch on it exhaustively. The table above groups the ones a schema editor will meet; every code also comes with a `message` to show.
+
+### Error responses (not 200)
+
+These use the standard error envelope (`error`, `code`, `detail`, `request_id`), typed as `SchemaRefusalResponse` in OpenAPI on every write route.
 
 | Code | HTTP Status | Meaning |
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | The caller's workspace role is below editor. `detail` carries `required_role` and `current_role`; see [Role refusals](./teams.md#role-refusals). |
 | `READ_ONLY_CONNECTION` | 403 | Connection role lacks write privileges. |
 | `ACCESS_UNVERIFIED` | 403 | Write access has not been verified yet. Retryable. |
-| `MIGRATION_REGISTRATION_REQUIRED` | 409 | Direct mutation blocked; must route through migration registry. |
-| `STALE_SCHEMA` | 409 | Client schema epoch is stale relative to the server epoch. |
-| `ENUM_VALUE_DROP_UNSUPPORTED` | 409 | PostgreSQL does not support safe enum value removal. |
+| `MIGRATION_REGISTRATION_REQUIRED` | 409 | A converted route was asked to mutate the database without registering a migration. `detail.status` is `blocked`. |
+| `DIRECT_APPLY_NOT_ALLOWED` | 409 | A handler tried to apply DDL outside the registry and failed closed. `detail.status` is `blocked`. |
+| `GRANTEE_ROLE_NOT_FOUND` | 400 | The grant or revoke names a role that does not exist on the connection. |
+| `OPTIONS_MOVED_TO_BODY` | 400 | `DELETE` of a table or index was sent an option (`dry_run`, `schema_name`, `cascade`, `confirmed`, `confirm_token`, ...) in the query string. Nothing was attempted; resend it in the JSON body. |
+| `BODY_PATH_MISMATCH` | 400 | `table_name` or `column_name` in the body differs from the path (`PUT /tables/{table_name}/columns/{column_name}`). |
+| `HTTP_ERROR` | 400 | A validation message; read `error`. `detail` is null. |
 | `USER_REQUIRED` | 401 | A user identity is required to register schema changes. |
 
 ---
@@ -436,7 +471,7 @@ Status: `200`
 | `operand_kinds` | array of strings | Operand kinds for expression leaves: `column`, `literal`, `auth_uid`, `auth_jwt_claim`, `current_user`, `current_role`. |
 | `limits` | object | Safety limits for expression depth and string lengths. |
 | `features` | object | Feature flags for the visual editor. |
-| `security_decreasing_operations_require_confirmation` | array of strings | Operations that use the two-phase confirmation flow. |
+| `security_decreasing_operations_require_confirmation` | array of strings | Operations that use the confirmation flow. |
 | `routes` | object | Route map for the visual editor. |
 
 ### Backend behavior
@@ -511,12 +546,16 @@ Status: `200`
       "indexes": [],
       "unique_constraints": [],
       "check_constraints": [],
+      "triggers": [],
+      "triggers_known": true,
       "rls": {"enabled": false, "forced": false},
       "policies": [],
       "row_count_estimate": 15000,
       "comment": null,
       "view_definition": null,
-      "owning_extension": null
+      "owning_extension": null,
+      "is_partitioned": false,
+      "partition_of": null
     }
   ],
   "enums": [],
@@ -533,11 +572,11 @@ Status: `200`
 | `database` | string | Database name. |
 | `pg_version` | string | PostgreSQL version string. |
 | `schemas` | array of strings | Schema names present in the database. |
-| `tables` | array | Full `TableInfo` objects (same shape as `GET /{connection_id}/tables/{table_name}` minus epoch/projection keys). `kind` is `"table"`, `"view"`, or `"materialized_view"`. |
+| `tables` | array | Full `TableInfo` objects (same shape as `GET /{connection_id}/tables/{table_name}` minus epoch/projection keys, including `triggers`). `kind` is `"table"`, `"view"`, or `"materialized_view"`. |
 | `enums` | array | Enum type objects with `name`, `schema`, and `values`. |
-| `sequences` | array | Sequence objects (same shape as `GET /{connection_id}/sequences` items). |
+| `sequences` | array | Sequence objects. `start`, `increment`, `min_value` and `max_value` are digit strings here too, as on `GET /{connection_id}/sequences`. |
 | `extensions` | array of objects | Installed/available extensions from `pg_available_extensions`: each has `name`, `default_version`, `installed_version`, `comment`. |
-| `unreadable_entities` | array | Entities introspection could not read. |
+| `unreadable_entities` | array | Entities introspection could not read (`type` is `"schema"` or `"trigger"`, with `name` and `reason`). |
 
 ### Backend behavior
 
@@ -598,14 +637,18 @@ Status: `200`
       "schema": "public",
       "kind": "table",
       "row_count_estimate": 15000,
-      "comment": null
+      "comment": null,
+      "is_partitioned": false,
+      "partition_of": null
     },
     {
-      "name": "orders",
+      "name": "orders_2026",
       "schema": "public",
       "kind": "table",
       "row_count_estimate": 250000,
-      "comment": null
+      "comment": null,
+      "is_partitioned": false,
+      "partition_of": { "schema": "public", "name": "orders" }
     }
   ],
   "total": 2,
@@ -630,7 +673,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `tables` | array | Blueprint table objects with `name`, `schema`, `kind`, `row_count_estimate`, `comment`. `kind` is `"table"`, `"view"`, or `"materialized_view"` (never the raw `relkind` code). |
+| `tables` | array | Blueprint table objects with `name`, `schema`, `kind`, `row_count_estimate`, `comment`, `is_partitioned`, `partition_of`. `kind` is `"table"`, `"view"`, or `"materialized_view"` (never the raw `relkind` code). **Partitions:** a partitioned table and its partitions both have `kind: "table"`. `is_partitioned` is `true` on the partitioned table (the parent); `partition_of` is `{ "schema", "name" }` on a partition and `null` otherwise. A sub-partitioned table has both. Classic inheritance children are not partitions. There is no `partitioned_table` kind. |
 | `total` | integer | Total table count. |
 | `pending_schema_changes` | array | Pending migration summaries for the schema. |
 | `projection_banner` | object | Pending projection impact summary for UI banners. |
@@ -709,7 +752,7 @@ Status: `200`
 
 Full single-table detail including columns, indexes, foreign keys, check constraints, RLS status, policies with visual metadata, schema epochs, pending changes, and projection banner.
 
-The response is the typed `TableDetailResponse` schema in OpenAPI, so generated clients get the column fields (`type_kind`, `base_type`, the `element_*` modifiers, `generated`, `identity`) as precise types. `type_kind` is the enum `base | domain | enum | composite | range | other` and is `null` when it could not be read. `pending_schema_changes` and `projection_banner` are free-form objects owned by the migrations domain.
+The response is the typed `TableDetailResponse` schema in OpenAPI, so generated clients get the column fields (`type_kind`, `base_type`, the `element_*` modifiers, `generated`, `identity`) as precise types. `type_kind` is the enum `base | domain | enum | composite | range | other` and is `null` when it could not be read. `pending_schema_changes` and `projection_banner` are free-form objects owned by the migrations domain. `is_partitioned` and `partition_of` have the same meaning as on the table list: a partitioned table and its partitions all have `kind: "table"`.
 
 ### Frontend intent
 
@@ -760,6 +803,8 @@ Status: `200`
   "indexes": [],
   "foreign_keys": [],
   "check_constraints": [],
+  "triggers": [],
+  "triggers_known": true,
   "rls": {"enabled": true, "forced": false},
   "policies": [
     {
@@ -823,6 +868,8 @@ Status: `200`
 | `indexes` | array | Index definitions. |
 | `foreign_keys` | array | Foreign key definitions. |
 | `check_constraints` | array | Check constraint definitions. |
+| `triggers` | array | User-defined trigger objects: `name`, `timing` (`BEFORE`/`AFTER`/`INSTEAD OF`), `events`, `level` (`ROW` or `STATEMENT`), `when_expression` (the `WHEN` condition as PostgreSQL prints it, or `null`), `update_columns` (the `UPDATE OF` list in declared order; empty when any update fires it), `function_binding`, `enable_state` (`origin`, `disabled`, `replica`, `always`, or `null` for an unrecognized catalog code). |
+| `triggers_known` | boolean | `true` when the trigger catalog was read for this table. When `false`, an empty `triggers` list means "unknown", not "no triggers". |
 | `rls` | object | RLS status: `{"enabled": boolean, "forced": boolean}`. `forced` reflects `relforcerowsecurity` — whether RLS applies even to the table owner. |
 | `policies` | array | RLS policies with flat visual-metadata fields: `source` (`"visual_editor"` \| `"database"`), `editable_visual` (boolean — use this, not a `round_trippable` key, to decide if the policy can be visually edited), `policy_ast` (object \| null), `metadata_sql_hash`, `metadata_updated_at`. There is no nested `visual_metadata` object. |
 | `schema_epoch` | integer | Current schema epoch. |
@@ -1439,10 +1486,10 @@ Status: `200`
       "name": "users_id_seq",
       "schema_name": "public",
       "data_type": "bigint",
-      "start": 1,
-      "increment": 1,
-      "min_value": 1,
-      "max_value": 9223372036854775807,
+      "start": "1",
+      "increment": "1",
+      "min_value": "1",
+      "max_value": "9223372036854775807",
       "cycle": false
     }
   ],
@@ -1452,7 +1499,7 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `sequences` | array | List of sequence objects (`name`, `schema_name`, `data_type`, `start`, `increment`, `min_value`, `max_value`, `cycle`). Note `start`, not `start_value`. |
+| `sequences` | array | List of sequence objects (`name`, `schema_name`, `data_type`, `start`, `increment`, `min_value`, `max_value`, `cycle`). Note `start`, not `start_value`. `start`, `increment`, `min_value` and `max_value` are **strings of digits** (`"9223372036854775807"`), because a `bigint` sequence's default maximum is past 2^53 and a browser rounds a JSON number there. Show them as text; do not `Number()` them. |
 | `total` | integer | Total count. |
 
 ### Status Codes
@@ -1503,12 +1550,11 @@ Returns a single sequence object (same shape as items in the list endpoint).
   "name": "users_id_seq",
   "schema_name": "public",
   "data_type": "bigint",
-  "start_value": 1,
-  "minimum_value": 1,
-  "maximum_value": 9223372036854775807,
-  "increment": 1,
-  "cycle": false,
-  "last_value": 42
+  "start": "1",
+  "increment": "1",
+  "min_value": "1",
+  "max_value": "9223372036854775807",
+  "cycle": false
 }
 ```
 
@@ -1672,7 +1718,7 @@ Create a table with columns, PKs, FKs, indexes, check/unique constraints, and RL
 
 ### Frontend intent
 
-Call when the user submits the "Create Table" form. Use `dry_run=true` first to preview the generated SQL, then submit with `dry_run=false` to execute. Quota-gated by billing tier.
+Call when the user submits the "Create Table" form. Use `dry_run=true` first to preview the generated SQL, then submit with `dry_run=false` to execute. There is no limit on the number of tables: they live in your own database.
 
 ### Authentication
 
@@ -1795,7 +1841,7 @@ Returns `SqlPreviewResponse`.
 | --- | --- |
 | `200` | Table created or SQL previewed. |
 | `400` | Invalid column definitions, expression validation failed, or concurrent index in bundle. |
-| `403` | Read-only connection or table quota reached. |
+| `403` | Read-only connection, or role refusal. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
 | `409` | Migration registration required. |
@@ -1875,11 +1921,11 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 
 ## DELETE /{connection_id}/tables/{table_name}
 
-Drop a table. Uses two-phase confirmation flow. Destructive.
+Drop a table. Uses the confirmation flow. Destructive.
 
 ### Frontend intent
 
-Call when the user deletes a table. First call with `confirmed=false` to get a preview and `confirm_token`. Show the SQL to the user for review. On confirmation, resubmit with `confirmed=true` and the token.
+Call when the user deletes a table. First call with `confirmed=false`: the response is `blocked` with `CONFIRMATION_REQUIRED` and a `CONFIRMATION_CHALLENGE` warning that carries the token. Show the SQL to the user for review. On confirmation, resubmit with `confirmed=true` and that token (see [Confirmation tokens](#migration-registration-and-confirmation)).
 
 ### Authentication
 
@@ -1894,7 +1940,7 @@ Path parameters:
 | `connection_id` | UUID | Yes | Valid UUID | The connection. |
 | `table_name` | string | Yes | — | Table to drop. |
 
-Query parameters:
+There are no query parameters. The options go in a JSON body (optional; omit it for the defaults) so the confirmation token never appears in a URL, proxy log or access log. Any of these options sent in the query string is refused with `400` `OPTIONS_MOVED_TO_BODY` and nothing is attempted (they are never silently ignored, which would turn an old client's `?dry_run=true` into a real drop). Body: `application/json`, the [common fields](#schemachangerequestfields-common-fields-on-all-ddl-request-bodies) plus:
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -1903,8 +1949,8 @@ Query parameters:
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
 | `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
-| `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | — | Token from phase 1. |
+| `confirmed` | boolean | No | Defaults to `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 
 ### Response
 
@@ -1923,7 +1969,7 @@ Status: `200`
 }
 ```
 
-With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped `SqlPreviewResponse` (`status`, `code`, `migration_id`, `requires_confirmation`/`confirm_token`, `projected_stale_schema_decision`) rather than direct execution. Resubmit with `confirmed=true` and the returned confirmation token to complete the registry flow.
+With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped `SqlPreviewResponse` (`status`, `code`, `migration_id`, `requires_confirmation` and the `CONFIRMATION_CHALLENGE` warning, `projected_stale_schema_decision`) rather than direct execution. Resubmit with `confirmed=true` and the returned confirmation token to complete the registry flow.
 
 ### Backend behavior
 
@@ -1942,11 +1988,11 @@ With `dry_run=false`, the request is routed through the migration registry first
 | Code | When |
 | --- | --- |
 | `200` | Table dropped, preview returned, or registry confirmation requested. |
-| `400` | Invalid `base_schema_epoch`, or missing/expired confirmation token. |
+| `400` | Validation message (`HTTP_ERROR`), such as an invalid `base_schema_epoch`. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
-| `409` | Migration registration required (`MIGRATION_REGISTRATION_REQUIRED`) or stale schema (`STALE_SCHEMA`). |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED`. A stale schema is `200` with `status: blocked` and `code: STALE_SCHEMA`, not a `409`. |
 
 ---
 
@@ -2147,7 +2193,7 @@ Returns `SqlPreviewResponse`. Same risk classification as `PATCH /columns`.
 
 ## DELETE /{connection_id}/columns
 
-Drop a column. Uses two-phase confirmation flow. Destructive.
+Drop a column. Uses the confirmation flow. Destructive.
 
 ### Frontend intent
 
@@ -2168,8 +2214,8 @@ Body: `application/json`
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `cascade` | boolean | No | `false` | Drop dependent objects. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
-| `confirmed` | boolean | No | `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | `null` | Token from phase 1. |
+| `confirmed` | boolean | No | `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | `null` | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
 
 ```json
@@ -2187,7 +2233,7 @@ Status: `200`
 
 Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons: ["Drops a column and its data."`.
 
-With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped response (`status`, `code`, `migration_id`, confirmation token fields) rather than direct execution. Confirmation uses registry `confirmed`/confirmation-token semantics.
+With `dry_run=false`, the request is routed through the migration registry first: expect a registry-shaped response (`status`, `code`, `migration_id`, `requires_confirmation` and the `CONFIRMATION_CHALLENGE` warning) rather than direct execution. Confirmation uses registry `confirmed`/confirmation-token semantics.
 
 ### Backend behavior
 
@@ -2200,9 +2246,9 @@ With `dry_run=false`, the request is routed through the migration registry first
 | Code | When |
 | --- | --- |
 | `200` | Column dropped, preview returned, or registry confirmation requested. |
-| `400` | Invalid `base_schema_epoch`, or missing/expired confirmation token. |
+| `400` | Validation message (`HTTP_ERROR`), such as an invalid `base_schema_epoch`. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
-| `409` | Migration registration required (`MIGRATION_REGISTRATION_REQUIRED`) or stale schema (`STALE_SCHEMA`). |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED`. A stale schema is `200` with `status: blocked` and `code: STALE_SCHEMA`, not a `409`. |
 
 ---
 
@@ -2292,7 +2338,7 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 
 ## DELETE /{connection_id}/indexes/{index_name}
 
-Drop an index. Uses two-phase confirmation flow. Risk classified by pg_stat usage data.
+Drop an index. Uses the confirmation flow. Risk classified by pg_stat usage data.
 
 ### Frontend intent
 
@@ -2311,7 +2357,7 @@ Path parameters:
 | `connection_id` | UUID | Yes | Valid UUID | The connection. |
 | `index_name` | string | Yes | — | Index to drop. |
 
-Query parameters:
+There are no query parameters. The options go in a JSON body (optional; omit it for the defaults) so the confirmation token never appears in a URL, proxy log or access log. Any of these options sent in the query string is refused with `400` `OPTIONS_MOVED_TO_BODY` and nothing is attempted (they are never silently ignored, which would turn an old client's `?dry_run=true` into a real drop). Body: `application/json`, the [common fields](#schemachangerequestfields-common-fields-on-all-ddl-request-bodies) plus:
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
@@ -2319,8 +2365,8 @@ Query parameters:
 | `dry_run` | boolean | No | Defaults to `false` | Preview-only mode. |
 | `apply_mode` | string or null | No | — | Registry apply mode: `now`, `pending`, `review_required`, `background` or `queued`. See Apply modes under the common fields. |
 | `base_schema_epoch` | integer or null | No | >= 0 | Client-observed epoch. |
-| `confirmed` | boolean | No | Defaults to `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | — | Token from phase 1. |
+| `confirmed` | boolean | No | Defaults to `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 
 ### Response
 
@@ -2338,7 +2384,6 @@ Returns `SqlPreviewResponse`. Risk level:
   "dry_run": false,
   "error": null,
   "requires_confirmation": false,
-  "confirm_token": null,
   "message": "Execution successful.",
   "affected_objects": [
     {"type": "index", "schema_name": "public", "name": "idx_users_email", "operation": "drop"}
@@ -2351,7 +2396,7 @@ Returns `SqlPreviewResponse`. Risk level:
 ### Backend behavior
 
 - Queries pg_stat_all_indexes to check usage before dropping.
-- Two-phase confirmation flow.
+- Confirmation flow (see Confirmation tokens above).
 - Broadcasts `index_dropped` WebSocket event on success.
 
 ### Frontend behavior
@@ -2362,8 +2407,7 @@ Returns `SqlPreviewResponse`. Risk level:
 
 | Code | When |
 | --- | --- |
-| `200` | Index dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token. |
+| `200` | Index dropped, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
 
 ---
@@ -2799,7 +2843,7 @@ Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated (existing 
 
 ## DELETE /{connection_id}/constraints/{constraint_name}
 
-Drop any constraint (FK, check, unique, PK). Uses two-phase confirmation flow.
+Drop any constraint (FK, check, unique, PK). Uses the confirmation flow.
 
 ### Frontend intent
 
@@ -2826,8 +2870,8 @@ Body: `application/json`
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `cascade` | boolean | No | `false` | Drop dependent objects. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
-| `confirmed` | boolean | No | `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | `null` | Token from phase 1. |
+| `confirmed` | boolean | No | `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | `null` | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
 
 ```json
@@ -2849,7 +2893,7 @@ Returns `SqlPreviewResponse`. Risk classification depends on constraint type:
 ### Backend behavior
 
 - Queries pg_constraint to determine constraint type for risk classification.
-- Two-phase confirmation flow.
+- Confirmation flow (see Confirmation tokens above).
 - Broadcasts `constraint_dropped` WebSocket event on success.
 
 ### Status Codes
@@ -2857,7 +2901,7 @@ Returns `SqlPreviewResponse`. Risk classification depends on constraint type:
 | Code | When |
 | --- | --- |
 | `200` | Constraint dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token, invalid identifier, or SQL mismatch. |
+| `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 
 ---
@@ -2883,10 +2927,10 @@ Body: `application/json`
 | `name` | string | Yes | — | Sequence name (1-63 chars). |
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `data_type` | string | No | `"bigint"` | Sequence data type. Override for INT or SMALLINT. |
-| `start_value` | integer | No | `1` | Initial value. |
-| `increment` | integer | No | `1` | Step value. Must be non-zero. |
-| `min_value` | integer or null | No | `null` | Minimum value. Null = NO MINVALUE. |
-| `max_value` | integer or null | No | `null` | Maximum value. Null = NO MAXVALUE. |
+| `start_value` | integer or digit string | No | `1` | Initial value. Send a string for anything past 2^53. Outside -9223372036854775808 to 9223372036854775807 returns `422`. |
+| `increment` | integer or digit string | No | `1` | Step value. Must be non-zero. |
+| `min_value` | integer, digit string or null | No | `null` | Minimum value. Null = NO MINVALUE. |
+| `max_value` | integer, digit string or null | No | `null` | Maximum value. Null = NO MAXVALUE. |
 | `cycle` | boolean | No | `false` | Whether the sequence wraps around. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
@@ -2953,10 +2997,10 @@ Body: `application/json`
 
 | Field | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `restart` | integer or null | No | `null` | RESTART WITH value. |
-| `increment` | integer or null | No | `null` | New increment. |
-| `min_value` | integer or null | No | `null` | New minimum. |
-| `max_value` | integer or null | No | `null` | New maximum. |
+| `restart` | integer, digit string or null | No | `null` | RESTART WITH value. |
+| `increment` | integer, digit string or null | No | `null` | New increment. |
+| `min_value` | integer, digit string or null | No | `null` | New minimum. |
+| `max_value` | integer, digit string or null | No | `null` | New maximum. |
 | `cycle` | boolean or null | No | `null` | True = CYCLE, False = NO CYCLE, null = no change. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
 
@@ -3106,7 +3150,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 
 ## POST /{connection_id}/tables/{table_name}/rls/disable
 
-Disable RLS on a table. Security-decreasing. Uses two-phase confirmation flow.
+Disable RLS on a table. Security-decreasing. Uses the confirmation flow.
 
 ### Frontend intent
 
@@ -3131,23 +3175,29 @@ Same as `POST .../rls/enable`.
 
 Status: `200`
 
-Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the confirmation flow.
 
 ```json
 {
   "sql": ["ALTER TABLE public.users DISABLE ROW LEVEL SECURITY"],
-  "status": "applied",
-  "code": null,
+  "status": "blocked",
+  "code": "CONFIRMATION_REQUIRED",
   "dry_run": false,
   "error": null,
   "requires_confirmation": true,
-  "confirm_token": "cf_rls_disable_123",
-  "message": "Security-decreasing operation requires confirmation.",
+  "message": "Confirmation is required before this schema change can be applied.",
   "affected_objects": [
     {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
   ],
   "risk_level": "security_sensitive",
-  "risk_reasons": ["Disabling row level security allows all roles to bypass security policies."]
+  "risk_reasons": ["Disabling row level security allows all roles to bypass security policies."],
+  "warnings": [
+    {
+      "code": "CONFIRMATION_CHALLENGE",
+      "confirm_token": "Xq3v...single-use-token",
+      "expires_in_seconds": 600
+    }
+  ]
 }
 ```
 
@@ -3161,8 +3211,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 
 | Code | When |
 | --- | --- |
-| `200` | RLS disabled, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token. |
+| `200` | RLS disabled, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
 
@@ -3205,7 +3254,6 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
   "dry_run": false,
   "error": null,
   "requires_confirmation": false,
-  "confirm_token": null,
   "message": "Execution successful.",
   "affected_objects": [
     {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
@@ -3233,7 +3281,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 
 ## POST /{connection_id}/tables/{table_name}/rls/no-force
 
-Stop forcing RLS for table owners. Security-decreasing. Uses two-phase confirmation flow.
+Stop forcing RLS for table owners. Security-decreasing. Uses the confirmation flow.
 
 ### Frontend intent
 
@@ -3258,23 +3306,29 @@ Same as `POST .../rls/enable`.
 
 Status: `200`
 
-Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the confirmation flow.
 
 ```json
 {
   "sql": ["ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY"],
-  "status": "applied",
-  "code": null,
+  "status": "blocked",
+  "code": "CONFIRMATION_REQUIRED",
   "dry_run": false,
   "error": null,
   "requires_confirmation": true,
-  "confirm_token": "cf_rls_noforce_123",
-  "message": "Security-decreasing operation requires confirmation.",
+  "message": "Confirmation is required before this schema change can be applied.",
   "affected_objects": [
     {"type": "table", "schema_name": "public", "name": "users", "operation": "alter"}
   ],
   "risk_level": "security_sensitive",
-  "risk_reasons": ["Removing forced RLS allows table owners to bypass policies."]
+  "risk_reasons": ["Removing forced RLS allows table owners to bypass policies."],
+  "warnings": [
+    {
+      "code": "CONFIRMATION_CHALLENGE",
+      "confirm_token": "Xq3v...single-use-token",
+      "expires_in_seconds": 600
+    }
+  ]
 }
 ```
 
@@ -3288,8 +3342,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 
 | Code | When |
 | --- | --- |
-| `200` | No-force applied, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token. |
+| `200` | No-force applied, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
 
@@ -3450,7 +3503,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. May return
 
 ## DELETE /{connection_id}/tables/{table_name}/policies/{policy_name}
 
-Drop an RLS policy. Security-decreasing. Uses two-phase confirmation flow.
+Drop an RLS policy. Security-decreasing. Uses the confirmation flow.
 
 ### Frontend intent
 
@@ -3479,8 +3532,8 @@ Body: `application/json`
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
 | `save_as_migration` | boolean | No | `false` | Save as pending migration. |
 | `migration_label` | string or null | No | `null` | Custom migration label (1-255 chars). |
-| `confirmed` | boolean | No | `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | `null` | Token from phase 1. |
+| `confirmed` | boolean | No | `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | `null` | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
 
 ```json
@@ -3494,7 +3547,7 @@ Body: `application/json`
 
 Status: `200`
 
-Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the two-phase confirmation flow.
+Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the confirmation flow.
 
 ### Backend behavior
 
@@ -3507,7 +3560,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the t
 | Code | When |
 | --- | --- |
 | `200` | Policy dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token, invalid identifier, or SQL mismatch. |
+| `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
 
@@ -3770,7 +3823,7 @@ Status: `200` (once `connection_id` is validated — returns successfully but wi
 
 ## DELETE /{connection_id}/enums/{enum_name}
 
-Drop an enum type. Destructive. Uses two-phase confirmation flow.
+Drop an enum type. Destructive. Uses the confirmation flow.
 
 ### Frontend intent
 
@@ -3796,8 +3849,8 @@ Body: `application/json`
 | `schema_name` | string | No | `"public"` | PostgreSQL schema. |
 | `cascade` | boolean | No | `false` | Drop dependent objects. |
 | `dry_run` | boolean | No | `false` | Preview-only mode. |
-| `confirmed` | boolean | No | `false` | Phase 2 confirmation. |
-| `confirm_token` | string or null | No | `null` | Token from phase 1. |
+| `confirmed` | boolean | No | `false` | Set `true` when resubmitting with the token. |
+| `confirm_token` | string or null | No | `null` | The `confirm_token` of the `CONFIRMATION_CHALLENGE` warning from the previous response. |
 | *SchemaChangeRequestFields* | — | — | — | See common fields. |
 
 ```json
@@ -3812,12 +3865,12 @@ Body: `application/json`
 
 Status: `200`
 
-Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons: ["Drops an enum type and may invalidate dependent table columns or application code."]`. Uses the two-phase confirmation flow.
+Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons: ["Drops an enum type and may invalidate dependent table columns or application code."]`. Uses the confirmation flow.
 
 ### Backend behavior
 
 - Generates `DROP TYPE ...`.
-- Two-phase confirmation flow.
+- Confirmation flow (see Confirmation tokens above).
 - Broadcasts `enum_dropped` WebSocket event on success.
 
 ### Status Codes
@@ -3825,7 +3878,7 @@ Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons:
 | Code | When |
 | --- | --- |
 | `200` | Enum dropped, preview returned, or confirmation requested. |
-| `400` | Missing or expired confirm_token, invalid identifier, or SQL mismatch. |
+| `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 
 ---
@@ -3994,15 +4047,15 @@ Status: `202`
 | --- | --- | --- |
 | `job_id` | string | Job ID for status polling. |
 | `status` | string | `"PENDING"`, `"PROCESSING"`, `"COMPLETED"`, `"TIMEOUT"`, or `"FAILED"` (uppercase). |
-| `result` | array or null | List of schema-change objects (`kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, `sql`) when completed. |
+| `result` | object or null | When completed, a diff result: `source_label`, `target_label`, `changes` (schema-change objects), `sql` (the combined script, ready for "Save as migration"), `has_destructive_changes`, `summary` and `diff_source` (`live`). The same shape as `POST /schema/{connection_id}/diff` and as the diff-against-SQL and diff-against-backup jobs. |
 | `error` | string or null | Error message when failed. |
 
 ### Backend behavior
 
 - Validates both connection IDs belong to the workspace.
 - Stores job state in Redis (1-hour TTL), tagged internally with the requesting workspace so `GET /diff/{job_id}/status` can only be read back by that same workspace.
-- Dispatches the diff to a background worker.
-- Business/Enterprise users are routed to a dedicated queue to prevent worker pool starvation.
+- Dispatches the diff to a background worker, with the workspace's plan `query_timeout_seconds` as its limit: migra gets that long on both databases and in total, and a diff past it ends as `TIMEOUT`.
+- Every job runs on the default queue. A dedicated queue for Business and Enterprise is planned but not wired: no worker consumes it.
 - Rate limit: flat `5/minute` for every workspace regardless of billing tier. The previous dynamic per-tier rate limit (business/enterprise = 60/minute, team = 20/minute) was removed — this is a deliberate accepted regression for business/enterprise users on this endpoint.
 
 ### Frontend behavior
@@ -4050,17 +4103,25 @@ Status: `200`
 {
   "job_id": "ccc-333-...",
   "status": "COMPLETED",
-  "result": [
-    {
-      "kind": "column_added",
-      "object_type": "column",
-      "object_name": "avatar_url",
-      "table_name": "users",
-      "detail": "Column avatar_url added to users.",
-      "is_destructive": false,
-      "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"avatar_url\" TEXT;"
-    }
-  ],
+  "result": {
+    "source_label": "source",
+    "target_label": "target",
+    "changes": [
+      {
+        "kind": "column_added",
+        "object_type": "column",
+        "object_name": "avatar_url",
+        "table_name": "users",
+        "detail": "Column avatar_url added to users.",
+        "is_destructive": false,
+        "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"avatar_url\" TEXT;"
+      }
+    ],
+    "sql": "ALTER TABLE \"public\".\"users\" ADD COLUMN \"avatar_url\" TEXT;",
+    "has_destructive_changes": false,
+    "summary": "1 changes: 1 column added.",
+    "diff_source": "live"
+  },
   "error": null
 }
 ```
@@ -4069,7 +4130,7 @@ Status: `200`
 | --- | --- | --- |
 | `job_id` | string | Job ID. |
 | `status` | string | `"PENDING"`, `"PROCESSING"`, `"COMPLETED"`, `"TIMEOUT"`, or `"FAILED"` (uppercase). |
-| `result` | array or null | List of schema-change objects (`kind`, `object_type`, `object_name`, `table_name`, `detail`, `is_destructive`, `sql`) when completed. |
+| `result` | object or null | When completed, a diff result: `source_label`, `target_label`, `changes` (schema-change objects), `sql` (the combined script, ready for "Save as migration"), `has_destructive_changes`, `summary` and `diff_source` (`live`). The same shape as `POST /schema/{connection_id}/diff` and as the diff-against-SQL and diff-against-backup jobs. |
 | `error` | string or null | Error message when failed. |
 
 ### Backend behavior
@@ -4434,6 +4495,33 @@ Status: `200`
 
 ## Changelog
 
+### 2026-11-29
+
+**Breaking**
+- `DELETE /{connection_id}/tables/{table_name}` and `DELETE /{connection_id}/indexes/{index_name}` take `schema_name`, `cascade`, `dry_run`, `apply_mode`, `base_schema_epoch`, `confirmed` and `confirm_token` in an optional JSON body, not the query string. A client still sending them in the query string gets `400` `OPTIONS_MOVED_TO_BODY` and nothing is attempted. The token no longer appears in URLs, proxy logs or the access log.
+- Everywhere a sequence is returned (`GET /{connection_id}/sequences`, `/sequences/{sequence_name}`, the full schema `GET /{connection_id}`, and the live and projected schemas embedded in other responses) `start`, `increment`, `min_value` and `max_value` are strings of digits. Values past 2^53 (a `bigint` sequence's default maximum is 9223372036854775807) were rounded by the browser as numbers. `POST` and `PATCH /sequences` accept an integer or a digit string for their numeric fields and refuse anything outside `bigint` with `422`.
+- `POST /schema/diff` jobs complete with a diff result object (`changes`, `sql`, `summary`, `diff_source: "live"`), not a bare list of changes, so the console can compare two connections and save the result as a migration.
+- `SqlPreviewResponse` no longer has a `confirm_token` field. It was always `null`; the token is in the `CONFIRMATION_CHALLENGE` warning. The token lasts 10 minutes, not 15.
+
+**Added**
+- `is_partitioned` and `partition_of` on the table list and table detail. `kind` is unchanged.
+- `CONFIRMATION_UNAVAILABLE`, returned when no token can be issued. A `CONFIRMATION_INVALID` refusal now carries a fresh `CONFIRMATION_CHALLENGE` warning.
+- `SchemaRefusalResponse`: the `400` and `409` bodies of every schema write route are declared, with the codes `MIGRATION_REGISTRATION_REQUIRED`, `DIRECT_APPLY_NOT_ALLOWED`, `GRANTEE_ROLE_NOT_FOUND` (new, was an untyped `400`) and `BODY_PATH_MISMATCH` (new, was an untyped `400`).
+
+**Fixed**
+- `POST /{connection_id}/tables` no longer limits the number of tables. The limit read a key no plan defined (so every plan got 20), and it only guarded the visual route while the SQL editor, migrations and imports created tables freely.
+- Confirmation tokens are consumed atomically: two simultaneous submits can no longer both pass.
+- `GET /{connection_id}/tables`, `GET /{connection_id}/tables/{table_name}` and `GET /{connection_id}` reported every view and materialized view as `kind: "table"`, and never loaded `view_definition`: the database driver returns `relkind` as bytes, which matched no kind. They now report `view` and `materialized_view`.
+- `SqlPreviewResponse.code` is a closed enum instead of a free string, so generated clients get every code the registry and migration governance can return.
+- The docs listed `409 STALE_SCHEMA` and `400` for a bad token. Those are `200` with `status: "blocked"`, and always were.
+
+### 2026-11-28 NON-BREAKING
+
+**Added**
+- `GET /{connection_id}` (`SchemaSnapshot`) and `GET /{connection_id}/tables/{table_name}` (`TableDetailResponse`): `TableInfo` now includes `triggers` (user-defined triggers ordered deterministically by table and trigger name with `name`, `timing`, `events`, `level`, `when_expression`, `update_columns`, `function_binding`, `enable_state`).
+- `UnreadableEntity.type` on `SchemaSnapshot` now allows `"trigger"` in addition to `"schema"` when trigger catalog introspection fails. Its `reason` starts with `permission_error:` when the role lacks access and `introspection_error:` otherwise.
+- `TableInfo.triggers_known` (boolean): `false` when the trigger catalog could not be read, so an empty `triggers` list is never read as "no triggers".
+
 ### 2026-11-23
 
 **Fixed**
@@ -4469,7 +4557,7 @@ Status: `200`
 - `GET /{connection_id}/tables/{table_name}` and `GET /{connection_id}/tables/{table_name}/policies`: policies carry flat `source`/`editable_visual`/`policy_ast`/`metadata_sql_hash`/`metadata_updated_at` — there is no nested `visual_metadata` object and no `round_trippable` key. `schema_epochs` is `{schema_name, table_name, schema_epoch, object_schema_epochs[]}` (no `table_epoch`); `object_schema_epochs` is an array of `{schema_name, table_name, object_type, object_name, epoch}` rows.
 - `GET /{connection_id}/schema-epochs`: same epoch-shape fix as above.
 - `GET /{connection_id}/sequences`: items use `start` (not `start_value`) and never include `last_value`.
-- `POST /diff`, `GET /diff/{job_id}/status`: `status` values are uppercase `PENDING`/`PROCESSING`/`COMPLETED`/`TIMEOUT`/`FAILED` (not lowercase `pending`/`running`/`completed`/`failed`); `result` is an array of schema-change objects, not a `tables_added` object.
+- `POST /diff`, `GET /diff/{job_id}/status`: `status` values are uppercase `PENDING`/`PROCESSING`/`COMPLETED`/`TIMEOUT`/`FAILED` (not lowercase `pending`/`running`/`completed`/`failed`); `result` is a diff result object (`changes`, `sql`, `summary`, ...), not a `tables_added` object.
 - `DELETE /{connection_id}/enums/{enum_name}/values/{value}`: returns HTTP `200` with body `status: "blocked"`, not HTTP `409`.
 - `POST /{connection_id}/sequences`: increment-zero surfaces as `422`, not `400`.
 - `DELETE /{connection_id}/tables/{table_name}`, `DELETE /{connection_id}/columns`: non-`dry_run` requests are intercepted by the migration registry (registry `confirmed`/token semantics, `STALE_SCHEMA` outcomes) — the documented Redis TTL-token flow described unreachable code.
@@ -4480,7 +4568,7 @@ Status: `200`
 - Drop auth headers on the three static catalog calls (harmless if kept, but no longer required).
 - Read policy visual-editability from `editable_visual`, not `visual_metadata.round_trippable`; stop reading `table_epoch`, `row_estimate`, `start_value`, `last_value`, lowercase diff statuses, and `result.tables_added` — none exist on the wire.
 - Send contractual `vector_*` keys (flat on `index`) for vector index options; send identical names in FK alter/rename path and body.
-- Poll diff `status` against uppercase values and handle `TIMEOUT`; render `result` as a list.
+- Poll diff `status` against uppercase values and handle `TIMEOUT`; render `result` as a diff result object (`result.changes` is the list).
 - Expect registry-shaped responses (`status`/`code`/`migration_id`) on `dry_run=false` deletes.
 
 ### 2026-10-06 — NON-BREAKING

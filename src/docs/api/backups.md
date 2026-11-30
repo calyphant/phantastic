@@ -192,6 +192,7 @@ The `RestoreSession` routes (`restore-proposal` through `restore-sessions/{id}/*
 | `IDEMPOTENCY_KEY_REUSED` | 409 | `idempotency_key` was already used for a session with a different backup, strategy, or proposal fingerprint. |
 | `RESTORE_SESSION_TRANSITION_INVALID` | 409 | The session is not in the state this route requires, or (on `abort` specifically) the session id does not exist — see the `abort` route's note. |
 | `RESTORE_LOCK_CONTENTION` | 409 | Another restore, or an active migration apply lease, already holds this connection's mutual-exclusion lock. Safe to retry after a short delay. |
+| `RESTORE_LEASE_UNAVAILABLE` | 503 | `POST .../preflight` and `POST .../start`: the lock service (Redis) could not be reached, so no restore was queued and the session was not changed. Retry later; this does not mean another restore is running. |
 | `CONFLICT_STRATEGY_REQUIRED` | 422 | `POST .../start` was called without `conflict_strategy`. |
 | `TABLE_FILTER_NOT_ALLOWED` | 422 | `selected_tables` was sent for a non-`handpick` strategy. |
 | `TABLE_SELECTION_REQUIRED` | 422 | `handpick` strategy with an empty or missing `selected_tables`. |
@@ -700,7 +701,7 @@ Status: `202 Accepted`
 1. Session lookup, scoped to the caller's workspace (`404` if missing).
 2. Role check (editor minimum; admin for `rewind_then_restore`).
 3. Session must be in state `proposed`; any other state → `409 RESTORE_SESSION_TRANSITION_INVALID`.
-4. Acquires `restore_lock:{connection_id}`, which is mutually exclusive with an active `apply_lock` on the same connection. Failure to acquire → `409 RESTORE_LOCK_CONTENTION`.
+4. Acquires `restore_lock:{connection_id}`, which is mutually exclusive with an active `apply_lock` on the same connection. Failure to acquire → `409 RESTORE_LOCK_CONTENTION`; lock service unreachable → `503 RESTORE_LEASE_UNAVAILABLE`.
 5. Enqueues `execute_background_restore` on the `backups` Taskiq queue with no conflict strategy — this run only re-validates, it does not write.
 6. This route does not itself transition `restore_session.state`; the worker does, on the job it enqueues.
 
@@ -2559,6 +2560,11 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 | `422` | One or more tables cannot be recreated or request body validation failed. |
 
 ## Changelog
+
+### 2026-11-30 NON-BREAKING
+
+**Added**
+- `POST /restore-sessions/{id}/preflight` and `POST /restore-sessions/{id}/start` return `503 RESTORE_LEASE_UNAVAILABLE` when the restore lock service cannot be reached. Previously the same outage was reported as `409 RESTORE_LOCK_CONTENTION`, which pointed operators at a restore that did not exist. OpenAPI declares the `409` and `503` on both routes.
 
 
 ### 2026-11-25 NON-BREAKING
