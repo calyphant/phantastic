@@ -1202,6 +1202,10 @@ Status: `200`
 
 ## Changelog
 
+### 2026-12-01 NON-BREAKING
+
+- The JSON in every AI stream's `data:` lines is published in OpenAPI as `AiStreamEvent` (`AiStreamChunkEvent`, `AiStreamDoneEvent`, `AiStreamErrorEvent`), referenced from each streaming route's `text/event-stream` `x-sse-item-schema`. Wire shapes are unchanged.
+
 
 ### 2026-11-22 NON-BREAKING
 

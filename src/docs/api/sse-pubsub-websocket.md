@@ -232,6 +232,18 @@ The server sends heartbeat comments during idle periods to keep the connection a
 : heartbeat\n\n
 ```
 
+### Event Schemas
+
+The JSON in each `data:` line is published in OpenAPI `components.schemas`, one discriminated union per stream (narrow on `type`), and each stream route's `200` declares it under `x-sse-item-schema` on its `text/event-stream` content (OpenAPI 3.2's `itemSchema`, as an extension because the document is 3.1):
+
+| Stream | Union | Events |
+| --- | --- | --- |
+| Query stream | `QueryStreamEvent` | `QueryStreamMetaEvent`, `QueryStreamChunkEvent`, `QueryStreamErrorEvent`, `QueryStreamDoneEvent` |
+| Table stream | `TableStreamEvent` | `TableStreamChunkEvent`, `TableStreamDoneEvent`, `TableStreamErrorEvent` |
+| AI streams (NL-to-SQL, explain, task, chat turn) | `AiStreamEvent` | `AiStreamChunkEvent`, `AiStreamDoneEvent`, `AiStreamErrorEvent` |
+
+CSV and JSON exports are plain downloads (`text/csv`, `application/json`), not event streams.
+
 ### Universal Event Types
 
 Every SSE endpoint uses these `type` values:
@@ -318,16 +330,16 @@ This endpoint has no `meta` event and no explicit cancel support. It streams the
 **Chunk events:**
 
 ```json
-{"chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
+{"type": "chunk", "chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
 ```
 
 **Done event:**
 
 ```json
-{"done": true}
+{"type": "done", "done": true, "truncated": false}
 ```
 
-Note: the done and error events use `{"done": true}` and `{"error": "..."}` rather than the `{"type": "done"}` / `{"type": "error"}` convention used by the other SSE endpoints. The client must handle both shapes.
+Every event carries `type` like the other streams: `{"type": "chunk", ...}`, `{"type": "done", "done": true, "truncated": false}` and `{"type": "error", "error": "..."}`. The `done` and `error` keys are kept for clients written before `type` was added.
 
 ### Table Stream Disconnect Behavior
 
@@ -477,6 +489,13 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-12-01
+
+#### Added
+
+- Event schemas for every SSE stream in OpenAPI: `QueryStreamEvent`, `TableStreamEvent` and `AiStreamEvent` (with their event models), referenced from each route's `text/event-stream` `x-sse-item-schema`.
+- Table stream events carry `type`, so all streams discriminate the same way.
 
 ### 2026-11-30
 

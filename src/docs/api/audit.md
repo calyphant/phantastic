@@ -133,7 +133,8 @@ Fields that are optional inside a `diff` or `meta` are marked `?` below. They ar
 | `connection.delete` | `connection` | none | none |
 | `migration.applied` | `migration` | none | `connection_id`, `version`, `label`, `generated_by`, `checksum`, `force_apply` |
 | `platform.catalog.upsert` | `extension_catalog` | `slug`, `source`, `is_update` | `display_name` |
-| `query.execute` | `connection` | none | `statement_class`, `risk_level`, `sql_sha256`, `sql_preview`, `auth_method` |
+| `query.execute` | `connection` | none | `statement_class`, `risk_level`, `sql_sha256`, `sql_preview`, `auth_method`, `attempt_id` (null on older rows) |
+| `query.outcome` | `connection` | none | `attempt_id`, `outcome` (`ok`, `error`, `rolled_back`, `registered`, `refused`), `error_code` (`RLS_VIOLATION`, `MISSING_GRANT`, `READ_ONLY_SESSION` or null), `statement_classes` (effect per statement: `read`, `write`, `schema`, `opaque`, `maintenance`, ...), `migration_id` (for `registered`), `migration_status` (for `registered` and `refused`) |
 | `recovery.case_closed` | `account_recovery_case` | none | `actor` |
 | `recovery.case_opened` | `account_recovery_case` | none | `actor`, `ticket`, `target_user_id` |
 | `recovery.email_change_requested`, `recovery.email_change_approved`, `recovery.email_change_cancelled`, `recovery.email_change_applied`, `recovery.email_change_failed` | `account_recovery_case` | none | `actor`, `change_id` |
@@ -166,7 +167,7 @@ New writes never produce this. A producer hands over a typed payload for a liste
 - `admin.workspace_deleted`, `admin.user_deleted`, `admin.connection_deleted` and similar record the name or email as it was, because the target no longer exists.
 - `table_row.*` entries carry the workspace in `workspace_id`, the connection in `meta.connection_id`, and a `resource_id` of `{connection_id}:{schema}.{table}:{pk}`, so one workspace's or connection's history is never another's. Entries written before this carry neither. They carry the row before and after as JSON in the encoding `snapshot_format` names. `{}` means there was no such image (an insert has no `before`, a delete no `after`).
 - `support.*` and `recovery.*` entries carry `actor`, which says who acted: `Calyphant support`, or `account owner` for a change the account holder applied or cancelled from their own email link.
-- `query.execute` stores a SHA-256 of the statement and its first 200 characters, never the full statement.
+- `query.execute` stores a SHA-256 of the statement and its first 200 characters, never the full statement. It is written before the statement runs; the `query.outcome` row with the same `attempt_id` is appended once it has run, so an attempt with no outcome row means the worker stopped in between. Rows are never updated.
 
 ### Backend behavior
 
@@ -192,5 +193,6 @@ New writes never produce this. A producer hands over a typed payload for a liste
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-01 | Contract | No | New `query.outcome` action, appended after each non-read `query.execute` (which gains `attempt_id`): `ok`, `error`, `rolled_back`, `registered` or `refused`. `generated_by` gains `query_editor`. |
 | 2026-11-23 | Fixed | No | `table.export` records are now written for CSV and SSE stream exports (`format` `csv`, `sse_stream`); they failed validation and were silently dropped. `backup.restore` accepts the restore-session strategies in `strategy`; starting a restore from a session failed after the job was queued. |
 | 2026-11-22 | Contract | No | `403`s carry codes: `INSUFFICIENT_ROLE`, `WORKSPACE_CONTEXT_REQUIRED`, `SHARE_GUEST_FORBIDDEN`. They documented `FORBIDDEN` but returned a bare message. See [Coded 403s](./teams.md#coded-403s). |

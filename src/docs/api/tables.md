@@ -381,16 +381,16 @@ No body.
 
 Status: `200`, `Content-Type: text/event-stream`
 
-Each SSE `data:` line is a JSON chunk:
+Each SSE `data:` line is a `TableStreamEvent` (OpenAPI `components.schemas`), discriminated on `type`. A chunk:
 
 ```json
-{"chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
+{"type": "chunk", "chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
 ```
 
 Final message:
 
 ```json
-{"done": true, "truncated": false}
+{"type": "done", "done": true, "truncated": false}
 ```
 
 `truncated` is `true` when the table has more rows than the plan's export cap and the stream stopped at the cap.
@@ -398,7 +398,7 @@ Final message:
 On error:
 
 ```json
-{"error": "Stream interrupted by a server error."}
+{"type": "error", "error": "Stream interrupted by a server error."}
 ```
 
 ### Backend behavior
@@ -1636,7 +1636,7 @@ Notes for the UI:
 - Windows read in primary key order, so they do not overlap while the table is unchanged. Rows inserted or deleted between two downloads can shift later windows; export from a quiet table, or re-read `total` before the last window.
 - Each download counts against the export rate limit: 10 per minute per user, per route. A 50-window export takes at least five minutes, so queue the windows and show progress instead of firing them together.
 - `X-Export-Truncated-At` only reports that the plan cap lowered your `limit`. Whether rows remain is known from `total`, not from a header.
-- The same cap bounds `GET .../stream`. Its last frame is `{"done": true, "truncated": true}` when rows remain beyond the cap, so a client that loads a whole table through it can tell it got part.
+- The same cap bounds `GET .../stream`. Its last frame is `{"done": true, "truncated": true}` (now also carrying `"type": "done"`) when rows remain beyond the cap, so a client that loads a whole table through it can tell it got part.
 
 ---
 
@@ -2227,6 +2227,11 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
 
 ### Changelog
+
+### 2026-12-01 NON-BREAKING
+
+**Changed**
+- `GET .../stream` events carry `type` (`chunk`, `done`, `error`), like every other stream; `done` and `error` keep their old keys. The event JSON is published as `TableStreamEvent` in OpenAPI.
 
 | Date | Type | Breaking | Change |
 |---|---|---|---|

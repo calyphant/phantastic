@@ -212,7 +212,7 @@ Returns a JSON array of `MigrationResponse` objects.
 | `down_sql` | string or null | Rollback SQL. Null if no rollback defined. |
 | `applied` | boolean | Whether the migration has been applied. |
 | `order_index` | integer | Backend-assigned execution order. |
-| `generated_by` | string | How created: `manual`, `diff`, `ai`, `auto`, `restore`, `promotion`, `baseline`. |
+| `generated_by` | string | How created: `manual`, `diff`, `ai`, `auto`, `restore`, `promotion`, `baseline`, `rewind`, `query_editor`. |
 | `syntax_valid` | boolean or null | SQL syntax validation result. Null if not yet validated. |
 | `has_conflict` | boolean | Whether the migration has unresolved conflicts. |
 | `risk_level` | string or null | Risk assessment: `safe`, `normal`, `risky`, `destructive`, `security_sensitive`, in ascending order of severity. |
@@ -524,6 +524,8 @@ Returns a `MigrationResponse` object.
 - Runs conflict detection against pending migrations.
 - Creates the record even if conflicts are detected — `has_conflict` blocks apply, not creation.
 - Computes risk analysis (risk level, affected objects, extensions required). Raw SQL is classified per statement from its AST and the highest level wins. Statements the classifier does not recognise are `risky`, never `normal`, and unparseable SQL is `risky`. The per-statement rules are listed in the 2026-11-28 changelog entry below.
+- `affected_objects` names the objects the SQL touches (tables, columns, indexes, extensions, functions, enums, ...). Only SQL in which no object can be named records the single `{"type": "sql", "operation": "raw_sql"}` placeholder. Because extensions are named, applying a raw-SQL `CREATE EXTENSION` or `DROP EXTENSION` refreshes the connection's stored extension capabilities and emits `connection_capabilities_changed`, as the extensions routes do.
+- Schema-changing SQL run in the query editor lands here too, registered with `generated_by: "query_editor"` and `source_action: "query_editor_sql"` (see [Query: Schema changes](./query.md#schema-changes)). Such a migration always asks for confirmation before it is applied, whatever its risk level. Resending the same SQL from the editor while its migration has not run picks that migration up instead of registering another; once it has applied or failed, the same SQL registers a new one.
 - Works on a read-only connection: creating a migration only records SQL and reads the schema. The write gate runs when the migration is applied.
 
 ### Frontend behavior

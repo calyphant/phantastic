@@ -168,7 +168,7 @@ Status: `200`
 | `was_sleeping` | boolean | True if the provider is known to suspend idle databases and the connection exhibited sleep-like behavior. |
 | `error` | string or null | Human-readable error message on failure. |
 | `effective_sslmode` | string or null | The `sslmode` value that actually connected — `"verify-full"` when the backend picked it because the caller's URL had no sslmode, or the caller's own value verbatim. Present on both success and failure so the SPA can display it and, on failure, know what to fall back from. |
-| `error_code` | string or null | Machine-readable failure code. Only populated on structured failures. Currently only `"SSL_VERIFY_FULL_FAILED"` — see below. Absent on success. |
+| `error_code` | string or null | Machine-readable failure code. Only populated on structured failures: `"SSL_VERIFY_FULL_FAILED"` (see below), `"UNRESOLVABLE_HOST"` (the host name did not resolve; point the user at it for typos) or `"BLOCKED_HOST"` (it resolves to a loopback, link-local or private address, which Calyphant never connects to; ask for the public host name). Absent on success. |
 | `available_fallbacks` | array of strings or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. The set of sslmodes the SPA may offer as retry options. Today: `["verify-ca", "require"]`. |
 | `ca_bundle_upload_supported` | boolean or null | Present only with `error_code = "SSL_VERIFY_FULL_FAILED"`. `true` means the SPA can offer "Add a CA bundle": send the PEM as `ca_bundle_pem` on `POST /test` to retry, then on `POST /` to save it with the connection. No save-first step is needed. |
 
@@ -1360,7 +1360,7 @@ No query parameters or request body. Path parameter `connection_id` (UUID).
 
 The router primarily returns FastAPI `detail` responses rather than one universal machine-error envelope. Frontends must switch on `detail.code` **only** where documented below; plain-string `detail` values are display text, not stable identifiers. Standard request validation uses FastAPI's `422` validation-detail array.
 
-Every code in the table below is a closed set in the OpenAPI document: `ConnectionErrorResponse` (`code` is an enum, `detail` is a `ConnectionErrorDetail` with `code`, `message` and, on the two `SSL_MODE_*` codes, `recommended_sslmode`). It is declared on every route that returns it (`404` on each `/{connection_id}` route, `409` on create and update, `413` on the three that take a PEM, `422` on test, create, update, `ssl-mode` and both `ca-bundle` routes, `500` on `ssl-mode`) as a union with `ConnectionErrorEnvelope` (the standard envelope for what remains, such as request validation). Narrow on `code`. `error_code` on a test result is likewise the closed value `SSL_VERIFY_FULL_FAILED` or `null`.
+Every code in the table below is a closed set in the OpenAPI document: `ConnectionErrorResponse` (`code` is an enum, `detail` is a `ConnectionErrorDetail` with `code`, `message` and, on the two `SSL_MODE_*` codes, `recommended_sslmode`). It is declared on every route that returns it (`404` on each `/{connection_id}` route, `409` on create and update, `413` on the three that take a PEM, `422` on test, create, update, `ssl-mode` and both `ca-bundle` routes, `500` on `ssl-mode`) as a union with `ConnectionErrorEnvelope` (the standard envelope for what remains, such as request validation). Narrow on `code`. `error_code` on a test result is likewise closed: `SSL_VERIFY_FULL_FAILED`, `UNRESOLVABLE_HOST`, `BLOCKED_HOST` or `null`.
 
 Routes that do not carry their own "Error Codes" subsection emit no structured `detail.code`; only HTTP status and plain-string details. Frontends on those routes must branch on HTTP status alone. Routes with their own subsection either repeat the relevant rows from the table below or point back here.
 
@@ -1463,6 +1463,12 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 ---
 
 ## Changelog
+
+### 2026-12-01 NON-BREAKING
+
+**Fixed**
+- `POST /test` with a host that does not resolve, or that resolves to a private, loopback or link-local address, returned an uncoded `500`. It now returns `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` returns its usual `422 CONNECTION_TEST_FAILED`. The message no longer names the resolved internal address.
+- `POST /{connection_id}/baseline/reonboard` declares its `409` in OpenAPI. The body is the connection (`ConnectionResponse`), as the docs already described.
 
 ### 2026-11-25 NON-BREAKING
 
