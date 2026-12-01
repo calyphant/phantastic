@@ -18,6 +18,7 @@
   import { presentError } from "#lib/features/errors/present.ts";
   import RiskView from "#lib/features/risk/RiskView.svelte";
   import { m } from "#paraglide/messages.js";
+  import { schemaChangeMessage } from "./code-message.ts";
   import type { SchemaChangeFlow } from "./flow.svelte.ts";
   import WarningView from "./WarningView.svelte";
 
@@ -323,6 +324,8 @@
         <Alert.Title>{current.blocked.message ?? m.schema_change_refused()}</Alert.Title>
         <Alert.Description class="grid gap-1">
           {#if current.blocked.error}<p>{current.blocked.error}</p>{/if}
+          {@const action = schemaChangeMessage(current.blocked.code)}
+          {#if action}<p data-slot="schema-change-action">{action}</p>{/if}
           {#if current.blocked.answer.next_actions?.length}
             <ul class="list-disc pl-5">
               {#each current.blocked.answer.next_actions as action (action.code)}
@@ -338,8 +341,13 @@
       <Alert.Root data-slot="schema-change-failed">
         <TriangleAlertIcon aria-hidden="true" />
         <Alert.Title>{current.failure.message ?? m.schema_change_failed()}</Alert.Title>
-        {#if current.failure.error}<Alert.Description>{current.failure.error}</Alert.Description
-          >{/if}
+        {@const action = schemaChangeMessage(current.failure.code)}
+        {#if current.failure.error || action}
+          <Alert.Description class="grid gap-1">
+            {#if current.failure.error}<p>{current.failure.error}</p>{/if}
+            {#if action}<p data-slot="schema-change-action">{action}</p>{/if}
+          </Alert.Description>
+        {/if}
       </Alert.Root>
     {:else}
       <ErrorState

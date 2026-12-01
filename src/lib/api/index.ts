@@ -83,6 +83,10 @@ export * from "./users";
 export * from "./notifications";
 export * from "./migrations";
 export * from "./schema";
+export * from "./schema-writes";
+export * from "./schema-refusal";
+export * from "./schema-intelligence";
+export * from "./extensions";
 export * from "./tables";
 export type {
   InsufficientRoleDetail,
@@ -98,6 +102,11 @@ export type {
   MessageWarning,
   MigrationResponse,
   PlanCode,
+  PolicyCommand,
+  PolicyDefinition,
+  PolicyExpressionInput,
+  PolicyExpressionOperator,
+  PolicyOperand,
   PlanLimits,
   RestoreJobResponse,
   RestoreSessionState,
