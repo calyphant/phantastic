@@ -2,6 +2,7 @@ import { HttpResponse, type HttpHandler } from "msw";
 import type { WorkspaceRole } from "#lib/api/index.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import {
+  accessMatrixBySchema,
   epochsOf,
   extensionCatalogue,
   governancePolicy,
@@ -20,7 +21,16 @@ import type {
 
 type ConstraintInfo = ConstraintListResponse["constraints"][number];
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
-import { liveDetail, liveTables, registry, tableOfIndex, writerFor } from "./schema-writes.ts";
+import {
+  epochOf,
+  liveDetail,
+  liveTables,
+  registry,
+  sequencesOf,
+  tableOfIndex,
+  typesOf,
+  writerFor,
+} from "./schema-writes.ts";
 import { dataOf, state } from "./state.ts";
 
 // Phase 5 task 17, the list's reads: `GET /tables`, `/projected` and `/schema-epochs` over the
@@ -186,6 +196,185 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       }
     ),
     handle(op.listIndexMethodsApiV1SchemaIndexMethodsGet, () => structuredClone(indexMethods)),
+    handle(op.createSequenceApiV1SchemaConnectionIdSequencesPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const b = w.body;
+      const name = String(b.name);
+      const dataType = typeof b.data_type === "string" ? b.data_type : "bigint";
+      const max =
+        { smallint: "32767", integer: "2147483647", bigint: "9223372036854775807" }[dataType] ??
+        "9223372036854775807";
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "sequence_created",
+        sql: [
+          `CREATE SEQUENCE ${w.schema}.${name} AS ${dataType}${b.increment ? ` INCREMENT ${String(b.increment)}` : ""}${b.start_value ? ` START ${String(b.start_value)}` : ""};`,
+        ],
+        risk: "safe",
+        reasons: [],
+        apply: (d) => d,
+        onApply: () =>
+          sequencesOf(w.caller.connectionId, w.schema).push({
+            name,
+            schema_name: w.schema,
+            data_type: dataType,
+            start: String(b.start_value ?? "1"),
+            increment: String(b.increment ?? "1"),
+            min_value: String(b.min_value ?? "1"),
+            max_value: String(b.max_value ?? max),
+            cycle: b.cycle === true,
+          }),
+      });
+    }),
+    handle(op.alterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatch, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const schema = new URL(info.request.url).searchParams.get("schema_name") ?? "public";
+      const name = String(info.params.sequence_name);
+      const b = w.body;
+      const parts = [
+        b.restart ? `RESTART WITH ${String(b.restart)}` : "",
+        b.increment ? `INCREMENT BY ${String(b.increment)}` : "",
+        b.min_value ? `MINVALUE ${String(b.min_value)}` : "",
+        b.max_value ? `MAXVALUE ${String(b.max_value)}` : "",
+        typeof b.cycle === "boolean" ? (b.cycle ? "CYCLE" : "NO CYCLE") : "",
+      ].filter(Boolean);
+      return registry(w.caller, w.body, {
+        schema,
+        table: name,
+        kind: "sequence_altered",
+        sql: [`ALTER SEQUENCE ${schema}.${name} ${parts.join(" ")};`],
+        risk: b.restart ? "risky" : "normal",
+        reasons: b.restart ? ["new values may repeat ones already used"] : [],
+        apply: (d) => d,
+        onApply: () => {
+          const seq = sequencesOf(w.caller.connectionId, schema).find((x) => x.name === name);
+          if (!seq) return;
+          if (b.increment) seq.increment = String(b.increment);
+          if (b.min_value) seq.min_value = String(b.min_value);
+          if (b.max_value) seq.max_value = String(b.max_value);
+          if (typeof b.cycle === "boolean") seq.cycle = b.cycle;
+        },
+      });
+    }),
+    handle(op.dropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDelete, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(info.params.sequence_name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "sequence_dropped",
+        sql: [`DROP SEQUENCE ${w.schema}.${name}${w.body.cascade ? " CASCADE" : ""};`],
+        risk: "destructive",
+        reasons: ["columns that draw from it lose their default"],
+        apply: (d) => d,
+        onApply: () => {
+          const list = sequencesOf(w.caller.connectionId, w.schema);
+          list.splice(
+            list.findIndex((x) => x.name === name),
+            1
+          );
+        },
+      });
+    }),
+    handle(op.createEnumApiV1SchemaConnectionIdEnumsPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(w.body.name);
+      const values = (w.body.values as string[]) ?? [];
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "enum_created",
+        sql: [
+          `CREATE TYPE ${w.schema}.${name} AS ENUM (${values.map((v) => `'${v}'`).join(", ")});`,
+        ],
+        risk: "safe",
+        reasons: [],
+        apply: (d) => d,
+        onApply: () =>
+          typesOf(w.caller.connectionId, w.schema).push({
+            schema: w.schema,
+            name,
+            kind: "enum",
+            values,
+          }),
+      });
+    }),
+    handle(op.addEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(info.params.enum_name);
+      const value = String(w.body.value);
+      const after = typeof w.body.after === "string" ? w.body.after : null;
+      const before = typeof w.body.before === "string" ? w.body.before : null;
+      if (after && before) return coded(422, "VALIDATION_ERROR");
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "enum_value_added",
+        sql: [
+          `ALTER TYPE ${w.schema}.${name} ADD VALUE '${value}'${after ? ` AFTER '${after}'` : before ? ` BEFORE '${before}'` : ""};`,
+        ],
+        risk: "normal",
+        reasons: [],
+        apply: (d) => d,
+        onApply: () => {
+          const type = typesOf(w.caller.connectionId, w.schema).find((t) => t.name === name);
+          if (!type?.values) return;
+          const at = after
+            ? type.values.indexOf(after) + 1
+            : before
+              ? type.values.indexOf(before)
+              : type.values.length;
+          type.values.splice(at, 0, value);
+        },
+      });
+    }),
+    handle(op.renameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatch, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(info.params.enum_name);
+      const from = String(w.body.old_value);
+      const to = String(w.body.new_value);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "enum_value_renamed",
+        sql: [`ALTER TYPE ${w.schema}.${name} RENAME VALUE '${from}' TO '${to}';`],
+        risk: "risky",
+        reasons: ["code that compares with the old value stops matching"],
+        apply: (d) => d,
+        onApply: () => {
+          const type = typesOf(w.caller.connectionId, w.schema).find((t) => t.name === name);
+          if (type?.values) type.values = type.values.map((v) => (v === from ? to : v));
+        },
+      });
+    }),
+    handle(op.dropEnumApiV1SchemaConnectionIdEnumsEnumNameDelete, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(info.params.enum_name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "enum_dropped",
+        sql: [`DROP TYPE ${w.schema}.${name}${w.body.cascade ? " CASCADE" : ""};`],
+        risk: "destructive",
+        reasons: ["columns of this type stop working"],
+        apply: (d) => d,
+        onApply: () => {
+          const list = typesOf(w.caller.connectionId, w.schema);
+          list.splice(
+            list.findIndex((t) => t.name === name),
+            1
+          );
+        },
+      });
+    }),
     handle(op.listRolesApiV1SchemaConnectionIdRolesGet, (info) => {
       const claims = h.claimsOf(info.request);
       if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
@@ -904,9 +1093,33 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       const t = readFor(info);
       return t instanceof Response ? t : projectedOf(t.schema);
     }),
+    handle(op.listSequencesApiV1SchemaConnectionIdSequencesGet, (info) => {
+      const t = readFor(info);
+      if (t instanceof Response) return t;
+      const sequences = structuredClone(sequencesOf(String(info.params.connection_id), t.schema));
+      return { sequences, total: sequences.length };
+    }),
+    handle(op.listTypesApiV1SchemaConnectionIdTypesGet, (info) => {
+      const t = readFor(info);
+      if (t instanceof Response) return t;
+      const types = structuredClone(typesOf(String(info.params.connection_id), t.schema));
+      return { types, total: types.length };
+    }),
+    handle(op.getAccessMatrixApiV1SchemaConnectionIdAccessMatrixGet, (info) => {
+      const t = readFor(info);
+      return t instanceof Response
+        ? t
+        : structuredClone(
+            accessMatrixBySchema[t.schema] ?? {
+              summary: { ok: 0, warning: 0, critical: 0, unknown: 0 },
+              tables: [],
+            }
+          );
+    }),
     handle(op.getSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGet, (info) => {
       const t = readFor(info);
-      return t instanceof Response ? t : epochsOf(t.schema);
+      if (t instanceof Response) return t;
+      return { ...epochsOf(t.schema), schema_epoch: epochOf(String(info.params.connection_id)) };
     }),
   ];
 }

@@ -1,4 +1,5 @@
 import type {
+  AccessMatrixResponse,
   ExtensionListResponse,
   GovernancePolicyResponse,
   IndexMethodCatalog,
@@ -11,9 +12,11 @@ import type {
   RoleListResponse,
   SchemaEpochsResponse,
   SchemaSnapshotOutput,
+  SequenceListResponse,
   TableBlueprint,
   TableListResponse,
   TriggerFunctionListResponse,
+  UserTypeListResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { SCHEMA_EPOCH } from "./tables";
 
@@ -473,4 +476,156 @@ export const roles: RoleListResponse = {
       is_data_api_role: false,
     },
   ],
+};
+
+/** `GET /sequences`: numbers as digit strings, a `bigint` one at its maximum (D25). */
+export const sequencesBySchema: Record<string, SequenceListResponse> = {
+  public: {
+    total: 3,
+    sequences: [
+      {
+        name: "orders_id_seq",
+        schema_name: "public",
+        data_type: "bigint",
+        start: "1",
+        increment: "1",
+        min_value: "1",
+        max_value: "9223372036854775807",
+        cycle: false,
+      },
+      {
+        name: "invoice_no_seq",
+        schema_name: "public",
+        data_type: "integer",
+        start: "1000",
+        increment: "10",
+        min_value: "1000",
+        max_value: "2147483647",
+        cycle: false,
+      },
+      {
+        name: "ticket_seq",
+        schema_name: "public",
+        data_type: "smallint",
+        start: "1",
+        increment: "1",
+        min_value: "1",
+        max_value: "32767",
+        cycle: true,
+      },
+    ],
+  },
+};
+
+/** `GET /types`: an enum, a domain with a check, a composite and an extension's type (D26). */
+export const typesBySchema: Record<string, UserTypeListResponse> = {
+  public: {
+    total: 4,
+    types: [
+      {
+        schema: "public",
+        name: "order_status",
+        kind: "enum",
+        values: ["open", "paid", "shipped", "cancelled"],
+        comment: "Where an order is.",
+      },
+      {
+        schema: "public",
+        name: "positive_int",
+        kind: "domain",
+        base_type: "integer",
+        not_null: true,
+        default: "1",
+        checks: [{ name: "positive_int_check", definition_sql: "CHECK ((VALUE > 0))" }],
+      },
+      {
+        schema: "public",
+        name: "point2",
+        kind: "composite",
+        attributes: [
+          { name: "x", data_type: "double precision" },
+          { name: "y", data_type: "double precision" },
+        ],
+      },
+      {
+        schema: "public",
+        name: "citext",
+        kind: "domain",
+        base_type: "text",
+        owning_extension: "citext",
+        checks: [],
+      },
+    ],
+  },
+};
+
+/** `GET /access-matrix`: one row per exposure level, and one the role could not read (D27). */
+export const accessMatrixBySchema: Record<string, AccessMatrixResponse> = {
+  public: {
+    summary: { ok: 1, warning: 1, critical: 1, unknown: 1 },
+    tables: [
+      {
+        table: "users",
+        kind: "table",
+        rls_known: true,
+        rls_enabled: true,
+        rls_forced: false,
+        policy_count: 2,
+        grants_known: true,
+        grants: [
+          { grantee: "authenticated", privilege: "SELECT" },
+          { grantee: "reporting", privilege: "MAINTAIN" },
+        ],
+        exposure: { level: "ok", exposed_roles: [], findings: [] },
+      },
+      {
+        table: "orders",
+        kind: "table",
+        rls_known: true,
+        rls_enabled: false,
+        rls_forced: false,
+        policy_count: 0,
+        grants_known: true,
+        grants: [{ grantee: "anon", privilege: "SELECT" }],
+        exposure: {
+          level: "critical",
+          exposed_roles: ["anon"],
+          findings: [
+            { code: "PUBLIC_READ_WITHOUT_RLS", message: "anon can read every row: RLS is off." },
+          ],
+        },
+      },
+      {
+        table: "audit_log",
+        kind: "table",
+        rls_known: true,
+        rls_enabled: true,
+        rls_forced: false,
+        policy_count: 0,
+        grants_known: true,
+        grants: [{ grantee: "authenticated", privilege: "INSERT" }],
+        exposure: {
+          level: "warning",
+          exposed_roles: ["authenticated"],
+          findings: [
+            {
+              code: "RLS_WITHOUT_POLICIES",
+              message: "RLS is on with no policy, so no row is visible.",
+            },
+          ],
+        },
+      },
+      {
+        table: "legacy",
+        kind: "table",
+        rls_known: false,
+        rls_enabled: false,
+        rls_forced: false,
+        policy_count: 0,
+        grants_known: false,
+        grants: [],
+        exposure: { level: "unknown", exposed_roles: [], findings: [] },
+      },
+    ],
+  },
 };

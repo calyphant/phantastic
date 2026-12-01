@@ -276,3 +276,71 @@ test("revokes MAINTAIN from a listed grant", async ({ page, signedIn }) => {
   await panel.getByRole("button", { name: "Apply now" }).click();
   await expect(page.getByTestId("grants-table")).not.toContainText("MAINTAIN");
 });
+
+test("shows a bigint sequence's maximum exactly, and changes only what changed", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/sequences`);
+  await expect(page.getByTestId("sequences-table")).toContainText("9,223,372,036,854,775,807");
+  await page.getByTestId("sequence-actions-invoice_no_seq").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Increment").fill("0");
+  await expect(panel.getByTestId("increment-zero")).toBeVisible();
+  await panel.getByLabel("Increment").fill("25");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("ALTER SEQUENCE public.invoice_no_seq INCREMENT BY 25;");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/14-sequences.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(panel).toContainText("Change applied");
+});
+
+test("lists every kind of type, and adds an enum value after another", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/types`);
+  await expect(page.getByTestId("type-positive_int")).toContainText("CHECK ((VALUE > 0))");
+  await expect(page.getByTestId("type-point2")).toContainText("double precision");
+  await expect(page.getByTestId("type-citext")).toContainText("Owned by the extension citext");
+  await expect(page.getByTestId("enum-actions-citext")).toHaveCount(0);
+  await page.getByTestId("enum-actions-order_status").click();
+  await expect(page.getByRole("menuitem", { name: /Drop a value/ })).toHaveAttribute(
+    "data-disabled",
+    ""
+  );
+  await page.getByRole("menuitem", { name: "Add a value to order_status" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Value", { exact: true }).fill("refunded");
+  await panel.getByLabel("Position").click();
+  await page.getByRole("option", { name: "After" }).click();
+  await panel.getByRole("combobox", { name: "Value" }).last().click();
+  await page.getByRole("option", { name: "paid" }).click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("ADD VALUE 'refunded' AFTER 'paid'");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/15-types.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("type-order_status").getByTestId("enum-values")).toContainText(
+    "refunded"
+  );
+});
+
+test("shows the access matrix with each exposure level and Unknown cells", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public`);
+  await page.getByTestId("view-access").click();
+  await page.waitForURL(`**/schema/public?view=access`);
+  const matrix = page.getByTestId("access-matrix");
+  await expect(matrix).toContainText("anon can read every row: RLS is off.");
+  await expect(page.getByTestId("access-summary")).toContainText("Critical");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-access.png`, fullPage: true });
+  await matrix.getByRole("link", { name: "orders" }).click();
+  await page.waitForURL(`**/schema/public/tables/orders?tab=security`);
+});

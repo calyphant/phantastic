@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import { HttpResponse } from "msw";
 import type {
+  SequenceListResponse,
   SqlPreviewResponse,
   TableBlueprint,
   TableDetailResponse,
+  UserTypeListResponse,
   WorkspaceRole,
 } from "#lib/api/index.ts";
+import { sequencesBySchema, typesBySchema } from "#lib/testing/api/fixtures/schema.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import { SCHEMA_EPOCH, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import type { ResolverInfo } from "#lib/testing/api/handlers.ts";
@@ -31,9 +34,34 @@ interface Store {
 }
 
 let stores = new Map<string, Store>();
+// Each connection's copy of the schema-level objects the editors change: sequences and types.
+let sequenceCopies = new Map<string, SequenceListResponse["sequences"]>();
+let typeCopies = new Map<string, UserTypeListResponse["types"]>();
 
 export function resetSchemaWrites(): void {
   stores = new Map();
+  sequenceCopies = new Map();
+  typeCopies = new Map();
+}
+
+/** This connection's sequences in the schema, copied from the fixtures on first use. */
+export function sequencesOf(
+  connectionId: string,
+  schema: string
+): SequenceListResponse["sequences"] {
+  const key = keyOf(connectionId, schema);
+  let copy = sequenceCopies.get(key);
+  if (!copy)
+    sequenceCopies.set(key, (copy = structuredClone(sequencesBySchema[schema]?.sequences ?? [])));
+  return copy;
+}
+
+/** This connection's user-defined types in the schema, copied from the fixtures on first use. */
+export function typesOf(connectionId: string, schema: string): UserTypeListResponse["types"] {
+  const key = keyOf(connectionId, schema);
+  let copy = typeCopies.get(key);
+  if (!copy) typeCopies.set(key, (copy = structuredClone(typesBySchema[schema]?.types ?? [])));
+  return copy;
 }
 
 function storeOf(connectionId: string): Store {
@@ -110,6 +138,11 @@ interface Change {
   kind: ChangeKind;
   /** Ask for the typed confirmation even below `destructive` (a security-decreasing change). */
   confirm?: boolean;
+  /**
+   * A change to an object that is not a table (a sequence, an enum): `table` names the object,
+   * `apply` is not called, and `onApply` changes the mock's copy of that object instead.
+   */
+  onApply?: () => void;
   /** The table after the change, or `null` when it is dropped. */
   apply: (detail: TableDetailResponse) => TableDetailResponse | null;
 }
@@ -178,9 +211,31 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
     store.tokens.delete(target);
   }
 
-  const current = liveDetail(caller.connectionId, change.schema, change.table);
-  if (!current) return coded(404, "TABLE_NOT_FOUND");
-  const next = change.apply(current);
+  if (change.onApply) {
+    change.onApply();
+    store.epoch += 1;
+  } else {
+    const current = liveDetail(caller.connectionId, change.schema, change.table);
+    if (!current) return coded(404, "TABLE_NOT_FOUND");
+    applyToTable(store, target, change, change.apply(current));
+  }
+  emitChange(caller, change, store.epoch, target);
+  return HttpResponse.json({
+    ...preview(change, store.epoch),
+    dry_run: false,
+    // Confirmed and applied: nothing is left to confirm.
+    requires_confirmation: false,
+    status: "applied",
+    migration_id: `00000000-0000-4000-8000-${String(store.serial++).padStart(12, "0")}`,
+  } as SqlPreviewResponse);
+}
+
+function applyToTable(
+  store: Store,
+  target: string,
+  change: Change,
+  next: TableDetailResponse | null
+) {
   store.epoch += 1;
   if (next) {
     store.details.set(keyOf(next.schema, next.name), { ...next, schema_epoch: store.epoch });
@@ -190,6 +245,9 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
     store.details.delete(target);
     store.removed.add(target);
   }
+}
+
+function emitChange(caller: Caller, change: Change, epoch: number, target: string) {
   emit(caller.workspaceId, {
     event: "schema_changed",
     change_kind: change.kind,
@@ -209,20 +267,12 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
     origin: "schema_editor",
     refresh_targets: null,
     risk_level: change.risk,
-    schema_epoch: store.epoch,
+    schema_epoch: epoch,
     schema_name: change.schema,
     source_action: null,
     source_domain: "schema",
     table_name: change.table,
   });
-  return HttpResponse.json({
-    ...preview(change, store.epoch),
-    dry_run: false,
-    // Confirmed and applied: nothing is left to confirm.
-    requires_confirmation: false,
-    status: "applied",
-    migration_id: `00000000-0000-4000-8000-${String(store.serial++).padStart(12, "0")}`,
-  } as SqlPreviewResponse);
 }
 
 /** The table that holds an index, in this connection's copy of the schema. */
@@ -260,3 +310,6 @@ export function liveTables(
     return detail ? { ...t, comment: detail.comment ?? null } : t;
   });
 }
+
+/** The connection's schema epoch as it stands after the changes applied so far. */
+export const epochOf = (connectionId: string): number => storeOf(connectionId).epoch;

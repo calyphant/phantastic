@@ -55,9 +55,9 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 ## Progress
 
-Built so far (five commits on the Phase 5 branch):
+Built so far (six commits on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62 and 68.
+- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62, 68 to 70, 72, 73 and 75.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -68,7 +68,10 @@ Built so far (five commits on the Phase 5 branch):
     - RLS: enable, disable, force, stop forcing;
     - grants: grant to a role from the role picker, with the data-API warning, and revoke any listed grant, `MAINTAIN` included;
     - triggers: create with the rules checked before preview (`checkTrigger`), change the enable state and name, drop;
-    - the table itself: rename, comment, drop.
+    - the table itself: rename, comment, drop;
+    - sequences on their own page: create, change only what changed, drop, every number a digit string;
+    - types on their own page: every kind listed, enums created, given a value after or before another, a value renamed, and the type dropped; a value drop is disabled with the reason.
+  - The Access view on the list (`?view=access`), with the summary as returned and Unknown cells.
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
   - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions and vector presets, but smart defaults only for `uuid`. The guard spec against a recorded `GET /column-types` waits for backend question 77.
@@ -87,7 +90,7 @@ Built so far (five commits on the Phase 5 branch):
 
     The policy writes, the diff jobs and the extension changes come with their slices.
 
-  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table). The per-area browser specs are not written yet.
+  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix). The per-area browser specs are not written yet.
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
@@ -102,7 +105,8 @@ Built so far (five commits on the Phase 5 branch):
   - 33, 35, 37, 38, 45: the read-tab spec, the Structure panel, the projected definition, the schema export, and the grid's column menu.
   - 56, 58, 60 and 63: the policy editor, and the security and trigger browser specs.
   - 64 to 67: new table.
-  - 24 to 26 and 69 to 84: the diagram, types, sequences, the access matrix, compare and extensions.
+  - 71 and 74: the sequence and type browser specs.
+  - 24 to 26 and 76 to 84: the diagram, compare and extensions.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 

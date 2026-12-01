@@ -21,13 +21,18 @@
   const BASE = "/w/[workspaceId]/c/[connectionId]/schema/[schema]";
   const TABS: { route: RouteId; label: () => string }[] = [
     { route: BASE, label: m.schemas_tab_tables },
+    { route: `${BASE}/types`, label: m.schemas_tab_types },
+    { route: `${BASE}/sequences`, label: m.schemas_tab_sequences },
   ];
 
   const tabs = $derived(
     TABS.filter((tab) => pageExists(tab.route, pages)).map((tab) => ({
       ...tab,
       href: pathOf(tab.route, { workspaceId, connectionId, schema }),
-      current: page.route.id === tab.route || page.route.id?.startsWith(`${BASE}/tables`),
+      // The list's tab stays current on a table's page, which sits under it.
+      current:
+        page.route.id === tab.route ||
+        (tab.route === BASE && (page.route.id?.startsWith(`${BASE}/tables`) ?? false)),
     }))
   );
 </script>

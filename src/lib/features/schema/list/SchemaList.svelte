@@ -31,6 +31,7 @@
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
   import { schemaKeys } from "../keys.ts";
+  import AccessMatrix from "../access/AccessMatrix.svelte";
   import PendingBanner from "../PendingBanner.svelte";
   import {
     filterRows,
@@ -72,7 +73,9 @@
     ...(seed ? seedFromLoad(seed.data, seed.loadedAt) : {}),
   }));
 
-  const projectedOn = $derived(page.url.searchParams.get("view") === "projected");
+  const view = $derived(page.url.searchParams.get("view"));
+  const projectedOn = $derived(view === "projected");
+  const accessOn = $derived(view === "access");
   const projected = createQuery(() => ({
     queryKey: schemaKeys.projected(scope, connectionId, schema),
     queryFn: ({ signal }) => getProjectedSchema(browserClient(scope), connectionId, schema, signal),
@@ -111,11 +114,13 @@
     { id: "comment", header: m.schemas_col_comment(), cell: commentCell, width: 300 },
   ];
 
+  const current = $derived(projectedOn ? "projected" : accessOn ? "access" : "live");
+
   function setView(next: string) {
-    if (!next || next === (projectedOn ? "projected" : "live")) return;
+    if (!next || next === current) return;
     const url = new URL(page.url.href);
-    if (next === "projected") url.searchParams.set("view", "projected");
-    else url.searchParams.delete("view");
+    if (next === "live") url.searchParams.delete("view");
+    else url.searchParams.set("view", next);
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page, query only
     void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
   }
@@ -182,6 +187,33 @@
   <span class="truncate text-text-secondary">{row.comment ?? ""}</span>
 {/snippet}
 
+{#snippet viewToggle()}
+  <div class="ml-auto flex flex-col gap-1">
+    <span id="schema-view-label" class="text-sm font-medium">{m.schemas_view_label()}</span>
+    <ToggleGroup.Root
+      type="single"
+      value={current}
+      onValueChange={setView}
+      aria-labelledby="schema-view-label"
+      variant="outline"
+    >
+      <ToggleGroup.Item value="live">{m.schemas_view_live()}</ToggleGroup.Item>
+      <ToggleGroup.Item
+        value="projected"
+        disabled={!pending && !projectedOn}
+        title={pending ? undefined : m.schemas_view_nothing_pending()}
+        data-testid="view-projected">{m.schemas_view_projected()}</ToggleGroup.Item
+      >
+      <ToggleGroup.Item value="access" data-testid="view-access"
+        >{m.schemas_view_access()}</ToggleGroup.Item
+      >
+    </ToggleGroup.Root>
+    {#if !pending}
+      <span class="text-xs text-text-secondary">{m.schemas_view_nothing_pending()}</span>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet toolbar(rows: SchemaRow[])}
   {@const hidden = partitionCount(rows)}
   <div class="mb-3 flex flex-wrap items-end gap-4">
@@ -213,27 +245,7 @@
         {/if}
       </div>
     {/if}
-    <div class="ml-auto flex flex-col gap-1">
-      <span id="schema-view-label" class="text-sm font-medium">{m.schemas_view_label()}</span>
-      <ToggleGroup.Root
-        type="single"
-        value={projectedOn ? "projected" : "live"}
-        onValueChange={setView}
-        aria-labelledby="schema-view-label"
-        variant="outline"
-      >
-        <ToggleGroup.Item value="live">{m.schemas_view_live()}</ToggleGroup.Item>
-        <ToggleGroup.Item
-          value="projected"
-          disabled={!pending && !projectedOn}
-          title={pending ? undefined : m.schemas_view_nothing_pending()}
-          data-testid="view-projected">{m.schemas_view_projected()}</ToggleGroup.Item
-        >
-      </ToggleGroup.Root>
-      {#if !pending}
-        <span class="text-xs text-text-secondary">{m.schemas_view_nothing_pending()}</span>
-      {/if}
-    </div>
+    {@render viewToggle()}
   </div>
 {/snippet}
 
@@ -268,7 +280,10 @@
   {/snippet}
   {#snippet success(data)}
     <PendingBanner banner={data.projection_banner} {workspaceId} {connectionId} {pages} />
-    {#if projectedOn}
+    {#if accessOn}
+      <div class="mb-3 flex">{@render viewToggle()}</div>
+      <AccessMatrix {workspaceId} {connectionId} {schema} />
+    {:else if projectedOn}
       <AsyncView query={projected}>
         {#snippet success(next)}
           {@const rows = projectedRows(next, data.tables)}
