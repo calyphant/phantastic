@@ -24,6 +24,7 @@ import {
   tableRows,
 } from "#lib/testing/api/fixtures/tables.ts";
 import { dataOf, state } from "./state.ts";
+import { liveDetail } from "./schema-writes.ts";
 import { emit } from "./socket-hub.ts";
 
 // Phase 4 task 15: every table route the console calls, over a per-connection copy of the table
@@ -551,7 +552,8 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
     handle(op.getTableApiV1SchemaConnectionIdTablesTableNameGet, (info) => {
       const t = tableFor(info, { min: "viewer", guest: true });
       if (isRefusal(t)) return t;
-      const detail = clone(tableDetails[t.table]);
+      // The schema editor's applied changes show here too (Phase 5 task 17).
+      const detail = liveDetail(t.connection.id, t.schema, t.table) ?? clone(tableDetails[t.table]);
       const display = t.store.display[t.key] ?? null;
       return {
         ...detail,

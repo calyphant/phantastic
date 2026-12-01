@@ -1,0 +1,85 @@
+<script lang="ts">
+  import { createQuery } from "@tanstack/svelte-query";
+  import {
+    browserClient,
+    exportTableDefinition,
+    workspace,
+    type TableDetailResponse,
+  } from "#lib/api/index.ts";
+  import AsyncView from "#lib/components/async-view/AsyncView.svelte";
+  import CodeView from "#lib/components/code/CodeView.svelte";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import { isIdentifier } from "#lib/domain/tables/identifier.ts";
+  import { m } from "#paraglide/messages.js";
+  import { schemaKeys } from "../keys.ts";
+
+  // The Definition tab (Phase 5 task 36, D24): the server's DDL for every kind, with Copy and a
+  // `.sql` download built from the string already in memory. The export route takes identifier
+  // names only (D2): a view whose name it refuses shows `view_definition` from the detail.
+
+  let {
+    workspaceId,
+    connectionId,
+    schema,
+    table,
+    detail,
+  }: {
+    workspaceId: string;
+    connectionId: string;
+    schema: string;
+    table: string;
+    detail: TableDetailResponse;
+  } = $props();
+
+  const scope = $derived(workspace(workspaceId));
+  const exportable = $derived(isIdentifier(schema) && isIdentifier(table));
+  const query = createQuery(() => ({
+    queryKey: schemaKeys.export(scope, connectionId, schema, table),
+    queryFn: ({ signal }) =>
+      exportTableDefinition(browserClient(scope), connectionId, schema, table, signal),
+    enabled: exportable,
+  }));
+
+  let copied = $state(false);
+  async function copy(sql: string) {
+    await navigator.clipboard.writeText(sql);
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  }
+
+  function download(sql: string) {
+    const url = URL.createObjectURL(new Blob([sql], { type: "application/sql" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${table}.sql`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+</script>
+
+{#snippet sqlView(sql: string)}
+  <div class="mb-2 flex gap-2">
+    <Button variant="outline" size="sm" onclick={() => void copy(sql)} data-testid="definition-copy"
+      >{copied ? m.table_page_definition_copied() : m.table_page_definition_copy()}</Button
+    >
+    <Button variant="outline" size="sm" onclick={() => download(sql)}
+      >{m.table_page_definition_download()}</Button
+    >
+  </div>
+  <CodeView code={sql} label={m.table_page_definition_label({ table })} />
+{/snippet}
+
+{#if exportable}
+  <AsyncView {query}>
+    {#snippet success(data)}
+      <div data-testid="definition">{@render sqlView(data.sql)}</div>
+    {/snippet}
+  </AsyncView>
+{:else if detail.view_definition}
+  <p class="mb-2 text-sm text-text-secondary">{m.table_page_definition_view_only()}</p>
+  {@render sqlView(detail.view_definition)}
+{:else}
+  <p class="text-sm text-text-secondary" data-testid="definition-refused">
+    {m.table_page_definition_refused()}
+  </p>
+{/if}

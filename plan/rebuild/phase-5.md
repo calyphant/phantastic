@@ -55,19 +55,30 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 ## Progress
 
-Built in the first Phase 5 commit:
+Built so far (three commits on the Phase 5 branch):
 
-- **Done:** 4, 5, 7, 13, 14, and 18 to 23. The Schema list is live at `/schema/[schema]` with the kind and name filters, partitions hidden behind "Show partitions", the pending banner and the projected view. `e2e/schema-list.e2e.ts` covers the redirect, the list, the projected view, choosing a schema, a name the table routes refuse, and an unlisted schema.
+- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, and 39 to 42.
+  - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
+  - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
+  - The column editors (add, alter, drop, comment) through the schema-change flow, opened from the Columns tab in the slide-in panel.
+  - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
-  - 16: `src/lib/testing/api/fixtures/schema.ts` holds the list's fixtures (every kind, the twelve partitions, the pending migration, the projection, the epochs and the governance policy). The detail, types, roles, trigger-function, sequence and access fixtures come with their slices.
-  - 17: `e2e/mock-api/schema-handlers.ts` serves `GET /tables`, `/projected` and `/schema-epochs`. The writes, diff jobs and extensions come with their slices.
+  - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions and vector presets, but smart defaults only for `uuid`. The guard spec against a recorded `GET /column-types` waits for backend question 77.
+  - 15: the registry messages, the list, table page and editor copy are in. The refusal-kind copy lands with the editors that place each kind.
+  - 16 and 17: the fixtures and mock cover the list, the table page reads, the governance policy and the column writes. The mock registry (`e2e/mock-api/schema-writes.ts`) previews, asks for confirmation on destructive changes, answers a stale epoch, applies to a per-connection copy of the table and sends `schema_changed`. The other writes, diff jobs and extensions come with their slices.
+  - 44: the column editor entry points are in the Columns tab. The Structure panel (35) and the grid's column menu (45) are not built yet.
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
   - `NavEntry` gains `page`: `/schema` only redirects and has no page file, so the Schema entry shows when `/schema/[schema]` exists.
   - The section tabs (task 19) list only pages that exist, so the bar stays hidden until Types, Sequences or Compare land.
   - The list's messages use the `schemas_` prefix, because `schema_title` and `schema_lead` belong to the workspace's default-schema setting.
-- **Next:** 6, 8 to 12 and 15 (refusals, writes, intelligence and extension wrappers, invalidation, `int8`, column types, policy AST, messages), then 24 onward.
+  - `schemaChangeMessage` maps each registry code to one of 24 groups (`src/lib/domain/schema-change/codes.ts`), typed over the generated enum, rather than one message per code.
+  - The editors share `SchemaEditing` (`src/lib/features/schema/editing.svelte.ts`), which builds each flow with the access, the policy, the epoch and the refresh after a change.
+- **Next:**
+  - 33, 35, 37 and 38: the read-tab spec, the Structure panel, the projected definition and the schema export.
+  - 43 and 45 to 68: the rest of the editors.
+  - 24 to 26 and 69 to 84: the diagram, types, sequences, the access matrix, compare and extensions.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 

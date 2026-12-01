@@ -8,6 +8,7 @@ import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf 
 import { connectionHandlers } from "./connection-handlers.ts";
 import { closeAll, dropAll, emit, snapshot } from "./socket-hub.ts";
 import { schemaHandlers } from "./schema-handlers.ts";
+import { resetSchemaWrites } from "./schema-writes.ts";
 import { resetTables, tableHandlers } from "./table-handlers.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
@@ -641,6 +642,7 @@ export const handlers = [
   http.post("*/__mock/reset", () => {
     resetState();
     resetTables();
+    resetSchemaWrites();
     dropAll();
     return new HttpResponse(null, { status: 204 });
   }),
