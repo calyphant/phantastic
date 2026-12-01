@@ -36,6 +36,11 @@ export interface FlowSpec<Body extends object> {
   send: (client: Client, body: Draft<Body> & FlowFields, signal: AbortSignal) => Promise<Answer>;
   /** A policy or RLS change: the registry always holds it for review (D36). */
   securityChange: boolean;
+  /**
+   * The access for previewing and saving for later. Extensions use `extensions.change`: an
+   * extension dry run sends nothing to the database, so it needs no verified access (D12).
+   */
+  changeAccess?: "schema.change" | "extensions.change";
   /** Called after the shared refresh, such as going to a renamed table's page. */
   onSettled?: (state: Extract<State, { status: "applied" | "pending" }>) => void;
 }
@@ -121,7 +126,10 @@ export class SchemaEditing {
       send: (body, signal) =>
         spec.send(browserClient(workspace(this.#input().workspaceId)), body, signal),
       epoch: () => this.#input().epoch(),
-      access: () => this.access,
+      access: () =>
+        spec.changeAccess === "extensions.change"
+          ? can("extensions.change", this.#context())
+          : this.access,
       applyAccess: () => this.applyAccess,
       policy: () => this.#policy.current,
       securityChange: spec.securityChange,

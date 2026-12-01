@@ -114,7 +114,7 @@ describe("NAV", () => {
     ]);
     expect(ids("workspace", viewer)).toEqual(["home", "connections", "members", "settings"]);
     expect(ids("workspace", guest)).toEqual(["home", "connections"]);
-    expect(ids("connection", guest)).toEqual(["overview", "tables", "schema"]);
+    expect(ids("connection", guest)).toEqual(["overview", "tables", "schema", "extensions"]);
   });
 
   it("never shows an entry with an action when there is no one to ask about", () => {

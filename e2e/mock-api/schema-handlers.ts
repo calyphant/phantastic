@@ -4,7 +4,6 @@ import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import {
   accessMatrixBySchema,
   epochsOf,
-  extensionCatalogue,
   governancePolicy,
   indexMethods,
   projectedOf,
@@ -23,6 +22,7 @@ type ConstraintInfo = ConstraintListResponse["constraints"][number];
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import {
   epochOf,
+  extensionsOf,
   liveDetail,
   liveTables,
   registry,
@@ -196,6 +196,50 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       }
     ),
     handle(op.listIndexMethodsApiV1SchemaIndexMethodsGet, () => structuredClone(indexMethods)),
+    handle(op.enableApiV1ExtensionsConnectionIdEnablePost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(w.body.name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: `extension:${name}`,
+        kind: "extension_installed",
+        sql: [`CREATE EXTENSION IF NOT EXISTS ${name} SCHEMA ${w.schema};`],
+        risk: "risky",
+        reasons: ["adds the extension's types and functions to the database"],
+        confirm: true,
+        apply: (d) => d,
+        onApply: () => {
+          const entry = extensionsOf(w.caller.connectionId).find((e) => e.name === name);
+          if (entry) {
+            entry.installed = true;
+            entry.installed_version = entry.default_version ?? null;
+          }
+        },
+      });
+    }),
+    handle(op.disableApiV1ExtensionsConnectionIdExtensionNameDelete, async (info) => {
+      if (new URL(info.request.url).search) return coded(400, "OPTIONS_MOVED_TO_BODY");
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const name = String(info.params.extension_name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: `extension:${name}`,
+        kind: "extension_uninstalled",
+        sql: [`DROP EXTENSION ${name}${w.body.cascade ? " CASCADE" : ""};`],
+        risk: "destructive",
+        reasons: ["drops the extension's types and functions"],
+        apply: (d) => d,
+        onApply: () => {
+          const entry = extensionsOf(w.caller.connectionId).find((e) => e.name === name);
+          if (entry) {
+            entry.installed = false;
+            entry.installed_version = null;
+          }
+        },
+      });
+    }),
     handle(op.createSequenceApiV1SchemaConnectionIdSequencesPost, async (info) => {
       const w = await writeOf(info);
       if (w instanceof Response) return w;
@@ -599,7 +643,12 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
     handle(op.listAllExtensionsApiV1ExtensionsConnectionIdGet, (info) => {
       const claims = h.claimsOf(info.request);
       if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
-      return structuredClone(extensionCatalogue);
+      const extensions = structuredClone(extensionsOf(String(info.params.connection_id)));
+      return {
+        extensions,
+        installed_count: extensions.filter((e) => e.installed).length,
+        total_available: extensions.length,
+      };
     }),
     handle(op.createIndexApiV1SchemaConnectionIdIndexesPost, async (info) => {
       const w = await writeOf(info);

@@ -92,6 +92,8 @@ export type {
   InsufficientRoleDetail,
   ApplyMode,
   BackupStatus,
+  DisableRequest,
+  EnableRequest,
   DropEnumBody,
   RenameEnumValueBody,
   AddEnumValueBody,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { HttpResponse } from "msw";
 import type {
+  ExtensionListResponse,
   SequenceListResponse,
   SqlPreviewResponse,
   TableBlueprint,
@@ -8,7 +9,11 @@ import type {
   UserTypeListResponse,
   WorkspaceRole,
 } from "#lib/api/index.ts";
-import { sequencesBySchema, typesBySchema } from "#lib/testing/api/fixtures/schema.ts";
+import {
+  extensionCatalogue,
+  sequencesBySchema,
+  typesBySchema,
+} from "#lib/testing/api/fixtures/schema.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import { SCHEMA_EPOCH, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import type { ResolverInfo } from "#lib/testing/api/handlers.ts";
@@ -37,11 +42,21 @@ let stores = new Map<string, Store>();
 // Each connection's copy of the schema-level objects the editors change: sequences and types.
 let sequenceCopies = new Map<string, SequenceListResponse["sequences"]>();
 let typeCopies = new Map<string, UserTypeListResponse["types"]>();
+let extensionCopies = new Map<string, ExtensionListResponse["extensions"]>();
 
 export function resetSchemaWrites(): void {
   stores = new Map();
   sequenceCopies = new Map();
   typeCopies = new Map();
+  extensionCopies = new Map();
+}
+
+/** This connection's extension catalogue, copied from the fixture on first use. */
+export function extensionsOf(connectionId: string): ExtensionListResponse["extensions"] {
+  let copy = extensionCopies.get(connectionId);
+  if (!copy)
+    extensionCopies.set(connectionId, (copy = structuredClone(extensionCatalogue.extensions)));
+  return copy;
 }
 
 /** This connection's sequences in the schema, copied from the fixtures on first use. */
@@ -248,6 +263,9 @@ function applyToTable(
 }
 
 function emitChange(caller: Caller, change: Change, epoch: number, target: string) {
+  // An extension change is not a `schema_changed` kind; the backend reports it through
+  // `connection_capabilities_changed`, which the extension list's own refresh stands in for here.
+  if (change.kind.startsWith("extension_")) return;
   emit(caller.workspaceId, {
     event: "schema_changed",
     change_kind: change.kind,

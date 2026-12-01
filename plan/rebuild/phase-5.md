@@ -55,9 +55,9 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 ## Progress
 
-Built so far (six commits on the Phase 5 branch):
+Built so far (seven commits on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62, 68 to 70, 72, 73 and 75.
+- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62, 68 to 70, 72, 73, 75 and 81 to 83.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -72,6 +72,7 @@ Built so far (six commits on the Phase 5 branch):
     - sequences on their own page: create, change only what changed, drop, every number a digit string;
     - types on their own page: every kind listed, enums created, given a value after or before another, a value renamed, and the type dropped; a value drop is disabled with the reason.
   - The Access view on the list (`?view=access`), with the summary as returned and Unknown cells.
+  - The Extensions page at `/c/[connectionId]/extensions` with its nav entry: the catalogue with its counts and filter, the advisory superuser badge and the `can_manage_extensions` prediction, and Enable and Remove through the flow under `extensions.change` (preview and Save for later) and `schema.apply` (applying), with the `INSUFFICIENT_PRIVILEGES` answer explained. `e2e/extensions.e2e.ts` covers the list, an enable through its three calls, and a remove with `cascade`.
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
   - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions and vector presets, but smart defaults only for `uuid`. The guard spec against a recorded `GET /column-types` waits for backend question 77.
@@ -106,7 +107,8 @@ Built so far (six commits on the Phase 5 branch):
   - 56, 58, 60 and 63: the policy editor, and the security and trigger browser specs.
   - 64 to 67: new table.
   - 71 and 74: the sequence and type browser specs.
-  - 24 to 26 and 76 to 84: the diagram, compare and extensions.
+  - 84: the extensions browser spec.
+  - 24 to 26 and 76 to 80: the diagram and compare.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 

@@ -262,6 +262,13 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           action: "schema.read",
         },
         {
+          id: "extensions",
+          label: m.nav_extensions,
+          icon: PuzzleIcon,
+          route: `${CONN}/extensions`,
+          action: "schema.read",
+        },
+        {
           id: "query",
           label: m.nav_query,
           icon: TerminalIcon,
