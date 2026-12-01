@@ -90,3 +90,34 @@ Raised by Phase 5 and answered by the contract sync of c34a0da, which also typed
 50. **The `max_tables` limit** (Phase 5): removed. It read a key no plan defined, and only the visual route enforced it. Applied in D22.
 51. **The schema diff job's result** (Phase 5): every diff job completes with a `DiffResult`, as the synchronous route does, and all four diff routes share a limit of 5 a minute. Applied in D28.
 52. **Partitioned tables** (Phase 5): `kind` stays `table`; `is_partitioned` marks the parent and `partition_of` (`{schema, name}`) a partition, on the list and the detail. Views and materialized views had been reported as `table` by a bug, now fixed. Applied in D3.
+
+## Answered on 2026-11-30 (bd61585)
+
+Raised by Phase 5 and answered by the contract sync of bd61585, which also added the roles, types and trigger-function reads and the trigger writes (mapped in [contract-sync-bd61585.md](./contract-sync-bd61585.md)).
+
+53. **Extension enable and remove access** (Phase 5): the schema editor's role check runs first, dry runs included (`403 INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT`). A dry run sends nothing to the database, so it needs no verified access; only `now` and `background` check the connection (`READ_ONLY_CONNECTION`, `ACCESS_UNVERIFIED` as `blocked` answers). `requires_superuser` is advisory; `capabilities.privileges.can_manage_extensions` predicts the outcome, and a refused install answers `blocked` `INSUFFICIENT_PRIVILEGES` with the migration kept. Applied in [phase-5.md](./phase-5.md) D12 and D30.
+54. **The direction of the diff SQL** (Phase 5): `result.sql` changes the source. On every compare route this connection is the source, so the SQL is what "Save as migration" registers. The SQL and backup jobs produced the reverse and were fixed. Applied in D28 and D29.
+55. **The two `concurrently` flags** (Phase 5): the top-level `CreateIndexBody.concurrently` is the only one read; `index.concurrently: true` with `concurrently: false` is `422`. Applied in D17.
+56. **`schema_name` on `schema_changed`** (Phase 5): set on editor frames, `null` on migration frames, whose objects carry their schemas. Applied in D31.
+57. **A route that lists roles** (Phase 5): `GET /schema/{id}/roles` (`RoleInfo`). Applied in D20.
+58. **Revoking `MAINTAIN`** (Phase 5): in both privilege enums; `400 PRIVILEGE_NOT_SUPPORTED` below PostgreSQL 17. Applied in D20.
+59. **`next_actions` codes** (Phase 5): the closed enum `SchemaChangeNextActionCode` (17 codes); none names an apply mode. Applied in D36 and in `offeredModes`.
+60. **Which governance policy applies to a schema change** (Phase 5): the connection's, else the workspace's; read it with no `environment_id`. Applied in D36.
+61. **Policy routes forced to review** (Phase 5): only a `null` mode is filled. An explicit `now` or `background` is held for review when the risk level is in the policy's list, a policy or RLS change is `security_sensitive`, or a conflict is at `review_required` or `hard_block`. Applied in D36 and in `offeredModes`.
+62. **`CONFIRMATION_UNAVAILABLE` retry** (Phase 5): no `Retry-After` and no suggested wait; the token store is down, and `next_actions` holds `retry_later`. Applied in D10.
+63. **Extension-owned tables** (Phase 5): structural writes are refused with `409 EXTENSION_OWNED_OBJECT`; grants, RLS, policies and comments stay allowed. Applied in D8.
+64. **Domain and composite types** (Phase 5): `GET /schema/{id}/types` lists enums, domains and composite types; domains and composites have no write routes yet. Applied in D26.
+65. **Trigger writes** (Phase 5): create, alter (enable state, rename) and drop routes, and `GET /trigger-functions` for the picker. Applied in D34.
+66. **A negative `row_count_estimate`** (Phase 5): never negative; `null` when PostgreSQL has no estimate. Applied in D3.
+67. **Upload size for `diff-against-calyph`** (Phase 5): 64 MiB, read as a stream; `413` past it, with no `code`. Applied in D28.
+68. **Sequence `data_type`** (Phase 5): the enum `SequenceDataType` (`smallint`, `integer`, `bigint`); aliases are accepted and stored as the full name. Applied in D25.
+69. **Foreign key path and body names** (Phase 5): both routes refuse a mismatch with `400 BODY_PATH_MISMATCH`. Applied in D19.
+70. **Constraint examples** (Phase 5): schema-editor.md now uses the `ConstraintInfo` names.
+71. **`projection_confidence`** (Phase 5): schema-editor.md now says `complete`, `partial`, `unsupported`.
+72. **The `COLUMN_TYPES` path** (Phase 5): schema-editor.md now names `src/lib/domain/schema/column-types.ts`.
+73. **The table export `kind`** (Phase 5): `table`, `view` or `materialized_view`; a view now exports its definition instead of `CREATE TABLE`. Applied in D24.
+
+## Open (raised 2026-12-01, after bd61585)
+
+74. **The `413` on `diff-against-calyph`** (Phase 5): schema-intelligence.md documents a `413` past 64 MiB, but `openapi.json` declares only `202`, `400`, `401`, `403`, `422` and `429` for the route. Please declare it, with its `{"detail": ...}` body. Until then the console handles it from the doc. ([phase-5.md](./phase-5.md) D28)
+75. **`404` on the new schema routes** (Phase 5): schema-editor.md documents `404` (connection not found) for `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes, but `openapi.json` declares none, as for most schema routes (9 of 73 declare one). Please declare it where the doc does. Until then the error adapter reads it by status.
