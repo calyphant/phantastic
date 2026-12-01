@@ -69,6 +69,7 @@ function makeFlow(options: Partial<FlowOptions<AddColumnBody>> = {}) {
     access: () => ALLOWED,
     applyAccess: () => ALLOWED,
     policy: () => policy,
+    securityChange: false,
     onSettled,
     ...options,
   });

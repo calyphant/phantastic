@@ -374,23 +374,36 @@ describe("offeredModes", () => {
     expect(offeredModes(unknown, risky).reviewRequired).toBe(true);
   });
 
-  it("prefers a mode the server names in next_actions, and ignores queued", () => {
-    const answer = preview({
-      next_actions: [
-        { code: "queued", label: "Queue" },
-        { code: "background", label: "Build concurrently in the background" },
-      ],
+  it("ignores next_actions when choosing modes: no code names one", () => {
+    const answer = preview({ next_actions: [{ code: "preview_sql", label: "Review the SQL" }] });
+    expect(offeredModes(answer, policy)).toMatchObject({
+      modes: ["now", "pending", "background"],
+      preferred: "now",
     });
-    const offer = offeredModes(answer, policy);
-    expect(offer.preferred).toBe("background");
-    expect(offer.modes).not.toContain("queued");
   });
 
-  it("offers review when the server asks for it", () => {
-    const answer = preview({
-      next_actions: [{ code: "review_required", label: "Request review" }],
+  it("offers review for a security-sensitive policy change the policy does not list", () => {
+    const lenient = { review_required_risk_levels: [] };
+    const sensitive = preview({ risk_level: "security_sensitive" });
+    expect(offeredModes(sensitive, lenient, { securityChange: true })).toMatchObject({
+      modes: ["review_required", "pending"],
+      reviewRequired: true,
     });
-    expect(offeredModes(answer, policy).modes).toContain("review_required");
+    // The same level on a route that is not a policy or RLS change follows the policy alone.
+    expect(offeredModes(sensitive, lenient).reviewRequired).toBe(false);
+    expect(offeredModes(preview(), lenient, { securityChange: true }).reviewRequired).toBe(false);
+  });
+
+  it("offers review when a conflict is held for review or hard-blocked", () => {
+    const lenient = { review_required_risk_levels: [] };
+    const withConflict = (severity: "info" | "ordering" | "review_required" | "hard_block") =>
+      preview({
+        conflicts: [{ severity } as NonNullable<SqlPreviewResponse["conflicts"]>[number]],
+      });
+    expect(offeredModes(withConflict("review_required"), lenient).reviewRequired).toBe(true);
+    expect(offeredModes(withConflict("hard_block"), lenient).reviewRequired).toBe(true);
+    expect(offeredModes(withConflict("ordering"), lenient).reviewRequired).toBe(false);
+    expect(offeredModes(withConflict("info"), lenient).reviewRequired).toBe(false);
   });
 
   it("offers only save for later when the policy could not be read", () => {
@@ -404,20 +417,21 @@ describe("offeredModes", () => {
   });
 
   it("offers only the mode the server required", () => {
-    expect(offeredModes(preview(), policy, "pending").modes).toEqual(["pending"]);
+    expect(offeredModes(preview(), policy, { requiredMode: "pending" }).modes).toEqual(["pending"]);
   });
 
   it("drops the modes that run SQL when the connection cannot apply, keeping save for later", () => {
     const blocker = { code: "read_only_connection" as const, label: "Read-only" };
-    const named = preview({ next_actions: [{ code: "background", label: "Background" }] });
-    expect(offeredModes(named, policy, null, blocker)).toEqual({
+    expect(offeredModes(preview(), policy, { applyBlocked: blocker })).toEqual({
       modes: ["pending"],
       preferred: "pending",
       reviewRequired: false,
       policyUnknown: false,
       applyBlocked: blocker,
     });
-    const reviewed = offeredModes(preview({ risk_level: "destructive" }), policy, null, blocker);
+    const reviewed = offeredModes(preview({ risk_level: "destructive" }), policy, {
+      applyBlocked: blocker,
+    });
     expect(reviewed.modes).toEqual(["review_required", "pending"]);
   });
 });

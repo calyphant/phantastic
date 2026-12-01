@@ -4084,6 +4084,60 @@ export type AlterSequenceBody = {
 };
 
 /**
+ * AlterTriggerBody
+ */
+export type AlterTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Enable State
+   *
+   * `origin` enables it (fires normally), `disabled` stops it, `replica` fires it only for replication, `always` fires it in every session mode.
+   */
+  enable_state?: "origin" | "disabled" | "replica" | "always" | null;
+  /**
+   * New Name
+   */
+  new_name?: string | null;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+};
+
+/**
  * ApiKeyCreatedResponse
  */
 export type ApiKeyCreatedResponse = {
@@ -9201,6 +9255,20 @@ export type ColumnTypeEntry = {
 };
 
 /**
+ * CompositeAttributeInfo
+ */
+export type CompositeAttributeInfo = {
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
  * ConfirmationChallengeWarning
  *
  * The one-time token to send back with ``confirmed=true``.
@@ -10609,6 +10677,9 @@ export type ConnectionCapabilitiesChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -11312,7 +11383,7 @@ export type CreateIndexBody = {
   /**
    * Concurrently
    *
-   * Overrides index.concurrently.
+   * Build the index with CREATE INDEX CONCURRENTLY. The only flag this route reads: leave `index.concurrently` unset or equal to this.
    */
   concurrently?: boolean;
   /**
@@ -11560,7 +11631,7 @@ export type CreateSequenceBody = {
   /**
    * Data Type
    */
-  data_type?: string;
+  data_type?: "smallint" | "integer" | "bigint";
   /**
    * Dry Run
    *
@@ -11739,6 +11810,80 @@ export type CreateTempUserRequest = {
    * Optional display name
    */
   full_name?: string | null;
+};
+
+/**
+ * CreateTriggerBody
+ */
+export type CreateTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Events
+   */
+  events: Array<"INSERT" | "UPDATE" | "DELETE" | "TRUNCATE">;
+  /**
+   * Function Name
+   */
+  function_name: string;
+  /**
+   * Function Schema
+   */
+  function_schema?: string;
+  /**
+   * Level
+   */
+  level?: "ROW" | "STATEMENT";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+  /**
+   * Timing
+   */
+  timing: "BEFORE" | "AFTER" | "INSTEAD OF";
+  /**
+   * Update Columns
+   *
+   * UPDATE OF these columns; any update when empty.
+   */
+  update_columns?: Array<string>;
 };
 
 /**
@@ -12625,6 +12770,20 @@ export type DisplayNameMeta = {
 };
 
 /**
+ * DomainCheckInfo
+ */
+export type DomainCheckInfo = {
+  /**
+   * Definition Sql
+   */
+  definition_sql: string;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
  * DriftFinding
  *
  * One difference between the expected source base and the target. Keys a finding does not have are `null`.
@@ -13336,6 +13495,56 @@ export type DropTableBody = {
  */
 export type DropTableTarget = {
   backup: CalyphTable;
+};
+
+/**
+ * DropTriggerBody
+ *
+ * Options of `DELETE .../triggers/{trigger_name}`, in a body so tokens stay out of URLs.
+ */
+export type DropTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
 };
 
 /**
@@ -16840,7 +17049,15 @@ export type GrantPrivilegeBody = {
    * Privilege
    */
   privilege:
-    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
+    | "SELECT"
+    | "INSERT"
+    | "UPDATE"
+    | "DELETE"
+    | "TRUNCATE"
+    | "REFERENCES"
+    | "TRIGGER"
+    | "MAINTAIN"
+    | "ALL";
   /**
    * Save As Migration
    *
@@ -19583,6 +19800,9 @@ export type MigrationApplyStartedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -20901,6 +21121,9 @@ export type MigrationProjectionItem = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -21862,6 +22085,9 @@ export type MigrationResponse = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -22993,22 +23219,6 @@ export type NewOwnerDiff = {
    * New Owner Id
    */
   new_owner_id: string;
-};
-
-/**
- * NextActionView
- *
- * A suggested follow-up for a blocked, queued or review-needed result.
- */
-export type NextActionView = {
-  /**
-   * Code
-   */
-  code: string;
-  /**
-   * Label
-   */
-  label: string;
 };
 
 /**
@@ -24545,6 +24755,9 @@ export type PendingSchemaChange = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -25208,6 +25421,9 @@ export type PolicyMetadataRefreshRequiredEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -26750,6 +26966,9 @@ export type ProjectionSource = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -30846,7 +31065,15 @@ export type RevokePrivilegeBody = {
    * Privilege
    */
   privilege:
-    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
+    | "SELECT"
+    | "INSERT"
+    | "UPDATE"
+    | "DELETE"
+    | "TRUNCATE"
+    | "REFERENCES"
+    | "TRIGGER"
+    | "MAINTAIN"
+    | "ALL";
   /**
    * Save As Migration
    *
@@ -31103,6 +31330,52 @@ export type RlsInfo = {
    * Known
    */
   known?: boolean;
+};
+
+/**
+ * RoleInfo
+ *
+ * A database role a grant or policy can name.
+ */
+export type RoleInfo = {
+  /**
+   * Bypasses Rls
+   */
+  bypasses_rls: boolean;
+  /**
+   * Can Login
+   */
+  can_login: boolean;
+  /**
+   * Is Current
+   */
+  is_current: boolean;
+  /**
+   * Is Data Api Role
+   */
+  is_data_api_role: boolean;
+  /**
+   * Is Superuser
+   */
+  is_superuser: boolean;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
+ * RoleListResponse
+ */
+export type RoleListResponse = {
+  /**
+   * Roles
+   */
+  roles: Array<RoleInfo>;
+  /**
+   * Total
+   */
+  total: number;
 };
 
 /**
@@ -32123,7 +32396,7 @@ export type SchemaChangeApplyResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   /**
    * Object Schema Epochs
    */
@@ -32265,6 +32538,39 @@ export type SchemaChangeDryRun = {
    * Status
    */
   status?: null;
+};
+
+/**
+ * SchemaChangeNextActionView
+ *
+ * A suggested follow-up on a schema-change answer, from a closed list of codes.
+ */
+export type SchemaChangeNextActionView = {
+  /**
+   * Code
+   */
+  code:
+    | "refresh_schema"
+    | "confirm_change"
+    | "retry_later"
+    | "review_conflicts"
+    | "resolve_conflicts"
+    | "apply_predecessors"
+    | "apply_parent"
+    | "wait_for_apply"
+    | "install_extensions"
+    | "request_editor_access"
+    | "check_connection"
+    | "fix_request"
+    | "review_blocker"
+    | "request_review"
+    | "monitor_apply_status"
+    | "fix_and_retry"
+    | "preview_sql";
+  /**
+   * Label
+   */
+  label: string;
 };
 
 /**
@@ -32451,7 +32757,7 @@ export type SchemaChangeResult = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   /**
    * Object Schema Epochs
    */
@@ -32609,6 +32915,9 @@ export type SchemaChangedEvent = {
     | "rls_disabled"
     | "rls_forced"
     | "rls_no_force"
+    | "trigger_created"
+    | "trigger_altered"
+    | "trigger_dropped"
     | null;
   /**
    * Connection Id
@@ -32663,6 +32972,12 @@ export type SchemaChangedEvent = {
    * Schema Epoch
    */
   schema_epoch: number | null;
+  /**
+   * Schema Name
+   *
+   * The schema of the changed object on `schema_editor` frames; null on `migration` frames, whose `affected_objects` carry a schema per object.
+   */
+  schema_name: string | null;
   /**
    * Source Action
    */
@@ -32719,6 +33034,9 @@ export type SchemaChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -32835,7 +33153,9 @@ export type SchemaRefusalDetail = {
     | "DIRECT_APPLY_NOT_ALLOWED"
     | "GRANTEE_ROLE_NOT_FOUND"
     | "BODY_PATH_MISMATCH"
-    | "OPTIONS_MOVED_TO_BODY";
+    | "OPTIONS_MOVED_TO_BODY"
+    | "PRIVILEGE_NOT_SUPPORTED"
+    | "EXTENSION_OWNED_OBJECT";
   /**
    * Message
    */
@@ -32843,7 +33163,7 @@ export type SchemaRefusalDetail = {
   /**
    * Status
    *
-   * Present, as `blocked`, on the two 409 refusals.
+   * Present, as `blocked`, on the 409 refusals.
    */
   status?: "blocked" | null;
 };
@@ -32853,7 +33173,7 @@ export type SchemaRefusalDetail = {
  *
  * The body of a `400` or `409` from a schema write route: the standard error envelope.
  *
- * `code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation
+ * `code` is the `detail.code` of the coded refusals above, or `HTTP_ERROR` for a validation
  * message, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
  * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
  * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
@@ -32868,6 +33188,8 @@ export type SchemaRefusalResponse = {
     | "GRANTEE_ROLE_NOT_FOUND"
     | "BODY_PATH_MISMATCH"
     | "OPTIONS_MOVED_TO_BODY"
+    | "PRIVILEGE_NOT_SUPPORTED"
+    | "EXTENSION_OWNED_OBJECT"
     | "HTTP_ERROR";
   detail?: SchemaRefusalDetail | null;
   /**
@@ -34881,7 +35203,7 @@ export type SqlPreviewResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   projected_stale_schema_decision?: ProjectedStaleSchemaDecision | null;
   projection_banner?: ProjectionBanner | null;
   /**
@@ -37320,6 +37642,9 @@ export type TableSchemaEpochChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -37695,6 +38020,48 @@ export type TrendPoint = {
    * T
    */
   t: string;
+};
+
+/**
+ * TriggerFunctionInfo
+ *
+ * A function that returns `trigger`, which a trigger can execute.
+ */
+export type TriggerFunctionInfo = {
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Language
+   */
+  language: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Schema
+   */
+  schema: string;
+};
+
+/**
+ * TriggerFunctionListResponse
+ */
+export type TriggerFunctionListResponse = {
+  /**
+   * Functions
+   */
+  functions: Array<TriggerFunctionInfo>;
+  /**
+   * Total
+   */
+  total: number;
 };
 
 /**
@@ -38628,6 +38995,75 @@ export type UserResponse = {
    * Workspace Slots Total
    */
   workspace_slots_total: number;
+};
+
+/**
+ * UserTypeInfo
+ *
+ * A user-defined type: an enum, a domain or a standalone composite type.
+ *
+ * Fields that do not apply to a kind are null: `values` is for enums, `base_type`,
+ * `not_null`, `default` and `checks` for domains, `attributes` for composites.
+ */
+export type UserTypeInfo = {
+  /**
+   * Attributes
+   */
+  attributes?: Array<CompositeAttributeInfo> | null;
+  /**
+   * Base Type
+   */
+  base_type?: string | null;
+  /**
+   * Checks
+   */
+  checks?: Array<DomainCheckInfo> | null;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Default
+   */
+  default?: string | null;
+  /**
+   * Kind
+   */
+  kind: "enum" | "domain" | "composite";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Not Null
+   */
+  not_null?: boolean | null;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Values
+   */
+  values?: Array<string> | null;
+};
+
+/**
+ * UserTypeListResponse
+ */
+export type UserTypeListResponse = {
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Types
+   */
+  types: Array<UserTypeInfo>;
 };
 
 /**
@@ -56182,7 +56618,7 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteData = {
 
 export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56196,7 +56632,7 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56236,7 +56672,7 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchData = {
 
 export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56250,7 +56686,7 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56290,7 +56726,7 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostData = {
 
 export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56304,7 +56740,7 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56399,7 +56835,7 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostData = 
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56413,7 +56849,7 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56453,7 +56889,7 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostData = {
 
 export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56467,7 +56903,7 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56511,7 +56947,7 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
 
 export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePutErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56525,7 +56961,7 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56569,7 +57005,7 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
 
 export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56583,7 +57019,7 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56624,7 +57060,7 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostData = {
 
 export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56638,7 +57074,7 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56678,7 +57114,7 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostData 
 
 export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56692,7 +57128,7 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -56736,7 +57172,7 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
 
 export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -56750,7 +57186,7 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57100,7 +57536,7 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostData = {
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57114,7 +57550,7 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57158,7 +57594,7 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteData = {
 
 export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57172,7 +57608,7 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57216,7 +57652,7 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchData =
 
 export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57230,7 +57666,7 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57274,7 +57710,7 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostData = {
 
 export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57288,7 +57724,7 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57438,7 +57874,7 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData = {
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57452,7 +57888,7 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57492,7 +57928,7 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostData = {
 
 export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57506,7 +57942,7 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57596,7 +58032,7 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostData = {
 
 export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57610,7 +58046,7 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57657,7 +58093,7 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteData = {
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57671,7 +58107,7 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57715,7 +58151,7 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchData = 
 
 export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -57729,7 +58165,7 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -57886,6 +58322,52 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses = {
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponse =
   GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses[keyof GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses];
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/roles";
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 List Roles Api V1 Schema  Connection Id  Roles Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetError =
+  ListRolesApiV1SchemaConnectionIdRolesGetErrors[keyof ListRolesApiV1SchemaConnectionIdRolesGetErrors];
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: RoleListResponse;
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetResponse =
+  ListRolesApiV1SchemaConnectionIdRolesGetResponses[keyof ListRolesApiV1SchemaConnectionIdRolesGetResponses];
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetData = {
   body?: never;
@@ -58061,7 +58543,7 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostData = {
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58075,7 +58557,7 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58119,7 +58601,7 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteData =
 
 export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58133,7 +58615,7 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58237,7 +58719,7 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchData =
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58251,7 +58733,7 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58393,7 +58875,7 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostData = {
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58411,7 +58893,7 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58458,7 +58940,7 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData = {
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58472,7 +58954,7 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58575,7 +59057,7 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58589,7 +59071,7 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58639,7 +59121,7 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
 export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutErrors =
   {
     /**
-     * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+     * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
      */
     400: SchemaRefusalResponse;
     /**
@@ -58653,7 +59135,7 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
     /**
-     * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+     * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
      */
     409: SchemaRefusalResponse;
     /**
@@ -58698,7 +59180,7 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutData 
 
 export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58712,7 +59194,7 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -58935,7 +59417,7 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostData =
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -58953,7 +59435,7 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59001,7 +59483,7 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
 
 export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDeleteErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59019,7 +59501,7 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59067,7 +59549,7 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
 
 export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59085,7 +59567,7 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59246,7 +59728,7 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchData = {
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59260,7 +59742,7 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59304,7 +59786,7 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostData =
 
 export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59322,7 +59804,7 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59366,7 +59848,7 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostData = {
 
 export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59384,7 +59866,7 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59428,7 +59910,7 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostData = {
 
 export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59446,7 +59928,7 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59490,7 +59972,7 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostData =
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors = {
   /**
-   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
   400: SchemaRefusalResponse;
   /**
@@ -59508,7 +59990,7 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    */
   404: unknown;
   /**
-   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
    */
   409: SchemaRefusalResponse;
   /**
@@ -59533,6 +60015,301 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostRespon
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses[keyof NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses];
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostData = {
+  body: CreateTriggerBody;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers";
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostError =
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors[keyof CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors];
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponse =
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses[keyof CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses];
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteData = {
+  /**
+   * Body
+   */
+  body?: DropTriggerBody | null;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+    /**
+     * Trigger Name
+     */
+    trigger_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}";
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteError =
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors[keyof DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors];
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponse =
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses[keyof DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses];
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchData = {
+  body: AlterTriggerBody;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+    /**
+     * Trigger Name
+     */
+    trigger_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}";
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchError =
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors[keyof AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors];
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponse =
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses[keyof AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses];
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     *
+     * Only this schema; all when omitted.
+     */
+    schema_name?: string | null;
+  };
+  url: "/api/v1/schema/{connection_id}/trigger-functions";
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 List Trigger Functions Api V1 Schema  Connection Id  Trigger Functions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetError =
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors[keyof ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors];
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: TriggerFunctionListResponse;
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponse =
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses[keyof ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses];
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+    /**
+     * Kind
+     *
+     * Only this kind of type; all three when omitted.
+     */
+    kind?: "enum" | "domain" | "composite" | null;
+  };
+  url: "/api/v1/schema/{connection_id}/types";
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetErrors = {
+  /**
+   * Authentication required
+   */
+  401: unknown;
+  /**
+   * Response 403 List Types Api V1 Schema  Connection Id  Types Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetError =
+  ListTypesApiV1SchemaConnectionIdTypesGetErrors[keyof ListTypesApiV1SchemaConnectionIdTypesGetErrors];
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: UserTypeListResponse;
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetResponse =
+  ListTypesApiV1SchemaConnectionIdTypesGetResponses[keyof ListTypesApiV1SchemaConnectionIdTypesGetResponses];
 
 export type ListAccessRequestsApiV1SupportAccessRequestsGetData = {
   body?: never;

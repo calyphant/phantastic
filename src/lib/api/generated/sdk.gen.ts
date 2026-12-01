@@ -74,6 +74,9 @@ import type {
   AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchData,
   AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors,
   AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchResponses,
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchData,
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors,
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses,
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData,
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors,
   ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostResponses,
@@ -257,6 +260,9 @@ import type {
   CreateTempUserApiV1AdminTempUsersPostData,
   CreateTempUserApiV1AdminTempUsersPostErrors,
   CreateTempUserApiV1AdminTempUsersPostResponses,
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostData,
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors,
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses,
   CreateUserApiKeyApiV1UsersMeApiKeysPostData,
   CreateUserApiKeyApiV1UsersMeApiKeysPostErrors,
   CreateUserApiKeyApiV1UsersMeApiKeysPostResponses,
@@ -380,6 +386,9 @@ import type {
   DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData,
   DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors,
   DropTableApiV1SchemaConnectionIdTablesTableNameDeleteResponses,
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteData,
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors,
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses,
   EmptyNotificationTrashApiV1NotificationsTrashDeleteData,
   EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors,
   EmptyNotificationTrashApiV1NotificationsTrashDeleteResponses,
@@ -795,6 +804,9 @@ import type {
   ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetData,
   ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetErrors,
   ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetResponses,
+  ListRolesApiV1SchemaConnectionIdRolesGetData,
+  ListRolesApiV1SchemaConnectionIdRolesGetErrors,
+  ListRolesApiV1SchemaConnectionIdRolesGetResponses,
   ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetData,
   ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors,
   ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetResponses,
@@ -828,6 +840,12 @@ import type {
   ListTempUsersApiV1AdminTempUsersGetData,
   ListTempUsersApiV1AdminTempUsersGetErrors,
   ListTempUsersApiV1AdminTempUsersGetResponses,
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetData,
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors,
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses,
+  ListTypesApiV1SchemaConnectionIdTypesGetData,
+  ListTypesApiV1SchemaConnectionIdTypesGetErrors,
+  ListTypesApiV1SchemaConnectionIdTypesGetResponses,
   ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetData,
   ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors,
   ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetResponses,
@@ -10099,6 +10117,28 @@ export const getProjectedSchemaApiV1SchemaConnectionIdProjectedGet = <
   });
 
 /**
+ * List Roles
+ *
+ * List the database roles a grant or a policy can name.
+ */
+export const listRolesApiV1SchemaConnectionIdRolesGet = <ThrowOnError extends boolean = false>(
+  options: Options<ListRolesApiV1SchemaConnectionIdRolesGetData, ThrowOnError>
+): RequestResult<
+  ListRolesApiV1SchemaConnectionIdRolesGetResponses,
+  ListRolesApiV1SchemaConnectionIdRolesGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListRolesApiV1SchemaConnectionIdRolesGetResponses,
+    ListRolesApiV1SchemaConnectionIdRolesGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/roles",
+    ...options,
+  });
+
+/**
  * Get Schema Epochs
  *
  * Get ... Schema-epochs
@@ -10861,6 +10901,145 @@ export const noForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePost = <
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Create Trigger
+ *
+ * Create a trigger that executes an existing trigger function.
+ */
+export const createTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPost = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostData,
+    ThrowOnError
+  >
+): RequestResult<
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses,
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses,
+    CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Drop Trigger
+ *
+ * Drop a trigger. Needs confirmation.
+ */
+export const dropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDelete = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteData,
+    ThrowOnError
+  >
+): RequestResult<
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses,
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses,
+    DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Alter Trigger
+ *
+ * Enable, disable or rename a trigger.
+ */
+export const alterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatch = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchData,
+    ThrowOnError
+  >
+): RequestResult<
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses,
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses,
+    AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List Trigger Functions
+ *
+ * List the functions returning `trigger` that a new trigger can execute.
+ */
+export const listTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGet = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetData, ThrowOnError>
+): RequestResult<
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses,
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses,
+    ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/trigger-functions",
+    ...options,
+  });
+
+/**
+ * List Types
+ *
+ * List the enums, domains and composite types of a schema.
+ */
+export const listTypesApiV1SchemaConnectionIdTypesGet = <ThrowOnError extends boolean = false>(
+  options: Options<ListTypesApiV1SchemaConnectionIdTypesGetData, ThrowOnError>
+): RequestResult<
+  ListTypesApiV1SchemaConnectionIdTypesGetResponses,
+  ListTypesApiV1SchemaConnectionIdTypesGetErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListTypesApiV1SchemaConnectionIdTypesGetResponses,
+    ListTypesApiV1SchemaConnectionIdTypesGetErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/schema/{connection_id}/types",
+    ...options,
   });
 
 /**

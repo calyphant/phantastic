@@ -53,6 +53,12 @@ export interface FlowOptions<Body extends object> {
    * only "Save for later" is offered).
    */
   policy: () => Policy | null | undefined;
+  /**
+   * The route changes a policy or row-level security. Required, so every caller decides: the
+   * registry always holds such a change at `security_sensitive` for review, and a caller that
+   * forgot would offer "Apply now" for a change the server then blocks (schema-editor.md).
+   */
+  securityChange: boolean;
   /** The schema moved on: refetch the object and its epoch. The flow previews again after. */
   onStale?: (currentEpoch: number | null) => Promise<void> | void;
   /** The change was applied, or registered as a migration to follow. */
@@ -95,12 +101,11 @@ export class SchemaChangeFlow<Body extends object> {
     const policy = this.#options.policy();
     if (policy === undefined) return null;
     const apply = this.#options.applyAccess();
-    return offeredModes(
-      state.preview,
-      policy,
-      state.requiredMode,
-      apply.allowed ? null : apply.blocker
-    );
+    return offeredModes(state.preview, policy, {
+      requiredMode: state.requiredMode,
+      applyBlocked: apply.allowed ? null : apply.blocker,
+      securityChange: this.#options.securityChange,
+    });
   }
 
   /** The confirmation the server asked for, while it waits for one. */

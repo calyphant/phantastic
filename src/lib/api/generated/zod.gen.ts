@@ -1397,6 +1397,21 @@ export const zAlterSequenceBody = z.object({
 });
 
 /**
+ * AlterTriggerBody
+ */
+export const zAlterTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  enable_state: z.enum(["origin", "disabled", "replica", "always"]).nullish(),
+  new_name: z.string().min(1).max(63).nullish(),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+});
+
+/**
  * ApplyPromotionRunRequest
  */
 export const zApplyPromotionRunRequest = z.object({
@@ -3007,6 +3022,14 @@ export const zColumnTypeChangeTarget = z.object({
 });
 
 /**
+ * CompositeAttributeInfo
+ */
+export const zCompositeAttributeInfo = z.object({
+  data_type: z.string(),
+  name: z.string(),
+});
+
+/**
  * ConfirmationChallengeWarning
  *
  * The one-time token to send back with ``confirmed=true``.
@@ -3684,7 +3707,7 @@ export const zCreateSequenceBody = z.object({
   confirm_token: z.string().nullish(),
   confirmed: z.boolean().optional().default(false),
   cycle: z.boolean().optional().default(false),
-  data_type: z.string().optional().default("bigint"),
+  data_type: z.enum(["smallint", "integer", "bigint"]).optional().default("bigint"),
   dry_run: z.boolean().optional().default(false),
   increment: z
     .union([
@@ -3724,6 +3747,26 @@ export const zCreateShareLinkRequest = z.object({
   expires_in_days: z.int().gte(1).lte(365).nullish(),
   label: z.string().max(120).optional().default("Share link"),
   max_uses: z.int().gte(1).lte(100000).nullish(),
+});
+
+/**
+ * CreateTriggerBody
+ */
+export const zCreateTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  events: z.array(z.enum(["INSERT", "UPDATE", "DELETE", "TRUNCATE"])).min(1),
+  function_name: z.string().min(1).max(63),
+  function_schema: z.string().optional().default("public"),
+  level: z.enum(["ROW", "STATEMENT"]).optional().default("ROW"),
+  name: z.string().min(1).max(63),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+  timing: z.enum(["BEFORE", "AFTER", "INSTEAD OF"]),
+  update_columns: z.array(z.string()).optional(),
 });
 
 /**
@@ -4004,6 +4047,14 @@ export const zCatalogUpsertAuditEntry = z.object({
 });
 
 /**
+ * DomainCheckInfo
+ */
+export const zDomainCheckInfo = z.object({
+  definition_sql: z.string(),
+  name: z.string(),
+});
+
+/**
  * DriftFinding
  *
  * One difference between the expected source base and the target. Keys a finding does not have are `null`.
@@ -4275,6 +4326,22 @@ export const zDropTableBody = z.object({
  */
 export const zDropTableTarget = z.object({
   backup: zCalyphTable,
+});
+
+/**
+ * DropTriggerBody
+ *
+ * Options of `DELETE .../triggers/{trigger_name}`, in a body so tokens stay out of URLs.
+ */
+export const zDropTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  cascade: z.boolean().optional().default(false),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
 });
 
 /**
@@ -5595,6 +5662,7 @@ export const zGrantPrivilegeBody = z.object({
     "TRUNCATE",
     "REFERENCES",
     "TRIGGER",
+    "MAINTAIN",
     "ALL",
   ]),
   save_as_migration: z.boolean().nullish(),
@@ -7308,6 +7376,9 @@ export const zMigrationProjectionItem = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -7544,16 +7615,6 @@ export const zNameChange = z.object({
 export const zNewOwnerDiff = z.object({
   new_owner_email: z.string(),
   new_owner_id: z.uuid(),
-});
-
-/**
- * NextActionView
- *
- * A suggested follow-up for a blocked, queued or review-needed result.
- */
-export const zNextActionView = z.object({
-  code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
-  label: z.string(),
 });
 
 /**
@@ -9561,6 +9622,9 @@ export const zProjectionSource = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -11456,6 +11520,9 @@ export const zConnectionCapabilitiesChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -11541,6 +11608,9 @@ export const zMigrationApplyStartedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -11626,6 +11696,9 @@ export const zPolicyMetadataRefreshRequiredEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -12266,6 +12339,7 @@ export const zRevokePrivilegeBody = z.object({
     "TRUNCATE",
     "REFERENCES",
     "TRIGGER",
+    "MAINTAIN",
     "ALL",
   ]),
   save_as_migration: z.boolean().nullish(),
@@ -12384,6 +12458,28 @@ export const zRlsInfo = z.object({
 export const zPolicyListResponse = z.object({
   policies: z.array(zPolicyInfoOutput),
   rls: zRlsInfo,
+  total: z.int(),
+});
+
+/**
+ * RoleInfo
+ *
+ * A database role a grant or policy can name.
+ */
+export const zRoleInfo = z.object({
+  bypasses_rls: z.boolean(),
+  can_login: z.boolean(),
+  is_current: z.boolean(),
+  is_data_api_role: z.boolean(),
+  is_superuser: z.boolean(),
+  name: z.string(),
+});
+
+/**
+ * RoleListResponse
+ */
+export const zRoleListResponse = z.object({
+  roles: z.array(zRoleInfo),
   total: z.int(),
 });
 
@@ -12854,6 +12950,34 @@ export const zSchemaChangeDryRun = z.object({
 });
 
 /**
+ * SchemaChangeNextActionView
+ *
+ * A suggested follow-up on a schema-change answer, from a closed list of codes.
+ */
+export const zSchemaChangeNextActionView = z.object({
+  code: z.enum([
+    "refresh_schema",
+    "confirm_change",
+    "retry_later",
+    "review_conflicts",
+    "resolve_conflicts",
+    "apply_predecessors",
+    "apply_parent",
+    "wait_for_apply",
+    "install_extensions",
+    "request_editor_access",
+    "check_connection",
+    "fix_request",
+    "review_blocker",
+    "request_review",
+    "monitor_apply_status",
+    "fix_and_retry",
+    "preview_sql",
+  ]),
+  label: z.string(),
+});
+
+/**
  * SchemaChangeResponseStatus
  *
  * Frontend-facing schema-change response statuses.
@@ -13035,6 +13159,9 @@ export const zSchemaChangedEvent = z.object({
       "rls_disabled",
       "rls_forced",
       "rls_no_force",
+      "trigger_created",
+      "trigger_altered",
+      "trigger_dropped",
     ])
     .nullable(),
   connection_id: z.uuid(),
@@ -13054,6 +13181,7 @@ export const zSchemaChangedEvent = z.object({
   refresh_targets: zRefreshTargets.nullable(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]).nullable(),
   schema_epoch: z.int().gte(0).nullable(),
+  schema_name: z.string().max(255).nullable(),
   source_action: z
     .enum([
       "add_column",
@@ -13108,6 +13236,9 @@ export const zSchemaChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -13160,6 +13291,8 @@ export const zSchemaRefusalDetail = z.object({
     "GRANTEE_ROLE_NOT_FOUND",
     "BODY_PATH_MISMATCH",
     "OPTIONS_MOVED_TO_BODY",
+    "PRIVILEGE_NOT_SUPPORTED",
+    "EXTENSION_OWNED_OBJECT",
   ]),
   message: z.string(),
   status: z.literal("blocked").nullish(),
@@ -13170,7 +13303,7 @@ export const zSchemaRefusalDetail = z.object({
  *
  * The body of a `400` or `409` from a schema write route: the standard error envelope.
  *
- * `code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation
+ * `code` is the `detail.code` of the coded refusals above, or `HTTP_ERROR` for a validation
  * message, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
  * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
  * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
@@ -13182,6 +13315,8 @@ export const zSchemaRefusalResponse = z.object({
     "GRANTEE_ROLE_NOT_FOUND",
     "BODY_PATH_MISMATCH",
     "OPTIONS_MOVED_TO_BODY",
+    "PRIVILEGE_NOT_SUPPORTED",
+    "EXTENSION_OWNED_OBJECT",
     "HTTP_ERROR",
   ]),
   detail: zSchemaRefusalDetail.nullish(),
@@ -15351,6 +15486,9 @@ export const zTableSchemaEpochChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -15547,6 +15685,27 @@ export const zHistoryResponse = z.object({
   snapshots: z.array(zSnapshotSummary),
   trend: z.array(zTrendPoint),
   truncated: z.boolean().optional().default(false),
+});
+
+/**
+ * TriggerFunctionInfo
+ *
+ * A function that returns `trigger`, which a trigger can execute.
+ */
+export const zTriggerFunctionInfo = z.object({
+  comment: z.string().nullish(),
+  language: z.string(),
+  name: z.string(),
+  owning_extension: z.string().nullish(),
+  schema: z.string(),
+});
+
+/**
+ * TriggerFunctionListResponse
+ */
+export const zTriggerFunctionListResponse = z.object({
+  functions: z.array(zTriggerFunctionInfo),
+  total: z.int(),
 });
 
 /**
@@ -16670,6 +16829,9 @@ export const zPendingSchemaChange = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -16967,7 +17129,7 @@ export const zSchemaChangeApplyResponse = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional(),
+  next_actions: z.array(zSchemaChangeNextActionView).optional(),
   object_schema_epochs: z.array(zObjectSchemaEpochView).optional(),
   parent_id: z.uuid().nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -17125,7 +17287,7 @@ export const zSchemaChangeResult = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional(),
+  next_actions: z.array(zSchemaChangeNextActionView).optional(),
   object_schema_epochs: z.array(zObjectSchemaEpochView).optional(),
   parent_id: z.uuid().nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -17338,7 +17500,7 @@ export const zSqlPreviewResponse = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional().default([]),
+  next_actions: z.array(zSchemaChangeNextActionView).optional().default([]),
   projected_stale_schema_decision: zProjectedStaleSchemaDecision.nullish(),
   projection_banner: zProjectionBanner.nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -17719,6 +17881,36 @@ export const zUserResponse = z.object({
   onboarding_completed_at: z.string().nullable(),
   onboarding_started_at: z.string().nullable(),
   workspace_slots_total: z.int(),
+});
+
+/**
+ * UserTypeInfo
+ *
+ * A user-defined type: an enum, a domain or a standalone composite type.
+ *
+ * Fields that do not apply to a kind are null: `values` is for enums, `base_type`,
+ * `not_null`, `default` and `checks` for domains, `attributes` for composites.
+ */
+export const zUserTypeInfo = z.object({
+  attributes: z.array(zCompositeAttributeInfo).nullish(),
+  base_type: z.string().nullish(),
+  checks: z.array(zDomainCheckInfo).nullish(),
+  comment: z.string().nullish(),
+  default: z.string().nullish(),
+  kind: z.enum(["enum", "domain", "composite"]),
+  name: z.string(),
+  not_null: z.boolean().nullish(),
+  owning_extension: z.string().nullish(),
+  schema: z.string(),
+  values: z.array(z.string()).nullish(),
+});
+
+/**
+ * UserTypeListResponse
+ */
+export const zUserTypeListResponse = z.object({
+  total: z.int(),
+  types: z.array(zUserTypeInfo),
 });
 
 /**
@@ -18207,6 +18399,9 @@ export const zMigrationResponse = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullish(),
   source_domain: z.string().nullish(),
@@ -23100,6 +23295,15 @@ export const zGetProjectedSchemaApiV1SchemaConnectionIdProjectedGetQuery = z.obj
 export const zGetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponse =
   zProjectedSchemaResponse;
 
+export const zListRolesApiV1SchemaConnectionIdRolesGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListRolesApiV1SchemaConnectionIdRolesGetResponse = zRoleListResponse;
+
 export const zGetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetPath = z.object({
   connection_id: z.uuid(),
 });
@@ -23502,6 +23706,83 @@ export const zNoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostPath
  */
 export const zNoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   zSqlPreviewResponse;
+
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostBody =
+  zCreateTriggerBody;
+
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostPath = z.object({
+  connection_id: z.uuid(),
+  table_name: z.string(),
+});
+
+/**
+ * Successful Response
+ */
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponse =
+  zSqlPreviewResponse;
+
+/**
+ * Body
+ */
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteBody =
+  zDropTriggerBody.nullable();
+
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeletePath =
+  z.object({
+    connection_id: z.uuid(),
+    table_name: z.string(),
+    trigger_name: z.string(),
+  });
+
+/**
+ * Successful Response
+ */
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponse =
+  zSqlPreviewResponse;
+
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchBody =
+  zAlterTriggerBody;
+
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchPath =
+  z.object({
+    connection_id: z.uuid(),
+    table_name: z.string(),
+    trigger_name: z.string(),
+  });
+
+/**
+ * Successful Response
+ */
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponse =
+  zSqlPreviewResponse;
+
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetQuery = z.object({
+  schema_name: z.string().min(1).max(63).nullish(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponse =
+  zTriggerFunctionListResponse;
+
+export const zListTypesApiV1SchemaConnectionIdTypesGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+export const zListTypesApiV1SchemaConnectionIdTypesGetQuery = z.object({
+  schema_name: z.string().min(1).max(63).optional().default("public"),
+  kind: z.enum(["enum", "domain", "composite"]).nullish(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListTypesApiV1SchemaConnectionIdTypesGetResponse = zUserTypeListResponse;
 
 export const zListAccessRequestsApiV1SupportAccessRequestsGetQuery = z.object({
   workspace_id: z.uuid().nullish(),

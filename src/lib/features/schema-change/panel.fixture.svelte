@@ -25,6 +25,7 @@
     access: () => access,
     applyAccess: () => applyAccess ?? { allowed: true },
     policy: () => policy,
+    securityChange: false,
   });
 </script>
 
