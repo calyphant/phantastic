@@ -48,12 +48,6 @@ Nothing is open.
 
 33. **The Archive and Pinned tabs, `X-Total-Count`/`X-Has-More`, and a retry key on workspace create** (asked as 32 to 35 in Phase 1): `GET /notifications` takes `deleted` (`exclude`, `include`, `only`), `pinned`, `sort` (`created_at`, `deleted_at`), `direction` and `pinned_first`, and the paging headers count with those filters. `include_deleted=true` meant `deleted=include`, live and archived rows together. `openapi.json` declares the paging headers, though the generator still types bodies only. `POST /teams/workspaces` takes an optional `Idempotency-Key`: the same key and name within 24 hours returns the first workspace, the same key with another name is `409 IDEMPOTENCY_KEY_REUSED`. Applied in phase-1.md (D8, tasks 24, 27, 44). ([account.md](./account.md), [workspace.md](./workspace.md))
 
-## Open
-
-31. **SSE event schemas**: the stream events of `POST /query/{id}/stream`, the table stream and export, and the AI streams (`meta`, `chunk`, `done`, `error` and their fields) are described only in prose. Publishing them as schemas, like the socket frames, would let the console generate and parse them instead of narrowing `unknown` by hand in each area. Until then, the SSE reader yields `data: unknown`. ([foundations.md](./foundations.md) F6)
-32. **A blocked host on the connection test** (raised in the PR #52 review): an invalid or SSRF-blocked host on `POST /connections/test` and `POST /connections` escapes as an uncoded `500` (`connections.md`, "No 500-class code"), and `openapi.json` declares no `500` on either route. `CONNECTION_URL_REJECTED` is already in the code enum: sending it as a `400` there would let the console stop reading an uncoded `500` from the routes that run the test as the user's host. Until then the console maps the uncoded `500` to the URL field on those five routes only and reports a `500` anywhere else. ([connections.md](./connections.md))
-33. **The re-onboard `409`** (raised in the PR #52 review): `connections.md` says `POST /{connection_id}/baseline/reonboard` answers `409` with the connection when the fresh baseline fails, but `openapi.json` declares 200, 400, 401, 403, 404, 422 and 429 for it. The console never reads that body; it fetches the connection again and shows `baseline_state.last_error`. Please declare the `409` and its body. ([connections.md](./connections.md))
-
 ## Answered on 2026-11-23 (b7811a9)
 
 34. **API key scope** (asked in Phase 2): `scope` is a ceiling. Any member may create any scope; each use acts as the lower of the scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". `users.md` documents it under "API key scope". Applied in phase-2.md D3 and [workspace.md](./workspace.md).
@@ -117,7 +111,16 @@ Raised by Phase 5 and answered by the contract sync of bd61585, which also added
 72. **The `COLUMN_TYPES` path** (Phase 5): schema-editor.md now names `src/lib/domain/schema/column-types.ts`.
 73. **The table export `kind`** (Phase 5): `table`, `view` or `materialized_view`; a view now exports its definition instead of `CREATE TABLE`. Applied in D24.
 
+## Answered on 2026-12-01 (c79dc60)
+
+The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc60.md).
+
+31. **SSE event schemas**: `QueryStreamEvent`, `TableStreamEvent` and `AiStreamEvent` are published, each referenced from its route's `text/event-stream` `x-sse-item-schema`, and table stream events now carry `type`. `readSse(response, stream)` checks every event against its union. Applied in [foundations.md](./foundations.md) F6 and [query-and-ai.md](./query-and-ai.md).
+32. **A blocked host on the connection test**: `POST /test` answers `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` answers `422 CONNECTION_TEST_FAILED`. The console reads the codes and reports every `500`. Applied in [phase-3.md](./phase-3.md) D18.
+33. **The re-onboard `409`**: declared, with `ConnectionResponse` as its body. The console reads it. Applied in phase-3.md D9.
+
 ## Open (raised 2026-12-01, after bd61585)
 
 74. **The `413` on `diff-against-calyph`** (Phase 5): schema-intelligence.md documents a `413` past 64 MiB, but `openapi.json` declares only `202`, `400`, `401`, `403`, `422` and `429` for the route. Please declare it, with its `{"detail": ...}` body. Until then the console handles it from the doc. ([phase-5.md](./phase-5.md) D28)
 75. **`404` on the new schema routes** (Phase 5): schema-editor.md documents `404` (connection not found) for `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes, but `openapi.json` declares none, as for most schema routes (9 of 73 declare one). Please declare it where the doc does. Until then the error adapter reads it by status.
+76. **"No 500-class code" in connections.md is stale** (raised after c79dc60): the section still says a `ValueError` from the SSRF check escapes `test_connection` as an uncoded `500` on `/test`, `POST /`, `refresh`, `ssl-mode` and `ca-bundle` (and the 2026-11-2x notes repeat it), while the 2026-12-01 changelog says `/test` and `POST /` now answer with codes. Please confirm that `refresh`, `ssl-mode` and `ca-bundle` also answer a blocked or unresolvable host with a coded failure (and which), and correct the section. Until then the console reports any `500` on them as a server failure. ([phase-3.md](./phase-3.md) D18)

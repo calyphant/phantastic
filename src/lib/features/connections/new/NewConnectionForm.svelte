@@ -158,7 +158,7 @@
       formError = connectionErrorText(error, operation);
       return;
     }
-    if (isBlockedHost(error, operation)) {
+    if (isBlockedHost(error)) {
       urlError = m.conn_error_url_rejected();
       return;
     }
@@ -223,6 +223,10 @@
       });
       pem = sent.pem;
       tested = { ...sent, result: answer };
+      // A host that did not resolve, or resolves to an address Calyphant never opens, is the
+      // URL's fault: say so on the field as well as in the result (D18).
+      if (answer.error_code === "UNRESOLVABLE_HOST") urlError = m.conn_url_unresolvable();
+      else if (answer.error_code === "BLOCKED_HOST") urlError = m.conn_url_blocked();
     } catch (error) {
       place(error, "test");
     }

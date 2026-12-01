@@ -109,8 +109,8 @@ One adapter, `src/lib/features/errors`, turns an `ApiError` into what the user s
 `src/lib/api/sse.ts` reads `text/event-stream` from a `fetch` through the proxy (query "Run all rows", AI chat).
 
 - The wire format is in `sse-pubsub-websocket.md`, SSE Shared Conventions: each event is a `data:` line holding a JSON object with a `type` (`chunk`, `done`, `error`, and per-endpoint types such as `meta`), and lines starting with `:` are comments (the heartbeat, and the 4 KB padding on the first event) that are skipped.
-- It yields `{ type, data }`. `openapi.json` does not publish the stream event schemas, so the reader leaves `data` as `unknown`, and each stream's own area narrows it when that area is built. This is recorded in [backend-questions.md](./backend-questions.md).
-- A `type: "error"` event after HTTP 200 is a failure, not a success. A stream that ends without `done` or `error` is torn.
+- `readSse(response, stream)` names the stream (`query`, `table`, `ai`) and checks every event against that stream's published union (`QueryStreamEvent`, `TableStreamEvent`, `AiStreamEvent`, c79dc60, backend question 31), so callers get typed events. An event of an unknown `type` is skipped (a newer server); a known one that does not match is `STREAM_MALFORMED`. `done` is yielded last, so the table stream's `truncated` reaches the caller.
+- A `type: "error"` event after HTTP 200 is a failure, not a success: it is thrown as `STREAM_ERROR` with the server's message. A stream that ends without `done` or `error` is torn.
 - Takes an `AbortSignal`; aborting closes the reader and the stream (C15). Callers abort on page leave and tab close.
 - No automatic reconnect: a broken stream is shown as broken with Retry.
 

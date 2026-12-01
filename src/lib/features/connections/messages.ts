@@ -76,10 +76,9 @@ export const isReported = (error: unknown): boolean => {
 };
 
 /**
- * The connection calls the console makes. The ones in `TESTS_HOST` run `test_connection`, whose
- * pre-connect URL parse and SSRF check are the only source of an uncoded `500` the domain doc
- * names (`connections.md`, "No 500-class code"). Everywhere else an uncoded `500` is a server
- * failure, never the user's host.
+ * The connection calls the console makes, named in reports. A host that does not resolve or is
+ * blocked is a test result (`UNRESOLVABLE_HOST`, `BLOCKED_HOST`), never an HTTP failure, so any
+ * `500` is a server failure (c79dc60).
  */
 export type ConnectionOperation =
   | "test"
@@ -94,39 +93,27 @@ export type ConnectionOperation =
   | "retry-baseline"
   | "ping";
 
-const TESTS_HOST: ReadonlySet<ConnectionOperation> = new Set([
-  "test",
-  "create",
-  "refresh",
-  "switch-ssl-mode",
-  "upload-ca-bundle",
-]);
-
-const isUncoded500 = (error: unknown): boolean =>
-  isApiError(error) && error.status === 500 && connectionCode(error) === null;
-
 /**
- * An invalid or SSRF-blocked host (D18): `CONNECTION_URL_REJECTED`, or the uncoded `500` of a
- * call that runs the connection test. It is about the URL, so the form shows it on the URL field.
+ * A host the server refuses to open (D18): `CONNECTION_URL_REJECTED`, which the routes of other
+ * domains answer when a stored URL fails the SSRF check. It is about the URL, so a form shows it on
+ * the URL field.
  */
-export const isBlockedHost = (error: unknown, operation: ConnectionOperation): boolean =>
-  isApiError(error) &&
-  (error.code === "CONNECTION_URL_REJECTED" || (TESTS_HOST.has(operation) && isUncoded500(error)));
+export const isBlockedHost = (error: unknown): boolean =>
+  isApiError(error) && error.code === "CONNECTION_URL_REJECTED";
 
 /**
  * Whether a failure is one support must hear about: a code that means a bug or a broken record,
- * or a 5xx that is not the blocked host (C47).
+ * or any 5xx (C47).
  */
-export const isReportable = (error: unknown, operation: ConnectionOperation): boolean =>
-  isReported(error) ||
-  (isApiError(error) && error.status >= 500 && !isBlockedHost(error, operation));
+export const isReportable = (error: unknown): boolean =>
+  isReported(error) || (isApiError(error) && error.status >= 500);
 
 /**
  * Send a reportable failure to error reporting, once, from the catch that handled it. Returns
  * whether it was sent, so a screen says "noted for support" only when it was.
  */
 export function reportConnectionError(error: unknown, operation: ConnectionOperation): boolean {
-  if (!isReportable(error, operation)) return false;
+  if (!isReportable(error)) return false;
   reportSwallowed(error, { area: "connections", action: operation });
   return true;
 }
@@ -141,7 +128,7 @@ export function connectionErrorText(
   options: PresentOptions = { operation: "mutation" }
 ): string {
   const code = connectionCode(error);
-  if (isBlockedHost(error, operation)) return m.conn_error_url_rejected();
+  if (isBlockedHost(error)) return m.conn_error_url_rejected();
   if (code) {
     const message = CODES[code]();
     const reason = connectionReason(error);

@@ -353,6 +353,23 @@ export function auditFor(workspaceId: string, connectionId: string): AuditEntry[
         sql_preview: "update orders set status = 'shipped' where id = $1",
         sql_sha256: "ab".repeat(32),
         statement_class: "write",
+        attempt_id: "77777777-7777-4777-8777-777777777701",
+      },
+    },
+    {
+      ...base,
+      action: "query.outcome",
+      actor_id: people.cleo.id,
+      resource_type: "connection",
+      resource_id: connectionId,
+      diff: {},
+      meta: {
+        attempt_id: "77777777-7777-4777-8777-777777777701",
+        outcome: "ok",
+        error_code: null,
+        statement_classes: ["write"],
+        migration_id: null,
+        migration_status: null,
       },
     },
     {

@@ -1,55 +1,83 @@
+import type * as z from "zod";
 import { ApiError, toApiError } from "./errors";
+import { zAiStreamEvent, zQueryStreamEvent, zTableStreamEvent } from "./generated/zod.gen";
 
 /** A stream ended without `done` or `error`: the connection dropped mid-way. */
 export const STREAM_TORN = "stream_torn";
-/** A `data:` field that is not a JSON object with a string `type`. */
+/** A `data:` field that is not JSON, or a known event that does not match its schema. */
 export const STREAM_MALFORMED = "stream_malformed";
+/** An `error` event after the 200. The events carry no code; the message is the server's. */
+export const STREAM_ERROR = "stream_error";
 
 /**
- * One event. `data` is the whole parsed object, `type` included. `openapi.json` does not publish
- * the stream event schemas (backend question 31), so each area narrows `data` itself.
+ * The event union of each stream, as `openapi.json` publishes it (`x-sse-item-schema`,
+ * sse-pubsub-websocket.md "Event Schemas"). Nothing here is hand-written (C2).
  */
-export interface SseMessage {
-  type: string;
-  data: unknown;
-}
+const STREAMS = {
+  query: zQueryStreamEvent,
+  table: zTableStreamEvent,
+  ai: zAiStreamEvent,
+} as const;
+
+export type SseStream = keyof typeof STREAMS;
+/** Every event a stream can send. */
+export type SseEvent<S extends SseStream> = z.infer<(typeof STREAMS)[S]>;
+/** What the reader yields: every event but `error`, which it throws. `done` comes last. */
+export type SseMessage<S extends SseStream> = Exclude<SseEvent<S>, { type: "error" }>;
+
+/** The `type`s each union knows; an event of any other type is from a newer server, and skipped. */
+const KNOWN: { [S in SseStream]: ReadonlySet<string> } = {
+  query: new Set(zQueryStreamEvent.options.map((option) => option.shape.type.value)),
+  table: new Set(zTableStreamEvent.options.map((option) => option.shape.type.value)),
+  ai: new Set(zAiStreamEvent.options.map((option) => option.shape.type.value)),
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const malformed = () =>
+  new ApiError({ status: 200, code: STREAM_MALFORMED, message: "Malformed stream event" });
 
 function abortError(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The stream was aborted.", "AbortError");
 }
 
-function parseEvent(text: string): SseMessage {
+/** One `data:` field: `null` for an event of a type this stream does not know. */
+function parseEvent<S extends SseStream>(stream: S, text: string): SseEvent<S> | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    parsed = undefined;
+    throw malformed();
   }
-  if (!isRecord(parsed) || typeof parsed.type !== "string") {
-    throw new ApiError({ status: 200, code: STREAM_MALFORMED, message: "Malformed stream event" });
-  }
-  return { type: parsed.type, data: parsed };
+  if (!isRecord(parsed) || typeof parsed.type !== "string") throw malformed();
+  if (!KNOWN[stream].has(parsed.type)) return null;
+  const result = STREAMS[stream].safeParse(parsed);
+  if (!result.success) throw malformed();
+  return result.data as SseEvent<S>;
 }
 
 /**
  * The events of a `text/event-stream` response, as `sse-pubsub-websocket.md` (SSE Shared
- * Conventions) writes them. Comment lines (the heartbeat, the 4 KB padding) are skipped.
+ * Conventions) writes them, each checked against the stream's published union. Comment lines
+ * (the heartbeat, the 4 KB padding) are skipped.
  *
- * - `done` ends the iteration.
- * - `error` after the 200 is thrown as an `ApiError` (status 200, the event's `code`).
+ * - `done` is yielded last and ends the iteration, so a caller can read its fields (the table
+ *   stream's `truncated`).
+ * - `error` after the 200 is thrown as an `ApiError` (status 200, `STREAM_ERROR`, the server's
+ *   message, and the event as `detail`).
+ * - An event of an unknown `type` is skipped; a known one that does not match is `STREAM_MALFORMED`.
  * - A stream that ends without either is thrown as `STREAM_TORN` (status 0), never as a quiet
  *   finish.
  * - Aborting `signal` cancels the reader at once, even mid-read, and throws the abort (C15).
  *
  * It never reconnects: a broken stream is shown as broken, with Retry.
  */
-export async function* readSse(
+export async function* readSse<S extends SseStream>(
   response: Response,
+  stream: S,
   signal?: AbortSignal
-): AsyncGenerator<SseMessage, void, undefined> {
+): AsyncGenerator<SseMessage<S>, void, undefined> {
   if (!response.ok) {
     throw toApiError(await response.json().catch(() => null), response);
   }
@@ -79,19 +107,19 @@ export async function* readSse(
         if (line === "") {
           // A blank line dispatches the event (multi-line `data:` fields are joined by "\n").
           if (data.length === 0) continue;
-          const event = parseEvent(data.join("\n"));
+          const event = parseEvent(stream, data.join("\n"));
           data = [];
-          if (event.type === "done") return;
+          if (event === null) continue;
           if (event.type === "error") {
-            const body = event.data as Record<string, unknown>;
             throw new ApiError({
               status: 200,
-              code: typeof body.code === "string" ? body.code : "stream_error",
-              message: typeof body.error === "string" ? body.error : undefined,
-              detail: body,
+              code: STREAM_ERROR,
+              message: "error" in event ? event.error : undefined,
+              detail: event,
             });
           }
-          yield event;
+          yield event as SseMessage<S>;
+          if (event.type === "done") return;
           continue;
         }
         if (line.startsWith(":")) continue;

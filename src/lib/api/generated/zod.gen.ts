@@ -1043,6 +1043,50 @@ export const zAiStatusResponse = z.object({
 });
 
 /**
+ * AiStreamChunkEvent
+ *
+ * A piece of the reply. Concatenate `text` in order.
+ */
+export const zAiStreamChunkEvent = z.object({
+  text: z.string(),
+  type: z.literal("chunk"),
+});
+
+/**
+ * AiStreamDoneEvent
+ *
+ * The reply is complete.
+ */
+export const zAiStreamDoneEvent = z.object({
+  type: z.literal("done"),
+});
+
+/**
+ * AiStreamErrorEvent
+ *
+ * The request failed after the stream opened; nothing follows.
+ *
+ * `status` is the HTTP status the failure would have had before the stream opened
+ * (404, 409, 413, 422, 429, 502, 503), when there is one.
+ */
+export const zAiStreamErrorEvent = z.object({
+  error: z.string(),
+  status: z.int().nullish(),
+  type: z.literal("error"),
+});
+
+/**
+ * AiStreamEvent
+ *
+ * A `data:` line of every AI stream. Discriminated on `type`.
+ */
+export const zAiStreamEvent = z.discriminatedUnion("type", [
+  zAiStreamChunkEvent,
+  zAiStreamDoneEvent,
+  zAiStreamErrorEvent,
+]);
+
+/**
  * ApiKeyCreatedResponse
  */
 export const zApiKeyCreatedResponse = z.object({
@@ -3049,10 +3093,12 @@ export const zConfirmationDetail = z.object({
   code: z.enum(["CONFIRMATION_REQUIRED", "CONFIRMATION_INVALID"]),
   confirm_token: z.string(),
   expires_in_seconds: z.int(),
+  governed_by: z.enum(["query", "migration"]),
   message: z.string(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   risk_reasons: z.array(z.string()),
   statement_class: z.enum(["write", "ddl", "unknown"]),
+  statement_indexes: z.array(z.int()),
 });
 
 /**
@@ -4601,6 +4647,8 @@ export const zEventChainVerification = z.object({
  * ExecuteRequest
  */
 export const zExecuteRequest = z.object({
+  apply_mode: zApplyMode.optional().default("now"),
+  base_schema_epoch: z.int().gte(0).nullish(),
   confirm_token: z.string().max(128).nullish(),
   requested_limit: z.int().gte(1).lte(50000).optional().default(100),
   sql: z.string().min(1).max(100000),
@@ -4796,6 +4844,7 @@ export const zExportUserAuditLog = z.object({
       "table_row.update",
       "table_row.delete",
       "query.execute",
+      "query.outcome",
       "connection.create",
       "connection.delete",
       "migration.applied",
@@ -4894,6 +4943,7 @@ export const zExportWorkspaceAuditLog = z.object({
       "table_row.update",
       "table_row.delete",
       "query.execute",
+      "query.outcome",
       "connection.create",
       "connection.delete",
       "migration.applied",
@@ -6449,21 +6499,6 @@ export const zErrorEnvelope = z.object({
 });
 
 /**
- * ExecuteResponse
- *
- * A failed statement is a 200 with `error` set; the other fields are then empty.
- */
-export const zExecuteResponse = z.object({
-  columns: z.array(z.string()),
-  duration_ms: z.int(),
-  error: z.string().nullish(),
-  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
-  row_count: z.int(),
-  rows: z.array(z.record(z.string(), zJsonValue)),
-  truncated: z.boolean(),
-});
-
-/**
  * ExplainResponse
  */
 export const zExplainResponse = z.object({
@@ -6880,6 +6915,7 @@ export const zMigrationAppliedMeta = z.object({
     "promotion",
     "baseline",
     "rewind",
+    "query_editor",
   ]),
   label: z.string(),
   version: z.string(),
@@ -7357,6 +7393,7 @@ export const zMigrationProjectionItem = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -9603,6 +9640,7 @@ export const zProjectionSource = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -10868,6 +10906,7 @@ export const zQueryConflictResponse = z.object({
  * QueryExecuteMeta
  */
 export const zQueryExecuteMeta = z.object({
+  attempt_id: z.uuid().nullable(),
   auth_method: z.enum(["access_token", "api_key", "share_link"]).nullable(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   sql_preview: z.string(),
@@ -10909,6 +10948,91 @@ export const zQueryHistoryItem = z.object({
  */
 export const zQueryHistoryResponse = z.object({
   history: z.array(zQueryHistoryItem),
+});
+
+/**
+ * QueryOutcomeMeta
+ *
+ * What a non-read query-editor submission did, appended after the attempt row.
+ */
+export const zQueryOutcomeMeta = z.object({
+  attempt_id: z.uuid(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullable(),
+  migration_id: z.uuid().nullable(),
+  migration_status: z
+    .enum([
+      "applied",
+      "pending",
+      "queued",
+      "blocked",
+      "needs-review",
+      "failed",
+      "applying",
+      "refresh-needed",
+    ])
+    .nullable(),
+  outcome: z.enum(["ok", "error", "rolled_back", "registered", "refused"]),
+  statement_classes: z.array(
+    z.enum(["read", "write", "schema", "opaque", "maintenance", "session", "transaction_control"])
+  ),
+});
+
+/**
+ * QueryOutcomeAuditEntry
+ */
+export const zQueryOutcomeAuditEntry = z.object({
+  action: z.literal("query.outcome"),
+  actor_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+  diff: zNoPayload,
+  id: z.uuid(),
+  ip_address: z.string().nullable(),
+  meta: zQueryOutcomeMeta,
+  resource_id: z.string().nullable(),
+  resource_type: z.literal("connection"),
+  workspace_id: z.uuid().nullable(),
+});
+
+/**
+ * QueryRefusalDetail
+ *
+ * `detail` of a `400`: SQL the editor will not run, refused before any confirmation.
+ */
+export const zQueryRefusalDetail = z.object({
+  code: z.enum([
+    "UNPARSEABLE_SQL",
+    "MULTI_STATEMENT_NOT_SUPPORTED",
+    "BATCH_STATEMENT_NOT_ALLOWED",
+    "BATCH_TOO_LARGE",
+    "SESSION_STATEMENT_NOT_SUPPORTED",
+    "TRANSACTION_CONTROL_NOT_SUPPORTED",
+    "SCHEMA_CHANGE_NOT_EXPLAINABLE",
+    "STREAM_READ_ONLY",
+  ]),
+  message: z.string(),
+  statement_count: z.int().nullish(),
+  statement_index: z.int().nullish(),
+});
+
+/**
+ * QueryRefusalResponse
+ *
+ * Error envelope of a `400` refusal.
+ */
+export const zQueryRefusalResponse = z.object({
+  code: z.enum([
+    "UNPARSEABLE_SQL",
+    "MULTI_STATEMENT_NOT_SUPPORTED",
+    "BATCH_STATEMENT_NOT_ALLOWED",
+    "BATCH_TOO_LARGE",
+    "SESSION_STATEMENT_NOT_SUPPORTED",
+    "TRANSACTION_CONTROL_NOT_SUPPORTED",
+    "SCHEMA_CHANGE_NOT_EXPLAINABLE",
+    "STREAM_READ_ONLY",
+  ]),
+  detail: zQueryRefusalDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -10980,6 +11104,62 @@ export const zAiOptimizeResponse = z.object({
   model_used: z.string().nullish(),
   suggestions: zAiOptimizeSuggestions,
 });
+
+/**
+ * QueryStreamChunkEvent
+ *
+ * One page of rows. `chunk` counts from 0; `columns` repeats on every page.
+ */
+export const zQueryStreamChunkEvent = z.object({
+  chunk: z.int(),
+  columns: z.array(z.string()),
+  count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  type: z.literal("chunk"),
+});
+
+/**
+ * QueryStreamDoneEvent
+ *
+ * Last event: the stream is complete (after rows, or after an error).
+ */
+export const zQueryStreamDoneEvent = z.object({
+  type: z.literal("done"),
+});
+
+/**
+ * QueryStreamErrorEvent
+ *
+ * The query failed after the stream opened.
+ *
+ * A database error is followed by `done`; a server fault ends the stream without one.
+ */
+export const zQueryStreamErrorEvent = z.object({
+  error: z.string(),
+  type: z.literal("error"),
+});
+
+/**
+ * QueryStreamMetaEvent
+ *
+ * First event. `pid` is the Postgres backend running the query, for POST /cancel.
+ */
+export const zQueryStreamMetaEvent = z.object({
+  pid: z.int(),
+  type: z.literal("meta"),
+});
+
+/**
+ * QueryStreamEvent
+ *
+ * A `data:` line of the query stream. Discriminated on `type`.
+ */
+export const zQueryStreamEvent = z.discriminatedUnion("type", [
+  zQueryStreamMetaEvent,
+  zQueryStreamChunkEvent,
+  zQueryStreamErrorEvent,
+  zQueryStreamDoneEvent,
+]);
 
 /**
  * RateLimitOverrideRemovedDiff
@@ -11501,6 +11681,7 @@ export const zConnectionCapabilitiesChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -11589,6 +11770,7 @@ export const zMigrationApplyStartedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -11677,6 +11859,7 @@ export const zPolicyMetadataRefreshRequiredEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -13217,6 +13400,7 @@ export const zSchemaChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -14567,6 +14751,23 @@ export const zStaleRowResponse = z.object({
 });
 
 /**
+ * StatementResult
+ *
+ * One statement of a batch. Rows are only kept when the batch committed.
+ */
+export const zStatementResult = z.object({
+  columns: z.array(z.string()),
+  duration_ms: z.int(),
+  error: z.string().nullish(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
+  index: z.int(),
+  row_count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  status: z.enum(["ok", "error", "skipped"]),
+  truncated: z.boolean(),
+});
+
+/**
  * StorageCapabilities
  *
  * What the probe measured about one storage location. A key is ``null`` when the probe did not reach it.
@@ -15467,6 +15668,7 @@ export const zTableSchemaEpochChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -15531,6 +15733,50 @@ export const zTableSizesResponse = z.object({
   restricted: z.boolean(),
   restriction_message: z.string().nullish(),
 });
+
+/**
+ * TableStreamChunkEvent
+ *
+ * One page of rows (sensitive columns already masked). `chunk` counts from 0.
+ */
+export const zTableStreamChunkEvent = z.object({
+  chunk: z.int(),
+  count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  type: z.literal("chunk"),
+});
+
+/**
+ * TableStreamDoneEvent
+ *
+ * Last event. `truncated`: the tier's export limit cut the table short.
+ */
+export const zTableStreamDoneEvent = z.object({
+  done: z.literal(true),
+  truncated: z.boolean(),
+  type: z.literal("done"),
+});
+
+/**
+ * TableStreamErrorEvent
+ *
+ * The stream broke after it opened; no `done` follows.
+ */
+export const zTableStreamErrorEvent = z.object({
+  error: z.string(),
+  type: z.literal("error"),
+});
+
+/**
+ * TableStreamEvent
+ *
+ * A `data:` line of the table stream. Discriminated on `type`.
+ */
+export const zTableStreamEvent = z.discriminatedUnion("type", [
+  zTableStreamChunkEvent,
+  zTableStreamDoneEvent,
+  zTableStreamErrorEvent,
+]);
 
 /**
  * TempFileStats
@@ -15603,7 +15849,7 @@ export const zTestConnectionResponse = z.object({
   database: z.string().nullish(),
   effective_sslmode: zSslMode.nullish(),
   error: z.string().nullish(),
-  error_code: z.literal("SSL_VERIFY_FULL_FAILED").nullish(),
+  error_code: z.enum(["SSL_VERIFY_FULL_FAILED", "UNRESOLVABLE_HOST", "BLOCKED_HOST"]).nullish(),
   host: z.string().nullish(),
   pg_version: z.string().nullish(),
   pg_version_num: z.int().nullish(),
@@ -16810,6 +17056,7 @@ export const zPendingSchemaChange = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -17311,6 +17558,24 @@ export const zSchemaChangeResult = z.object({
       ])
     )
     .optional(),
+});
+
+/**
+ * ExecuteResponse
+ *
+ * A failed statement is a 200 with `error` set; the other fields are then empty.
+ */
+export const zExecuteResponse = z.object({
+  columns: z.array(z.string()),
+  duration_ms: z.int(),
+  error: z.string().nullish(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
+  migration: zSchemaChangeResult.nullish(),
+  results: z.array(zStatementResult).nullish(),
+  row_count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  transaction: z.enum(["committed", "rolled_back"]).nullish(),
+  truncated: z.boolean(),
 });
 
 /**
@@ -18380,6 +18645,7 @@ export const zMigrationResponse = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -18882,6 +19148,7 @@ export const zAdminAuditLogResponse = z.object({
       zTableExportAuditEntry,
       zTableRowAuditEntry,
       zQueryExecuteAuditEntry,
+      zQueryOutcomeAuditEntry,
       zConnectionCreatedAuditEntry,
       zConnectionDeletedAuditEntry,
       zMigrationAppliedAuditEntry,
@@ -18943,6 +19210,7 @@ export const zAuditListResponse = z.object({
       zTableExportAuditEntry,
       zTableRowAuditEntry,
       zQueryExecuteAuditEntry,
+      zQueryOutcomeAuditEntry,
       zConnectionCreatedAuditEntry,
       zConnectionDeletedAuditEntry,
       zMigrationAppliedAuditEntry,
@@ -19890,7 +20158,7 @@ export const zPostChatTurnApiV1AiChatSessionsSessionIdTurnPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zPostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponse = z.string();
 
@@ -19934,7 +20202,7 @@ export const zExplainSqlApiV1AiConnectionIdExplainPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zExplainSqlApiV1AiConnectionIdExplainPostResponse = z.string();
 
@@ -19972,7 +20240,7 @@ export const zStreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostPath = z.objec
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zStreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponse = z.string();
 
@@ -20007,7 +20275,7 @@ export const zRunAiTaskStreamApiV1AiConnectionIdTaskStreamPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zRunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponse = z.string();
 
@@ -22798,7 +23066,7 @@ export const zStreamQueryApiV1QueryConnectionIdStreamPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON with a `type` of meta (carries the backend pid), rows, done or error; `: heartbeat` comment lines keep the connection open.
+ * Server-Sent Events. Each `data:` line is a QueryStreamEvent: `meta` (the backend pid, for cancel), `chunk` pages of rows, `error`, then `done`. `: heartbeat` comment lines keep the connection open.
  */
 export const zStreamQueryApiV1QueryConnectionIdStreamPostResponse = z.string();
 
@@ -24608,7 +24876,7 @@ export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetQuery 
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.
+ * Server-Sent Events. Each `data:` line is a TableStreamEvent: `chunk` pages of rows, then `done` (with `truncated`), or `error` if the stream broke.
  */
 export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponse = z.string();
 

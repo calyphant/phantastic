@@ -20,7 +20,8 @@ import { dataOf, state } from "./state.ts";
 //
 //   private-ca  verify-full fails until a CA PEM is sent (`SSL_VERIFY_FULL_FAILED`)
 //   down        the database does not answer (`success: false`)
-//   blocked     the SSRF guard refuses the host (the undeclared, uncoded 500 of D18)
+//   blocked     the host resolves to a private address (`BLOCKED_HOST`)
+//   nowhere     the host name does not resolve (`UNRESOLVABLE_HOST`)
 //   sleepy      the database was asleep (`was_sleeping`)
 //   reader      the role can only read
 //   broken      the baseline fails and stays failed on Retry
@@ -117,6 +118,22 @@ function probe(url: string, pem: string | null): TestConnectionResponse {
     cloud_provider: providerOf(host),
     effective_sslmode: effective,
   };
+  if (host.includes("nowhere")) {
+    return {
+      ...base,
+      success: false,
+      error: "The host name did not resolve.",
+      error_code: "UNRESOLVABLE_HOST",
+    } as TestConnectionResponse;
+  }
+  if (host.includes("blocked")) {
+    return {
+      ...base,
+      success: false,
+      error: "The host resolves to an address Calyphant does not connect to.",
+      error_code: "BLOCKED_HOST",
+    } as TestConnectionResponse;
+  }
   if (host.includes("down")) {
     return {
       ...base,
@@ -294,9 +311,6 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
         const bad = pemProblem(pem);
         if (bad) return bad;
       }
-      if (parse(req.url).host.includes("blocked")) {
-        return json(500, { detail: "Internal Server Error" });
-      }
       return probe(req.url, pem);
     }),
 
@@ -357,7 +371,6 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
         const bad = pemProblem(pem);
         if (bad) return bad;
       }
-      if (parsed.host.includes("blocked")) return json(500, { detail: "Internal Server Error" });
       const result = probe(req.url, pem);
       if (!result.success) {
         return coded(422, "CONNECTION_TEST_FAILED", `Connection test failed: ${result.error}`);
@@ -560,7 +573,7 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
         }
         if (connection.host?.includes("broken")) {
           // Validation failed: the lineage stays, the failure is recorded, and the answer is the
-          // undeclared 409 body (D9), which the console must refetch instead of reading.
+          // declared 409, whose body is the connection (D9).
           const kept = replace({
             ...connection,
             baseline_state: {

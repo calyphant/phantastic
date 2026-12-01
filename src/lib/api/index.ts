@@ -105,7 +105,15 @@ export type {
   SqlPreviewResponse,
   WorkspaceRole,
 } from "./generated/types.gen";
-export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";
+export {
+  readSse,
+  STREAM_ERROR,
+  STREAM_MALFORMED,
+  STREAM_TORN,
+  type SseEvent,
+  type SseMessage,
+  type SseStream,
+} from "./sse";
 export {
   parseServerMessage,
   PONG,

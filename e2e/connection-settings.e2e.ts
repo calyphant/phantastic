@@ -184,7 +184,7 @@ test("removing the CA under the pinning policy is refused with the policy", asyn
   );
 });
 
-test("re-onboard checks the reason, reports a 409 from a refetch, and succeeds", async ({
+test("re-onboard checks the reason, shows the 409 connection's error, and succeeds", async ({
   page,
   request,
   signedIn,
