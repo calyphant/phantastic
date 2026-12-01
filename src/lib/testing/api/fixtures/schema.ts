@@ -1,15 +1,19 @@
 import type {
+  ExtensionListResponse,
   GovernancePolicyResponse,
+  IndexMethodCatalog,
   MigrationProjectionItem,
   PendingSchemaChange,
   ProjectedSchemaResponse,
   ProjectedTable,
   ProjectionBanner,
   ProjectionSource,
+  RoleListResponse,
   SchemaEpochsResponse,
   SchemaSnapshotOutput,
   TableBlueprint,
   TableListResponse,
+  TriggerFunctionListResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { SCHEMA_EPOCH } from "./tables";
 
@@ -275,4 +279,198 @@ export const governancePolicy: GovernancePolicyResponse = {
   updated_at: null,
   version: 1,
   workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+};
+
+/** `GET /schema/index-methods`, as schema-editor.md shows it. */
+export const indexMethods: IndexMethodCatalog = {
+  index_methods: [
+    {
+      method: "btree",
+      requires_extension: null,
+      with_options: [],
+      description: "Default B-tree index. Best for equality and range queries.",
+    },
+    {
+      method: "hash",
+      requires_extension: null,
+      with_options: [],
+      description: "Hash index. Equality comparisons only.",
+    },
+    {
+      method: "gist",
+      requires_extension: null,
+      with_options: [],
+      description: "Generalised Search Tree. Geometric, range, and full-text types.",
+    },
+    {
+      method: "gin",
+      requires_extension: null,
+      with_options: [],
+      description: "Generalised Inverted Index. Best for JSONB, arrays, full-text.",
+    },
+    {
+      method: "spgist",
+      requires_extension: null,
+      with_options: [],
+      description: "Space-partitioned GiST. IP ranges, geometric, text.",
+    },
+    {
+      method: "brin",
+      requires_extension: null,
+      with_options: [],
+      description: "Block Range Index. Very large, naturally-ordered tables.",
+    },
+    {
+      method: "ivfflat",
+      requires_extension: "vector",
+      with_options: ["vector_lists"],
+      description:
+        "Approximate nearest-neighbour via IVFFlat. Requires pgvector. Faster build, lower recall than HNSW.",
+    },
+    {
+      method: "hnsw",
+      requires_extension: "vector",
+      with_options: ["vector_m", "vector_ef_construction"],
+      description:
+        "Approximate nearest-neighbour via HNSW. Requires pgvector. Higher recall than IVFFlat, slower build.",
+    },
+    {
+      method: "rum",
+      requires_extension: "rum",
+      with_options: [],
+      description:
+        "RUM index. Faster full-text search than GIN for phrase search and ranking queries.",
+    },
+    {
+      method: "bloom",
+      requires_extension: "bloom",
+      with_options: [],
+      description:
+        "Bloom filter index. Low-storage equality index across many columns. Ships with PostgreSQL as an extension.",
+    },
+  ],
+};
+
+/** `GET /extensions/{id}`: `postgis` and `plpgsql` installed, `vector` not, one uncurated entry. */
+export const extensionCatalogue: ExtensionListResponse = {
+  installed_count: 2,
+  total_available: 4,
+  extensions: [
+    {
+      name: "plpgsql",
+      display_name: "PL/pgSQL",
+      installed: true,
+      installed_version: "1.0",
+      default_version: "1.0",
+      description: "PL/pgSQL procedural language",
+      category: "language",
+      requires_superuser: false,
+      is_curated: true,
+      docs_url: null,
+    },
+    {
+      name: "postgis",
+      display_name: "PostGIS",
+      installed: true,
+      installed_version: "3.4.2",
+      default_version: "3.4.2",
+      description: "Geometry and geography types and functions",
+      category: "geospatial",
+      requires_superuser: false,
+      is_curated: true,
+      docs_url: "https://postgis.net/documentation/",
+    },
+    {
+      name: "vector",
+      display_name: "pgvector",
+      installed: false,
+      installed_version: null,
+      default_version: "0.7.4",
+      description: "Vector similarity search",
+      category: "ai",
+      requires_superuser: false,
+      is_curated: true,
+      docs_url: "https://github.com/pgvector/pgvector",
+    },
+    {
+      name: "pg_custom_thing",
+      display_name: "pg_custom_thing",
+      installed: false,
+      installed_version: null,
+      default_version: "0.1",
+      description: "",
+      requires_superuser: true,
+      is_curated: false,
+      docs_url: null,
+    },
+  ],
+};
+
+/** `GET /schema/{id}/trigger-functions`: every schema's, one owned by an extension. */
+export const triggerFunctions: TriggerFunctionListResponse = {
+  total: 4,
+  functions: [
+    {
+      schema: "public",
+      name: "set_updated_at",
+      language: "plpgsql",
+      comment: "Sets updated_at to now().",
+    },
+    { schema: "public", name: "notify_audit", language: "plpgsql", comment: null },
+    { schema: "public", name: "insert_active_user", language: "plpgsql", comment: null },
+    {
+      schema: "public",
+      name: "postgis_cache_trigger",
+      language: "c",
+      owning_extension: "postgis",
+      comment: null,
+    },
+  ],
+};
+
+/** `GET /schema/{id}/roles`: the connection's role, the two data-API roles, a group and a superuser. */
+export const roles: RoleListResponse = {
+  total: 5,
+  roles: [
+    {
+      name: "app_owner",
+      is_current: true,
+      can_login: true,
+      is_superuser: false,
+      bypasses_rls: false,
+      is_data_api_role: false,
+    },
+    {
+      name: "anon",
+      is_current: false,
+      can_login: false,
+      is_superuser: false,
+      bypasses_rls: false,
+      is_data_api_role: true,
+    },
+    {
+      name: "authenticated",
+      is_current: false,
+      can_login: false,
+      is_superuser: false,
+      bypasses_rls: false,
+      is_data_api_role: true,
+    },
+    {
+      name: "reporting",
+      is_current: false,
+      can_login: false,
+      is_superuser: false,
+      bypasses_rls: false,
+      is_data_api_role: false,
+    },
+    {
+      name: "admin",
+      is_current: false,
+      can_login: true,
+      is_superuser: true,
+      bypasses_rls: true,
+      is_data_api_role: false,
+    },
+  ],
 };

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import type { TableDetailResponse } from "#lib/api/index.ts";
+  import type { RlsAction, TableDetailResponse } from "#lib/api/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import type { SchemaEditing } from "../editing.svelte.ts";
+  import GrantPanel from "../security/GrantPanel.svelte";
+  import RlsPanel from "../security/RlsPanel.svelte";
   import CodeView from "#lib/components/code/CodeView.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
@@ -10,11 +15,85 @@
   // columns, all from the one detail read (D7). `known: false` and `grants_known: false` are
   // Unknown, never off or empty (C43).
 
-  let { detail, masked }: { detail: TableDetailResponse; masked: readonly string[] } = $props();
+  let {
+    detail,
+    masked,
+    editing,
+    host,
+  }: {
+    detail: TableDetailResponse;
+    masked: readonly string[];
+    editing?: SchemaEditing;
+    host?: PanelHost;
+  } = $props();
   const rls = $derived(detail.rls ?? { known: false });
+
+  // The RLS controls (task 55, D20): editors may change security (D12); they stay on for an
+  // extension's table (D8), and are disabled while RLS could not be read.
+  const access = $derived(editing?.access ?? null);
+  const editable = $derived(
+    !!host && !!access && (access.allowed || access.presentation === "disabled")
+  );
+  const reason = $derived(access && !access.allowed ? access.blocker.label : undefined);
+  let action = $state<RlsAction | null>(null);
+  type Grant = NonNullable<TableDetailResponse["grants"]>[number];
+  let grantEditor = $state<{ revoke: Grant | null } | null>(null);
+  function showGrant(revoke: Grant | null) {
+    if (!host) return;
+    action = null;
+    grantEditor = { revoke };
+    host.open({
+      id: `grant:${detail.schema}.${detail.name}:${revoke ? `${revoke.grantee}.${revoke.privilege}` : "new"}`,
+      title: revoke
+        ? m.schema_edit_revoke({ privilege: revoke.privilege, grantee: revoke.grantee })
+        : m.schema_edit_grant(),
+      content: panel,
+      onClose: () => (grantEditor = null),
+    });
+  }
+  const LABELS: Record<RlsAction, () => string> = {
+    enable: m.schema_edit_rls_enable,
+    disable: m.schema_edit_rls_disable,
+    force: m.schema_edit_rls_force,
+    no_force: m.schema_edit_rls_no_force,
+  };
+  function show(next: RlsAction) {
+    if (!host) return;
+    grantEditor = null;
+    action = next;
+    host.open({
+      id: `rls:${next}:${detail.schema}.${detail.name}`,
+      title: LABELS[next](),
+      content: panel,
+      onClose: () => (action = null),
+    });
+  }
+  const actions = $derived<RlsAction[]>(
+    rls.known === false
+      ? []
+      : rls.enabled
+        ? [rls.forced ? "no_force" : "force", "disable"]
+        : ["enable"]
+  );
   const policies = $derived(detail.policies ?? []);
   const grants = $derived(detail.grants ?? []);
 </script>
+
+{#snippet panel()}
+  {#if editing && action}
+    {#key action}<RlsPanel {editing} table={detail.name} {action} />{/key}
+  {:else if editing && grantEditor}
+    {#key grantEditor}
+      <GrantPanel
+        {editing}
+        table={detail.name}
+        revoke={grantEditor.revoke
+          ? { grantee: grantEditor.revoke.grantee, privilege: grantEditor.revoke.privilege }
+          : null}
+      />
+    {/key}
+  {/if}
+{/snippet}
 
 <section class="mb-6" aria-labelledby="sec-rls">
   <h3 id="sec-rls" class="mb-2 text-sm font-medium">{m.table_page_rls_heading()}</h3>
@@ -29,6 +108,20 @@
         >{rls.forced ? m.table_page_rls_forced() : m.table_page_rls_not_forced()}</span
       >
     </p>
+  {/if}
+  {#if editable && actions.length > 0}
+    <div class="mt-2 flex flex-wrap gap-2">
+      {#each actions as next (next)}
+        <Button
+          size="sm"
+          variant={next === "disable" || next === "no_force" ? "outline" : "default"}
+          disabled={!access?.allowed}
+          title={reason}
+          onclick={() => show(next)}
+          data-testid={`rls-${next}`}>{LABELS[next]()}</Button
+        >
+      {/each}
+    </div>
   {/if}
 </section>
 
@@ -75,7 +168,18 @@
 </section>
 
 <section class="mb-6" aria-labelledby="sec-grants">
-  <h3 id="sec-grants" class="mb-2 text-sm font-medium">{m.table_page_grants_heading()}</h3>
+  <div class="mb-2 flex items-center justify-between">
+    <h3 id="sec-grants" class="text-sm font-medium">{m.table_page_grants_heading()}</h3>
+    {#if editable && detail.grants_known !== false}
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        title={reason}
+        onclick={() => showGrant(null)}
+        data-testid="grant-add">{m.schema_edit_grant()}</Button
+      >
+    {/if}
+  </div>
   {#if detail.grants_known === false}
     <p data-testid="grants-unknown"><Unknown reason={m.table_page_grants_unknown()} /></p>
   {:else if grants.length === 0}
@@ -87,6 +191,9 @@
           <Table.Head>{m.table_page_col_grantee()}</Table.Head>
           <Table.Head>{m.table_page_col_privilege()}</Table.Head>
           <Table.Head>{m.table_page_grant_option()}</Table.Head>
+          {#if editable}<Table.Head class="w-24"
+              ><span class="sr-only">{m.schema_edit_revoke_action()}</span></Table.Head
+            >{/if}
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -97,6 +204,19 @@
               >{grant.privilege}{grant.column ? ` (${grant.column})` : ""}</Table.Cell
             >
             <Table.Cell>{grant.is_grantable ? m.table_page_yes() : m.table_page_no()}</Table.Cell>
+            {#if editable}
+              <Table.Cell>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!access?.allowed}
+                  title={reason}
+                  onclick={() => showGrant(grant)}
+                  data-testid={`revoke-${grant.grantee}-${grant.privilege}`}
+                  >{m.schema_edit_revoke_action()}</Button
+                >
+              </Table.Cell>
+            {/if}
           </Table.Row>
         {/each}
       </Table.Body>

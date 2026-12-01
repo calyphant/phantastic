@@ -27,11 +27,13 @@
     masked,
     editing,
     host,
+    installed = null,
   }: {
     detail: TableDetailResponse;
     masked: readonly string[];
     editing?: SchemaEditing;
     host?: PanelHost;
+    installed?: ReadonlySet<string> | null;
   } = $props();
   const columns = $derived(detail.columns ?? []);
   const access = $derived(editing?.access ?? null);
@@ -70,7 +72,7 @@
   {#if editing && open}
     {#key open}
       {#if open.kind === "add"}
-        <AddColumnPanel {editing} table={detail.name} />
+        <AddColumnPanel {editing} table={detail.name} {installed} />
       {:else if open.kind === "alter"}
         <AlterColumnPanel {editing} table={detail.name} column={open.column} />
       {:else if open.kind === "comment"}

@@ -263,7 +263,8 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
     if (!IDENT.test(schema) || !IDENT.test(table)) return coded(422, "INVALID_IDENTIFIER");
     const target = connectionFor(info, rule);
     if (target instanceof Response) return target;
-    const detail = detailOf(schema, table);
+    // A table the schema editor created, renamed or dropped is read as it now stands.
+    const detail = liveDetail(target.connection.id, schema, table);
     if (!detail) return coded(404, "TABLE_NOT_FOUND");
     if (rule.write) {
       const access = target.connection.capabilities?.access?.can_write;

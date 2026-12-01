@@ -3,9 +3,13 @@ import type { WorkspaceRole } from "#lib/api/index.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import {
   epochsOf,
+  extensionCatalogue,
   governancePolicy,
+  indexMethods,
   projectedOf,
+  roles,
   tableListOf,
+  triggerFunctions,
 } from "#lib/testing/api/fixtures/schema.ts";
 import { schemaNames, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import type {
@@ -16,7 +20,7 @@ import type {
 
 type ConstraintInfo = ConstraintListResponse["constraints"][number];
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
-import { liveDetail, registry, writerFor } from "./schema-writes.ts";
+import { liveDetail, liveTables, registry, tableOfIndex, writerFor } from "./schema-writes.ts";
 import { dataOf, state } from "./state.ts";
 
 // Phase 5 task 17, the list's reads: `GET /tables`, `/projected` and `/schema-epochs` over the
@@ -181,6 +185,546 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
         };
       }
     ),
+    handle(op.listIndexMethodsApiV1SchemaIndexMethodsGet, () => structuredClone(indexMethods)),
+    handle(op.listRolesApiV1SchemaConnectionIdRolesGet, (info) => {
+      const claims = h.claimsOf(info.request);
+      if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+      return structuredClone(roles);
+    }),
+    ...(
+      [
+        ["grant", op.grantPrivilegeApiV1SchemaConnectionIdGrantsPost],
+        ["revoke", op.revokePrivilegeApiV1SchemaConnectionIdGrantsDelete],
+      ] as const
+    ).map(([verb, route]) =>
+      handle(route, async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(w.body.table);
+        const grantee = String(w.body.grantee);
+        const privilege = String(w.body.privilege);
+        if (!roles.roles.some((r) => r.name === grantee)) {
+          return HttpResponse.json(
+            {
+              code: "GRANTEE_ROLE_NOT_FOUND",
+              error: `Role "${grantee}" does not exist on this connection.`,
+              detail: {
+                code: "GRANTEE_ROLE_NOT_FOUND",
+                message: `Role "${grantee}" does not exist on this connection.`,
+              },
+              request_id: "mock",
+            } as never,
+            { status: 400 }
+          );
+        }
+        const exposes = roles.roles.find((r) => r.name === grantee)?.is_data_api_role === true;
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: verb === "grant" ? "grant_added" : "grant_revoked",
+          sql: [
+            verb === "grant"
+              ? `GRANT ${privilege} ON ${w.schema}.${table} TO ${grantee}${w.body.with_grant_option ? " WITH GRANT OPTION" : ""};`
+              : `REVOKE ${privilege} ON ${w.schema}.${table} FROM ${grantee};`,
+          ],
+          risk: exposes && verb === "grant" ? "security_sensitive" : "normal",
+          reasons: exposes ? ["exposes the table through the public data API"] : [],
+          apply: (d) => ({
+            ...d,
+            grants:
+              verb === "grant"
+                ? [
+                    ...(d.grants ?? []),
+                    {
+                      grantee,
+                      privilege: privilege as "SELECT",
+                      is_grantable: w.body.with_grant_option === true,
+                    },
+                  ]
+                : (d.grants ?? []).filter(
+                    (g) => !(g.grantee === grantee && g.privilege === privilege)
+                  ),
+          }),
+        });
+      })
+    ),
+    handle(op.listTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGet, (info) => {
+      const claims = h.claimsOf(info.request);
+      if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+      return structuredClone(triggerFunctions);
+    }),
+    handle(op.createTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(info.params.table_name);
+      const b = w.body as Record<string, unknown> & { events: string[] };
+      const detail = liveDetail(w.caller.connectionId, w.schema, table);
+      if (detail?.owning_extension)
+        return coded(409, "EXTENSION_OWNED_OBJECT", { status: "blocked" });
+      if (b.timing === "INSTEAD OF" && detail?.kind !== "view") return coded(400, "HTTP_ERROR");
+      const level = typeof b.level === "string" ? b.level : "ROW";
+      const columns = Array.isArray(b.update_columns) ? (b.update_columns as string[]) : [];
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "trigger_created",
+        sql: [
+          `CREATE TRIGGER ${String(b.name)} ${String(b.timing)} ${b.events.join(" OR ")}${columns.length ? ` OF ${columns.join(", ")}` : ""} ON ${w.schema}.${table} FOR EACH ${level} EXECUTE FUNCTION ${String(b.function_schema)}.${String(b.function_name)}();`,
+        ],
+        risk: "normal",
+        reasons: ["runs the function on every matching change"],
+        apply: (d) => ({
+          ...d,
+          triggers: [
+            ...(d.triggers ?? []),
+            {
+              name: String(b.name),
+              timing: String(b.timing),
+              events: b.events,
+              level: level as "ROW",
+              update_columns: columns,
+              when_expression: null,
+              function_binding: `${String(b.function_schema)}.${String(b.function_name)}()`,
+              enable_state: "origin",
+            },
+          ],
+        }),
+      });
+    }),
+    handle(
+      op.alterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatch,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(info.params.table_name);
+        const name = String(info.params.trigger_name);
+        const state = typeof w.body.enable_state === "string" ? w.body.enable_state : null;
+        const next = typeof w.body.new_name === "string" ? w.body.new_name : null;
+        const sql: string[] = [];
+        if (state) {
+          const verb = {
+            origin: "ENABLE",
+            disabled: "DISABLE",
+            replica: "ENABLE REPLICA",
+            always: "ENABLE ALWAYS",
+          }[state];
+          sql.push(`ALTER TABLE ${w.schema}.${table} ${verb} TRIGGER ${name};`);
+        }
+        if (next) sql.push(`ALTER TRIGGER ${name} ON ${w.schema}.${table} RENAME TO ${next};`);
+        const risky = state === "disabled" || state === "replica";
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "trigger_altered",
+          sql,
+          risk: risky ? "risky" : "safe",
+          reasons: risky ? ["the trigger stops running for changes made here"] : [],
+          apply: (d) => ({
+            ...d,
+            triggers: (d.triggers ?? []).map((t) =>
+              t.name === name
+                ? {
+                    ...t,
+                    name: next ?? t.name,
+                    enable_state: (state ?? t.enable_state) as "origin",
+                  }
+                : t
+            ),
+          }),
+        });
+      }
+    ),
+    handle(
+      op.dropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDelete,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(info.params.table_name);
+        const name = String(info.params.trigger_name);
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "trigger_dropped",
+          sql: [`DROP TRIGGER ${name} ON ${w.schema}.${table}${w.body.cascade ? " CASCADE" : ""};`],
+          risk: "destructive",
+          reasons: ["the trigger's work stops for good"],
+          apply: (d) => ({ ...d, triggers: (d.triggers ?? []).filter((t) => t.name !== name) }),
+        });
+      }
+    ),
+    ...(
+      [
+        ["enable", op.enableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePost],
+        ["disable", op.disableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePost],
+        ["force", op.forceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePost],
+        ["no_force", op.noForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePost],
+      ] as const
+    ).map(([action, route]) =>
+      handle(route, async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(info.params.table_name);
+        const decreases = action === "disable" || action === "no_force";
+        const statement = {
+          enable: "ENABLE ROW LEVEL SECURITY",
+          disable: "DISABLE ROW LEVEL SECURITY",
+          force: "FORCE ROW LEVEL SECURITY",
+          no_force: "NO FORCE ROW LEVEL SECURITY",
+        }[action];
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: {
+            enable: "rls_enabled",
+            disable: "rls_disabled",
+            force: "rls_forced",
+            no_force: "rls_no_force",
+          }[action],
+          sql: [`ALTER TABLE ${w.schema}.${table} ${statement};`],
+          risk: "security_sensitive",
+          reasons: [
+            decreases ? "lowers who is held to the table's policies" : "changes who can see rows",
+          ],
+          confirm: decreases,
+          apply: (d) => ({
+            ...d,
+            rls: {
+              known: true,
+              enabled:
+                action === "enable"
+                  ? true
+                  : action === "disable"
+                    ? false
+                    : (d.rls?.enabled ?? false),
+              forced:
+                action === "force"
+                  ? true
+                  : action === "no_force"
+                    ? false
+                    : (d.rls?.forced ?? false),
+            },
+          }),
+        });
+      })
+    ),
+    handle(op.listAllExtensionsApiV1ExtensionsConnectionIdGet, (info) => {
+      const claims = h.claimsOf(info.request);
+      if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+      return structuredClone(extensionCatalogue);
+    }),
+    handle(op.createIndexApiV1SchemaConnectionIdIndexesPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(w.body.table_name);
+      const index = (w.body.index ?? {}) as Record<string, unknown>;
+      if (index.concurrently === true && w.body.concurrently !== true) {
+        return coded(422, "VALIDATION_ERROR");
+      }
+      const columns = Array.isArray(index.columns) ? index.columns.map(String) : [];
+      const method = typeof index.method === "string" ? index.method : "btree";
+      const withs = ["vector_lists", "vector_m", "vector_ef_construction"]
+        .filter((k) => typeof index[k] === "number")
+        .map((k) => `${k.replace("vector_", "")} = ${String(index[k])}`);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "index_created",
+        sql: [
+          `CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${w.body.concurrently ? "CONCURRENTLY " : ""}${String(index.name)} ON ${w.schema}.${table} USING ${method} (${columns.join(", ")})${withs.length ? ` WITH (${withs.join(", ")})` : ""}${index.predicate ? ` WHERE ${String(index.predicate)}` : ""};`,
+        ],
+        risk: "normal",
+        reasons: w.body.concurrently
+          ? ["builds without locking writes, in the background"]
+          : ["locks writes while it builds"],
+        apply: (d) => ({
+          ...d,
+          indexes: [
+            ...(d.indexes ?? []),
+            {
+              name: String(index.name),
+              columns,
+              method,
+              unique: index.unique === true,
+              partial: typeof index.predicate === "string",
+              predicate: typeof index.predicate === "string" ? index.predicate : null,
+            },
+          ],
+        }),
+      });
+    }),
+    handle(op.renameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatch, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const index = String(info.params.index_name);
+      const table = tableOfIndex(w.caller.connectionId, w.schema, index);
+      if (!table) return coded(404, "INDEX_NOT_FOUND");
+      const next = String(w.body.new_name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "index_renamed",
+        sql: [`ALTER INDEX ${w.schema}.${index} RENAME TO ${next};`],
+        risk: "safe",
+        reasons: [],
+        apply: (d) => ({
+          ...d,
+          indexes: (d.indexes ?? []).map((i) => (i.name === index ? { ...i, name: next } : i)),
+        }),
+      });
+    }),
+    handle(op.dropIndexApiV1SchemaConnectionIdIndexesIndexNameDelete, async (info) => {
+      if (new URL(info.request.url).search) return coded(400, "OPTIONS_MOVED_TO_BODY");
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const index = String(info.params.index_name);
+      const table = tableOfIndex(w.caller.connectionId, w.schema, index);
+      if (!table) return coded(404, "INDEX_NOT_FOUND");
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "index_dropped",
+        sql: [`DROP INDEX ${w.schema}.${index};`],
+        risk: "risky",
+        reasons: ["queries that used this index may slow down"],
+        apply: (d) => ({ ...d, indexes: (d.indexes ?? []).filter((i) => i.name !== index) }),
+      });
+    }),
+    handle(op.addPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(w.body.table);
+      const columns = (w.body.columns as string[]) ?? [];
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "pk_added",
+        sql: [
+          `ALTER TABLE ${w.schema}.${table} ADD CONSTRAINT ${String(w.body.name)} PRIMARY KEY (${columns.join(", ")});`,
+        ],
+        risk: "risky",
+        reasons: ["fails if any row repeats or leaves the key empty"],
+        apply: (d) => ({
+          ...d,
+          primary_key: columns,
+          columns: (d.columns ?? []).map((c) =>
+            columns.includes(c.name) ? { ...c, is_primary_key: true, nullable: false } : c
+          ),
+        }),
+      });
+    }),
+    handle(op.addUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(w.body.table);
+      const columns = (w.body.columns as string[]) ?? [];
+      const name = String(w.body.name);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "unique_constraint_added",
+        sql: [
+          `ALTER TABLE ${w.schema}.${table} ADD CONSTRAINT ${name} UNIQUE (${columns.join(", ")});`,
+        ],
+        risk: "risky",
+        reasons: ["fails if any two rows already share these values"],
+        apply: (d) => ({
+          ...d,
+          unique_constraints: [...(d.unique_constraints ?? []), { name, columns }],
+        }),
+      });
+    }),
+    handle(op.addCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(w.body.table);
+      const name = String(w.body.name);
+      const rule = (w.body.constraint ?? {}) as { operator?: string; value?: unknown };
+      const sqltext = `CHECK ((${String(w.body.column_name)} ${String(rule.operator)}${rule.value === undefined || rule.value === null ? "" : ` ${typeof rule.value === "string" ? `'${rule.value}'` : String(rule.value)}`}))`;
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "check_constraint_added",
+        sql: [`ALTER TABLE ${w.schema}.${table} ADD CONSTRAINT ${name} ${sqltext};`],
+        risk: "risky",
+        reasons: ["fails if any row already breaks the rule"],
+        apply: (d) => ({
+          ...d,
+          check_constraints: [...(d.check_constraints ?? []), { name, sqltext }],
+        }),
+      });
+    }),
+    handle(op.addForeignKeyApiV1SchemaConnectionIdConstraintsFkPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(w.body.table);
+      const b = w.body as Record<string, unknown> & { columns: string[]; ref_columns: string[] };
+      const refSchema = typeof b.ref_schema === "string" ? b.ref_schema : w.schema;
+      const onDelete = (b.on_delete as string | undefined) ?? "NO ACTION";
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "fk_added",
+        sql: [
+          `ALTER TABLE ${w.schema}.${table} ADD CONSTRAINT ${String(b.name)} FOREIGN KEY (${b.columns.join(", ")}) REFERENCES ${refSchema}.${String(b.ref_table)} (${b.ref_columns.join(", ")}) ON DELETE ${onDelete};`,
+        ],
+        risk: "risky",
+        reasons: ["fails if any row refers to a missing row"],
+        apply: (d) => ({
+          ...d,
+          foreign_keys: [
+            ...(d.foreign_keys ?? []),
+            {
+              name: String(b.name),
+              columns: b.columns,
+              ref_columns: b.ref_columns,
+              ref_schema: refSchema,
+              ref_table: String(b.ref_table),
+              on_delete: onDelete as "NO ACTION",
+              on_update: ((b.on_update as string | undefined) ?? "NO ACTION") as "NO ACTION",
+            },
+          ],
+        }),
+      });
+    }),
+    handle(
+      op.alterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        if (w.body.constraint_name !== info.params.constraint_name)
+          return coded(400, "BODY_PATH_MISMATCH");
+        const table = String(w.body.table);
+        const name = String(w.body.constraint_name);
+        const onDelete = (w.body.on_delete as string | undefined) ?? "NO ACTION";
+        const onUpdate = (w.body.on_update as string | undefined) ?? "NO ACTION";
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "fk_modified",
+          sql: [
+            `ALTER TABLE ${w.schema}.${table} DROP CONSTRAINT ${name};`,
+            `ALTER TABLE ${w.schema}.${table} ADD CONSTRAINT ${name} FOREIGN KEY (...) ON DELETE ${onDelete} ON UPDATE ${onUpdate};`,
+          ],
+          risk: "destructive",
+          reasons: ["drops and recreates the key"],
+          apply: (d) => ({
+            ...d,
+            foreign_keys: (d.foreign_keys ?? []).map((k) =>
+              k.name === name
+                ? { ...k, on_delete: onDelete as "NO ACTION", on_update: onUpdate as "NO ACTION" }
+                : k
+            ),
+          }),
+        });
+      }
+    ),
+    handle(
+      op.renameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatch,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        if (w.body.old_name !== info.params.constraint_name)
+          return coded(400, "BODY_PATH_MISMATCH");
+        const table = String(w.body.table);
+        const name = String(w.body.old_name);
+        const next = String(w.body.new_name);
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "fk_renamed",
+          sql: [`ALTER TABLE ${w.schema}.${table} RENAME CONSTRAINT ${name} TO ${next};`],
+          risk: "safe",
+          reasons: [],
+          apply: (d) => ({
+            ...d,
+            foreign_keys: (d.foreign_keys ?? []).map((k) =>
+              k.name === name ? { ...k, name: next } : k
+            ),
+          }),
+        });
+      }
+    ),
+    handle(
+      op.dropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(w.body.table);
+        const name = String(info.params.constraint_name);
+        const isPk = name.endsWith("_pkey");
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "constraint_dropped",
+          sql: [
+            `ALTER TABLE ${w.schema}.${table} DROP CONSTRAINT ${name}${w.body.cascade ? " CASCADE" : ""};`,
+          ],
+          risk: isPk ? "destructive" : "risky",
+          reasons: isPk ? ["removes the key rows are edited by"] : ["stops enforcing this rule"],
+          apply: (d) => ({
+            ...d,
+            primary_key: isPk ? [] : d.primary_key,
+            columns: isPk
+              ? (d.columns ?? []).map((c) => ({ ...c, is_primary_key: false }))
+              : d.columns,
+            unique_constraints: (d.unique_constraints ?? []).filter((c) => c.name !== name),
+            check_constraints: (d.check_constraints ?? []).filter((c) => c.name !== name),
+            foreign_keys: (d.foreign_keys ?? []).filter((k) => k.name !== name),
+          }),
+        });
+      }
+    ),
+    handle(op.renameTableApiV1SchemaConnectionIdTablesTableNameRenamePatch, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(info.params.table_name);
+      const next = String(w.body.new_name);
+      if (liveDetail(w.caller.connectionId, w.schema, table)?.owning_extension) {
+        return coded(409, "EXTENSION_OWNED_OBJECT", { status: "blocked" });
+      }
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "table_renamed",
+        sql: [`ALTER TABLE ${w.schema}.${table} RENAME TO ${next};`],
+        risk: "risky",
+        reasons: ["queries and code that name the table stop working"],
+        apply: (d) => ({ ...d, name: next }),
+      });
+    }),
+    handle(op.setTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPut, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(info.params.table_name);
+      const comment = typeof w.body.comment === "string" ? w.body.comment : null;
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "table_comment_set",
+        sql: [`COMMENT ON TABLE ${w.schema}.${table} IS ${comment ? `'${comment}'` : "NULL"};`],
+        risk: "safe",
+        reasons: [],
+        apply: (d) => ({ ...d, comment }),
+      });
+    }),
+    handle(op.dropTableApiV1SchemaConnectionIdTablesTableNameDelete, async (info) => {
+      if (new URL(info.request.url).search) return coded(400, "OPTIONS_MOVED_TO_BODY");
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(info.params.table_name);
+      if (liveDetail(w.caller.connectionId, w.schema, table)?.owning_extension) {
+        return coded(409, "EXTENSION_OWNED_OBJECT", { status: "blocked" });
+      }
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "table_dropped",
+        sql: [`DROP TABLE ${w.schema}.${table}${w.body.cascade ? " CASCADE" : ""};`],
+        risk: "destructive",
+        reasons: ["drops the table and every row in it"],
+        apply: () => null,
+      });
+    }),
     handle(op.addColumnApiV1SchemaConnectionIdColumnsPost, async (info) => {
       const w = await writeOf(info);
       if (w instanceof Response) return w;
@@ -351,7 +895,10 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
     }),
     handle(op.listTablesApiV1SchemaConnectionIdTablesGet, (info) => {
       const t = readFor(info);
-      return t instanceof Response ? t : tableListOf(t.schema);
+      if (t instanceof Response) return t;
+      const list = tableListOf(t.schema);
+      const tables = liveTables(String(info.params.connection_id), t.schema, list.tables);
+      return { ...list, tables, total: tables.length };
     }),
     handle(op.getProjectedSchemaApiV1SchemaConnectionIdProjectedGet, (info) => {
       const t = readFor(info);

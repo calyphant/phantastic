@@ -1,5 +1,6 @@
 <script lang="ts">
   import DatabaseIcon from "@lucide/svelte/icons/database";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import LayersIcon from "@lucide/svelte/icons/layers";
   import TableIcon from "@lucide/svelte/icons/table";
@@ -8,6 +9,12 @@
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { buttonVariants } from "#lib/components/ui/button/index.ts";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import type { SchemaEditing } from "../editing.svelte.ts";
+  import DropTablePanel from "../tables/DropTablePanel.svelte";
+  import RenameTablePanel from "../tables/RenameTablePanel.svelte";
+  import TableCommentPanel from "../tables/TableCommentPanel.svelte";
   import { isIdentifier } from "#lib/domain/tables/identifier.ts";
   import { pageExists, pathOf, type RouteId } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
@@ -21,8 +28,39 @@
     connectionId,
     schema,
     detail,
-  }: { workspaceId: string; connectionId: string; schema: string; detail: TableDetailResponse } =
-    $props();
+    editing,
+    host,
+  }: {
+    workspaceId: string;
+    connectionId: string;
+    schema: string;
+    detail: TableDetailResponse;
+    editing?: SchemaEditing;
+    host?: PanelHost;
+  } = $props();
+
+  // The header menu (task 68, D23): rename and drop are structural, so an extension's table keeps
+  // only the comment (D8). Views and materialized views take none of the three routes.
+  const access = $derived(editing?.access ?? null);
+  const editable = $derived(
+    detail.kind === "table" &&
+      !!host &&
+      !!access &&
+      (access.allowed || access.presentation === "disabled")
+  );
+  const reason = $derived(access && !access.allowed ? access.blocker.label : undefined);
+  type Editor = "rename" | "comment" | "drop";
+  let open = $state<Editor | null>(null);
+  function show(editor: Editor, title: string) {
+    if (!host) return;
+    open = editor;
+    host.open({
+      id: `table:${editor}:${detail.schema}.${detail.name}`,
+      title,
+      content: panel,
+      onClose: () => (open = null),
+    });
+  }
 
   const KINDS = {
     table: { icon: TableIcon, label: m.schemas_kind_table },
@@ -43,6 +81,18 @@
   );
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
 </script>
+
+{#snippet panel()}
+  {#if editing && open}
+    {#if open === "rename"}
+      <RenameTablePanel {editing} table={detail.name} onclose={() => host?.close()} />
+    {:else if open === "comment"}
+      <TableCommentPanel {editing} table={detail.name} current={detail.comment ?? null} />
+    {:else}
+      <DropTablePanel {editing} table={detail.name} onclose={() => host?.close()} />
+    {/if}
+  {/if}
+{/snippet}
 
 <header class="mb-4 flex flex-wrap items-start gap-4" data-testid="table-header">
   <div class="min-w-0 flex-1">
@@ -80,6 +130,39 @@
       {/if}
     </p>
   </div>
+  {#if editable}
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        class={buttonVariants({ variant: "outline", size: "icon" })}
+        aria-label={m.schema_edit_table_actions()}
+        disabled={!access?.allowed}
+        title={reason}
+        data-testid="table-actions"
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end">
+        {#if !detail.owning_extension}
+          <DropdownMenu.Item
+            onSelect={() => show("rename", m.schema_edit_rename_table({ table: detail.name }))}
+            >{m.schema_edit_rename()}</DropdownMenu.Item
+          >
+        {/if}
+        <DropdownMenu.Item
+          onSelect={() => show("comment", m.schema_edit_table_comment({ table: detail.name }))}
+          >{m.schema_edit_comment()}</DropdownMenu.Item
+        >
+        {#if !detail.owning_extension}
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item
+            variant="destructive"
+            onSelect={() => show("drop", m.schema_edit_drop_table({ table: detail.name }))}
+            >{m.schema_edit_drop()}</DropdownMenu.Item
+          >
+        {/if}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+  {/if}
   {#if browse && "href" in browse}
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
     <a href={browse.href} class={buttonVariants({ variant: "outline" })} data-testid="browse-data"

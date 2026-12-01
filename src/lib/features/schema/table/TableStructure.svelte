@@ -17,6 +17,7 @@
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { tablesKeys } from "#lib/features/tables/keys.ts";
   import { SchemaEditing } from "../editing.svelte.ts";
+  import { installedExtensions } from "../installed.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import PendingBanner from "../PendingBanner.svelte";
   import ColumnsTab from "./ColumnsTab.svelte";
@@ -81,6 +82,10 @@
     table,
     epoch: () => detail.data?.schema_epoch ?? null,
   }));
+  const installed = installedExtensions(
+    () => workspaceId,
+    () => connection.id
+  );
   const masked = $derived(sensitive.data?.sensitive_columns[`${schema}.${table}`] ?? []);
 
   const LABELS: Record<TableTab, () => string> = {
@@ -105,7 +110,7 @@
 <AsyncView query={detail}>
   {#snippet success(data)}
     {@const current = chooseTab(page.url.searchParams.get("tab"), data.kind)}
-    <TableHeader {workspaceId} {connectionId} {schema} detail={data} />
+    <TableHeader {workspaceId} {connectionId} {schema} detail={data} {editing} {host} />
     <PendingBanner banner={data.projection_banner} {workspaceId} {connectionId} />
     {#if data.owning_extension}
       <ExtensionOwned {workspaceId} {connectionId} name={data.owning_extension} />
@@ -117,18 +122,38 @@
         {/each}
       </Tabs.List>
       <Tabs.Content value="columns">
-        <ColumnsTab detail={data} {masked} {editing} {host} />
+        <ColumnsTab detail={data} {masked} {editing} {host} installed={installed.current} />
       </Tabs.Content>
-      <Tabs.Content value="triggers"><TriggersTab detail={data} /></Tabs.Content>
+      <Tabs.Content value="triggers"><TriggersTab detail={data} {editing} {host} /></Tabs.Content>
       {#if data.kind === "table"}
-        <Tabs.Content value="indexes"><IndexesTab detail={data} /></Tabs.Content>
+        <Tabs.Content value="indexes"
+          ><IndexesTab detail={data} {editing} {host} installed={installed.current} /></Tabs.Content
+        >
         <Tabs.Content value="constraints">
-          <ConstraintsTab {workspaceId} {connectionId} {schema} {table} />
+          <ConstraintsTab
+            {workspaceId}
+            {connectionId}
+            {schema}
+            {table}
+            detail={data}
+            {editing}
+            {host}
+          />
         </Tabs.Content>
         <Tabs.Content value="relationships">
-          <RelationshipsTab {workspaceId} {connectionId} {schema} {table} detail={data} />
+          <RelationshipsTab
+            {workspaceId}
+            {connectionId}
+            {schema}
+            {table}
+            detail={data}
+            {editing}
+            {host}
+          />
         </Tabs.Content>
-        <Tabs.Content value="security"><SecurityTab detail={data} {masked} /></Tabs.Content>
+        <Tabs.Content value="security"
+          ><SecurityTab detail={data} {masked} {editing} {host} /></Tabs.Content
+        >
       {/if}
       <Tabs.Content value="definition">
         <DefinitionTab {workspaceId} {connectionId} {schema} {table} detail={data} />

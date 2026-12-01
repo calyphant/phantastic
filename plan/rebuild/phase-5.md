@@ -55,18 +55,39 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 ## Progress
 
-Built so far (three commits on the Phase 5 branch):
+Built so far (five commits on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, and 39 to 42.
+- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62 and 68.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
-  - The column editors (add, alter, drop, comment) through the schema-change flow, opened from the Columns tab in the slide-in panel.
+  - Editors in the slide-in panel, all through the schema-change flow:
+    - columns: add, alter, drop, comment;
+    - indexes: add, rename, drop;
+    - constraints: primary key, unique, check, drop;
+    - foreign keys: add, change actions, rename, drop;
+    - RLS: enable, disable, force, stop forcing;
+    - grants: grant to a role from the role picker, with the data-API warning, and revoke any listed grant, `MAINTAIN` included;
+    - triggers: create with the rules checked before preview (`checkTrigger`), change the enable state and name, drop;
+    - the table itself: rename, comment, drop.
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
   - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions and vector presets, but smart defaults only for `uuid`. The guard spec against a recorded `GET /column-types` waits for backend question 77.
-  - 15: the registry messages, the list, table page and editor copy are in. The refusal-kind copy lands with the editors that place each kind.
-  - 16 and 17: the fixtures and mock cover the list, the table page reads, the governance policy and the column writes. The mock registry (`e2e/mock-api/schema-writes.ts`) previews, asks for confirmation on destructive changes, answers a stale epoch, applies to a per-connection copy of the table and sends `schema_changed`. The other writes, diff jobs and extensions come with their slices.
-  - 44: the column editor entry points are in the Columns tab. The Structure panel (35) and the grid's column menu (45) are not built yet.
+  - 15: the registry messages, and the copy for the list, the table page and the editors built so far, are in. The copy for each refusal kind lands with the editor that places it.
+  - 16 and 17: the fixtures and the mock cover:
+    - the list, the table page reads, the governance policy, the index methods and the extensions catalogue;
+    - every write the editors above send.
+
+    The mock registry (`e2e/mock-api/schema-writes.ts`):
+    - previews a change;
+    - asks for the typed confirmation on a destructive or security-decreasing change;
+    - registers Save for later and Review without running them;
+    - answers a stale epoch;
+    - applies the change to a per-connection copy of the table, which the list and the grid read too;
+    - sends `schema_changed`.
+
+    The policy writes, the diff jobs and the extension changes come with their slices.
+
+  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table). The per-area browser specs are not written yet.
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
@@ -75,9 +96,12 @@ Built so far (three commits on the Phase 5 branch):
   - The list's messages use the `schemas_` prefix, because `schema_title` and `schema_lead` belong to the workspace's default-schema setting.
   - `schemaChangeMessage` maps each registry code to one of 24 groups (`src/lib/domain/schema-change/codes.ts`), typed over the generated enum, rather than one message per code.
   - The editors share `SchemaEditing` (`src/lib/features/schema/editing.svelte.ts`), which builds each flow with the access, the policy, the epoch and the refresh after a change.
+  - Which index methods and column types need an extension is read from the extensions catalogue (`installed.svelte.ts`). While it loads or fails, nothing is marked missing.
+  - Rename and drop of a table show a toast instead of a cookie notice, since they navigate in the browser.
 - **Next:**
-  - 33, 35, 37 and 38: the read-tab spec, the Structure panel, the projected definition and the schema export.
-  - 43 and 45 to 68: the rest of the editors.
+  - 33, 35, 37, 38, 45: the read-tab spec, the Structure panel, the projected definition, the schema export, and the grid's column menu.
+  - 56, 58, 60 and 63: the policy editor, and the security and trigger browser specs.
+  - 64 to 67: new table.
   - 24 to 26 and 69 to 84: the diagram, types, sequences, the access matrix, compare and extensions.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks

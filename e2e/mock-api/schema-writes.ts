@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { HttpResponse } from "msw";
-import type { SqlPreviewResponse, TableDetailResponse, WorkspaceRole } from "#lib/api/index.ts";
+import type {
+  SqlPreviewResponse,
+  TableBlueprint,
+  TableDetailResponse,
+  WorkspaceRole,
+} from "#lib/api/index.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import { SCHEMA_EPOCH, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import type { ResolverInfo } from "#lib/testing/api/handlers.ts";
@@ -19,6 +24,8 @@ type ChangeKind = string;
 interface Store {
   epoch: number;
   details: Map<string, TableDetailResponse>;
+  /** Tables dropped or renamed away, so the fixture under the old name stays gone. */
+  removed: Set<string>;
   tokens: Map<string, string>;
   serial: number;
 }
@@ -32,7 +39,13 @@ export function resetSchemaWrites(): void {
 function storeOf(connectionId: string): Store {
   let store = stores.get(connectionId);
   if (!store) {
-    store = { epoch: SCHEMA_EPOCH, details: new Map(), tokens: new Map(), serial: 0 };
+    store = {
+      epoch: SCHEMA_EPOCH,
+      details: new Map(),
+      removed: new Set(),
+      tokens: new Map(),
+      serial: 0,
+    };
     stores.set(connectionId, store);
   }
   return store;
@@ -47,6 +60,7 @@ export function liveDetail(
   table: string
 ): TableDetailResponse | undefined {
   const store = storeOf(connectionId);
+  if (store.removed.has(keyOf(schema, table))) return undefined;
   const edited = store.details.get(keyOf(schema, table));
   if (edited) return structuredClone({ ...edited, schema_epoch: store.epoch });
   const fixture = tableDetails[table];
@@ -94,6 +108,8 @@ interface Change {
   risk: Risk;
   reasons: string[];
   kind: ChangeKind;
+  /** Ask for the typed confirmation even below `destructive` (a security-decreasing change). */
+  confirm?: boolean;
   /** The table after the change, or `null` when it is dropped. */
   apply: (detail: TableDetailResponse) => TableDetailResponse | null;
 }
@@ -105,7 +121,7 @@ const preview = (change: Change, epoch: number): SqlPreviewResponse => ({
   risk_reasons: change.reasons,
   status: null,
   current_schema_epoch: epoch,
-  requires_confirmation: change.risk === "destructive",
+  requires_confirmation: change.risk === "destructive" || change.confirm === true,
   affected_objects: [],
 });
 
@@ -126,7 +142,19 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
   if (body.dry_run !== false) return HttpResponse.json(preview(change, store.epoch));
 
   const target = keyOf(change.schema, change.table);
-  if (change.risk === "destructive") {
+  // Save for later and review register the migration without running it.
+  const mode = typeof body.apply_mode === "string" ? body.apply_mode : "now";
+  if (mode === "pending" || mode === "review_required" || mode === "queued") {
+    return HttpResponse.json({
+      ...preview(change, store.epoch),
+      dry_run: false,
+      requires_confirmation: false,
+      status: mode === "review_required" ? "needs-review" : "pending",
+      migration_id: `00000000-0000-4000-8000-${String(++store.serial).padStart(12, "0")}`,
+      migration_label: change.sql[0]?.slice(0, 60) ?? "change",
+    } as SqlPreviewResponse);
+  }
+  if (change.risk === "destructive" || change.confirm) {
     const expected = store.tokens.get(target);
     const token = typeof body.confirm_token === "string" ? body.confirm_token : null;
     if (!body.confirmed || !token || token !== expected) {
@@ -154,9 +182,14 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
   if (!current) return coded(404, "TABLE_NOT_FOUND");
   const next = change.apply(current);
   store.epoch += 1;
-  if (next)
+  if (next) {
     store.details.set(keyOf(next.schema, next.name), { ...next, schema_epoch: store.epoch });
-  if (!next || next.name !== change.table) store.details.delete(target);
+    store.removed.delete(keyOf(next.schema, next.name));
+  }
+  if (!next || next.name !== change.table) {
+    store.details.delete(target);
+    store.removed.add(target);
+  }
   emit(caller.workspaceId, {
     event: "schema_changed",
     change_kind: change.kind,
@@ -190,4 +223,40 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
     status: "applied",
     migration_id: `00000000-0000-4000-8000-${String(store.serial++).padStart(12, "0")}`,
   } as SqlPreviewResponse);
+}
+
+/** The table that holds an index, in this connection's copy of the schema. */
+export function tableOfIndex(connectionId: string, schema: string, index: string): string | null {
+  for (const name of Object.keys(tableDetails)) {
+    const detail = liveDetail(connectionId, schema, name);
+    if (detail?.indexes?.some((i) => i.name === index)) return name;
+  }
+  return null;
+}
+
+/** The list's tables as this connection now holds them: renamed, dropped and new tables applied. */
+export function liveTables(
+  connectionId: string,
+  schema: string,
+  tables: readonly TableBlueprint[]
+) {
+  const store = storeOf(connectionId);
+  const kept = tables.filter((t) => !store.removed.has(keyOf(schema, t.name)));
+  const known = new Set(kept.map((t) => t.name));
+  for (const detail of store.details.values()) {
+    if (detail.schema !== schema || known.has(detail.name)) continue;
+    kept.push({
+      name: detail.name,
+      schema,
+      kind: detail.kind,
+      comment: detail.comment ?? null,
+      row_count_estimate: detail.row_count_estimate ?? null,
+      is_partitioned: detail.is_partitioned ?? false,
+      partition_of: detail.partition_of ?? null,
+    });
+  }
+  return kept.map((t) => {
+    const detail = store.details.get(keyOf(schema, t.name));
+    return detail ? { ...t, comment: detail.comment ?? null } : t;
+  });
 }

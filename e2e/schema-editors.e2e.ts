@@ -40,7 +40,13 @@ test("drops a column only after the typed confirmation", async ({ page, signedIn
   await panel.getByRole("button", { name: "Apply now" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: /^Type public\.users\.age/ }).fill("public.users.age");
+  // The dialog clears its field each time it opens, so fill until the text is seen to match.
+  await expect(async () => {
+    await dialog
+      .getByRole("textbox", { name: /^Type public\.users\.age/ })
+      .fill("public.users.age");
+    await expect(dialog.getByText("That matches.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-drop-confirm.png`, fullPage: true });
   await dialog.getByRole("button", { name: "Confirm change" }).click();
   await expect(panel).toContainText("Change applied");
@@ -74,4 +80,199 @@ test("offers no column editors on an extension's table, but keeps the comment", 
   await page.getByTestId("column-actions-srid").click();
   await expect(page.getByRole("menuitem", { name: "Comment" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Drop" })).toHaveCount(0);
+});
+
+test("adds an index built without locking writes, and offers no vector method without pgvector", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=indexes`);
+  await page.getByTestId("add-index").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("total", { exact: true }).check();
+  await panel.getByTestId("index-method").click();
+  await expect(page.getByRole("option", { name: /^hnsw/ })).toHaveAttribute("data-disabled", "");
+  await page.getByRole("option", { name: /^brin/ }).click();
+  await panel.getByLabel("Build without locking writes").check();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("CREATE INDEX CONCURRENTLY orders_total_idx");
+  await expect(panel).toContainText("USING brin (total)");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("indexes-table")).toContainText("orders_total_idx");
+});
+
+test("drops an index with its options in the body", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=indexes`);
+  await page.getByTestId("index-actions-orders_open_idx").click();
+  await page.getByRole("menuitem", { name: "Drop" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("queries that used this index may slow down");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("indexes-table")).not.toContainText("orders_open_idx");
+});
+
+test("adds a check of one column, one operator and one value", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${users}?tab=constraints`);
+  await expect(page.getByTestId("constraints-list")).toContainText("users_pkey");
+  await page.getByTestId("add-constraint").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByLabel("Primary key")).toHaveCount(0);
+  await panel.getByLabel("Check").check();
+  await panel.getByLabel("Column", { exact: true }).click();
+  await page.getByRole("option", { name: "score", exact: true }).click();
+  await panel.getByLabel("Value").fill("0");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("CHECK ((score >= 0))");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("constraints-list")).toContainText("users_score_check");
+});
+
+test("changes a foreign key's actions after the typed confirmation", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=relationships`);
+  await page.getByTestId("fk-actions-orders_user_fk").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("When the referenced row is deleted").click();
+  await page.getByRole("option", { name: "RESTRICT" }).click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("drops and recreates the key");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  const dialog = page.getByRole("alertdialog");
+  // The dialog clears its field each time it opens, so fill until the text is seen to match.
+  await expect(async () => {
+    await dialog.getByRole("textbox", { name: /^Type / }).fill("public.orders.orders_user_fk");
+    await expect(dialog.getByText("That matches.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Confirm change" }).click();
+  await expect(page.getByTestId("outgoing-keys")).toContainText("RESTRICT");
+});
+
+test("offers only review or save for later for an RLS change, as the policy holds it", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=security`);
+  await page.getByTestId("rls-enable").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("ENABLE ROW LEVEL SECURITY");
+  await expect(panel.getByRole("radio", { name: /Apply now/ })).toHaveCount(0);
+  await panel.getByRole("radio", { name: /Send for review/ }).check();
+  await panel.getByRole("button", { name: "Send for review" }).click();
+  await expect(panel).toContainText("It is waiting for review.");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/11-rls-review.png`, fullPage: true });
+});
+
+test("renames a table and moves to its new address", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/employees`);
+  await page.getByTestId("table-actions").click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("New name").fill("staff");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await page.waitForURL(`**/schema/public/tables/staff`);
+  await expect(page.getByTestId("table-header")).toContainText("staff");
+});
+
+test("drops a table after naming the keys that refer to it", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(users);
+  await page.getByTestId("table-actions").click();
+  await page.getByRole("menuitem", { name: "Drop" }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("drop-table-incoming")).toContainText("orders_user_fk");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  const dialog = page.getByRole("alertdialog");
+  // The dialog clears its field each time it opens, so fill until the text is seen to match.
+  await expect(async () => {
+    await dialog.getByRole("textbox", { name: /^Type / }).fill("public.users");
+    await expect(dialog.getByText("That matches.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Confirm change" }).click();
+  await page.waitForURL(`**/w/${WS}/c/${CONN}/schema/public`);
+  await expect(page.getByRole("grid", { name: "Tables and views in public" })).not.toContainText(
+    "People who can sign in."
+  );
+});
+
+test("creates a trigger, refusing TRUNCATE for each row before preview", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/audit_log?tab=triggers`);
+  await page.getByTestId("add-trigger").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Trigger name").fill("audit_log_truncate");
+  await panel.getByRole("combobox", { name: "Function" }).click();
+  await page.getByRole("option", { name: /^public\.notify_audit/ }).click();
+  await panel.getByLabel("UPDATE", { exact: true }).uncheck();
+  await panel.getByLabel("TRUNCATE", { exact: true }).check();
+  await expect(panel.getByTestId("trigger-problem-level")).toContainText("once per statement");
+  await panel.getByLabel("Statement").check();
+  await expect(panel.getByTestId("trigger-problem-level")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("BEFORE TRUNCATE");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("triggers-list")).toContainText("audit_log_truncate");
+});
+
+test("disables a trigger, shown with its risk", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/audit_log?tab=triggers`);
+  await page.getByTestId("trigger-actions-audit_log_touch").click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("radio", { name: "Disabled" }).check();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("DISABLE TRIGGER audit_log_touch");
+  await expect(panel).toContainText("the trigger stops running");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/12-trigger-disable.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(panel).toContainText("Change applied");
+});
+
+test("grants to a role picked from the list, warning about the data API", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=security`);
+  await page.getByTestId("grant-add").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("combobox", { name: "Role" }).click();
+  await expect(page.getByRole("option", { name: /^app_owner/ })).toContainText(
+    "This connection's role"
+  );
+  await page.getByRole("option", { name: /^reporting/ }).click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("GRANT SELECT ON public.orders TO reporting");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("grants-table")).toContainText("reporting");
+
+  await page.getByTestId("grant-add").click();
+  await panel.getByRole("combobox", { name: "Role" }).click();
+  await page.getByRole("option", { name: /^authenticated/ }).click();
+  await expect(panel.getByTestId("data-api-warning")).toContainText("public data API");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/13-grant-data-api.png`, fullPage: true });
+});
+
+test("revokes MAINTAIN from a listed grant", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${users}?tab=security`);
+  await page.getByTestId("revoke-reporting-MAINTAIN").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("REVOKE MAINTAIN ON public.users FROM reporting");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(page.getByTestId("grants-table")).not.toContainText("MAINTAIN");
 });

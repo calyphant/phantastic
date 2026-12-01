@@ -1,11 +1,21 @@
 <script lang="ts">
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
+  import PlusIcon from "@lucide/svelte/icons/plus";
   import { createQuery } from "@tanstack/svelte-query";
   import {
     browserClient,
     getReferencingForeignKeys,
     workspace,
+    type ForeignKeyInfo,
     type TableDetailResponse,
   } from "#lib/api/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import DropConstraintPanel from "../constraints/DropConstraintPanel.svelte";
+  import ForeignKeyPanel from "../constraints/ForeignKeyPanel.svelte";
+  import RenameForeignKeyPanel from "../constraints/RenameForeignKeyPanel.svelte";
+  import type { SchemaEditing } from "../editing.svelte.ts";
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
   import * as Table from "#lib/components/ui/table/index.ts";
   import { pathOf, type RouteId } from "#lib/features/shell/routes.ts";
@@ -21,13 +31,41 @@
     schema,
     table,
     detail,
+    editing,
+    host,
   }: {
     workspaceId: string;
     connectionId: string;
     schema: string;
     table: string;
     detail: TableDetailResponse;
+    editing?: SchemaEditing;
+    host?: PanelHost;
   } = $props();
+
+  // The foreign key editors (tasks 52 and 53) under `schema.change`, hidden on an extension's
+  // table (D8). A key with no name cannot be changed, renamed or dropped, and says so (D19).
+  const access = $derived(editing?.access ?? null);
+  const editable = $derived(
+    !!host &&
+      !!access &&
+      !detail.owning_extension &&
+      (access.allowed || access.presentation === "disabled")
+  );
+  const reason = $derived(access && !access.allowed ? access.blocker.label : undefined);
+  type Named = ForeignKeyInfo & { name: string };
+  type Editor = { kind: "add" } | { kind: "change" | "rename" | "drop"; key: Named };
+  let open = $state<Editor | null>(null);
+  function show(editor: Editor, title: string) {
+    if (!host) return;
+    open = editor;
+    host.open({
+      id: `fk:${editor.kind}:${schema}.${table}.${"key" in editor ? editor.key.name : ""}`,
+      title,
+      content: panel,
+      onClose: () => (open = null),
+    });
+  }
 
   const TABLE_PAGE: RouteId = "/w/[workspaceId]/c/[connectionId]/schema/[schema]/tables/[table]";
   const scope = $derived(workspace(workspaceId));
@@ -50,8 +88,41 @@
   >
 {/snippet}
 
+{#snippet panel()}
+  {#if editing && open}
+    {#key open}
+      {#if open.kind === "add"}
+        <ForeignKeyPanel {editing} {table} columns={(detail.columns ?? []).map((c) => c.name)} />
+      {:else if open.kind === "change"}
+        <ForeignKeyPanel
+          {editing}
+          {table}
+          columns={(detail.columns ?? []).map((c) => c.name)}
+          existing={open.key}
+        />
+      {:else if open.kind === "rename"}
+        <RenameForeignKeyPanel {editing} {table} name={open.key.name} />
+      {:else}
+        <DropConstraintPanel {editing} {table} name={open.key.name} />
+      {/if}
+    {/key}
+  {/if}
+{/snippet}
+
 <section class="mb-6" aria-labelledby="rel-out">
-  <h3 id="rel-out" class="mb-2 text-sm font-medium">{m.table_page_outgoing()}</h3>
+  <div class="mb-2 flex items-center justify-between">
+    <h3 id="rel-out" class="text-sm font-medium">{m.table_page_outgoing()}</h3>
+    {#if editable}
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        title={reason}
+        onclick={() => show({ kind: "add" }, m.schema_edit_add_foreign_key())}
+        data-testid="add-foreign-key"
+        ><PlusIcon aria-hidden="true" />{m.schema_edit_add_foreign_key()}</Button
+      >
+    {/if}
+  </div>
   {#if outgoing.length === 0}
     <p class="text-sm text-text-secondary">{m.table_page_no_outgoing()}</p>
   {:else}
@@ -63,6 +134,9 @@
           <Table.Head>{m.table_page_col_references()}</Table.Head>
           <Table.Head>{m.table_page_col_on_delete()}</Table.Head>
           <Table.Head>{m.table_page_col_on_update()}</Table.Head>
+          {#if editable}<Table.Head class="w-10"
+              ><span class="sr-only">{m.schema_edit_edit()}</span></Table.Head
+            >{/if}
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -82,6 +156,49 @@
             </Table.Cell>
             <Table.Cell class="font-mono text-xs">{key.on_delete ?? "NO ACTION"}</Table.Cell>
             <Table.Cell class="font-mono text-xs">{key.on_update ?? "NO ACTION"}</Table.Cell>
+            {#if editable}
+              <Table.Cell>
+                {#if key.name}
+                  {@const named = { ...key, name: key.name }}
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger
+                      class="flex size-7 items-center justify-center rounded hover:bg-muted"
+                      aria-label={m.schema_edit_actions_for({ name: key.name })}
+                      disabled={!access?.allowed}
+                      title={reason}
+                      data-testid={`fk-actions-${key.name}`}
+                    >
+                      <EllipsisIcon class="size-4" aria-hidden="true" />
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content align="end">
+                      <DropdownMenu.Item
+                        onSelect={() =>
+                          show(
+                            { kind: "change", key: named },
+                            m.schema_edit_change_foreign_key({ name: named.name })
+                          )}>{m.schema_edit_edit()}</DropdownMenu.Item
+                      >
+                      <DropdownMenu.Item
+                        onSelect={() =>
+                          show(
+                            { kind: "rename", key: named },
+                            m.schema_edit_rename_foreign_key({ name: named.name })
+                          )}>{m.schema_edit_rename()}</DropdownMenu.Item
+                      >
+                      <DropdownMenu.Separator />
+                      <DropdownMenu.Item
+                        variant="destructive"
+                        onSelect={() =>
+                          show(
+                            { kind: "drop", key: named },
+                            m.schema_edit_drop_constraint({ name: named.name })
+                          )}>{m.schema_edit_drop()}</DropdownMenu.Item
+                      >
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Root>
+                {/if}
+              </Table.Cell>
+            {/if}
           </Table.Row>
         {/each}
       </Table.Body>
