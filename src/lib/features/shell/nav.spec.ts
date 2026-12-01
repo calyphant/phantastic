@@ -10,7 +10,9 @@ const CONN = "3a9e1f20-6b7c-4d8e-9f01-a2b3c4d5e6f7";
 const params = { workspaceId: WS, connectionId: CONN };
 
 const ALL: ReadonlySet<RouteId> = new Set(
-  Object.values(NAV).flatMap((groups) => groups.flatMap((g) => g.entries.map((e) => e.route)))
+  Object.values(NAV).flatMap((groups) =>
+    groups.flatMap((g) => g.entries.map((e) => e.page ?? e.route))
+  )
 );
 
 const owner: AccessContext = { role: "owner" };
@@ -61,6 +63,19 @@ describe("NAV", () => {
       expect(new Set(routes).size, level).toBe(routes.length);
       for (const route of routes) expect(() => pathOf(route, params)).not.toThrow();
     }
+  });
+
+  it("shows the connection's Schema once the list exists, though /schema only redirects (Phase 5 D1)", () => {
+    expect(pageExists("/w/[workspaceId]/c/[connectionId]/schema/[schema]")).toBe(true);
+    const schema = navFor("connection", {
+      params,
+      access: viewer,
+      current: "/w/[workspaceId]/c/[connectionId]/schema/[schema]",
+    })
+      .flatMap((s) => s.items)
+      .find((item) => item.id === "schema");
+    expect(schema?.href).toBe(`/w/${WS}/c/${CONN}/schema`);
+    expect(schema?.current).toBe(true);
   });
 
   it("shows the connection's Tables, which resolves to the page on disk (Phase 4 task 20)", () => {
@@ -184,11 +199,12 @@ describe("Phase 3 connection pages (task 38)", () => {
   });
 
   it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["schema", "query", "migrations", "backups", "monitoring"]) {
+    for (const id of ["query", "migrations", "backups", "monitoring"]) {
       expect(shown("connection", owner), id).not.toContain(id);
     }
-    // Phase 4 built Tables, so it shows.
+    // Phase 4 built Tables and Phase 5 the Schema list, so they show.
     expect(shown("connection", owner)).toContain("tables");
+    expect(shown("connection", owner)).toContain("schema");
   });
 
   it("keeps Connections current on the new-connection form", () => {

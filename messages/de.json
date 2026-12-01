@@ -2110,5 +2110,70 @@
   "export_rows": "Zeilen {from} bis {to}",
   "export_may_hold_more": "Diese Tabelle kann mehr Zeilen enthalten als diese Datei. Die Zeilenzahl oder das Exportlimit deines Plans konnte nicht gelesen werden.",
   "export_windows_note": "Dein Plan exportiert höchstens so viele Zeilen pro Datei, daher kommt die Tabelle in Teilen. Lade sie nacheinander herunter; dazwischen geschriebene Zeilen können spätere Teile verschieben.",
-  "export_rate_note": "Jedes Format erlaubt 10 Exporte pro Minute."
+  "export_rate_note": "Jedes Format erlaubt 10 Exporte pro Minute.",
+  "schemas_title": "Schema",
+  "schemas_lead": "Die Struktur dieser Datenbank: Tabellen, Ansichten und was noch aussteht.",
+  "schemas_tab_tables": "Tabellen",
+  "schemas_tabs_label": "Schema-Bereiche",
+  "schemas_list_label": "Tabellen und Ansichten in {schema}",
+  "schemas_col_name": "Name",
+  "schemas_col_kind": "Art",
+  "schemas_col_rows": "Zeilen",
+  "schemas_col_comment": "Kommentar",
+  "schemas_kind_table": "Tabelle",
+  "schemas_kind_view": "Ansicht",
+  "schemas_kind_materialized_view": "Materialisierte Ansicht",
+  "schemas_kind_partitioned": "Partitioniert",
+  "schemas_kind_filter_label": "Art",
+  "schemas_kind_all": "Alle Arten",
+  "schemas_kind_tables": "Tabellen",
+  "schemas_kind_views": "Ansichten",
+  "schemas_kind_materialized_views": "Materialisierte Ansichten",
+  "schemas_partition_of": "Partition von {name}",
+  "schemas_show_partitions": "Partitionen anzeigen",
+  "schemas_partitions_hidden": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Partition ausgeblendet",
+        "countPlural=other": "{count} Partitionen ausgeblendet"
+      }
+    }
+  ],
+  "schemas_rows_about": "etwa {count}",
+  "schemas_estimate_unknown": "Postgres hat noch keine Schätzung: Die Tabelle wurde nicht analysiert.",
+  "schemas_empty_title": "{schema} hat keine Tabellen oder Ansichten",
+  "schemas_empty_description": "Tabellen und Ansichten in diesem Schema erscheinen hier.",
+  "schemas_filtered_empty": "Nichts passt zu diesen Filtern.",
+  "schemas_view_label": "Anzeigen",
+  "schemas_view_live": "Aktuell",
+  "schemas_view_projected": "Mit ausstehenden Änderungen",
+  "schemas_view_nothing_pending": "Nichts ausstehend",
+  "schemas_changed_by_pending": "Durch eine ausstehende Migration geändert",
+  "schemas_projected_nothing": "In {schema} steht nichts aus, daher sieht es mit ausstehenden Änderungen gleich aus.",
+  "schemas_pending_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Migration steht aus",
+        "countPlural=other": "{count} Migrationen stehen aus"
+      }
+    }
+  ],
+  "schemas_pending_lead": "Sie sind erfasst, aber noch nicht angewendet.",
+  "schemas_pending_destructive": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} destruktiv",
+        "countPlural=other": "{count} destruktiv"
+      }
+    }
+  ],
+  "schemas_pending_partial": "Einige ausstehende SQL-Anweisungen können nicht simuliert werden, daher ist die Ansicht mit ausstehenden Änderungen womöglich unvollständig.",
+  "schemas_pending_timeline": "Zeitleiste öffnen",
+  "schemas_pending_risks": "Risikostufen"
 }

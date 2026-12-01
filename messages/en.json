@@ -2110,5 +2110,70 @@
   "export_rows": "Rows {from} to {to}",
   "export_may_hold_more": "This table may hold more rows than this file. The row count or your plan's export limit could not be read.",
   "export_windows_note": "Your plan exports up to this many rows per file, so the table comes in parts. Download them in turn; rows written in between can shift later parts.",
-  "export_rate_note": "Each format allows 10 exports a minute."
+  "export_rate_note": "Each format allows 10 exports a minute.",
+  "schemas_title": "Schema",
+  "schemas_lead": "The structure of this database: its tables, views and what is still pending.",
+  "schemas_tab_tables": "Tables",
+  "schemas_tabs_label": "Schema sections",
+  "schemas_list_label": "Tables and views in {schema}",
+  "schemas_col_name": "Name",
+  "schemas_col_kind": "Kind",
+  "schemas_col_rows": "Rows",
+  "schemas_col_comment": "Comment",
+  "schemas_kind_table": "Table",
+  "schemas_kind_view": "View",
+  "schemas_kind_materialized_view": "Materialized view",
+  "schemas_kind_partitioned": "Partitioned",
+  "schemas_kind_filter_label": "Kind",
+  "schemas_kind_all": "All kinds",
+  "schemas_kind_tables": "Tables",
+  "schemas_kind_views": "Views",
+  "schemas_kind_materialized_views": "Materialized views",
+  "schemas_partition_of": "Partition of {name}",
+  "schemas_show_partitions": "Show partitions",
+  "schemas_partitions_hidden": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} partition hidden",
+        "countPlural=other": "{count} partitions hidden"
+      }
+    }
+  ],
+  "schemas_rows_about": "about {count}",
+  "schemas_estimate_unknown": "Postgres has no estimate yet: the table has not been analysed.",
+  "schemas_empty_title": "{schema} has no tables or views",
+  "schemas_empty_description": "Tables and views created in this schema appear here.",
+  "schemas_filtered_empty": "Nothing matches these filters.",
+  "schemas_view_label": "Show",
+  "schemas_view_live": "Live",
+  "schemas_view_projected": "With pending changes",
+  "schemas_view_nothing_pending": "Nothing pending",
+  "schemas_changed_by_pending": "Changed by a pending migration",
+  "schemas_projected_nothing": "Nothing is pending in {schema}, so it looks the same with pending changes.",
+  "schemas_pending_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} migration is pending",
+        "countPlural=other": "{count} migrations are pending"
+      }
+    }
+  ],
+  "schemas_pending_lead": "They are recorded but not applied yet.",
+  "schemas_pending_destructive": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} destructive",
+        "countPlural=other": "{count} destructive"
+      }
+    }
+  ],
+  "schemas_pending_partial": "Some pending SQL cannot be simulated, so the view with pending changes may be incomplete.",
+  "schemas_pending_timeline": "Open the timeline",
+  "schemas_pending_risks": "Risk levels"
 }

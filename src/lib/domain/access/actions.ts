@@ -104,7 +104,8 @@ export const ACTIONS = {
   // the background is `schema.apply`, which the flow uses to choose the modes it offers.
   "schema.change": write("editor", { verifiedAccess: true, baseline: true }),
   "schema.apply": write("editor", { writableConnection: true, ddl: true, baseline: true }),
-  "schema.security": write("admin", { writableConnection: true, ddl: true }),
+  // RLS, policies and grants are schema changes like any other: the Permission Guard lets editors
+  // make them (schema-editor.md), so there is no separate security action (Phase 5 D12).
 
   // plan/rebuild/spreadsheet.md, "Cannot write" (role viewer, guest or READ_ONLY_CONNECTION)
   "rows.read": read("viewer", { guest: true }),
@@ -136,8 +137,10 @@ export const ACTIONS = {
   // plan/rebuild/import.md, "Rules" (editor and above on a writable connection)
   "import.run": write("editor", { writableConnection: true, limit: "max_concurrent_imports" }),
 
-  // plan/rebuild/extensions.md (editor and above; a read-only connection disables both)
-  "extensions.manage": write("editor", { writableConnection: true }),
+  // src/docs/api/extensions.md, "Access rules" (Phase 5 D12): an extension dry run sends nothing to
+  // the database, so the preview and "Save for later" need no verified access; applying now or in
+  // the background is `schema.apply`.
+  "extensions.change": write("editor"),
 
   // plan/rebuild/backups.md, "Restore wizard", with the minimum roles from the authorization
   // matrix in src/docs/api/backups.md

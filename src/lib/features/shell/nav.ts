@@ -54,6 +54,11 @@ export interface NavEntry {
   memberOnly?: true;
   /** The entry stays current on every page under this route (a section with its own tabs). */
   section?: RouteId;
+  /**
+   * The page that must exist for the entry to show, when `route` only redirects to it (as
+   * `/schema` redirects to `/schema/[schema]`) and so has no page file of its own.
+   */
+  page?: RouteId;
 }
 
 export interface NavGroup {
@@ -251,6 +256,9 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           label: m.nav_schema,
           icon: NetworkIcon,
           route: `${CONN}/schema`,
+          // `/schema` redirects to the chosen schema (Phase 5 D1); the list is the page.
+          page: `${CONN}/schema/[schema]`,
+          section: `${CONN}/schema`,
           action: "schema.read",
         },
         {
@@ -450,7 +458,7 @@ export interface NavSection {
 }
 
 function visible(entry: NavEntry, ctx: NavContext, pages?: ReadonlySet<RouteId>): boolean {
-  if (!pageExists(entry.route, pages)) return false;
+  if (!pageExists(entry.page ?? entry.route, pages)) return false;
   if (entry.memberOnly && (ctx.access === null || ctx.access.guest)) return false;
   if (!entry.action) return true;
   // Nothing to ask with means nothing to show: an entry with an action never opens unasked (F2).

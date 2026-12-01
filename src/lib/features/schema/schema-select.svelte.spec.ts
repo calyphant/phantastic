@@ -32,4 +32,19 @@ describe("SchemaSelect", () => {
     expect(onchoose).not.toHaveBeenCalled();
     await expectNoAxeViolations(document.body);
   });
+
+  it("lets any name be chosen when identifiers are not required (Phase 5 D2)", async () => {
+    const onchoose = vi.fn();
+    const screen = await render(SchemaSelect, {
+      schemas,
+      value: "public",
+      onchoose,
+      requireIdentifier: false,
+    });
+    await screen.getByRole("combobox", { name: "Schema", exact: true }).click();
+    const weird = page.getByRole("option", { name: /Weird-Schema/ });
+    await expect.element(weird).not.toHaveAttribute("aria-disabled", "true");
+    await weird.click();
+    expect(onchoose).toHaveBeenCalledWith("Weird-Schema");
+  });
 });
