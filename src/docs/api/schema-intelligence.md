@@ -55,6 +55,8 @@ Errors in this domain use a plain-string envelope — there is no machine-readab
 
 Compare this connection's schema against another live connection using migra. Returns structured changes and the SQL needed to bring the source in line with the target.
 
+**Direction.** This connection is the source. `sql` changes this connection so that it matches `target_connection_id`, so it is the script to register with "Save as migration" on this connection.
+
 ### Frontend intent
 
 Call this route from the schema comparison view when the user selects two connections and clicks "Compare". Render the `changes` array as a grouped change list, show `sql` in a code editor for review, and flag rows where `is_destructive` is true with a warning badge. Use `summary` for the header text.
@@ -162,6 +164,8 @@ The frontend should branch on HTTP status. No stable `code` values beyond the st
 
 Compare the live database schema against a raw SQL DDL string. Returns 202 with a job ID for background processing. The frontend must poll for completion.
 
+**Direction.** The live database is the source (`source_label`, default `live`) and the provided SQL is the target (`target_label`, default `provided schema`). `result.sql` changes the live database so that it matches the provided schema, so it is the script to register with "Save as migration" on this connection.
+
 ### Frontend intent
 
 Call this route when the user pastes SQL into the "Compare against SQL" panel and clicks "Diff". Show a loading spinner immediately, then poll `GET /schema/diff/{job_id}/status` every 2-3 seconds until `status` is `COMPLETED` or `FAILED`. On completion, render the diff result the same way as the live diff.
@@ -252,6 +256,8 @@ The frontend should branch on HTTP status for the initial request, and on `statu
 
 Compare the live database schema against the DDL embedded in a .calyph.gz backup file. Returns 202 with a job ID for background processing.
 
+**Direction.** The live database is the source (`source_label`, default `live`) and the backup's schema is the target (`target_label`, default `backup schema`). `result.sql` changes the live database so that it matches the backup's schema.
+
 ### Frontend intent
 
 Call this route when the user uploads a `.calyph.gz` backup file in the "Compare against Backup" panel. Use `multipart/form-data` for the upload. Show a loading spinner and poll for completion the same way as the SQL diff.
@@ -266,7 +272,7 @@ Body: `multipart/form-data`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `backup_file` | file | Yes | Must be a gzip (`.gz`) file, non-empty | The backup file to extract DDL from. |
+| `backup_file` | file | Yes | Must be a gzip (`.gz`) file, non-empty, at most 64 MiB | The backup file to extract DDL from. Only its header and schema block are read; row data is checked against the manifest but never loaded. |
 | `live_label` | string | No | -- | Display label for the live database side. Defaults to `"live"`. |
 | `calyph_label` | string | No | -- | Display label for the backup side. Defaults to `"backup schema"`. |
 | `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
@@ -303,7 +309,7 @@ Status: `202`
 ### Backend behavior
 
 - Validates the uploaded file has a `.gz` extension and is non-empty.
-- Parses the `.calyph` backup synchronously on the web thread (fast JSON extraction, no heavy AST work).
+- Reads the `.calyph` backup as a stream in a worker thread: only the header and schema block are kept, the rest is hashed as it passes to verify the manifest checksum, so a large backup never sits in memory.
 - Rejects the file with 400 if it contains no schema DDL (only v2 backups include full DDL).
 - Validates connection ownership via SSRF-safe workspace URL resolution.
 - Creates a Redis-backed job state and dispatches the diff to a background worker.
@@ -320,8 +326,9 @@ Status: `202`
 | Code | When |
 | --- | --- |
 | `202` | Job accepted and queued for background processing. |
-| `400` | File is not `.calyph.gz`, is empty, or contains no schema DDL. |
+| `400` | File is not `.calyph.gz`, is empty, is not a valid backup (bad gzip, failed checksum), or contains no schema DDL. |
 | `403` | No workspace context. |
+| `413` | The upload is over 64 MiB (the whole multipart body may be up to 64 MiB plus 256 KiB): `{"detail": "Payload Too Large. Ingress connection severed."}`, sent before the handler runs. Also `413` when the decompressed backup is over 2 GiB or its schema block over 64 MiB, with the reason in `detail`. There is no `code`; branch on the status. |
 | `404` | Connection not found. |
 | `429` | More than 5 diffs per minute (shared by all four diff routes). |
 
@@ -632,8 +639,8 @@ Status: `200`
 | --- | --- | --- |
 | `table` | string | Table name. |
 | `schema` | string | PostgreSQL schema name. |
-| `kind` | string | Always `"table"`. A partitioned table is not a separate kind; read `is_partitioned` and `partition_of` from `GET /schema/{connection_id}/tables` (see [schema-editor.md](./schema-editor.md#get-connection_idtables)). |
-| `row_count_estimate` | integer or null | Approximate row count from pg_class. |
+| `kind` | string | `"table"`, `"view"` or `"materialized_view"`. For a view, `sql` is `CREATE OR REPLACE VIEW ... AS <definition>`; for a materialized view it is `CREATE MATERIALIZED VIEW IF NOT EXISTS ... AS <definition> WITH NO DATA` plus its indexes (refresh it to populate). When the definition cannot be read, `sql` says so in a comment and creates nothing. A partitioned table is not a separate kind; read `is_partitioned` and `partition_of` from `GET /schema/{connection_id}/tables` (see [schema-editor.md](./schema-editor.md#get-connection_idtables)). |
+| `row_count_estimate` | integer or null | Approximate row count from `pg_class.reltuples`. `null` when PostgreSQL has no estimate (a table never vacuumed or analysed, which PostgreSQL reports as `-1`). Never negative. |
 | `sql` | string | Full DDL text including comments, CREATE TABLE, constraints, and indexes. |
 | `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `generated`, `generation_expression`, `is_primary_key`, `is_array`, `element_type`, and `comment`. `default` is `null` for generated columns; their expression is in `generation_expression`, and the `sql` DDL renders them as `GENERATED ALWAYS AS (expr) STORED`, or `... VIRTUAL` for a virtual column (PostgreSQL 18). `generated` is `"stored"`, `"virtual"` or `null`. |
 | `primary_key` | array | List of column names forming the primary key. |
@@ -645,7 +652,7 @@ Status: `200`
 ### Backend behavior
 
 - Resolves the connection URL and introspects the single table.
-- Builds the DDL string from the introspected structure (CREATE TABLE, constraints, indexes).
+- Builds the DDL string from the introspected structure: CREATE TABLE, constraints and indexes for a table; the view definition for a view or materialized view (never CREATE TABLE).
 - Returns both the SQL text and structured manifests in a single JSON response.
 - Raises 404 if the table does not exist in the specified schema.
 
@@ -988,6 +995,13 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 
 ## Changelog
 
+### 2026-11-30
+
+**Fixed**
+- `POST /{connection_id}/diff-against-sql` and `/diff-against-calyph`: `result.sql` changed the provided schema to match the live database, the reverse of what the labels (`source_label: live`) and the docs said. It now changes the live database to match the provided schema, so it can be saved as a migration on the connection. The live database password no longer appears on migra's command line.
+- `GET /{connection_id}/tables/{table_name}/export` of a view or materialized view returned `CREATE TABLE` DDL, which replayed as an empty table. It now returns the view's definition. `kind` is `table`, `view` or `materialized_view`, as the schema always declared.
+- `POST /{connection_id}/diff-against-calyph` accepted only bodies up to 1 MiB, so most backups with rows got `413`. It now takes up to 64 MiB and reads only the schema block, as a stream.
+
 ### 2026-11-29
 
 **Fixed**
@@ -1001,7 +1015,7 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 **Changed**
 - The diff routes (`POST /{connection_id}/diff`, `/diff-against-sql`, `/diff-against-calyph`) share the `5/minute` limit of `POST /schema/diff` and answer `429` past it. They had only the 100/minute default.
 - `POST /schema/diff` jobs return the same diff result object as these jobs.
-- The export's `kind` is always `table`; there is no `partitioned_table`.
+- The export's `kind` is `table`, `view` or `materialized_view`; there is no `partitioned_table`.
 
 ### 2026-11-22
 

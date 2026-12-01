@@ -67,6 +67,23 @@ Validation errors (422) include structured detail:
 
 ---
 
+### Access rules (install and remove)
+
+`POST /{connection_id}/enable` and `DELETE /{connection_id}/{extension_name}` use the same actor check as the schema editor's [Permission Guard](./schema-editor.md#permission-guard), applied before anything else and **on dry runs too**:
+
+- Share-link guests are refused with `403 INSUFFICIENT_ROLE`.
+- An API key needs `write` scope, or the answer is `403 API_KEY_SCOPE_INSUFFICIENT`.
+- The member needs workspace role `owner`, `admin` or `editor`, or the answer is `403 INSUFFICIENT_ROLE` (`InsufficientRoleErrorResponse`).
+
+Connection access is checked differently from the schema editor, because the two modes send different things to the database:
+
+- **Dry run.** Nothing is sent to the database: the server returns the statement it would run. Verified connection access is not needed.
+- **Real apply.** The migration registry checks the connection when `apply_mode` is `now` or `background` (the default). A connection that cannot create objects answers `200` with `status: "blocked"` and `code` `READ_ONLY_CONNECTION`; one whose access is not verified yet answers `ACCESS_UNVERIFIED`. `pending`, `queued` and `review_required` only record the migration, so they are not checked here; the check runs when the migration is applied.
+
+**`requires_superuser`** is advisory and is not checked before the call. It comes from the extension catalog, and managed providers (Aiven, Neon) let ordinary roles install extensions their catalogs mark as superuser-only, so refusing up front would block installs that work. To predict the outcome, read the connection's `capabilities.privileges.can_manage_extensions` ([Connections](./connections.md)): `false` means PostgreSQL refused a test install. When the database refuses the real install, the answer is `200` with `status: "blocked"` and `code: "INSUFFICIENT_PRIVILEGES"`; the migration stays recorded and can be applied later from a role that may install it.
+
+---
+
 ## GET /{connection_id}
 
 List all PostgreSQL extensions available on the target database with installed status and catalog metadata.
@@ -328,7 +345,7 @@ Call this route when the user confirms they want to install an extension. Suppor
 
 ### Authentication
 
-Bearer token required. Caller must have workspace context. User identity is recorded for audit.
+Bearer token required. Caller must have workspace context, workspace role `owner`, `admin` or `editor`, and (for an API key) `write` scope, dry runs included. See [Access rules](#access-rules-install-and-remove). User identity is recorded for audit.
 
 ### Request
 
@@ -441,7 +458,7 @@ When `dry_run: false`, the response is the schema-change result from the governa
 | `201` | Extension install registered and applied (or pending). |
 | `200` | Dry-run preview returned. |
 | `401` | Missing, expired, or invalid bearer token. |
-| `403` | No workspace context. |
+| `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
 | `404` | Connection not found. |
 | `422` | Request body validation failure (invalid extension name, schema name, etc.). |
 | `503` | Database pool unreachable. |
@@ -458,7 +475,7 @@ Call this route when the user confirms they want to remove an extension. Support
 
 ### Authentication
 
-Bearer token required. Caller must have workspace context. User identity is recorded for audit.
+Bearer token required. Caller must have workspace context, workspace role `owner`, `admin` or `editor`, and (for an API key) `write` scope, dry runs included. See [Access rules](#access-rules-install-and-remove). User identity is recorded for audit.
 
 ### Request
 
@@ -564,7 +581,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 | --- | --- |
 | `200` | Extension uninstall registered (or dry-run preview returned). |
 | `401` | Missing, expired, or invalid bearer token. |
-| `403` | No workspace context. |
+| `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
 | `404` | Connection not found. |
 | `422` | `extension_name` path parameter fails pattern validation. |
 | `503` | Database pool unreachable. |
@@ -575,6 +592,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-11-30 | Hardened | No | Install and remove check the caller's role and API key scope before anything else, dry runs included: guests and viewers get `403 INSUFFICIENT_ROLE`, a read-only API key gets `403 API_KEY_SCOPE_INSUFFICIENT`. Documented connection-access and `requires_superuser` behavior. |
 | 2026-11-22 | Contract | No | `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-09-24 | Hardened | No | Platform catalog: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |
 | 2026-09-22 | Fixed | No | C1: `install_count` telemetry now bounded (`create_task` + `wait_for 5s` + done-callback) instead of `ensure_future` with no timeout. |

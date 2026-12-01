@@ -114,7 +114,7 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 | `migration_failed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs`, `error_code` (`INSUFFICIENT_PRIVILEGES` or `APPLY_EXECUTION_FAILED`) | An apply raised. |
 | `migration_rolled_back` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | A rollback succeeded; the migration is pending again. |
 | `migration_apply_started` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status` (`applying`), `emitted_at` | An apply began. Disable Apply for other viewers. |
-| `schema_changed` | `origin` (`schema_editor` or `migration`), `connection_id`, `change_kind`, `object_name`, `table_name`, plus the migration fields below. | A schema editor change succeeded, or a migration changed the schema. One schema covers both: fields the source does not know are `null`. `entity_id` scopes the change, so unrelated changes in one window do not collapse. |
+| `schema_changed` | `origin` (`schema_editor` or `migration`), `connection_id`, `change_kind`, `schema_name`, `object_name`, `table_name`, plus the migration fields below. `schema_name` is set on `schema_editor` frames and `null` on `migration` frames, which carry a schema per object in `affected_objects` and `refresh_targets`. | A schema editor change succeeded, or a migration changed the schema. One schema covers both: fields the source does not know are `null`. `entity_id` scopes the change, so unrelated changes in one window do not collapse. |
 | `table_schema_epoch_changed`, `policy_metadata_refresh_required`, `connection_capabilities_changed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status`, `schema_epoch`, `object_schema_epochs`, `affected_objects`, `risk_level`, `source_domain`, `source_action`, `refresh_targets`, `emitted_at` | A migration changed something the console should refetch. |
 | governance events | `type: "governance_event"`, `event` (one of 42 governance event names, for example `migration_approval_approved`), `event_id`, `connection_id`, `migration_id`, `actor_id`, `data` | Approvals, apply windows, policy changes, series and promotion operations, conflicts, and external drift. `entity_id` is `event_id`. `data` is a closed, per-event model of ids, enums, counts and booleans (see the schema named after the event). Free text, names and SQL are never broadcast: read the governance event with `event_id` for its audited payload. |
 | `ui_toast` | `entity_id` (the user), `meta`: `title`, `body`, `kind`, `priority` | An in-app notification for a user in this workspace. Account-level notifications have no workspace and are not sent. |
@@ -477,6 +477,13 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-11-30
+
+#### Added
+
+- `schema_changed` frames carry `schema_name`: the changed object's schema on `schema_editor` frames, `null` on `migration` frames. `entity_id` of editor frames now includes the schema, so same-named objects in two schemas no longer collapse into one frame.
+- `change_kind` values `trigger_created`, `trigger_altered` and `trigger_dropped`.
 
 ### 2026-11-26
 

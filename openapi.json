@@ -7051,6 +7051,108 @@
         "title": "AlterSequenceBody",
         "type": "object"
       },
+      "AlterTriggerBody": {
+        "properties": {
+          "apply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules."
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.",
+            "title": "Base Schema Epoch"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time confirmation token returned by the registry for confirmation-required changes.",
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "Set true only when resubmitting with a registry confirmation token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Preview-only mode. dry_run=true must not register or mutate schema.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "enable_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "origin",
+                  "disabled",
+                  "replica",
+                  "always"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`origin` enables it (fires normally), `disabled` stops it, `replica` fires it only for replication, `always` fires it in every session mode.",
+            "title": "Enable State"
+          },
+          "new_name": {
+            "anyOf": [
+              {
+                "maxLength": 63,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Name"
+          },
+          "save_as_migration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.",
+            "title": "Save As Migration"
+          },
+          "schema_name": {
+            "default": "public",
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "title": "AlterTriggerBody",
+        "type": "object"
+      },
       "ApiKeyCreatedResponse": {
         "properties": {
           "id": {
@@ -17210,6 +17312,25 @@
         "title": "ColumnTypeEntry",
         "type": "object"
       },
+      "CompositeAttributeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "data_type": {
+            "title": "Data Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data_type"
+        ],
+        "title": "CompositeAttributeInfo",
+        "type": "object"
+      },
       "ConfirmationChallengeWarning": {
         "additionalProperties": false,
         "description": "The one-time token to send back with ``confirmed=true``.",
@@ -19945,7 +20066,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -21347,7 +21471,7 @@
           },
           "concurrently": {
             "default": false,
-            "description": "Overrides index.concurrently.",
+            "description": "Build the index with CREATE INDEX CONCURRENTLY. The only flag this route reads: leave `index.concurrently` unset or equal to this.",
             "title": "Concurrently",
             "type": "boolean"
           },
@@ -21796,6 +21920,11 @@
           },
           "data_type": {
             "default": "bigint",
+            "enum": [
+              "smallint",
+              "integer",
+              "bigint"
+            ],
             "title": "Data Type",
             "type": "string"
           },
@@ -22212,6 +22341,140 @@
           "expires_in_days"
         ],
         "title": "CreateTempUserRequest",
+        "type": "object"
+      },
+      "CreateTriggerBody": {
+        "properties": {
+          "apply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules."
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.",
+            "title": "Base Schema Epoch"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time confirmation token returned by the registry for confirmation-required changes.",
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "Set true only when resubmitting with a registry confirmation token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Preview-only mode. dry_run=true must not register or mutate schema.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "enum": [
+                "INSERT",
+                "UPDATE",
+                "DELETE",
+                "TRUNCATE"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "function_name": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Function Name",
+            "type": "string"
+          },
+          "function_schema": {
+            "default": "public",
+            "title": "Function Schema",
+            "type": "string"
+          },
+          "level": {
+            "default": "ROW",
+            "enum": [
+              "ROW",
+              "STATEMENT"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "save_as_migration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.",
+            "title": "Save As Migration"
+          },
+          "schema_name": {
+            "default": "public",
+            "title": "Schema Name",
+            "type": "string"
+          },
+          "timing": {
+            "enum": [
+              "BEFORE",
+              "AFTER",
+              "INSTEAD OF"
+            ],
+            "title": "Timing",
+            "type": "string"
+          },
+          "update_columns": {
+            "description": "UPDATE OF these columns; any update when empty.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Update Columns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "timing",
+          "events",
+          "function_name"
+        ],
+        "title": "CreateTriggerBody",
         "type": "object"
       },
       "CreateWorkspaceRequest": {
@@ -23819,6 +24082,25 @@
         "title": "DisplayNameMeta",
         "type": "object"
       },
+      "DomainCheckInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_sql": {
+            "title": "Definition Sql",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "definition_sql"
+        ],
+        "title": "DomainCheckInfo",
+        "type": "object"
+      },
       "DriftFinding": {
         "additionalProperties": false,
         "description": "One difference between the expected source base and the target. Keys a finding does not have are `null`.",
@@ -25100,6 +25382,83 @@
           "backup"
         ],
         "title": "DropTableTarget",
+        "type": "object"
+      },
+      "DropTriggerBody": {
+        "description": "Options of `DELETE .../triggers/{trigger_name}`, in a body so tokens stay out of URLs.",
+        "properties": {
+          "apply_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules."
+          },
+          "base_schema_epoch": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.",
+            "title": "Base Schema Epoch"
+          },
+          "cascade": {
+            "default": false,
+            "title": "Cascade",
+            "type": "boolean"
+          },
+          "confirm_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One-time confirmation token returned by the registry for confirmation-required changes.",
+            "title": "Confirm Token"
+          },
+          "confirmed": {
+            "default": false,
+            "description": "Set true only when resubmitting with a registry confirmation token.",
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Preview-only mode. dry_run=true must not register or mutate schema.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "save_as_migration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.",
+            "title": "Save As Migration"
+          },
+          "schema_name": {
+            "default": "public",
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "title": "DropTriggerBody",
         "type": "object"
       },
       "EmailChangeBody": {
@@ -31821,6 +32180,7 @@
               "TRUNCATE",
               "REFERENCES",
               "TRIGGER",
+              "MAINTAIN",
               "ALL"
             ],
             "title": "Privilege",
@@ -36642,7 +37002,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -39036,7 +39399,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -40888,7 +41254,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -43125,27 +43494,6 @@
           "new_owner_email"
         ],
         "title": "NewOwnerDiff",
-        "type": "object"
-      },
-      "NextActionView": {
-        "additionalProperties": false,
-        "description": "A suggested follow-up for a blocked, queued or review-needed result.",
-        "properties": {
-          "code": {
-            "pattern": "^[a-z][a-z0-9_]{0,63}$",
-            "title": "Code",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "label"
-        ],
-        "title": "NextActionView",
         "type": "object"
       },
       "NextApplyWindowView": {
@@ -45937,7 +46285,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -47273,7 +47624,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -50504,7 +50858,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -58282,6 +58639,7 @@
               "TRUNCATE",
               "REFERENCES",
               "TRIGGER",
+              "MAINTAIN",
               "ALL"
             ],
             "title": "Privilege",
@@ -58728,6 +59086,67 @@
           }
         },
         "title": "RlsInfo",
+        "type": "object"
+      },
+      "RoleInfo": {
+        "additionalProperties": false,
+        "description": "A database role a grant or policy can name.",
+        "properties": {
+          "bypasses_rls": {
+            "title": "Bypasses Rls",
+            "type": "boolean"
+          },
+          "can_login": {
+            "title": "Can Login",
+            "type": "boolean"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "is_data_api_role": {
+            "title": "Is Data Api Role",
+            "type": "boolean"
+          },
+          "is_superuser": {
+            "title": "Is Superuser",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "can_login",
+          "is_superuser",
+          "bypasses_rls",
+          "is_current",
+          "is_data_api_role"
+        ],
+        "title": "RoleInfo",
+        "type": "object"
+      },
+      "RoleListResponse": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleInfo"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "roles",
+          "total"
+        ],
+        "title": "RoleListResponse",
         "type": "object"
       },
       "RollbackSimulationResponse": {
@@ -60472,7 +60891,7 @@
           },
           "next_actions": {
             "items": {
-              "$ref": "#/components/schemas/NextActionView"
+              "$ref": "#/components/schemas/SchemaChangeNextActionView"
             },
             "title": "Next Actions",
             "type": "array"
@@ -60771,6 +61190,45 @@
         "title": "SchemaChangeDryRun",
         "type": "object"
       },
+      "SchemaChangeNextActionView": {
+        "additionalProperties": false,
+        "description": "A suggested follow-up on a schema-change answer, from a closed list of codes.",
+        "properties": {
+          "code": {
+            "enum": [
+              "refresh_schema",
+              "confirm_change",
+              "retry_later",
+              "review_conflicts",
+              "resolve_conflicts",
+              "apply_predecessors",
+              "apply_parent",
+              "wait_for_apply",
+              "install_extensions",
+              "request_editor_access",
+              "check_connection",
+              "fix_request",
+              "review_blocker",
+              "request_review",
+              "monitor_apply_status",
+              "fix_and_retry",
+              "preview_sql"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "SchemaChangeNextActionView",
+        "type": "object"
+      },
       "SchemaChangeResponseStatus": {
         "description": "Frontend-facing schema-change response statuses.",
         "enum": [
@@ -61021,7 +61479,7 @@
           },
           "next_actions": {
             "items": {
-              "$ref": "#/components/schemas/NextActionView"
+              "$ref": "#/components/schemas/SchemaChangeNextActionView"
             },
             "title": "Next Actions",
             "type": "array"
@@ -61316,7 +61774,10 @@
                   "rls_enabled",
                   "rls_disabled",
                   "rls_forced",
-                  "rls_no_force"
+                  "rls_no_force",
+                  "trigger_created",
+                  "trigger_altered",
+                  "trigger_dropped"
                 ],
                 "type": "string"
               },
@@ -61478,6 +61939,19 @@
             ],
             "title": "Schema Epoch"
           },
+          "schema_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schema of the changed object on `schema_editor` frames; null on `migration` frames, whose `affected_objects` carry a schema per object.",
+            "title": "Schema Name"
+          },
           "source_action": {
             "anyOf": [
               {
@@ -61533,7 +62007,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -61582,6 +62059,7 @@
           "origin",
           "connection_id",
           "change_kind",
+          "schema_name",
           "object_name",
           "table_name",
           "migration_id",
@@ -61750,7 +62228,9 @@
               "DIRECT_APPLY_NOT_ALLOWED",
               "GRANTEE_ROLE_NOT_FOUND",
               "BODY_PATH_MISMATCH",
-              "OPTIONS_MOVED_TO_BODY"
+              "OPTIONS_MOVED_TO_BODY",
+              "PRIVILEGE_NOT_SUPPORTED",
+              "EXTENSION_OWNED_OBJECT"
             ],
             "title": "Code",
             "type": "string"
@@ -61769,7 +62249,7 @@
                 "type": "null"
               }
             ],
-            "description": "Present, as `blocked`, on the two 409 refusals.",
+            "description": "Present, as `blocked`, on the 409 refusals.",
             "title": "Status"
           }
         },
@@ -61781,7 +62261,7 @@
         "type": "object"
       },
       "SchemaRefusalResponse": {
-        "description": "The body of a `400` or `409` from a schema write route: the standard error envelope.\n\n`code` is the `detail.code` of the four coded refusals above, or `HTTP_ERROR` for a validation\nmessage, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,\n`CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`\n`SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.",
+        "description": "The body of a `400` or `409` from a schema write route: the standard error envelope.\n\n`code` is the `detail.code` of the coded refusals above, or `HTTP_ERROR` for a validation\nmessage, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,\n`CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`\n`SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.",
         "properties": {
           "code": {
             "enum": [
@@ -61790,6 +62270,8 @@
               "GRANTEE_ROLE_NOT_FOUND",
               "BODY_PATH_MISMATCH",
               "OPTIONS_MOVED_TO_BODY",
+              "PRIVILEGE_NOT_SUPPORTED",
+              "EXTENSION_OWNED_OBJECT",
               "HTTP_ERROR"
             ],
             "title": "Code",
@@ -65513,7 +65995,7 @@
           "next_actions": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/NextActionView"
+              "$ref": "#/components/schemas/SchemaChangeNextActionView"
             },
             "title": "Next Actions",
             "type": "array"
@@ -70315,7 +70797,10 @@
                   "ai_structured_add_column",
                   "ai_structured_create_index",
                   "ai_structured_add_unique_constraint",
-                  "ai_structured_create_policy"
+                  "ai_structured_create_policy",
+                  "create_trigger",
+                  "alter_trigger",
+                  "drop_trigger"
                 ],
                 "type": "string"
               },
@@ -71154,6 +71639,74 @@
           "status"
         ],
         "title": "TrendPoint",
+        "type": "object"
+      },
+      "TriggerFunctionInfo": {
+        "additionalProperties": false,
+        "description": "A function that returns `trigger`, which a trigger can execute.",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owning_extension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owning Extension"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "schema",
+          "language"
+        ],
+        "title": "TriggerFunctionInfo",
+        "type": "object"
+      },
+      "TriggerFunctionListResponse": {
+        "properties": {
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerFunctionInfo"
+            },
+            "title": "Functions",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "functions",
+          "total"
+        ],
+        "title": "TriggerFunctionListResponse",
         "type": "object"
       },
       "TriggerInfo": {
@@ -72853,6 +73406,154 @@
           "created_at"
         ],
         "title": "UserResponse",
+        "type": "object"
+      },
+      "UserTypeInfo": {
+        "additionalProperties": false,
+        "description": "A user-defined type: an enum, a domain or a standalone composite type.\n\nFields that do not apply to a kind are null: `values` is for enums, `base_type`,\n`not_null`, `default` and `checks` for domains, `attributes` for composites.",
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CompositeAttributeInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "base_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Type"
+          },
+          "checks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DomainCheckInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checks"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "kind": {
+            "enum": [
+              "enum",
+              "domain",
+              "composite"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "not_null": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Null"
+          },
+          "owning_extension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owning Extension"
+          },
+          "schema": {
+            "title": "Schema",
+            "type": "string"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "required": [
+          "name",
+          "schema",
+          "kind"
+        ],
+        "title": "UserTypeInfo",
+        "type": "object"
+      },
+      "UserTypeListResponse": {
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/UserTypeInfo"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types",
+          "total"
+        ],
+        "title": "UserTypeListResponse",
         "type": "object"
       },
       "VacuumItem": {
@@ -134266,7 +134967,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134345,7 +135046,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134484,7 +135185,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134563,7 +135264,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134702,7 +135403,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -134781,7 +135482,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135110,7 +135811,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135189,7 +135890,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135330,7 +136031,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135409,7 +136110,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135559,7 +136260,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135638,7 +136339,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135788,7 +136489,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -135867,7 +136568,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136008,7 +136709,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136087,7 +136788,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136228,7 +136929,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136307,7 +137008,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136457,7 +137158,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -136536,7 +137237,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137826,7 +138527,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137905,7 +138606,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138055,7 +138756,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138134,7 +138835,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138284,7 +138985,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138363,7 +139064,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138511,7 +139212,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -138590,7 +139291,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139130,7 +139831,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139209,7 +139910,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139348,7 +140049,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139427,7 +140128,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139764,7 +140465,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139843,7 +140544,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140000,7 +140701,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140079,7 +140780,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140229,7 +140930,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140308,7 +141009,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -140809,6 +141510,168 @@
           }
         ],
         "summary": "Get Projected Schema",
+        "tags": [
+          "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/schema/{connection_id}/roles": {
+      "get": {
+        "description": "List the database roles a grant or a policy can name.",
+        "operationId": "list_roles_api_v1_schema__connection_id__roles_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Roles Api V1 Schema  Connection Id  Roles Get"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Roles",
         "tags": [
           "schema-editor"
         ]
@@ -141427,7 +142290,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141506,7 +142369,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141656,7 +142519,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -141735,7 +142598,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142072,7 +142935,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142151,7 +143014,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142634,7 +143497,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142730,7 +143593,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142887,7 +143750,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142966,7 +143829,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143304,7 +144167,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143383,7 +144246,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143542,7 +144405,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143621,7 +144484,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143771,7 +144634,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -143850,7 +144713,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144575,7 +145438,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144671,7 +145534,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144830,7 +145693,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -144926,7 +145789,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -145083,7 +145946,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -145179,7 +146042,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -145708,7 +146571,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -145787,7 +146650,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -145937,7 +146800,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146033,7 +146896,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146183,7 +147046,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146279,7 +147142,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146429,7 +147292,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146525,7 +147388,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146675,7 +147538,7 @@
                 }
               }
             },
-            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, or `HTTP_ERROR` with the reason in `error`.",
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146771,7 +147634,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146848,6 +147711,1095 @@
           }
         ],
         "summary": "No Force Rls",
+        "tags": [
+          "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/schema/{connection_id}/tables/{table_name}/triggers": {
+      "post": {
+        "description": "Create a trigger that executes an existing trigger function.",
+        "operationId": "create_trigger_api_v1_schema__connection_id__tables__table_name__triggers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "title": "Table Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTriggerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Trigger",
+        "tags": [
+          "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}": {
+      "delete": {
+        "description": "Drop a trigger. Needs confirmation.",
+        "operationId": "drop_trigger_api_v1_schema__connection_id__tables__table_name__triggers__trigger_name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trigger_name",
+            "required": true,
+            "schema": {
+              "title": "Trigger Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DropTriggerBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Drop Trigger",
+        "tags": [
+          "schema-editor"
+        ]
+      },
+      "patch": {
+        "description": "Enable, disable or rename a trigger.",
+        "operationId": "alter_trigger_api_v1_schema__connection_id__tables__table_name__triggers__trigger_name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "title": "Table Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trigger_name",
+            "required": true,
+            "schema": {
+              "title": "Trigger Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlterTriggerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaRefusalResponse"
+                }
+              }
+            },
+            "description": "`MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Alter Trigger",
+        "tags": [
+          "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/schema/{connection_id}/trigger-functions": {
+      "get": {
+        "description": "List the functions returning `trigger` that a new trigger can execute.",
+        "operationId": "list_trigger_functions_api_v1_schema__connection_id__trigger_functions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this schema; all when omitted.",
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this schema; all when omitted.",
+              "title": "Schema Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriggerFunctionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Trigger Functions Api V1 Schema  Connection Id  Trigger Functions Get"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Trigger Functions",
+        "tags": [
+          "schema-editor"
+        ]
+      }
+    },
+    "/api/v1/schema/{connection_id}/types": {
+      "get": {
+        "description": "List the enums, domains and composite types of a schema.",
+        "operationId": "list_types_api_v1_schema__connection_id__types_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_name",
+            "required": false,
+            "schema": {
+              "default": "public",
+              "maxLength": 63,
+              "minLength": 1,
+              "title": "Schema Name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this kind of type; all three when omitted.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "enum",
+                    "domain",
+                    "composite"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this kind of type; all three when omitted.",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserTypeListResponse"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Types Api V1 Schema  Connection Id  Types Get"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Types",
         "tags": [
           "schema-editor"
         ]
