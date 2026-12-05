@@ -3,6 +3,9 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import type { SchemaEditing } from "../editing.svelte.ts";
+  import { definitionOf } from "#lib/domain/schema/policy-tree.ts";
+  import DropPolicyPanel from "../policies/DropPolicyPanel.svelte";
+  import PolicyPanel from "../policies/PolicyPanel.svelte";
   import GrantPanel from "../security/GrantPanel.svelte";
   import RlsPanel from "../security/RlsPanel.svelte";
   import CodeView from "#lib/components/code/CodeView.svelte";
@@ -38,9 +41,32 @@
   let action = $state<RlsAction | null>(null);
   type Grant = NonNullable<TableDetailResponse["grants"]>[number];
   let grantEditor = $state<{ revoke: Grant | null } | null>(null);
+  type Policy = NonNullable<TableDetailResponse["policies"]>[number];
+  // The policy editors (task 58, D21): create, edit one built visually, or drop any.
+  let policyEditor = $state<{ verb: "create" | "edit" | "drop"; policy: Policy | null } | null>(
+    null
+  );
+  function showPolicy(verb: "create" | "edit" | "drop", policy: Policy | null) {
+    if (!host) return;
+    action = null;
+    grantEditor = null;
+    policyEditor = { verb, policy };
+    host.open({
+      id: `policy:${verb}:${detail.schema}.${detail.name}:${policy?.name ?? "new"}`,
+      title:
+        verb === "create"
+          ? m.policy_create()
+          : verb === "edit"
+            ? m.policy_edit({ name: policy?.name ?? "" })
+            : m.policy_drop({ name: policy?.name ?? "" }),
+      content: panel,
+      onClose: () => (policyEditor = null),
+    });
+  }
   function showGrant(revoke: Grant | null) {
     if (!host) return;
     action = null;
+    policyEditor = null;
     grantEditor = { revoke };
     host.open({
       id: `grant:${detail.schema}.${detail.name}:${revoke ? `${revoke.grantee}.${revoke.privilege}` : "new"}`,
@@ -60,6 +86,7 @@
   function show(next: RlsAction) {
     if (!host) return;
     grantEditor = null;
+    policyEditor = null;
     action = next;
     host.open({
       id: `rls:${next}:${detail.schema}.${detail.name}`,
@@ -82,6 +109,23 @@
 {#snippet panel()}
   {#if editing && action}
     {#key action}<RlsPanel {editing} table={detail.name} {action} />{/key}
+  {:else if editing && policyEditor}
+    {#key policyEditor}
+      {#if policyEditor.verb === "drop" && policyEditor.policy}
+        <DropPolicyPanel
+          {editing}
+          table={detail.name}
+          policy={policyEditor.policy.name}
+          current={definitionOf(policyEditor.policy)}
+        />
+      {:else}
+        <PolicyPanel
+          {editing}
+          {detail}
+          current={policyEditor.policy ? definitionOf(policyEditor.policy) : null}
+        />
+      {/if}
+    {/key}
   {:else if editing && grantEditor}
     {#key grantEditor}
       <GrantPanel
@@ -126,7 +170,18 @@
 </section>
 
 <section class="mb-6" aria-labelledby="sec-policies">
-  <h3 id="sec-policies" class="mb-2 text-sm font-medium">{m.table_page_policies_heading()}</h3>
+  <div class="mb-2 flex items-center justify-between">
+    <h3 id="sec-policies" class="text-sm font-medium">{m.table_page_policies_heading()}</h3>
+    {#if editable && rls.known !== false}
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        title={reason}
+        onclick={() => showPolicy("create", null)}
+        data-testid="policy-add">{m.policy_create()}</Button
+      >
+    {/if}
+  </div>
   {#if policies.length === 0}
     <p class="text-sm text-text-secondary">{m.table_page_no_policies()}</p>
   {:else}
@@ -146,6 +201,30 @@
                 ? policy.roles.join(", ")
                 : m.table_page_policy_everyone()}</span
             >
+            {#if editable}
+              <span class="ml-auto flex gap-1">
+                {#if definitionOf(policy)}
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={!access?.allowed}
+                    title={reason}
+                    onclick={() => showPolicy("edit", policy)}
+                    aria-label={m.policy_edit({ name: policy.name })}
+                    data-testid={`policy-edit-${policy.name}`}>{m.schema_edit_edit()}</Button
+                  >
+                {/if}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!access?.allowed}
+                  title={reason}
+                  onclick={() => showPolicy("drop", policy)}
+                  aria-label={m.policy_drop({ name: policy.name })}
+                  data-testid={`policy-drop-${policy.name}`}>{m.schema_edit_drop()}</Button
+                >
+              </span>
+            {/if}
           </div>
           {#if policy.editable_visual === false}
             <p class="mb-1 text-xs text-text-secondary">{m.table_page_policy_database()}</p>

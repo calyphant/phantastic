@@ -169,6 +169,17 @@ const specs: Record<string, TableSpec> = {
           with_check: null,
           editable_visual: true,
           source: "visual_editor",
+          policy_ast: {
+            name: "own_rows",
+            command: "SELECT",
+            mode: "PERMISSIVE",
+            roles: ["authenticated"],
+            using: {
+              operator: "=",
+              left: { kind: "column", column: "id" },
+              right: { kind: "auth_uid" },
+            },
+          },
         },
         {
           name: "admins_all",

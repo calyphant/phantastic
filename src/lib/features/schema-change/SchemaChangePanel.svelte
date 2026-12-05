@@ -34,6 +34,7 @@
     fields = [],
     migrationHref,
     extensionsHref,
+    incomplete = false,
     children,
   }: {
     flow: SchemaChangeFlow<Body>;
@@ -47,6 +48,11 @@
     migrationHref?: (migrationId: string) => string;
     /** The extensions page, linked from an extension warning. */
     extensionsHref?: string;
+    /**
+     * The draft breaks a rule the server would refuse, shown on its field by the editor: the
+     * preview waits until it is fixed rather than spend a round trip on a known refusal.
+     */
+    incomplete?: boolean;
     children?: Snippet;
   } = $props();
 
@@ -372,6 +378,7 @@
         variant={offer ? "outline" : "default"}
         disabled={!access.allowed ||
           flow.busy ||
+          incomplete ||
           current.status === "needs_confirmation" ||
           (current.status === "blocked" && current.blocked.kind === "read_only")}
         onclick={() => flow.preview()}

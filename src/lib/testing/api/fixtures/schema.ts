@@ -5,6 +5,7 @@ import type {
   IndexMethodCatalog,
   MigrationProjectionItem,
   PendingSchemaChange,
+  PolicyCapabilities,
   ProjectedSchemaResponse,
   ProjectedTable,
   ProjectionBanner,
@@ -628,4 +629,46 @@ export const accessMatrixBySchema: Record<string, AccessMatrixResponse> = {
       },
     ],
   },
+};
+
+/** `GET /schema/policy-capabilities`, as schema-editor.md shows it (D21). */
+export const policyCapabilities: PolicyCapabilities = {
+  policy_commands: ["ALL", "SELECT", "INSERT", "UPDATE", "DELETE"],
+  policy_modes: ["PERMISSIVE", "RESTRICTIVE"],
+  expression_operators: [
+    "=",
+    "!=",
+    "<",
+    ">",
+    "<=",
+    ">=",
+    "AND",
+    "OR",
+    "NOT",
+    "IN",
+    "IS NULL",
+    "IS NOT NULL",
+  ],
+  operand_kinds: [
+    "column",
+    "literal",
+    "auth_uid",
+    "auth_jwt_claim",
+    "current_user",
+    "current_role",
+  ],
+  limits: { max_expression_depth: 12, jwt_claim_max_length: 128, literal_string_max_length: 4096 },
+  features: {
+    table_bundle_create: true,
+    rls_toggle: true,
+    policy_crud: true,
+    visual_metadata_round_trip: true,
+    dry_run_preview: true,
+  },
+  security_decreasing_operations_require_confirmation: [
+    "DISABLE ROW LEVEL SECURITY",
+    "NO FORCE ROW LEVEL SECURITY",
+    "DROP POLICY",
+  ],
+  routes: {},
 };

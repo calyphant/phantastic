@@ -344,3 +344,63 @@ test("shows the access matrix with each exposure level and Unknown cells", async
   await matrix.getByRole("link", { name: "orders" }).click();
   await page.waitForURL(`**/schema/public/tables/orders?tab=security`);
 });
+
+test("builds a policy visually, holding the preview until the command's rule is met", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=security`);
+  await page.getByTestId("policy-add").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Policy name").fill("orders_own");
+  const preview = panel.getByRole("button", { name: "Preview change" });
+  // SELECT needs a Using condition, so the preview waits for one.
+  await expect(panel.getByTestId("policy-problem")).toContainText("needs a Using condition");
+  await expect(preview).toBeDisabled();
+  await panel.getByTestId("policy-add-using").click();
+  await panel.getByRole("combobox", { name: "Left value: column" }).click();
+  await page.getByRole("option", { name: "user_id" }).click();
+  await expect(panel.getByTestId("policy-reading-using")).toHaveText(
+    "user_id equals the signed-in user"
+  );
+  // Join with an OR group, then take the new condition back out.
+  await panel.getByTestId("policy-join-OR-using").click();
+  await expect(panel.getByTestId("policy-group-using")).toBeVisible();
+  await panel.getByTestId("policy-remove-using.right").click();
+  await expect(panel.getByTestId("policy-group-using")).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+  await preview.click();
+  await expect(panel).toContainText("CREATE POLICY orders_own ON public.orders");
+  await expect(panel).toContainText("USING (user_id = auth.uid())");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/13-policy-builder.png`, fullPage: true });
+  await panel.getByRole("radio", { name: /Send for review/ }).check();
+  await panel.getByRole("button", { name: "Send for review" }).click();
+  await expect(panel).toContainText("It is waiting for review.");
+});
+
+test("edits a visual policy with command and mode locked, and drops one", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${users}?tab=security`);
+  await page.getByTestId("policy-edit-own_rows").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("policy-command")).toHaveCount(0);
+  await expect(panel.getByTestId("policy-reading-using")).toHaveText(
+    "id equals the signed-in user"
+  );
+  await panel.getByLabel("Policy name").fill("own_rows_only");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("RENAME TO own_rows_only");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/14-policy-edit.png`, fullPage: true });
+  await page.getByRole("button", { name: "Close panel" }).click();
+
+  // A policy written in SQL can be dropped, not edited.
+  await expect(page.getByTestId("policy-edit-admins_all")).toHaveCount(0);
+  await page.getByTestId("policy-drop-admins_all").click();
+  await page.getByRole("complementary").getByRole("button", { name: "Preview change" }).click();
+  await expect(page.getByRole("complementary")).toContainText("DROP POLICY admins_all");
+});

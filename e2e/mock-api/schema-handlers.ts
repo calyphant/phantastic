@@ -6,6 +6,7 @@ import {
   epochsOf,
   governancePolicy,
   indexMethods,
+  policyCapabilities,
   projectedOf,
   roles,
   tableListOf,
@@ -14,6 +15,7 @@ import {
 import { schemaNames, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
 import type {
   ConstraintListResponse,
+  PolicyDefinition,
   TableDetailResponse,
   TableExportResponse,
 } from "#lib/api/index.ts";
@@ -582,6 +584,118 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
           risk: "destructive",
           reasons: ["the trigger's work stops for good"],
           apply: (d) => ({ ...d, triggers: (d.triggers ?? []).filter((t) => t.name !== name) }),
+        });
+      }
+    ),
+    handle(op.listPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGet, () =>
+      structuredClone(policyCapabilities)
+    ),
+    handle(op.createPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const table = String(info.params.table_name);
+      const policy = w.body.policy as PolicyDefinition;
+      const using = policySql(policy.using);
+      const check = policySql(policy.with_check);
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table,
+        kind: "policy_created",
+        sql: [
+          `CREATE POLICY ${policy.name} ON ${w.schema}.${table} AS ${policy.mode ?? "PERMISSIVE"} FOR ${policy.command ?? "ALL"} TO ${policy.roles?.length ? policy.roles.join(", ") : "PUBLIC"}${using ? ` USING (${using})` : ""}${check ? ` WITH CHECK (${check})` : ""};`,
+        ],
+        risk: "security_sensitive",
+        reasons: ["changes which rows each role can see or write"],
+        apply: (d) => ({
+          ...d,
+          policies: [
+            ...(d.policies ?? []),
+            {
+              name: policy.name,
+              command: policy.command ?? "ALL",
+              permissive: policy.mode ?? "PERMISSIVE",
+              roles: policy.roles ?? [],
+              using: using ? `(${using})` : null,
+              with_check: check ? `(${check})` : null,
+              editable_visual: true,
+              source: "visual_editor",
+              policy_ast: policy,
+            },
+          ],
+        }),
+      });
+    }),
+    handle(
+      op.alterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatch,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(info.params.table_name);
+        const name = String(info.params.policy_name);
+        const body = w.body as {
+          new_name?: string;
+          roles?: string[];
+          using?: PolicyDefinition["using"];
+          with_check?: PolicyDefinition["with_check"];
+        };
+        const using = policySql(body.using);
+        const check = policySql(body.with_check);
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "policy_altered",
+          sql: [
+            ...(body.roles || using || check
+              ? [
+                  `ALTER POLICY ${name} ON ${w.schema}.${table}${body.roles ? ` TO ${body.roles.length ? body.roles.join(", ") : "PUBLIC"}` : ""}${using ? ` USING (${using})` : ""}${check ? ` WITH CHECK (${check})` : ""};`,
+                ]
+              : []),
+            ...(body.new_name
+              ? [`ALTER POLICY ${name} ON ${w.schema}.${table} RENAME TO ${body.new_name};`]
+              : []),
+          ],
+          risk: "security_sensitive",
+          reasons: ["changes which rows each role can see or write"],
+          apply: (d) => ({
+            ...d,
+            policies: (d.policies ?? []).map((p) =>
+              p.name === name
+                ? {
+                    ...p,
+                    name: body.new_name ?? p.name,
+                    roles: body.roles ?? p.roles,
+                    using: using ? `(${using})` : p.using,
+                    with_check: check ? `(${check})` : p.with_check,
+                    policy_ast: {
+                      ...p.policy_ast,
+                      name: body.new_name ?? p.name,
+                      roles: body.roles ?? p.roles ?? [],
+                      using: body.using ?? p.policy_ast?.using ?? null,
+                      with_check: body.with_check ?? p.policy_ast?.with_check ?? null,
+                    },
+                  }
+                : p
+            ),
+          }),
+        });
+      }
+    ),
+    handle(
+      op.dropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDelete,
+      async (info) => {
+        const w = await writeOf(info);
+        if (w instanceof Response) return w;
+        const table = String(info.params.table_name);
+        const name = String(info.params.policy_name);
+        return registry(w.caller, w.body, {
+          schema: w.schema,
+          table,
+          kind: "policy_dropped",
+          sql: [`DROP POLICY ${name} ON ${w.schema}.${table};`],
+          risk: "security_sensitive",
+          reasons: ["rows the policy governed are no longer filtered by it"],
+          confirm: true,
+          apply: (d) => ({ ...d, policies: (d.policies ?? []).filter((p) => p.name !== name) }),
         });
       }
     ),
@@ -1171,4 +1285,45 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       return { ...epochsOf(t.schema), schema_epoch: epochOf(String(info.params.connection_id)) };
     }),
   ];
+}
+
+type PolicyNode = NonNullable<PolicyDefinition["using"]>;
+type PolicyLeaf = Exclude<PolicyNode["right"], PolicyNode | unknown[] | null | undefined>;
+
+/** The mock's stand-in for the server's policy compiler: readable SQL for the preview. */
+function policySql(node: PolicyNode | PolicyLeaf | PolicyLeaf[] | null | undefined): string {
+  if (!node) return "";
+  if (Array.isArray(node)) return node.map((n) => policySql(n)).join(", ");
+  if ("operator" in node) {
+    const left = policySql(node.left as PolicyNode | PolicyLeaf);
+    const right = policySql(node.right as PolicyNode | PolicyLeaf | PolicyLeaf[]);
+    switch (node.operator) {
+      case "NOT":
+        return `NOT (${left})`;
+      case "AND":
+      case "OR":
+        return `(${left}) ${node.operator} (${right})`;
+      case "IS NULL":
+      case "IS NOT NULL":
+        return `${left} ${node.operator}`;
+      case "IN":
+        return `${left} IN (${right})`;
+      default:
+        return `${left} ${node.operator} ${right}`;
+    }
+  }
+  switch (node.kind) {
+    case "column":
+      return node.column ?? "";
+    case "literal":
+      return typeof node.value === "string" ? `'${node.value}'` : String(node.value);
+    case "auth_uid":
+      return "auth.uid()";
+    case "auth_jwt_claim":
+      return `auth.jwt() ->> '${node.claim ?? ""}'`;
+    case "current_user":
+      return "current_user";
+    case "current_role":
+      return "current_role";
+  }
 }

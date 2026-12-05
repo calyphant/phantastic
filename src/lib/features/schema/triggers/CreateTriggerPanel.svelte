@@ -118,6 +118,7 @@
   target={`${editing.input.schema}.${detail.name}`}
   fields={["name", "function_name", "events"]}
   migrationHref={editing.migrationHref}
+  incomplete={Object.values(problems).some(Boolean)}
 >
   <div class="grid gap-3" data-testid="trigger-form">
     <div class="grid gap-1">
