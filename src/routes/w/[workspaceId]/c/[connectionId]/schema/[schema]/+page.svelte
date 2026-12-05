@@ -3,7 +3,9 @@
   import { toApiError } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import { can } from "#lib/domain/access/can.ts";
+  import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { presentError } from "#lib/features/errors/present.ts";
+  import NewTableButton from "#lib/features/schema/create-table/NewTableButton.svelte";
   import SchemaList from "#lib/features/schema/list/SchemaList.svelte";
   import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
@@ -12,6 +14,11 @@
   // One schema's list (Phase 5 task 20). The view is in `?view=` (D5).
 
   let { data }: PageProps = $props();
+  const live = useConnection(() => ({
+    workspaceId: data.workspaceId,
+    connection: data.connection,
+    loadedAt: data.connectionLoadedAt,
+  }));
 
   const asleep = $derived(
     (!data.schemas.ok && data.schemas.status === 503) ||
@@ -45,6 +52,16 @@
 {:else}
   <GuestPrintGuard guest={data.access === "guest"}>
     {#key `${data.connection.id}:${data.schema}`}
+      <div class="mb-2 flex justify-end">
+        <NewTableButton
+          workspaceId={data.workspaceId}
+          connection={live.current}
+          role={data.role}
+          guest={data.access === "guest"}
+          impersonating={data.impersonating}
+          schema={data.schema}
+        />
+      </div>
       <SchemaList
         workspaceId={data.workspaceId}
         connectionId={data.connection.id}

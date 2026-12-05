@@ -44,7 +44,7 @@ export function column(
 const key = (name: string, dataType: string, extra: Partial<ColumnInfo> = {}) =>
   column(name, dataType, { nullable: false, is_primary_key: true, ...extra });
 
-interface TableSpec {
+export interface TableSpec {
   schema?: string;
   kind?: TableDetailResponse["kind"];
   columns: ColumnInfo[];
@@ -57,7 +57,8 @@ interface TableSpec {
   extra?: Partial<TableDetailResponse>;
 }
 
-function detailOf(name: string, spec: TableSpec): TableDetailResponse {
+/** A table's detail from its spec; the e2e mock builds a created table with it too. */
+export function detailOf(name: string, spec: TableSpec): TableDetailResponse {
   const schema = spec.schema ?? "public";
   const epochs =
     spec.tableEpoch === null

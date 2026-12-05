@@ -5,7 +5,9 @@
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import { can } from "#lib/domain/access/can.ts";
+  import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { presentError } from "#lib/features/errors/present.ts";
+  import NewTableButton from "#lib/features/schema/create-table/NewTableButton.svelte";
   import SchemaSelect from "#lib/features/schema/SchemaSelect.svelte";
   import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
@@ -17,6 +19,11 @@
   // The connection's Tables (Phase 4 tasks 18 and 19). The schema is in `?schema=` (D2).
 
   let { data }: PageProps = $props();
+  const live = useConnection(() => ({
+    workspaceId: data.workspaceId,
+    connection: data.connection,
+    loadedAt: data.connectionLoadedAt,
+  }));
 
   const asleep = $derived(
     (!data.schemas.ok && data.schemas.status === 503) ||
@@ -42,6 +49,17 @@
   {#snippet actions()}
     {#if data.schemas.ok}
       <SchemaSelect schemas={data.schemas.data.schemas} value={data.schema} class="w-56" />
+    {/if}
+    {#if data.schema !== null}
+      <!-- Kept mounted while the list reloads, so an open New table panel keeps its draft. -->
+      <NewTableButton
+        workspaceId={data.workspaceId}
+        connection={live.current}
+        role={data.role}
+        guest={data.access === "guest"}
+        impersonating={data.impersonating}
+        schema={data.schema}
+      />
     {/if}
   {/snippet}
 </PageHeader>

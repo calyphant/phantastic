@@ -58,7 +58,7 @@ export interface FlowOptions<Body extends object> {
    * registry always holds such a change at `security_sensitive` for review, and a caller that
    * forgot would offer "Apply now" for a change the server then blocks (schema-editor.md).
    */
-  securityChange: boolean;
+  securityChange: boolean | (() => boolean);
   /** The schema moved on: refetch the object and its epoch. The flow previews again after. */
   onStale?: (currentEpoch: number | null) => Promise<void> | void;
   /** The change was applied, or registered as a migration to follow. */
@@ -104,7 +104,10 @@ export class SchemaChangeFlow<Body extends object> {
     return offeredModes(state.preview, policy, {
       requiredMode: state.requiredMode,
       applyBlocked: apply.allowed ? null : apply.blocker,
-      securityChange: this.#options.securityChange,
+      securityChange:
+        typeof this.#options.securityChange === "function"
+          ? this.#options.securityChange()
+          : this.#options.securityChange,
     });
   }
 

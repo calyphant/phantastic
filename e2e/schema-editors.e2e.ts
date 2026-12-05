@@ -404,3 +404,64 @@ test("edits a visual policy with command and mode locked, and drops one", async 
   await page.getByRole("complementary").getByRole("button", { name: "Preview change" }).click();
   await expect(page.getByRole("complementary")).toContainText("DROP POLICY admins_all");
 });
+
+test("creates a table with a foreign key in one request and opens its page", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public`);
+  await page.getByTestId("new-table").click();
+  const panel = page.getByRole("complementary");
+  const preview = panel.getByRole("button", { name: "Preview change" });
+  await expect(preview).toBeDisabled();
+  await panel.getByLabel("Table name").fill("projects");
+  await panel.getByTestId("new-table-add-column").click();
+  await panel.getByLabel("Column name").nth(1).fill("owner_id");
+  await panel.getByRole("button", { name: "Add foreign key" }).click();
+  const fk = panel.getByTestId("new-table-fk");
+  await fk.getByLabel("Constraint name").fill("projects_owner_fk");
+  await fk.getByLabel("Referenced table").click();
+  await page.getByRole("option", { name: "users", exact: true }).click();
+  await fk.getByLabel("Column", { exact: true }).click();
+  await page.getByRole("option", { name: "owner_id" }).click();
+  await fk.getByLabel("Refers to").click();
+  await page.getByRole("option", { name: "id", exact: true }).click();
+  await expect(panel.getByTestId("new-table-problems")).toHaveCount(0);
+  await preview.click();
+  await expect(panel).toContainText(
+    "CREATE TABLE public.projects (id uuid NOT NULL DEFAULT auto_uuid"
+  );
+  await expect(panel).toContainText(
+    "ADD CONSTRAINT projects_owner_fk FOREIGN KEY (owner_id) REFERENCES public.users (id)"
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/15-new-table.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await page.waitForURL(`**/w/${WS}/c/${CONN}/schema/public/tables/projects`);
+  await expect(page.getByTestId("columns-table")).toContainText("owner_id");
+});
+
+test("a new table with row-level security and a policy goes to review", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/tables?schema=public`);
+  await page.getByTestId("new-table").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Table name").fill("notes");
+  await panel.getByLabel("Turn on row-level security").check();
+  await panel.getByTestId("new-table-add-policy").click();
+  await panel.getByLabel("Policy name").fill("notes_own");
+  await expect(panel.getByRole("button", { name: "Preview change" })).toBeDisabled();
+  await panel.getByTestId("policy-add-using").click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("ENABLE ROW LEVEL SECURITY");
+  await expect(panel).toContainText("CREATE POLICY notes_own ON public.notes FOR SELECT");
+  await expect(panel.getByRole("radio", { name: /Apply now/ })).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-new-table-rls.png`, fullPage: true });
+  await panel.getByRole("radio", { name: /Send for review/ }).check();
+  await panel.getByRole("button", { name: "Send for review" }).click();
+  await expect(panel).toContainText("It is waiting for review.");
+});

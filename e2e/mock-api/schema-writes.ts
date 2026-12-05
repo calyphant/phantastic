@@ -329,5 +329,12 @@ export function liveTables(
   });
 }
 
+/** Put a created table in the connection's copy, under its name and schema. */
+export function addTable(connectionId: string, detail: TableDetailResponse): void {
+  const store = storeOf(connectionId);
+  store.details.set(keyOf(detail.schema, detail.name), { ...detail, schema_epoch: store.epoch });
+  store.removed.delete(keyOf(detail.schema, detail.name));
+}
+
 /** The connection's schema epoch as it stands after the changes applied so far. */
 export const epochOf = (connectionId: string): number => storeOf(connectionId).epoch;

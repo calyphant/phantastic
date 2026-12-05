@@ -12,9 +12,15 @@ import {
   tableListOf,
   triggerFunctions,
 } from "#lib/testing/api/fixtures/schema.ts";
-import { schemaNames, tableDetails } from "#lib/testing/api/fixtures/tables.ts";
+import {
+  column as columnInfo,
+  detailOf,
+  schemaNames,
+  tableDetails,
+} from "#lib/testing/api/fixtures/tables.ts";
 import type {
   ConstraintListResponse,
+  CreateTableBody,
   PolicyDefinition,
   TableDetailResponse,
   TableExportResponse,
@@ -23,6 +29,7 @@ import type {
 type ConstraintInfo = ConstraintListResponse["constraints"][number];
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import {
+  addTable,
   epochOf,
   extensionsOf,
   liveDetail,
@@ -587,6 +594,87 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
         });
       }
     ),
+    handle(op.createTableApiV1SchemaConnectionIdTablesPost, async (info) => {
+      const w = await writeOf(info);
+      if (w instanceof Response) return w;
+      const body = w.body as unknown as CreateTableBody;
+      const name = body.table_name;
+      const columns = body.columns ?? [];
+      const composite = body.composite_pk ?? [];
+      const isKey = (c: (typeof columns)[number]) =>
+        c.primary_key === true || composite.includes(c.name);
+      const rls = body.rls ?? null;
+      const policies = (rls?.policies ?? []) as PolicyDefinition[];
+      const sql = [
+        `CREATE TABLE ${w.schema}.${name} (${columns.map((c) => columnSql({ ...c, nullable: isKey(c) ? false : c.nullable })).join(", ")}${
+          composite.length
+            ? `, PRIMARY KEY (${composite.join(", ")})`
+            : columns.some(isKey)
+              ? `, PRIMARY KEY (${columns
+                  .filter(isKey)
+                  .map((c) => c.name)
+                  .join(", ")})`
+              : ""
+        });`,
+        ...(body.foreign_keys ?? []).map(
+          (fk) =>
+            `ALTER TABLE ${w.schema}.${name} ADD CONSTRAINT ${fk.name} FOREIGN KEY (${fk.columns.join(", ")}) REFERENCES ${fk.ref_schema ?? w.schema}.${fk.ref_table} (${fk.ref_columns.join(", ")}) ON DELETE ${fk.on_delete ?? "NO ACTION"};`
+        ),
+        ...(body.indexes ?? []).map(
+          (i) =>
+            `CREATE ${i.unique ? "UNIQUE " : ""}INDEX ${i.name} ON ${w.schema}.${name} USING ${i.method ?? "btree"} (${i.columns.join(", ")});`
+        ),
+        ...(rls?.enabled ? [`ALTER TABLE ${w.schema}.${name} ENABLE ROW LEVEL SECURITY;`] : []),
+        ...policies.map(
+          (p) =>
+            `CREATE POLICY ${p.name} ON ${w.schema}.${name} FOR ${p.command ?? "ALL"}${p.using ? ` USING (${policySql(p.using)})` : ""}${p.with_check ? ` WITH CHECK (${policySql(p.with_check)})` : ""};`
+        ),
+      ];
+      if (liveDetail(w.caller.connectionId, w.schema, name)) {
+        return HttpResponse.json(
+          {
+            code: "SCHEMA_REQUEST_INVALID",
+            error: `Table "${name}" already exists.`,
+            detail: { code: "SCHEMA_REQUEST_INVALID", message: `Table "${name}" already exists.` },
+            request_id: "mock",
+          },
+          { status: 400 }
+        );
+      }
+      return registry(w.caller, w.body, {
+        schema: w.schema,
+        table: name,
+        kind: "table_created",
+        sql,
+        risk: rls?.enabled ? "security_sensitive" : "normal",
+        reasons: rls?.enabled ? ["the table starts with row-level security"] : [],
+        apply: (d) => d,
+        onApply: () =>
+          addTable(
+            w.caller.connectionId,
+            detailOf(name, {
+              schema: w.schema,
+              columns: columns.map((c) =>
+                columnInfo(
+                  c.name,
+                  c.vector_dimensions ? `vector(${c.vector_dimensions})` : c.data_type,
+                  {
+                    nullable: isKey(c) ? false : (c.nullable ?? true),
+                    is_primary_key: isKey(c),
+                    default: c.default ?? null,
+                  }
+                )
+              ),
+              tableEpoch: null,
+              rowEstimate: 0,
+              extra: {
+                comment: null,
+                rls: { enabled: rls?.enabled ?? false, forced: rls?.forced ?? false, known: true },
+              },
+            })
+          ),
+      });
+    }),
     handle(op.listPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGet, () =>
       structuredClone(policyCapabilities)
     ),

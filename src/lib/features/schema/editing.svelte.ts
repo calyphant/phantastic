@@ -34,8 +34,11 @@ export interface EditingInput {
 export interface FlowSpec<Body extends object> {
   draft: () => Draft<Body>;
   send: (client: Client, body: Draft<Body> & FlowFields, signal: AbortSignal) => Promise<Answer>;
-  /** A policy or RLS change: the registry always holds it for review (D36). */
-  securityChange: boolean;
+  /**
+   * A policy or RLS change: the registry always holds it for review (D36). A getter when the
+   * draft decides, as New table does with row-level security on.
+   */
+  securityChange: boolean | (() => boolean);
   /**
    * The access for previewing and saving for later. Extensions use `extensions.change`: an
    * extension dry run sends nothing to the database, so it needs no verified access (D12).
