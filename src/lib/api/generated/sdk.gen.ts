@@ -1495,7 +1495,7 @@ export const listConnectionsApiV1AdminConnectionsGet = <ThrowOnError extends boo
 /**
  * Delete Connection
  *
- * Delete connection
+ * Delete any connection.
  */
 export const deleteConnectionApiV1AdminConnectionsConnectionIdDelete = <
   ThrowOnError extends boolean = false,
@@ -1523,7 +1523,7 @@ export const deleteConnectionApiV1AdminConnectionsConnectionIdDelete = <
 /**
  * Get Connection Detail
  *
- * Get connection detail
+ * Get details for any connection.
  */
 export const getConnectionDetailApiV1AdminConnectionsConnectionIdGet = <
   ThrowOnError extends boolean = false,
@@ -1547,7 +1547,7 @@ export const getConnectionDetailApiV1AdminConnectionsConnectionIdGet = <
 /**
  * Force Unlock Connection
  *
- * Force unlock connection
+ * Force-release the migration lock on a stuck connection.
  */
 export const forceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPost = <
   ThrowOnError extends boolean = false,
@@ -1620,7 +1620,7 @@ export const diagnosticsSingleApiV1AdminDiagnosticsCheckIdGet = <
 /**
  * Recalculate Extension Catalog
  *
- * Recalculate extension catalog
+ * Recalculate the extension catalog.
  */
 export const recalculateExtensionCatalogApiV1AdminExtensionsRecalculatePost = <
   ThrowOnError extends boolean = false,
@@ -1698,7 +1698,7 @@ export const removeFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDelete = <
 /**
  * List All Invoices
  *
- * List all invoices
+ * List all invoices across all workspaces.
  */
 export const listAllInvoicesApiV1AdminInvoicesGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListAllInvoicesApiV1AdminInvoicesGetData, ThrowOnError>
@@ -1720,7 +1720,7 @@ export const listAllInvoicesApiV1AdminInvoicesGet = <ThrowOnError extends boolea
 /**
  * Get Invoice
  *
- * Get invoice
+ * Get details for a specific invoice.
  */
 export const getInvoiceApiV1AdminInvoicesInvoiceIdGet = <ThrowOnError extends boolean = false>(
   options: Options<GetInvoiceApiV1AdminInvoicesInvoiceIdGetData, ThrowOnError>
@@ -1819,7 +1819,7 @@ export const forceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPost = 
 /**
  * Rollback Migration
  *
- * Rollback migration
+ * Mark an informational migration record as rolled back without executing SQL.
  */
 export const rollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPost = <
   ThrowOnError extends boolean = false,
@@ -1847,7 +1847,7 @@ export const rollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPost = <
 /**
  * List All Payments
  *
- * List all payments
+ * List all payments across all workspaces.
  */
 export const listAllPaymentsApiV1AdminPaymentsGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListAllPaymentsApiV1AdminPaymentsGetData, ThrowOnError>
@@ -1869,7 +1869,7 @@ export const listAllPaymentsApiV1AdminPaymentsGet = <ThrowOnError extends boolea
 /**
  * Get Payment
  *
- * Get payment
+ * Get details for a specific payment.
  */
 export const getPaymentApiV1AdminPaymentsPaymentIdGet = <ThrowOnError extends boolean = false>(
   options: Options<GetPaymentApiV1AdminPaymentsPaymentIdGetData, ThrowOnError>
@@ -1941,7 +1941,7 @@ export const platformStatsApiV1AdminStatsGet = <ThrowOnError extends boolean = f
 /**
  * Set System Flag
  *
- * Set system flag
+ * Set a system-wide feature flag.
  */
 export const setSystemFlagApiV1AdminSystemFlagsPost = <ThrowOnError extends boolean = false>(
   options: Options<SetSystemFlagApiV1AdminSystemFlagsPostData, ThrowOnError>
@@ -1967,7 +1967,7 @@ export const setSystemFlagApiV1AdminSystemFlagsPost = <ThrowOnError extends bool
 /**
  * List System Flags
  *
- * List system flags
+ * Bulk-retrieve values for multiple system flags.
  */
 export const listSystemFlagsApiV1AdminSystemFlagsListPost = <ThrowOnError extends boolean = false>(
   options: Options<ListSystemFlagsApiV1AdminSystemFlagsListPostData, ThrowOnError>
@@ -1993,7 +1993,7 @@ export const listSystemFlagsApiV1AdminSystemFlagsListPost = <ThrowOnError extend
 /**
  * Get System Flag
  *
- * Get system flag
+ * Get the current value of a system-wide feature flag.
  */
 export const getSystemFlagApiV1AdminSystemFlagsFlagNameGet = <ThrowOnError extends boolean = false>(
   options: Options<GetSystemFlagApiV1AdminSystemFlagsFlagNameGetData, ThrowOnError>
@@ -2015,7 +2015,7 @@ export const getSystemFlagApiV1AdminSystemFlagsFlagNameGet = <ThrowOnError exten
 /**
  * Get System Setting
  *
- * Get system setting
+ * Get a system-wide setting value from Redis.
  */
 export const getSystemSettingApiV1AdminSystemSettingsKeyGet = <
   ThrowOnError extends boolean = false,
@@ -2039,7 +2039,7 @@ export const getSystemSettingApiV1AdminSystemSettingsKeyGet = <
 /**
  * Set System Setting
  *
- * Set system setting
+ * Set a system-wide setting value in Redis.
  */
 export const setSystemSettingApiV1AdminSystemSettingsKeyPost = <
   ThrowOnError extends boolean = false,
@@ -2161,7 +2161,7 @@ export const listUsersApiV1AdminUsersGet = <ThrowOnError extends boolean = false
 /**
  * Bulk Ban Users
  *
- * Bulk ban users
+ * Ban multiple users at once.
  */
 export const bulkBanUsersApiV1AdminUsersBulkBanPost = <ThrowOnError extends boolean = false>(
   options: Options<BulkBanUsersApiV1AdminUsersBulkBanPostData, ThrowOnError>
@@ -2215,7 +2215,7 @@ export const hardDeleteUserApiV1AdminUsersTargetUserIdDelete = <
 /**
  * Get User Detail
  *
- * Get user detail
+ * Get detailed information for a single user by ID.
  */
 export const getUserDetailApiV1AdminUsersTargetUserIdGet = <ThrowOnError extends boolean = false>(
   options: Options<GetUserDetailApiV1AdminUsersTargetUserIdGetData, ThrowOnError>
@@ -2285,7 +2285,7 @@ export const revokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDelete = <
 /**
  * Ban Or Unban User
  *
- * Ban or unban user
+ * Ban or unban a user account.
  */
 export const banOrUnbanUserApiV1AdminUsersTargetUserIdBanPatch = <
   ThrowOnError extends boolean = false,
@@ -2383,7 +2383,7 @@ export const exportUserDataApiV1AdminUsersUserIdExportGet = <ThrowOnError extend
 /**
  * Set Rate Limit Override
  *
- * Set rate limit override
+ * Set a rate limit override for a user on a specific endpoint pattern.
  */
 export const setRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPost = <
   ThrowOnError extends boolean = false,
@@ -2411,7 +2411,7 @@ export const setRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPost = <
 /**
  * Remove Rate Limit Override
  *
- * Remove rate limit override
+ * Remove a rate limit override for a user.
  */
 export const removeRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDelete = <
   ThrowOnError extends boolean = false,
@@ -2460,7 +2460,7 @@ export const listWorkspacesApiV1AdminWorkspacesGet = <ThrowOnError extends boole
 /**
  * Force Delete Workspace
  *
- * Force delete workspace
+ * Force-delete a workspace regardless of ownership.
  */
 export const forceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDelete = <
   ThrowOnError extends boolean = false,
@@ -2488,7 +2488,7 @@ export const forceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDelete = <
 /**
  * Get Workspace Detail
  *
- * Get workspace detail
+ * Get details for any workspace, including who owns it.
  */
 export const getWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGet = <
   ThrowOnError extends boolean = false,
@@ -2539,7 +2539,7 @@ export const getWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGet = 
 /**
  * Deduct Ai Credits
  *
- * Deduct AI credits
+ * Deduct AI credits from a workspace.
  */
 export const deductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPost = <
   ThrowOnError extends boolean = false,
@@ -2570,7 +2570,7 @@ export const deductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPost =
 /**
  * Grant Ai Credits
  *
- * Grant AI credits
+ * Grant AI credits to a workspace.
  */
 export const grantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPost = <
   ThrowOnError extends boolean = false,
@@ -2835,7 +2835,7 @@ export const postChatTurnApiV1AiChatSessionsSessionIdTurnPost = <
 /**
  * Get Quota Status
  *
- * Get Quota
+ * Return the calling user's current AI request quota status.
  */
 export const getQuotaStatusApiV1AiQuotaGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetQuotaStatusApiV1AiQuotaGetData, ThrowOnError>
@@ -2857,7 +2857,7 @@ export const getQuotaStatusApiV1AiQuotaGet = <ThrowOnError extends boolean = fal
 /**
  * Get Ai Status
  *
- * Get Status
+ * Check whether AI features are globally enabled and which models are active.
  */
 export const getAiStatusApiV1AiStatusGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetAiStatusApiV1AiStatusGetData, ThrowOnError>
@@ -2930,7 +2930,7 @@ export const createChatSessionEndpointApiV1AiConnectionIdChatSessionsPost = <
 /**
  * Explain Sql
  *
- * Create ... Explain
+ * Explain a SQL query in plain English via SSE stream.
  */
 export const explainSqlApiV1AiConnectionIdExplainPost = <ThrowOnError extends boolean = false>(
   options: Options<
@@ -2956,7 +2956,7 @@ export const explainSqlApiV1AiConnectionIdExplainPost = <ThrowOnError extends bo
 /**
  * Optimize Query
  *
- * Create ... Optimize
+ * Analyze SQL and return indexing and rewrite suggestions.
  */
 export const optimizeQueryApiV1AiConnectionIdOptimizePost = <ThrowOnError extends boolean = false>(
   options: Options<OptimizeQueryApiV1AiConnectionIdOptimizePostData, ThrowOnError>
@@ -2982,7 +2982,7 @@ export const optimizeQueryApiV1AiConnectionIdOptimizePost = <ThrowOnError extend
 /**
  * Register Ai Structured Schema Change
  *
- * Create ... Schema-change
+ * Register a server-compiled schema change from an AI structured suggestion.
  */
 export const registerAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePost = <
   ThrowOnError extends boolean = false,
@@ -3013,7 +3013,7 @@ export const registerAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePost
 /**
  * Stream Natural Language To Sql
  *
- * Create ... Sql
+ * Translate natural language to SQL and stream the result via SSE.
  */
 export const streamNaturalLanguageToSqlApiV1AiConnectionIdSqlPost = <
   ThrowOnError extends boolean = false,
@@ -3041,7 +3041,7 @@ export const streamNaturalLanguageToSqlApiV1AiConnectionIdSqlPost = <
 /**
  * Register Ai Sql Migration
  *
- * Create ... Sql Migration
+ * Register accepted AI-generated SQL as a migration record.
  */
 export const registerAiSqlMigrationApiV1AiConnectionIdSqlMigrationPost = <
   ThrowOnError extends boolean = false,
@@ -3069,7 +3069,7 @@ export const registerAiSqlMigrationApiV1AiConnectionIdSqlMigrationPost = <
 /**
  * Run Ai Task
  *
- * Create ... Task
+ * Run a typed AI task via the ai.v1 contract. This is the canonical task execution endpoint.
  */
 export const runAiTaskApiV1AiConnectionIdTaskPost = <ThrowOnError extends boolean = false>(
   options: Options<RunAiTaskApiV1AiConnectionIdTaskPostData, ThrowOnError>
@@ -3095,7 +3095,7 @@ export const runAiTaskApiV1AiConnectionIdTaskPost = <ThrowOnError extends boolea
 /**
  * Run Ai Task Stream
  *
- * Create ... Task Stream
+ * Streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract, but delivers the response incrementally over SSE instead of as one blocking JSON body.
  */
 export const runAiTaskStreamApiV1AiConnectionIdTaskStreamPost = <
   ThrowOnError extends boolean = false,
@@ -4471,7 +4471,7 @@ export const userInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGet = <
 /**
  * Limits
  *
- * Get Limits ...
+ * Returns a workspace's resolved entitlement limits and enabled features without subscription lifecycle detail, the lightweight counterpart to `GET /billing/me/{workspace_id}`.
  */
 export const limitsApiV1BillingLimitsWorkspaceIdGet = <ThrowOnError extends boolean = false>(
   options: Options<LimitsApiV1BillingLimitsWorkspaceIdGetData, ThrowOnError>
@@ -4493,7 +4493,7 @@ export const limitsApiV1BillingLimitsWorkspaceIdGet = <ThrowOnError extends bool
 /**
  * Billing Me
  *
- * Get Me ...
+ * Returns a workspace's current plan tier plus its active subscription and resolved entitlements in one call, the "what tier is this workspace, and what does it get" endpoint.
  */
 export const billingMeApiV1BillingMeWorkspaceIdGet = <ThrowOnError extends boolean = false>(
   options: Options<BillingMeApiV1BillingMeWorkspaceIdGetData, ThrowOnError>
@@ -4515,7 +4515,7 @@ export const billingMeApiV1BillingMeWorkspaceIdGet = <ThrowOnError extends boole
 /**
  * Payment Instrument List
  *
- * Get Payment-instruments
+ * Returns all payment instruments owned by the authenticated user.
  */
 export const paymentInstrumentListApiV1BillingPaymentInstrumentsGet = <
   ThrowOnError extends boolean = false,
@@ -4567,7 +4567,7 @@ export const paymentInstrumentCreateApiV1BillingPaymentInstrumentsPost = <
 /**
  * Payment Instrument Delete
  *
- * Delete Payment-instruments ...
+ * Permanently removes a payment instrument from the authenticated user's account.
  */
 export const paymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDelete = <
   ThrowOnError extends boolean = false,
@@ -4594,7 +4594,7 @@ export const paymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDe
 /**
  * Payment Instrument Get
  *
- * Get Payment-instruments ...
+ * Returns a single payment instrument by ID.
  */
 export const paymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGet = <
   ThrowOnError extends boolean = false,
@@ -4621,7 +4621,7 @@ export const paymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGet =
 /**
  * Plans
  *
- * Get Plans
+ * Returns the list of canonical subscription plans and their runtime metadata (prices, limits, features, and whether checkout is supported for that plan). This endpoint is a lightweight complement to the catalog endpoints and is intended for UI flows that only need plan-level information rather than full product SKUs.
  */
 export const plansApiV1BillingPlansGet = <ThrowOnError extends boolean = false>(
   options?: Options<PlansApiV1BillingPlansGetData, ThrowOnError>
@@ -4677,7 +4677,7 @@ export const productApiV1BillingProductsProductTypeProductCodeGet = <
 /**
  * Create Intent
  *
- * Create Purchase-intents
+ * Creates or reuses a durable `PurchaseIntent` without creating a provider checkout session.
  */
 export const createIntentApiV1BillingPurchaseIntentsPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateIntentApiV1BillingPurchaseIntentsPostData, ThrowOnError>
@@ -4727,7 +4727,7 @@ export const readIntentApiV1BillingPurchaseIntentsIntentIdGet = <
 /**
  * Rollout Controls
  *
- * Get Rollout-controls
+ * Lists rollout controls across all keys/scopes, paginated.
  */
 export const rolloutControlsApiV1BillingRolloutControlsGet = <ThrowOnError extends boolean = false>(
   options?: Options<RolloutControlsApiV1BillingRolloutControlsGetData, ThrowOnError>
@@ -4749,7 +4749,7 @@ export const rolloutControlsApiV1BillingRolloutControlsGet = <ThrowOnError exten
 /**
  * Rollout Control Create
  *
- * Create Rollout-controls
+ * Create a rollout control for a product flow at a global, workspace or user scope.
  */
 export const rolloutControlCreateApiV1BillingRolloutControlsPost = <
   ThrowOnError extends boolean = false,
@@ -4777,7 +4777,7 @@ export const rolloutControlCreateApiV1BillingRolloutControlsPost = <
 /**
  * Rollout Control
  *
- * Get Rollout-controls ...
+ * Fetches a single rollout control by key and scope.
  */
 export const rolloutControlApiV1BillingRolloutControlsKeyGet = <
   ThrowOnError extends boolean = false,
@@ -4801,7 +4801,7 @@ export const rolloutControlApiV1BillingRolloutControlsKeyGet = <
 /**
  * Rollout Control Update
  *
- * Update Rollout-controls ...
+ * Updates an existing rollout control's enabled state, mode, or metadata.
  */
 export const rolloutControlUpdateApiV1BillingRolloutControlsKeyPatch = <
   ThrowOnError extends boolean = false,
@@ -4829,7 +4829,7 @@ export const rolloutControlUpdateApiV1BillingRolloutControlsKeyPatch = <
 /**
  * Rollout Control Audit
  *
- * Get Rollout-controls ... Audit
+ * Lists audit records for a rollout control, who changed it, when, and what changed.
  */
 export const rolloutControlAuditApiV1BillingRolloutControlsKeyAuditGet = <
   ThrowOnError extends boolean = false,
@@ -4853,7 +4853,7 @@ export const rolloutControlAuditApiV1BillingRolloutControlsKeyAuditGet = <
 /**
  * Flutterwave Webhook
  *
- * Create Webhooks Flutterwave
+ * Receives payment event webhooks from Flutterwave and drives fulfillment of the corresponding purchase. This is the only billing route that is unauthenticated, security is provided by HMAC-SHA256 signature verification.
  */
 export const flutterwaveWebhookApiV1BillingWebhooksFlutterwavePost = <
   ThrowOnError extends boolean = false,
@@ -4873,7 +4873,7 @@ export const flutterwaveWebhookApiV1BillingWebhooksFlutterwavePost = <
 /**
  * Workspace Slots
  *
- * Get Workspace-slots
+ * Returns the caller's workspace slot allocation and current usage. Used to determine whether the user can create additional workspaces or needs to purchase a slot.
  */
 export const workspaceSlotsApiV1BillingWorkspaceSlotsGet = <ThrowOnError extends boolean = false>(
   options?: Options<WorkspaceSlotsApiV1BillingWorkspaceSlotsGetData, ThrowOnError>
@@ -4895,7 +4895,7 @@ export const workspaceSlotsApiV1BillingWorkspaceSlotsGet = <ThrowOnError extends
 /**
  * Workspace Slot Checkout
  *
- * Create Workspace-slots Checkout
+ * Initiates a Flutterwave card charge for one additional workspace slot. The product is fixed: one `extra_workspace_slot` per request.
  */
 export const workspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPost = <
   ThrowOnError extends boolean = false,
@@ -4923,7 +4923,7 @@ export const workspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPost = <
 /**
  * Workspace Slot Ledger
  *
- * Get Workspace-slots Ledger
+ * Returns the caller's workspace slot transaction history: every purchase and consumption of slots, ordered newest-first. Capped at 100 rows.
  */
 export const workspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGet = <
   ThrowOnError extends boolean = false,
@@ -4947,7 +4947,7 @@ export const workspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGet = <
 /**
  * Ai Credits
  *
- * Get Workspace ... Ai-credits
+ * Returns the current AI credit balance for a workspace, broken down by grant type. Used to display credit availability in the workspace dashboard.
  */
 export const aiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGet = <
   ThrowOnError extends boolean = false,
@@ -4971,7 +4971,7 @@ export const aiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGet = <
 /**
  * Ai Credit Grants
  *
- * Get Workspace ... Ai-credits Grants
+ * Returns paginated AI credit grants for a workspace, ordered newest-first. Internal operator-created grants (`manual_adjustment`, `migration`) are excluded. Used to show the grant history in the workspace billing settings.
  */
 export const aiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGet = <
   ThrowOnError extends boolean = false,
@@ -4998,7 +4998,7 @@ export const aiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGet = 
 /**
  * Ai Refill Checkout
  *
- * Create Workspace ... Ai-credits Refills Checkout
+ * Initiates a Flutterwave card charge for a one-time purchase of AI credits. Grants are credited to the workspace only after Flutterwave calls the webhook with a successful payment event.
  */
 export const aiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsCheckoutPost = <
   ThrowOnError extends boolean = false,
@@ -5029,7 +5029,7 @@ export const aiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChe
 /**
  * Ai Credit Usage
  *
- * Get Workspace ... Ai-credits Usage
+ * Returns paginated AI credit usage ledger entries for a workspace, ordered newest-first. Each entry represents one atomic debit of credits from one grant. Used to show credit consumption history.
  */
 export const aiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGet = <
   ThrowOnError extends boolean = false,
@@ -5111,7 +5111,7 @@ export const workspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBillin
 /**
  * Invoices
  *
- * Get Workspace ... Invoices
+ * Returns all invoices for a workspace.
  */
 export const invoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGet = <
   ThrowOnError extends boolean = false,
@@ -5135,7 +5135,7 @@ export const invoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGet = <
 /**
  * Invoice
  *
- * Get Workspace ... Invoices ...
+ * Returns a single invoice by ID.
  */
 export const invoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGet = <
   ThrowOnError extends boolean = false,
@@ -5186,7 +5186,7 @@ export const invoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGet =
 /**
  * Payments
  *
- * Get Workspace ... Payments
+ * Returns all payment transactions for a workspace.
  */
 export const paymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGet = <
   ThrowOnError extends boolean = false,
@@ -5210,7 +5210,7 @@ export const paymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGet = <
 /**
  * Payment
  *
- * Get Workspace ... Payments ...
+ * Returns a single payment transaction by ID.
  */
 export const paymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGet = <
   ThrowOnError extends boolean = false,
@@ -5409,7 +5409,7 @@ export const subscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgr
 /**
  * List Connections
  *
- * Get resource
+ * List all active connections in the workspace with pagination.
  */
 export const listConnectionsApiV1ConnectionsGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListConnectionsApiV1ConnectionsGetData, ThrowOnError>
@@ -5431,7 +5431,7 @@ export const listConnectionsApiV1ConnectionsGet = <ThrowOnError extends boolean 
 /**
  * Create Connection
  *
- * Create resource
+ * Create a new persisted connection in the workspace. Tests the URL first, then persists it with encrypted credentials and triggers automatic baseline initialization.
  */
 export const createConnectionApiV1ConnectionsPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateConnectionApiV1ConnectionsPostData, ThrowOnError>
@@ -5505,7 +5505,7 @@ export const testConnectionApiV1ConnectionsTestPost = <ThrowOnError extends bool
 /**
  * Delete Connection
  *
- * Delete ...
+ * Soft-delete a connection. Requires owner or admin role. Scrubs encrypted credentials on delete.
  */
 export const deleteConnectionApiV1ConnectionsConnectionIdDelete = <
   ThrowOnError extends boolean = false,
@@ -5529,7 +5529,7 @@ export const deleteConnectionApiV1ConnectionsConnectionIdDelete = <
 /**
  * Get Connection
  *
- * Get ...
+ * Get a single connection by ID.
  */
 export const getConnectionApiV1ConnectionsConnectionIdGet = <ThrowOnError extends boolean = false>(
   options: Options<GetConnectionApiV1ConnectionsConnectionIdGetData, ThrowOnError>
@@ -5551,7 +5551,7 @@ export const getConnectionApiV1ConnectionsConnectionIdGet = <ThrowOnError extend
 /**
  * Update Connection
  *
- * Update ...
+ * Update connection display name or keep-alive settings. Requires editor role or above.
  */
 export const updateConnectionApiV1ConnectionsConnectionIdPatch = <
   ThrowOnError extends boolean = false,
@@ -5579,7 +5579,7 @@ export const updateConnectionApiV1ConnectionsConnectionIdPatch = <
 /**
  * Reonboard Connection Baseline
  *
- * Create ... Baseline Reonboard
+ * Destructive operator-level baseline re-onboard. Destroys the existing migration lineage and creates a fresh baseline from the current database state. Requires owner or admin role and a written reason.
  */
 export const reonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonboardPost = <
   ThrowOnError extends boolean = false,
@@ -5610,7 +5610,7 @@ export const reonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReon
 /**
  * Retry Connection Baseline
  *
- * Create ... Baseline Retry
+ * Retry baseline schema introspection for a connection stuck in `baseline_required` state. Requires owner or admin role.
  */
 export const retryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost = <
   ThrowOnError extends boolean = false,
@@ -5695,7 +5695,7 @@ export const uploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePost = 
 /**
  * Connection Presence Heartbeat
  *
- * Create ... Heartbeat
+ * Ephemeral UI heartbeat for keeping cloud databases awake while the Calyphant tab is open. Returns 202 instantly and fires the network pulse in the background.
  */
 export const connectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost = <
   ThrowOnError extends boolean = false,
@@ -5722,7 +5722,7 @@ export const connectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPos
 /**
  * Ping Connection
  *
- * Create ... Ping
+ * Manual keep-alive ping. Decrypts the stored URL, fires `SELECT 1` against the target database, and updates the connection status.
  */
 export const pingConnectionApiV1ConnectionsConnectionIdPingPost = <
   ThrowOnError extends boolean = false,
@@ -5746,7 +5746,7 @@ export const pingConnectionApiV1ConnectionsConnectionIdPingPost = <
 /**
  * Refresh Connection
  *
- * Create ... Refresh
+ * Re-test the connection and update stored metadata (version, capabilities, cloud provider). Useful after enabling extensions, upgrading the database, or changing provider settings.
  */
 export const refreshConnectionApiV1ConnectionsConnectionIdRefreshPost = <
   ThrowOnError extends boolean = false,
@@ -5924,7 +5924,7 @@ export const getExtensionApiV1ExtensionsConnectionIdExtensionNameGet = <
 /**
  * List Promotion Environments
  *
- * Get Environments
+ * List all promotion environments for the workspace, ordered by `promotion_order` ascending then `name` ascending.
  */
 export const listPromotionEnvironmentsApiV1MigrationsEnvironmentsGet = <
   ThrowOnError extends boolean = false,
@@ -5948,7 +5948,7 @@ export const listPromotionEnvironmentsApiV1MigrationsEnvironmentsGet = <
 /**
  * Create Promotion Environment
  *
- * Create Environments
+ * Create a new promotion environment bound to a specific connection.
  */
 export const createPromotionEnvironmentApiV1MigrationsEnvironmentsPost = <
   ThrowOnError extends boolean = false,
@@ -5976,7 +5976,7 @@ export const createPromotionEnvironmentApiV1MigrationsEnvironmentsPost = <
 /**
  * Delete Promotion Environment
  *
- * Delete Environments
+ * Hard-delete a promotion environment. Environments are mutable pipeline config (not durable lineage like series), so deletion is immediate with no soft-delete or blocking on active promotion runs. Historical `MigrationRecord.meta.environment_id` retains the UUID for audit, but future `_assert_promotion_environment_policy` lookups fall back to the next environment for the connection (or no environment), same outcome as toggling `requires_approval`/`requires_backup` to false.
  */
 export const deletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDelete = <
   ThrowOnError extends boolean = false,
@@ -6003,7 +6003,7 @@ export const deletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdD
 /**
  * Update Promotion Environment
  *
- * Update Environments ...
+ * Update an existing promotion environment. Partial update -- only fields included in the request body are changed.
  */
 export const updatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatch = <
   ThrowOnError extends boolean = false,
@@ -6034,7 +6034,7 @@ export const updatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdP
 /**
  * Get Promotion Run
  *
- * Get Promotion-runs ...
+ * Retrieve a single promotion run by ID with its items and bundle reference.
  */
 export const getPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGet = <
   ThrowOnError extends boolean = false,
@@ -6058,7 +6058,7 @@ export const getPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGet = <
 /**
  * Apply Promotion Run
  *
- * Create Promotion-runs ... Apply
+ * Apply the imported promotion migrations to the target database. Executes the SQL against the target connection.
  */
 export const applyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost = <
   ThrowOnError extends boolean = false,
@@ -6089,7 +6089,7 @@ export const applyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPos
 /**
  * Get Promotion Bundle
  *
- * Get Promotion-runs ... Bundle
+ * Retrieve the signed migration bundle associated with a promotion run. Includes the full bundle payload, checksum, signature, and redaction summary.
  */
 export const getPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGet = <
   ThrowOnError extends boolean = false,
@@ -6116,7 +6116,7 @@ export const getPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleG
 /**
  * Cancel Promotion Run
  *
- * Create Promotion-runs ... Cancel
+ * Cancel an active promotion run. Prevents any further apply operations on this run.
  */
 export const cancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPost = <
   ThrowOnError extends boolean = false,
@@ -6143,7 +6143,7 @@ export const cancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelP
 /**
  * Check Promotion Drift
  *
- * Create Promotion-runs ... Drift-check
+ * Run a drift analysis between the source bundle's expected schema and the target connection's live schema. Updates the promotion run status to `ready` or `blocked` based on drift severity.
  */
 export const checkPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCheckPost = <
   ThrowOnError extends boolean = false,
@@ -6174,7 +6174,7 @@ export const checkPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftC
 /**
  * Import Promotion Run
  *
- * Create Promotion-runs ... Import
+ * Import the promotion bundle into the target connection, creating migration records on the target side.
  */
 export const importPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPost = <
   ThrowOnError extends boolean = false,
@@ -6205,7 +6205,7 @@ export const importPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportP
 /**
  * List Migrations
  *
- * Get ...
+ * List all migrations for a connection, returning timeline rows with frontend-filterable facets including series membership, governance status, conflict state, and apply-lease awareness.
  */
 export const listMigrationsApiV1MigrationsConnectionIdGet = <ThrowOnError extends boolean = false>(
   options: Options<ListMigrationsApiV1MigrationsConnectionIdGetData, ThrowOnError>
@@ -6265,7 +6265,7 @@ export const createMigrationApiV1MigrationsConnectionIdPost = <
 /**
  * Get Migration Rollout Diagnostics
  *
- * Get ... Admin Diagnostics
+ * Run read-only rollout diagnostics for a connection. Returns a comprehensive health check of the migration system covering series integrity, governance configuration, pending migration state, and backfill safety.
  */
 export const getMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagnosticsGet = <
   ThrowOnError extends boolean = false,
@@ -6292,7 +6292,7 @@ export const getMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagn
 /**
  * Apply All Pending
  *
- * Create ... Apply-all
+ * Apply all pending migrations in the active series in order. Runs projected chain validation before applying.
  */
 export const applyAllPendingApiV1MigrationsConnectionIdApplyAllPost = <
   ThrowOnError extends boolean = false,
@@ -6320,7 +6320,7 @@ export const applyAllPendingApiV1MigrationsConnectionIdApplyAllPost = <
 /**
  * Get Apply Status
  *
- * Get ... Apply-status
+ * Check whether a migration is currently being applied on this connection.
  */
 export const getApplyStatusApiV1MigrationsConnectionIdApplyStatusGet = <
   ThrowOnError extends boolean = false,
@@ -6344,7 +6344,7 @@ export const getApplyStatusApiV1MigrationsConnectionIdApplyStatusGet = <
 /**
  * List Migration Apply Windows
  *
- * Get ... Apply-windows
+ * List apply windows for a connection. Apply windows define the time ranges during which migrations of certain risk levels are allowed to be applied.
  */
 export const listMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGet = <
   ThrowOnError extends boolean = false,
@@ -6371,7 +6371,7 @@ export const listMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGet
 /**
  * Create Migration Apply Window
  *
- * Create ... Apply-windows
+ * Create an apply window. The idempotency key is part of the durable mutation contract; a governance event is emitted on creation.
  */
 export const createMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPost = <
   ThrowOnError extends boolean = false,
@@ -6402,7 +6402,7 @@ export const createMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPo
 /**
  * Delete Migration Apply Window
  *
- * Delete ... Apply-windows ...
+ * Delete an apply window after explicit confirmation. The idempotency key documents retry intent; a governance event is emitted.
  */
 export const deleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDelete = <
   ThrowOnError extends boolean = false,
@@ -6433,7 +6433,7 @@ export const deleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWi
 /**
  * Update Migration Apply Window
  *
- * Update ... Apply-windows ...
+ * Update an existing apply window. Partial update: only included fields are changed. The idempotency key protects retries; commits the update and governance event together.
  */
 export const updateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdPatch = <
   ThrowOnError extends boolean = false,
@@ -6464,7 +6464,7 @@ export const updateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWi
 /**
  * List Migration Approval Requests
  *
- * Get ... Approval-requests
+ * List all approval requests for a connection. Supports filtering by status, risk level, migration, creator, expiry range, and pagination with sorting.
  */
 export const listMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequestsGet = <
   ThrowOnError extends boolean = false,
@@ -6491,7 +6491,7 @@ export const listMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalReq
 /**
  * Get Pending Conflicts
  *
- * Get ... Conflicts
+ * Get a consolidated conflict analysis for all pending migrations on this connection.
  */
 export const getPendingConflictsApiV1MigrationsConnectionIdConflictsGet = <
   ThrowOnError extends boolean = false,
@@ -6543,7 +6543,7 @@ export const adoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPost = <
 /**
  * List Migration Governance Events
  *
- * Get ... Events
+ * List governance events for a connection. Events form a hash-chained audit log covering all governance actions (approval requests, reviews, cancellations, policy changes, force-applies, window modifications, etc.).
  */
 export const listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet = <
   ThrowOnError extends boolean = false,
@@ -6597,7 +6597,7 @@ export const verifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVer
 /**
  * Update Migration Event Retention
  *
- * Update ... Events ... Retention
+ * Update the retention policy for a specific governance event. Used to place or remove retention holds on events to prevent automatic cleanup.
  */
 export const updateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatch = <
   ThrowOnError extends boolean = false,
@@ -6628,7 +6628,7 @@ export const updateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEvent
 /**
  * List Migration Force Audits
  *
- * Get ... Force-audits
+ * List force-apply audit records for a connection. Each record documents a migration that was force-applied, bypassing normal governance gates, along with the reason, risk level, and snapshot of the governance state at the time.
  */
 export const listMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGet = <
   ThrowOnError extends boolean = false,
@@ -6655,7 +6655,7 @@ export const listMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGet =
 /**
  * Update Force Audit Retention
  *
- * Update ... Force-audits ... Retention
+ * Update the retention policy for a specific force-apply audit record. Used to place or remove retention holds on audit records to prevent automatic cleanup.
  */
 export const updateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAuditIdRetentionPatch =
   <ThrowOnError extends boolean = false>(
@@ -6685,7 +6685,7 @@ export const updateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudi
 /**
  * Get Migration Governance Policy
  *
- * Get ... Governance-policy
+ * Get the governance policy for a connection. Returns both the directly configured policy (if any) and the effective policy after scope resolution (workspace defaults merged with connection overrides).
  */
 export const getMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyGet = <
   ThrowOnError extends boolean = false,
@@ -6712,7 +6712,7 @@ export const getMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePo
 /**
  * Put Migration Governance Policy
  *
- * Replace ... Governance-policy
+ * Create or update the governance policy for a connection. Uses optimistic concurrency via `expected_version` to prevent lost updates. The idempotency key and expected version together define retry and concurrency boundaries. Emits a governance event on change. Like `GET`, this route is connection-scoped only, there is no workspace-scoped `PUT /governance-policy`; a workspace default (`scope_kind: workspace`) requires a new route.
  */
 export const putMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPut = <
   ThrowOnError extends boolean = false,
@@ -6743,7 +6743,7 @@ export const putMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePo
 /**
  * List Migration Notifications
  *
- * Get ... Notifications
+ * List notification outbox entries for a connection. The outbox is the durable delivery queue for governance notifications (approval requests, review completions, force-apply alerts, etc.).
  */
 export const listMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGet = <
   ThrowOnError extends boolean = false,
@@ -6770,7 +6770,7 @@ export const listMigrationNotificationsApiV1MigrationsConnectionIdNotificationsG
 /**
  * Claim Migration Notifications
  *
- * Create ... Notifications Claim
+ * Claim pending notifications for external dispatch. Returns a batch of notifications locked for delivery, along with a `dispatch_token` that must be used to mark each notification as sent or failed.
  */
 export const claimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPost = <
   ThrowOnError extends boolean = false,
@@ -6801,7 +6801,7 @@ export const claimMigrationNotificationsApiV1MigrationsConnectionIdNotifications
 /**
  * Dispatch Migration Notifications
  *
- * Create ... Notifications Dispatch
+ * Dispatch pending notifications from the outbox. Claims eligible notifications, attempts delivery, and updates their status. Returns a summary of the dispatch batch.
  */
 export const dispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificationsDispatchPost = <
   ThrowOnError extends boolean = false,
@@ -6832,7 +6832,7 @@ export const dispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificati
 /**
  * Cancel Migration Notification
  *
- * Create ... Notifications ... Cancel
+ * Cancel a pending notification. Cancelled notifications are removed from the delivery pipeline and retained for audit purposes.
  */
 export const cancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPost =
   <ThrowOnError extends boolean = false>(
@@ -6862,7 +6862,7 @@ export const cancelMigrationNotificationApiV1MigrationsConnectionIdNotifications
 /**
  * Dead Letter Migration Notification
  *
- * Create ... Notifications ... Dead-letter
+ * Move a notification to the dead-letter queue. Dead-lettered notifications are permanently removed from the active delivery pipeline and retained for audit purposes.
  */
 export const deadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPost =
   <ThrowOnError extends boolean = false>(
@@ -6892,7 +6892,7 @@ export const deadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificat
 /**
  * Mark Migration Notification Failed
  *
- * Create ... Notifications ... Failed
+ * Mark a claimed notification as failed. Optionally schedules a retry or marks as permanently failed.
  */
 export const markMigrationNotificationFailedApiV1MigrationsConnectionIdNotificationsNotificationIdFailedPost =
   <ThrowOnError extends boolean = false>(
@@ -6922,7 +6922,7 @@ export const markMigrationNotificationFailedApiV1MigrationsConnectionIdNotificat
 /**
  * Retry Migration Notification
  *
- * Create ... Notifications ... Retry
+ * Reset a failed notification for retry with a new next attempt time. Requires an idempotency key.
  */
 export const retryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPost =
   <ThrowOnError extends boolean = false>(
@@ -6952,7 +6952,7 @@ export const retryMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
 /**
  * Mark Migration Notification Sent
  *
- * Create ... Notifications ... Sent
+ * Mark a claimed notification as successfully delivered. Requires the `dispatch_token` from the claim/dispatch response.
  */
 export const markMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPost =
   <ThrowOnError extends boolean = false>(
@@ -7132,7 +7132,7 @@ export const simulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrat
 /**
  * List Migration Series
  *
- * Get ... Series
+ * List all migration series for a connection with filtering, sorting, and pagination. Series are enriched with governance summaries for each child migration.
  */
 export const listMigrationSeriesApiV1MigrationsConnectionIdSeriesGet = <
   ThrowOnError extends boolean = false,
@@ -7156,7 +7156,7 @@ export const listMigrationSeriesApiV1MigrationsConnectionIdSeriesGet = <
 /**
  * Create Migration Series
  *
- * Create ... Series
+ * Create a new migration series (branch). Does not switch the active series unless `activate=true`.
  */
 export const createMigrationSeriesApiV1MigrationsConnectionIdSeriesPost = <
   ThrowOnError extends boolean = false,
@@ -7184,7 +7184,7 @@ export const createMigrationSeriesApiV1MigrationsConnectionIdSeriesPost = <
 /**
  * Get Migration Series Tree
  *
- * Get ... Series Tree
+ * Get the full series tree for a connection. Returns the same data as the list endpoint but adds the `active_series_id` and a `contract` field for explicit typing.
  */
 export const getMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGet = <
   ThrowOnError extends boolean = false,
@@ -7235,7 +7235,7 @@ export const deleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelet
 /**
  * Get Migration Series
  *
- * Get ... Series ...
+ * Get a single migration series by ID, enriched with governance summaries for its child migrations.
  */
 export const getMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGet = <
   ThrowOnError extends boolean = false,
@@ -7259,7 +7259,7 @@ export const getMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGet = <
 /**
  * Update Migration Series
  *
- * Update ... Series ...
+ * Update a migration series' name, description, or retention hold. Partial update.
  */
 export const updateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatch = <
   ThrowOnError extends boolean = false,
@@ -7290,7 +7290,7 @@ export const updateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatch
 /**
  * Activate Migration Series
  *
- * Create ... Series ... Activate
+ * Activate a migration series, making it the current working branch. Deactivates the previously active series.
  */
 export const activateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActivatePost = <
   ThrowOnError extends boolean = false,
@@ -7317,7 +7317,7 @@ export const activateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdAct
 /**
  * Archive Migration Series
  *
- * Create ... Series ... Archive
+ * Archive a migration series. Archived series are hidden from the default list view and are subject to retention policy cleanup.
  */
 export const archiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePost = <
   ThrowOnError extends boolean = false,
@@ -7348,7 +7348,7 @@ export const archiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArch
 /**
  * Restore Migration Series
  *
- * Create ... Series ... Restore
+ * Restore an archived migration series back to active status.
  */
 export const restoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdRestorePost = <
   ThrowOnError extends boolean = false,
@@ -7379,7 +7379,7 @@ export const restoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdRest
 /**
  * Simulate Migration Series
  *
- * Create ... Series ... Simulate
+ * Simulate applying all pending migrations in a series against the current live schema without mutating the target database. Returns projected schema state, validation results, and confidence metrics.
  */
 export const simulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePost = <
   ThrowOnError extends boolean = false,
@@ -7410,7 +7410,7 @@ export const simulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSim
 /**
  * Compare Migration Series
  *
- * Get ... Series ... Compare ...
+ * Compare two migration series to find common ancestors, divergent migrations, affected object overlaps, and merge readiness.
  */
 export const compareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGet =
   <ThrowOnError extends boolean = false>(
@@ -7436,7 +7436,7 @@ export const compareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeries
 /**
  * Merge Migration Series
  *
- * Create ... Series ... Merge
+ * Merge a source series into a target series. Supports `move` mode (re-parent migrations) and `squash` mode (combine into a single migration).
  */
 export const mergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePost = <
   ThrowOnError extends boolean = false,
@@ -7493,7 +7493,7 @@ export const getSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSerie
 /**
  * Rebase Migration Series
  *
- * Create ... Series ... Rebase
+ * Rebase a source series onto a target series. Moves the source series' pending migrations to follow the target series' head (or a specific target migration).
  */
 export const rebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePost = <
   ThrowOnError extends boolean = false,
@@ -7524,7 +7524,7 @@ export const rebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
 /**
  * Validate Migration
  *
- * Create ... Validate
+ * Validate migration SQL syntax against the target database without creating or applying anything.
  */
 export const validateMigrationApiV1MigrationsConnectionIdValidatePost = <
   ThrowOnError extends boolean = false,
@@ -7552,7 +7552,7 @@ export const validateMigrationApiV1MigrationsConnectionIdValidatePost = <
 /**
  * Delete Migration
  *
- * Delete ... ...
+ * Delete an unapplied migration. Applied migrations must be rolled back first. Rolled-back migrations are immutable history and cannot be deleted.
  */
 export const deleteMigrationApiV1MigrationsConnectionIdMigrationIdDelete = <
   ThrowOnError extends boolean = false,
@@ -7576,7 +7576,7 @@ export const deleteMigrationApiV1MigrationsConnectionIdMigrationIdDelete = <
 /**
  * Get Migration
  *
- * Get ... ...
+ * Retrieve a single migration enriched with apply-lease state, governance summary, series context, and predecessor count.
  */
 export const getMigrationApiV1MigrationsConnectionIdMigrationIdGet = <
   ThrowOnError extends boolean = false,
@@ -7600,7 +7600,7 @@ export const getMigrationApiV1MigrationsConnectionIdMigrationIdGet = <
 /**
  * Apply Migration
  *
- * Create ... ... Apply
+ * Apply a single migration against the target database. Acquires an apply lease to prevent concurrent applies.
  */
 export const applyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPost = <
   ThrowOnError extends boolean = false,
@@ -7628,7 +7628,7 @@ export const applyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPost = <
 /**
  * Cancel Migration Approval Request
  *
- * Create ... ... Approval-cancel
+ * Cancel the active approval request for a migration. Idempotent; emits a cancellation event and notification outbox side effects.
  */
 export const cancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPost =
   <ThrowOnError extends boolean = false>(
@@ -7658,7 +7658,7 @@ export const cancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationI
 /**
  * List Migration Approval Comments
  *
- * Get ... ... Approval-comments
+ * List comments on the approval thread for a migration. Supports filtering by approval request, author, and pagination.
  */
 export const listMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdApprovalCommentsGet =
   <ThrowOnError extends boolean = false>(
@@ -7684,7 +7684,7 @@ export const listMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationId
 /**
  * Create Migration Approval Comment
  *
- * Create ... ... Approval-comments
+ * Add a comment to the approval thread for a migration. Comments are tied to the active approval request and visible to all workspace members with viewer access.
  */
 export const createMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationIdApprovalCommentsPost =
   <ThrowOnError extends boolean = false>(
@@ -7714,7 +7714,7 @@ export const createMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationI
 /**
  * Create Migration Approval Request
  *
- * Create ... ... Approval-requests
+ * Create an approval request for a migration. Idempotent by `idempotency_key`; commits the request, governance event, and notification outbox entry in a single transaction.
  */
 export const createMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalRequestsPost =
   <ThrowOnError extends boolean = false>(
@@ -7744,7 +7744,7 @@ export const createMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationI
 /**
  * Create Migration Approval Review
  *
- * Create ... ... Approval-reviews
+ * Submit a review (approve or reject) for the active approval request on a migration. Idempotent by `idempotency_key`; commits the review, governance event, and notification outbox entry atomically.
  */
 export const createMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdApprovalReviewsPost =
   <ThrowOnError extends boolean = false>(
@@ -7774,7 +7774,7 @@ export const createMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationId
 /**
  * Get Migration Approval Status
  *
- * Get ... ... Approval-status
+ * Get the current approval status for a specific migration. Returns whether approval is required, the current status, reviewer decisions, and expiration state.
  */
 export const getMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdApprovalStatusGet = <
   ThrowOnError extends boolean = false,
@@ -7801,7 +7801,7 @@ export const getMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdApp
 /**
  * Get Migration Conflict Diff
  *
- * Get ... ... Conflict-diff
+ * Get a detailed conflict diff for a specific migration, showing the before/after state of affected objects, incoming vs. pending projections, and recommended resolution actions.
  */
 export const getMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGet = <
   ThrowOnError extends boolean = false,
@@ -7828,7 +7828,7 @@ export const getMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfl
 /**
  * Explain Migration Conflicts
  *
- * Create ... ... Explain-conflicts
+ * Request an AI-generated explanation of the migration's conflicts. Uses the AI provider to analyze the conflict diff and produce an advisory with safety assessment.
  */
 export const explainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExplainConflictsPost = <
   ThrowOnError extends boolean = false,
@@ -7859,7 +7859,7 @@ export const explainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpl
 /**
  * Export Migration
  *
- * Get ... ... Export
+ * Export a migration as an Alembic-compatible Python file.
  */
 export const exportMigrationApiV1MigrationsConnectionIdMigrationIdExportGet = <
   ThrowOnError extends boolean = false,
@@ -7883,7 +7883,7 @@ export const exportMigrationApiV1MigrationsConnectionIdMigrationIdExportGet = <
 /**
  * Resolve Conflict
  *
- * Create ... ... Resolve
+ * Resolve a conflict on a pending migration using a supported resolution strategy.
  */
 export const resolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePost = <
   ThrowOnError extends boolean = false,
@@ -7914,7 +7914,7 @@ export const resolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePost = 
 /**
  * Rollback Migration
  *
- * Create ... ... Rollback
+ * Roll back an applied migration by executing its `down_sql`. Requires explicit intent plus governance parity with apply.
  */
 export const rollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPost = <
   ThrowOnError extends boolean = false,
@@ -7945,7 +7945,7 @@ export const rollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPost
 /**
  * Split Migration
  *
- * Create ... ... Split
+ * Split a single migration into multiple smaller migrations by partitioning its SQL statements into groups. The original migration is superseded by the new migrations.
  */
 export const splitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPost = <
   ThrowOnError extends boolean = false,
@@ -7973,7 +7973,7 @@ export const splitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPost = <
 /**
  * Suggest Rename Resolution
  *
- * Create ... ... Suggest-rename-resolution
+ * Generate deterministic rename resolution suggestions for a migration with rename-related conflicts. Returns suggestions that can be used with the `convert_to_rename` resolution strategy.
  */
 export const suggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggestRenameResolutionPost =
   <ThrowOnError extends boolean = false>(
@@ -7999,7 +7999,7 @@ export const suggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSugges
 /**
  * Create Promotion Run
  *
- * Create ... Series ... Promotion-runs
+ * Create a new promotion run that packages migrations from a source series for promotion to a target connection. Introspects the source schema and creates a signed, checksummed bundle export.
  */
 export const createPromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPromotionRunsPost = <
   ThrowOnError extends boolean = false,
@@ -8552,7 +8552,7 @@ export const xidWraparoundApiV1MonitoringConnectionIdXidGet = <
 /**
  * List User Notifications
  *
- * Get resource
+ * List the authenticated user's notifications with pagination, filtering, and pinned-first ordering.
  */
 export const listUserNotificationsApiV1NotificationsGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListUserNotificationsApiV1NotificationsGetData, ThrowOnError>
@@ -8574,7 +8574,7 @@ export const listUserNotificationsApiV1NotificationsGet = <ThrowOnError extends 
 /**
  * Mark All Notifications Read
  *
- * Update ... Read-all
+ * Mark all of the authenticated user's unread, non-archived notifications as read.
  */
 export const markAllNotificationsReadApiV1NotificationsReadAllPatch = <
   ThrowOnError extends boolean = false,
@@ -8598,7 +8598,7 @@ export const markAllNotificationsReadApiV1NotificationsReadAllPatch = <
 /**
  * Empty Notification Trash
  *
- * Delete ... Trash
+ * Permanently delete every archived notification for the authenticated user. Non-recoverable.
  */
 export const emptyNotificationTrashApiV1NotificationsTrashDelete = <
   ThrowOnError extends boolean = false,
@@ -8622,7 +8622,7 @@ export const emptyNotificationTrashApiV1NotificationsTrashDelete = <
 /**
  * Get Unread Count
  *
- * Get Unread-count
+ * Return the count of unread, non-archived notifications for the authenticated user.
  */
 export const getUnreadCountApiV1NotificationsUnreadCountGet = <
   ThrowOnError extends boolean = false,
@@ -8646,7 +8646,7 @@ export const getUnreadCountApiV1NotificationsUnreadCountGet = <
 /**
  * Soft Delete User Notification
  *
- * Delete ...
+ * Soft-delete (archive) a notification.
  */
 export const softDeleteUserNotificationApiV1NotificationsNotificationIdDelete = <
   ThrowOnError extends boolean = false,
@@ -8673,7 +8673,7 @@ export const softDeleteUserNotificationApiV1NotificationsNotificationIdDelete = 
 /**
  * Hard Delete User Notification
  *
- * Delete ... Hard
+ * Permanently delete an archived notification. Non-recoverable.
  */
 export const hardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete = <
   ThrowOnError extends boolean = false,
@@ -8700,7 +8700,7 @@ export const hardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelet
 /**
  * Toggle Notification Pin
  *
- * Update ... Pin
+ * Toggle the pinned state of a notification.
  */
 export const toggleNotificationPinApiV1NotificationsNotificationIdPinPatch = <
   ThrowOnError extends boolean = false,
@@ -8728,7 +8728,7 @@ export const toggleNotificationPinApiV1NotificationsNotificationIdPinPatch = <
 /**
  * Mark Notification Read
  *
- * Update ... Read
+ * Mark a single notification as read.
  */
 export const markNotificationReadApiV1NotificationsNotificationIdReadPatch = <
   ThrowOnError extends boolean = false,
@@ -8752,7 +8752,7 @@ export const markNotificationReadApiV1NotificationsNotificationIdReadPatch = <
 /**
  * Restore User Notification
  *
- * Update ... Restore
+ * Restore a soft-deleted (archived) notification back to the active inbox.
  */
 export const restoreUserNotificationApiV1NotificationsNotificationIdRestorePatch = <
   ThrowOnError extends boolean = false,
@@ -8779,7 +8779,7 @@ export const restoreUserNotificationApiV1NotificationsNotificationIdRestorePatch
 /**
  * Mark Notification Unread
  *
- * Update ... Unread
+ * Mark a single notification as unread. The reverse of `PATCH /{id}/read`.
  */
 export const markNotificationUnreadApiV1NotificationsNotificationIdUnreadPatch = <
   ThrowOnError extends boolean = false,
@@ -8806,7 +8806,7 @@ export const markNotificationUnreadApiV1NotificationsNotificationIdUnreadPatch =
 /**
  * Cancel Query
  *
- * Create ... Cancel
+ * Cancel a running query by its PostgreSQL backend PID. Only the user who started the query can cancel it, PID ownership is verified via Redis.
  */
 export const cancelQueryApiV1QueryConnectionIdCancelPost = <ThrowOnError extends boolean = false>(
   options: Options<CancelQueryApiV1QueryConnectionIdCancelPostData, ThrowOnError>
@@ -8832,7 +8832,7 @@ export const cancelQueryApiV1QueryConnectionIdCancelPost = <ThrowOnError extends
 /**
  * Describe Result Columns
  *
- * Create ... Describe
+ * Return column-level type metadata for a SELECT query without executing it against real data. Used by the frontend charting feature to determine which columns are numeric, temporal, or categorical.
  */
 export const describeResultColumnsApiV1QueryConnectionIdDescribePost = <
   ThrowOnError extends boolean = false,
@@ -8860,7 +8860,7 @@ export const describeResultColumnsApiV1QueryConnectionIdDescribePost = <
 /**
  * Execute Query
  *
- * Create ... Execute
+ * Execute a SQL query and return results synchronously. The server enforces a row limit and statement timeout based on the user's billing tier.
  */
 export const executeQueryApiV1QueryConnectionIdExecutePost = <ThrowOnError extends boolean = false>(
   options: Options<ExecuteQueryApiV1QueryConnectionIdExecutePostData, ThrowOnError>
@@ -8886,7 +8886,7 @@ export const executeQueryApiV1QueryConnectionIdExecutePost = <ThrowOnError exten
 /**
  * Explain Query
  *
- * Create ... Explain
+ * Run `EXPLAIN` or `EXPLAIN ANALYZE` on a SQL statement. Returns the query plan in both JSON and text format.
  */
 export const explainQueryApiV1QueryConnectionIdExplainPost = <ThrowOnError extends boolean = false>(
   options: Options<ExplainQueryApiV1QueryConnectionIdExplainPostData, ThrowOnError>
@@ -8912,7 +8912,7 @@ export const explainQueryApiV1QueryConnectionIdExplainPost = <ThrowOnError exten
 /**
  * Explain Query With Ai
  *
- * Create ... Explain-ai
+ * Get an AI-generated natural language explanation of a SQL query. Consumes AI quota from the user's billing plan.
  */
 export const explainQueryWithAiApiV1QueryConnectionIdExplainAiPost = <
   ThrowOnError extends boolean = false,
@@ -8940,7 +8940,7 @@ export const explainQueryWithAiApiV1QueryConnectionIdExplainAiPost = <
 /**
  * Clear History
  *
- * Delete ... History
+ * Clear all query history for the current user on a specific connection.
  */
 export const clearHistoryApiV1QueryConnectionIdHistoryDelete = <
   ThrowOnError extends boolean = false,
@@ -8964,7 +8964,7 @@ export const clearHistoryApiV1QueryConnectionIdHistoryDelete = <
 /**
  * Get History
  *
- * Get ... History
+ * Retrieve the current user's query execution history for a specific connection, ordered by most recent first.
  */
 export const getHistoryApiV1QueryConnectionIdHistoryGet = <ThrowOnError extends boolean = false>(
   options: Options<GetHistoryApiV1QueryConnectionIdHistoryGetData, ThrowOnError>
@@ -8986,7 +8986,7 @@ export const getHistoryApiV1QueryConnectionIdHistoryGet = <ThrowOnError extends 
 /**
  * List Saved
  *
- * Get ... Saved
+ * List all saved queries for a connection within the current workspace.
  */
 export const listSavedApiV1QueryConnectionIdSavedGet = <ThrowOnError extends boolean = false>(
   options: Options<ListSavedApiV1QueryConnectionIdSavedGetData, ThrowOnError>
@@ -9008,7 +9008,7 @@ export const listSavedApiV1QueryConnectionIdSavedGet = <ThrowOnError extends boo
 /**
  * Save Query
  *
- * Create ... Saved
+ * Save a named query for future reuse.
  */
 export const saveQueryApiV1QueryConnectionIdSavedPost = <ThrowOnError extends boolean = false>(
   options: Options<SaveQueryApiV1QueryConnectionIdSavedPostData, ThrowOnError>
@@ -9058,7 +9058,7 @@ export const deleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDelete = <
 /**
  * Stream Query
  *
- * Create ... Stream
+ * Stream large query results as Server-Sent Events. The server enforces a statement timeout based on the user's billing tier. Results are streamed in chunks via a server-side cursor, memory usage is bounded.
  */
 export const streamQueryApiV1QueryConnectionIdStreamPost = <ThrowOnError extends boolean = false>(
   options: Options<
@@ -9084,7 +9084,7 @@ export const streamQueryApiV1QueryConnectionIdStreamPost = <ThrowOnError extends
 /**
  * List Column Types
  *
- * Get Column-types
+ * Returns the column type catalog with smart defaults, extension requirements, and vector dimension presets.
  */
 export const listColumnTypesApiV1SchemaColumnTypesGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListColumnTypesApiV1SchemaColumnTypesGetData, ThrowOnError>
@@ -9102,7 +9102,7 @@ export const listColumnTypesApiV1SchemaColumnTypesGet = <ThrowOnError extends bo
 /**
  * Request Schema Diff
  *
- * Create Diff
+ * Start an asynchronous schema diff between two connections. Returns a job_id for polling. Rate-limited to a flat 5/minute for every workspace regardless of billing tier.
  */
 export const requestSchemaDiffApiV1SchemaDiffPost = <ThrowOnError extends boolean = false>(
   options: Options<RequestSchemaDiffApiV1SchemaDiffPostData, ThrowOnError>
@@ -9128,7 +9128,7 @@ export const requestSchemaDiffApiV1SchemaDiffPost = <ThrowOnError extends boolea
 /**
  * Get Diff Status
  *
- * Get Diff ... Status
+ * Poll the status of an async diff job.
  */
 export const getDiffStatusApiV1SchemaDiffJobIdStatusGet = <ThrowOnError extends boolean = false>(
   options: Options<GetDiffStatusApiV1SchemaDiffJobIdStatusGetData, ThrowOnError>
@@ -9150,7 +9150,7 @@ export const getDiffStatusApiV1SchemaDiffJobIdStatusGet = <ThrowOnError extends 
 /**
  * List Index Methods
  *
- * Get Index-methods
+ * Returns the index method catalog with extension requirements and WITH options.
  */
 export const listIndexMethodsApiV1SchemaIndexMethodsGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListIndexMethodsApiV1SchemaIndexMethodsGetData, ThrowOnError>
@@ -9168,7 +9168,7 @@ export const listIndexMethodsApiV1SchemaIndexMethodsGet = <ThrowOnError extends 
 /**
  * List Policy Capabilities
  *
- * Get Policy-capabilities
+ * Machine-readable RLS/policy contract for the visual editor. Returns supported commands, modes, operators, operand kinds, safety limits, features, and route shapes.
  */
 export const listPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGet = <
   ThrowOnError extends boolean = false,
@@ -9188,7 +9188,7 @@ export const listPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGet = <
 /**
  * Get Full Snapshot
  *
- * Get ...
+ * Full schema snapshot including tables, enums, sequences, extensions, and pg_version. Uses the connection pool manager for multiplexed access.
  */
 export const getFullSnapshotApiV1SchemaConnectionIdGet = <ThrowOnError extends boolean = false>(
   options: Options<GetFullSnapshotApiV1SchemaConnectionIdGetData, ThrowOnError>
@@ -9210,7 +9210,7 @@ export const getFullSnapshotApiV1SchemaConnectionIdGet = <ThrowOnError extends b
 /**
  * Get Access Matrix
  *
- * Get ... Access-matrix
+ * Per-table RLS, policy, and grant summary with an exposure verdict.
  */
 export const getAccessMatrixApiV1SchemaConnectionIdAccessMatrixGet = <
   ThrowOnError extends boolean = false,
@@ -9234,7 +9234,7 @@ export const getAccessMatrixApiV1SchemaConnectionIdAccessMatrixGet = <
 /**
  * Auto Migrate From Snapshot
  *
- * Create ... Auto-migrate
+ * Diff the current schema against a previously captured snapshot and automatically create a migration record for the changes.
  */
 export const autoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePost = <
   ThrowOnError extends boolean = false,
@@ -9262,7 +9262,7 @@ export const autoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePost = <
 /**
  * Drop Column
  *
- * Delete ... Columns
+ * Drop a column. Uses the confirmation flow. Destructive.
  */
 export const dropColumnApiV1SchemaConnectionIdColumnsDelete = <
   ThrowOnError extends boolean = false,
@@ -9290,7 +9290,7 @@ export const dropColumnApiV1SchemaConnectionIdColumnsDelete = <
 /**
  * Alter Column
  *
- * Update ... Columns
+ * Alter a column (type, nullable, default, rename). Generates multiple ALTER TABLE statements.
  */
 export const alterColumnApiV1SchemaConnectionIdColumnsPatch = <
   ThrowOnError extends boolean = false,
@@ -9318,7 +9318,7 @@ export const alterColumnApiV1SchemaConnectionIdColumnsPatch = <
 /**
  * Add Column
  *
- * Create ... Columns
+ * Add a column to an existing table.
  */
 export const addColumnApiV1SchemaConnectionIdColumnsPost = <ThrowOnError extends boolean = false>(
   options: Options<AddColumnApiV1SchemaConnectionIdColumnsPostData, ThrowOnError>
@@ -9344,7 +9344,7 @@ export const addColumnApiV1SchemaConnectionIdColumnsPost = <ThrowOnError extends
 /**
  * List Constraints
  *
- * Get ... Constraints
+ * List all constraints in a schema, optionally filtered to one table.
  */
 export const listConstraintsApiV1SchemaConnectionIdConstraintsGet = <
   ThrowOnError extends boolean = false,
@@ -9368,7 +9368,7 @@ export const listConstraintsApiV1SchemaConnectionIdConstraintsGet = <
 /**
  * Add Check Constraint
  *
- * Create ... Constraints Check
+ * Add a check constraint. Uses AST-based expression building, no raw SQL.
  */
 export const addCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPost = <
   ThrowOnError extends boolean = false,
@@ -9396,7 +9396,7 @@ export const addCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPost = <
 /**
  * Add Foreign Key
  *
- * Create ... Constraints Fk
+ * Add a foreign key constraint.
  */
 export const addForeignKeyApiV1SchemaConnectionIdConstraintsFkPost = <
   ThrowOnError extends boolean = false,
@@ -9424,7 +9424,7 @@ export const addForeignKeyApiV1SchemaConnectionIdConstraintsFkPost = <
 /**
  * Alter Foreign Key
  *
- * Replace ... Constraints Fk ...
+ * Alter a foreign key's referential actions by dropping and re-adding it in the same transaction. Always destructive.
  */
 export const alterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut = <
   ThrowOnError extends boolean = false,
@@ -9455,7 +9455,7 @@ export const alterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePu
 /**
  * Rename Foreign Key
  *
- * Update ... Constraints Fk ... Rename
+ * Rename an FK constraint. Uses PostgreSQL's native RENAME CONSTRAINT. Safe, non-destructive.
  */
 export const renameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatch = <
   ThrowOnError extends boolean = false,
@@ -9486,7 +9486,7 @@ export const renameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameR
 /**
  * Add Primary Key
  *
- * Create ... Constraints Pk
+ * Add a primary key constraint.
  */
 export const addPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPost = <
   ThrowOnError extends boolean = false,
@@ -9514,7 +9514,7 @@ export const addPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPost = <
 /**
  * Add Unique Constraint
  *
- * Create ... Constraints Unique
+ * Add a unique constraint.
  */
 export const addUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePost = <
   ThrowOnError extends boolean = false,
@@ -9576,7 +9576,7 @@ export const dropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelet
 /**
  * Get Constraint
  *
- * Get ... Constraints ...
+ * Single constraint detail with definition SQL, column lists, and referential actions.
  */
 export const getConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGet = <
   ThrowOnError extends boolean = false,
@@ -9603,7 +9603,7 @@ export const getConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGet = 
 /**
  * Diff Live Schemas
  *
- * Create ... Diff
+ * Compare this connection's schema against another live connection using migra. Returns structured changes and the SQL needed to bring the source in line with the target.
  */
 export const diffLiveSchemasApiV1SchemaConnectionIdDiffPost = <
   ThrowOnError extends boolean = false,
@@ -9631,7 +9631,7 @@ export const diffLiveSchemasApiV1SchemaConnectionIdDiffPost = <
 /**
  * Diff Live Against Calyph
  *
- * Create ... Diff-against-calyph
+ * Compare the live database schema against the DDL embedded in a .calyph.gz backup file. Returns 202 with a job ID for background processing.
  */
 export const diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost = <
   ThrowOnError extends boolean = false,
@@ -9663,7 +9663,7 @@ export const diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost =
 /**
  * Diff Live Against Sql
  *
- * Create ... Diff-against-sql
+ * Compare the live database schema against a raw SQL DDL string. Returns 202 with a job ID for background processing. The frontend must poll for completion.
  */
 export const diffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPost = <
   ThrowOnError extends boolean = false,
@@ -9691,7 +9691,7 @@ export const diffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPost = <
 /**
  * Create Diff Migration
  *
- * Create ... Diff-migration
+ * Register reviewed schema-diff SQL as a migration record. Use this after the user reviews a diff and decides to save it as a formal migration.
  */
 export const createDiffMigrationApiV1SchemaConnectionIdDiffMigrationPost = <
   ThrowOnError extends boolean = false,
@@ -9719,7 +9719,7 @@ export const createDiffMigrationApiV1SchemaConnectionIdDiffMigrationPost = <
 /**
  * List Enums
  *
- * Get ... Enums
+ * List all enums via pg_type. Fast (under 5ms).
  */
 export const listEnumsApiV1SchemaConnectionIdEnumsGet = <ThrowOnError extends boolean = false>(
   options: Options<ListEnumsApiV1SchemaConnectionIdEnumsGetData, ThrowOnError>
@@ -9741,7 +9741,7 @@ export const listEnumsApiV1SchemaConnectionIdEnumsGet = <ThrowOnError extends bo
 /**
  * Create Enum
  *
- * Create ... Enums
+ * Create an enum type.
  */
 export const createEnumApiV1SchemaConnectionIdEnumsPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateEnumApiV1SchemaConnectionIdEnumsPostData, ThrowOnError>
@@ -9767,7 +9767,7 @@ export const createEnumApiV1SchemaConnectionIdEnumsPost = <ThrowOnError extends 
 /**
  * Drop Enum
  *
- * Delete ... Enums ...
+ * Drop an enum type. Destructive. Uses the confirmation flow.
  */
 export const dropEnumApiV1SchemaConnectionIdEnumsEnumNameDelete = <
   ThrowOnError extends boolean = false,
@@ -9878,7 +9878,7 @@ export const dropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDelete 
 /**
  * Export Schema Sql
  *
- * Get ... Export
+ * Export the full schema as a SQL file. Returns a streamed `application/sql` response, not JSON.
  */
 export const exportSchemaSqlApiV1SchemaConnectionIdExportGet = <
   ThrowOnError extends boolean = false,
@@ -9902,7 +9902,7 @@ export const exportSchemaSqlApiV1SchemaConnectionIdExportGet = <
 /**
  * Revoke Privilege
  *
- * Delete ... Grants
+ * Revoke a table-level privilege from a role.
  */
 export const revokePrivilegeApiV1SchemaConnectionIdGrantsDelete = <
   ThrowOnError extends boolean = false,
@@ -9930,7 +9930,7 @@ export const revokePrivilegeApiV1SchemaConnectionIdGrantsDelete = <
 /**
  * Grant Privilege
  *
- * Create ... Grants
+ * Grant a table-level privilege to a role.
  */
 export const grantPrivilegeApiV1SchemaConnectionIdGrantsPost = <
   ThrowOnError extends boolean = false,
@@ -9958,7 +9958,7 @@ export const grantPrivilegeApiV1SchemaConnectionIdGrantsPost = <
 /**
  * Migration History Diff
  *
- * Create ... History-diff
+ * Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes.
  */
 export const migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost = <
   ThrowOnError extends boolean = false,
@@ -9986,7 +9986,7 @@ export const migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost = <
 /**
  * Create Index
  *
- * Create ... Indexes
+ * Create an index. Supports concurrent builds which are routed to background workers.
  */
 export const createIndexApiV1SchemaConnectionIdIndexesPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateIndexApiV1SchemaConnectionIdIndexesPostData, ThrowOnError>
@@ -10012,7 +10012,7 @@ export const createIndexApiV1SchemaConnectionIdIndexesPost = <ThrowOnError exten
 /**
  * Drop Index
  *
- * Delete ... Indexes ...
+ * Drop an index. Uses the confirmation flow. Risk classified by pg_stat usage data.
  */
 export const dropIndexApiV1SchemaConnectionIdIndexesIndexNameDelete = <
   ThrowOnError extends boolean = false,
@@ -10040,7 +10040,7 @@ export const dropIndexApiV1SchemaConnectionIdIndexesIndexNameDelete = <
 /**
  * Rename Index
  *
- * Update ... Indexes ... Rename
+ * Rename an index. Metadata-only, instant regardless of index size.
  */
 export const renameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatch = <
   ThrowOnError extends boolean = false,
@@ -10068,7 +10068,7 @@ export const renameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatch = <
 /**
  * List Pending Changes For Object
  *
- * Get ... Pending-changes
+ * Pending migration summaries for a schema, table, or object.
  */
 export const listPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGet = <
   ThrowOnError extends boolean = false,
@@ -10095,7 +10095,7 @@ export const listPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGet
 /**
  * Get Projected Schema
  *
- * Get ... Projected
+ * Live schema plus pending projected state for a migration series.
  */
 export const getProjectedSchemaApiV1SchemaConnectionIdProjectedGet = <
   ThrowOnError extends boolean = false,
@@ -10141,7 +10141,7 @@ export const listRolesApiV1SchemaConnectionIdRolesGet = <ThrowOnError extends bo
 /**
  * Get Schema Epochs
  *
- * Get ... Schema-epochs
+ * Current durable schema/table/object epochs for editor clients.
  */
 export const getSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGet = <
   ThrowOnError extends boolean = false,
@@ -10165,7 +10165,7 @@ export const getSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGet = <
 /**
  * List Schemas
  *
- * Get ... Schemas
+ * List every real schema (namespace) in the target database. Single `pg_namespace` query with no table/column introspection, cheap enough to call whenever the schema switcher needs its options.
  */
 export const listSchemasApiV1SchemaConnectionIdSchemasGet = <ThrowOnError extends boolean = false>(
   options: Options<ListSchemasApiV1SchemaConnectionIdSchemasGetData, ThrowOnError>
@@ -10187,7 +10187,7 @@ export const listSchemasApiV1SchemaConnectionIdSchemasGet = <ThrowOnError extend
 /**
  * List Sequences
  *
- * Get ... Sequences
+ * List all sequences in a schema.
  */
 export const listSequencesApiV1SchemaConnectionIdSequencesGet = <
   ThrowOnError extends boolean = false,
@@ -10211,7 +10211,7 @@ export const listSequencesApiV1SchemaConnectionIdSequencesGet = <
 /**
  * Create Sequence
  *
- * Create ... Sequences
+ * Create a sequence.
  */
 export const createSequenceApiV1SchemaConnectionIdSequencesPost = <
   ThrowOnError extends boolean = false,
@@ -10239,7 +10239,7 @@ export const createSequenceApiV1SchemaConnectionIdSequencesPost = <
 /**
  * Drop Sequence
  *
- * Delete ... Sequences ...
+ * Drop a sequence.
  */
 export const dropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDelete = <
   ThrowOnError extends boolean = false,
@@ -10267,7 +10267,7 @@ export const dropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDelete = <
 /**
  * Get Sequence
  *
- * Get ... Sequences ...
+ * Single sequence detail.
  */
 export const getSequenceApiV1SchemaConnectionIdSequencesSequenceNameGet = <
   ThrowOnError extends boolean = false,
@@ -10291,7 +10291,7 @@ export const getSequenceApiV1SchemaConnectionIdSequencesSequenceNameGet = <
 /**
  * Alter Sequence
  *
- * Update ... Sequences ...
+ * Alter a sequence (restart, increment, bounds, cycle). All options are optional.
  */
 export const alterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatch = <
   ThrowOnError extends boolean = false,
@@ -10319,7 +10319,7 @@ export const alterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatch = <
 /**
  * Capture Pre Edit Snapshot
  *
- * Create ... Snapshot
+ * Capture a schema snapshot before visual edits. Hold the returned `snapshot_id`, then call `/auto-migrate` after edits to generate a migration automatically.
  */
 export const capturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPost = <
   ThrowOnError extends boolean = false,
@@ -10343,7 +10343,7 @@ export const capturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPost = <
 /**
  * List Tables
  *
- * Get ... Tables
+ * Blueprint-only table list via pg_class. Returns names, kinds, and row estimates. No columns are included.
  */
 export const listTablesApiV1SchemaConnectionIdTablesGet = <ThrowOnError extends boolean = false>(
   options: Options<ListTablesApiV1SchemaConnectionIdTablesGetData, ThrowOnError>
@@ -10365,7 +10365,7 @@ export const listTablesApiV1SchemaConnectionIdTablesGet = <ThrowOnError extends 
 /**
  * Create Table
  *
- * Create ... Tables
+ * Create a table with columns, PKs, FKs, indexes, check/unique constraints, and RLS policies in a single bundled operation.
  */
 export const createTableApiV1SchemaConnectionIdTablesPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateTableApiV1SchemaConnectionIdTablesPostData, ThrowOnError>
@@ -10391,7 +10391,7 @@ export const createTableApiV1SchemaConnectionIdTablesPost = <ThrowOnError extend
 /**
  * Drop Table
  *
- * Delete ... Tables ...
+ * Drop a table. Uses the confirmation flow. Destructive.
  */
 export const dropTableApiV1SchemaConnectionIdTablesTableNameDelete = <
   ThrowOnError extends boolean = false,
@@ -10419,7 +10419,7 @@ export const dropTableApiV1SchemaConnectionIdTablesTableNameDelete = <
 /**
  * Get Table
  *
- * Get ... Tables ...
+ * Full single-table detail including columns, indexes, foreign keys, check constraints, RLS status, policies with visual metadata, schema epochs, pending changes, and projection banner.
  */
 export const getTableApiV1SchemaConnectionIdTablesTableNameGet = <
   ThrowOnError extends boolean = false,
@@ -10545,7 +10545,7 @@ export const setTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPut = <
 /**
  * Export Table Structure
  *
- * Get ... Tables ... Export
+ * Export the DDL and a structured manifest for a single table. Returns JSON with both the SQL text and a machine-readable breakdown of columns, indexes, foreign keys, and constraints.
  */
 export const exportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGet = <
   ThrowOnError extends boolean = false,
@@ -10572,7 +10572,7 @@ export const exportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGet
 /**
  * List Table Grants
  *
- * Get ... Tables ... Grants
+ * List table-level GRANT entries for a table.
  */
 export const listTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGet = <
   ThrowOnError extends boolean = false,
@@ -10596,7 +10596,7 @@ export const listTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGet = <
 /**
  * List Table Policies
  *
- * Get ... Tables ... Policies
+ * List RLS policies for a table with visual metadata attached.
  */
 export const listTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGet = <
   ThrowOnError extends boolean = false,
@@ -10623,7 +10623,7 @@ export const listTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGet 
 /**
  * Create Policy
  *
- * Create ... Tables ... Policies
+ * Create an RLS policy from a bounded AST. No raw SQL accepted.
  */
 export const createPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPost = <
   ThrowOnError extends boolean = false,
@@ -10651,7 +10651,7 @@ export const createPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPost = <
 /**
  * Drop Policy
  *
- * Delete ... Tables ... Policies ...
+ * Drop an RLS policy. Security-decreasing. Uses the confirmation flow.
  */
 export const dropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDelete = <
   ThrowOnError extends boolean = false,
@@ -10682,7 +10682,7 @@ export const dropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameD
 /**
  * Alter Policy
  *
- * Update ... Tables ... Policies ...
+ * Alter an existing RLS policy. Supports renaming, changing roles, USING expression, and WITH CHECK expression.
  */
 export const alterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatch = <
   ThrowOnError extends boolean = false,
@@ -10713,7 +10713,7 @@ export const alterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyName
 /**
  * Get Projected Table
  *
- * Get ... Tables ... Projected
+ * Single table with pending projection applied.
  */
 export const getProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGet = <
   ThrowOnError extends boolean = false,
@@ -10740,7 +10740,7 @@ export const getProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGet
 /**
  * List Referencing Foreign Keys
  *
- * Get ... Tables ... Referencing-foreign-keys
+ * List foreign keys on other tables that reference this table (incoming/reverse foreign keys).
  */
 export const listReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGet =
   <ThrowOnError extends boolean = false>(
@@ -10794,7 +10794,7 @@ export const renameTableApiV1SchemaConnectionIdTablesTableNameRenamePatch = <
 /**
  * Disable Rls
  *
- * Create ... Tables ... Rls Disable
+ * Disable RLS on a table. Security-decreasing. Uses the confirmation flow.
  */
 export const disableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePost = <
   ThrowOnError extends boolean = false,
@@ -10822,7 +10822,7 @@ export const disableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePost = <
 /**
  * Enable Rls
  *
- * Create ... Tables ... Rls Enable
+ * Enable RLS on a table. Security-sensitive.
  */
 export const enableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePost = <
   ThrowOnError extends boolean = false,
@@ -10850,7 +10850,7 @@ export const enableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePost = <
 /**
  * Force Rls
  *
- * Create ... Tables ... Rls Force
+ * Force RLS for table owners. Security-sensitive.
  */
 export const forceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePost = <
   ThrowOnError extends boolean = false,
@@ -10878,7 +10878,7 @@ export const forceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePost = <
 /**
  * No Force Rls
  *
- * Create ... Tables ... Rls No-force
+ * Stop forcing RLS for table owners. Security-decreasing. Uses the confirmation flow.
  */
 export const noForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePost = <
   ThrowOnError extends boolean = false,
@@ -11691,7 +11691,7 @@ export const getWorkspaceOverviewApiV1SupportSessionWorkspaceGet = <
 /**
  * List Tables
  *
- * Get ...
+ * List all tables in a schema with column counts and row estimates.
  */
 export const listTablesApiV1TablesConnectionIdGet = <ThrowOnError extends boolean = false>(
   options: Options<ListTablesApiV1TablesConnectionIdGetData, ThrowOnError>
@@ -11768,7 +11768,7 @@ export const setDisplayColumnApiV1TablesConnectionIdDisplayColumnsPut = <
 /**
  * Process Import Chunk
  *
- * Create ... Import Chunk
+ * Ingest up to 5,000 rows in a single chunk.
  */
 export const processImportChunkApiV1TablesConnectionIdImportChunkPost = <
   ThrowOnError extends boolean = false,
@@ -11796,7 +11796,7 @@ export const processImportChunkApiV1TablesConnectionIdImportChunkPost = <
 /**
  * Complete Chunked Import
  *
- * Create ... Import Complete
+ * Finalize or cancel an import session.
  */
 export const completeChunkedImportApiV1TablesConnectionIdImportCompletePost = <
   ThrowOnError extends boolean = false,
@@ -11820,7 +11820,7 @@ export const completeChunkedImportApiV1TablesConnectionIdImportCompletePost = <
 /**
  * Init Chunked Import
  *
- * Create ... Import Init
+ * Initialize an import session and resolve schema requirements.
  */
 export const initChunkedImportApiV1TablesConnectionIdImportInitPost = <
   ThrowOnError extends boolean = false,
@@ -11848,7 +11848,7 @@ export const initChunkedImportApiV1TablesConnectionIdImportInitPost = <
 /**
  * Import Add Missing Columns
  *
- * Create ... Import Schema Add-missing-columns
+ * Register an `ALTER TABLE ADD COLUMN` migration for columns the import needs.
  */
 export const importAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPost = <
   ThrowOnError extends boolean = false,
@@ -11879,7 +11879,7 @@ export const importAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissin
 /**
  * Import Add Post Import Indexes
  *
- * Create ... Import Schema Add-post-import-indexes
+ * Register `CREATE INDEX` migrations to run after chunked import completes.
  */
 export const importAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPost =
   <ThrowOnError extends boolean = false>(
@@ -11909,7 +11909,7 @@ export const importAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPos
 /**
  * Import Create New Table
  *
- * Create ... Import Schema Create-table
+ * Register a `CREATE TABLE` migration for the target of an import.
  */
 export const importCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePost = <
   ThrowOnError extends boolean = false,
@@ -11995,7 +11995,7 @@ export const setSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPut = <
 /**
  * Export Table Csv
  *
- * Get ... ... Export Csv
+ * Export table data as streaming CSV.
  */
 export const exportTableCsvApiV1TablesConnectionIdTableNameExportCsvGet = <
   ThrowOnError extends boolean = false,
@@ -12019,7 +12019,7 @@ export const exportTableCsvApiV1TablesConnectionIdTableNameExportCsvGet = <
 /**
  * Export Table Json
  *
- * Get ... ... Export Json
+ * Export table data as streaming JSON array.
  */
 export const exportTableJsonApiV1TablesConnectionIdTableNameExportJsonGet = <
   ThrowOnError extends boolean = false,
@@ -12043,7 +12043,7 @@ export const exportTableJsonApiV1TablesConnectionIdTableNameExportJsonGet = <
 /**
  * List Row Locks Endpoint
  *
- * Get ... ... Locks
+ * List all active row editing locks for a table.
  */
 export const listRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGet = <
   ThrowOnError extends boolean = false,
@@ -12067,7 +12067,7 @@ export const listRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGet = <
 /**
  * Get Primary Key
  *
- * Get ... ... Pk
+ * Detect the primary key column and column list for a table.
  */
 export const getPrimaryKeyApiV1TablesConnectionIdTableNamePkGet = <
   ThrowOnError extends boolean = false,
@@ -12122,7 +12122,7 @@ export const updateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatch = <
 /**
  * Insert Row Endpoint
  *
- * Create ... ... Rows
+ * Insert a single row.
  */
 export const insertRowEndpointApiV1TablesConnectionIdTableNameRowsPost = <
   ThrowOnError extends boolean = false,
@@ -12150,7 +12150,7 @@ export const insertRowEndpointApiV1TablesConnectionIdTableNameRowsPost = <
 /**
  * Bulk Delete Endpoint
  *
- * Create ... ... Rows Bulk-delete
+ * Delete multiple rows by primary key values. Two-phase confirmation required.
  */
 export const bulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost = <
   ThrowOnError extends boolean = false,
@@ -12181,7 +12181,7 @@ export const bulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePos
 /**
  * Bulk Update Endpoint
  *
- * Create ... ... Rows Bulk-update
+ * Update multiple rows in a single transaction. Two-phase confirmation required.
  */
 export const bulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost = <
   ThrowOnError extends boolean = false,
@@ -12336,7 +12336,7 @@ export const renewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPu
 /**
  * Fetch Rows Endpoint
  *
- * Create ... ... Rows Query
+ * Fetch paginated rows from a table with filters and sorting.
  */
 export const fetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPost = <
   ThrowOnError extends boolean = false,
@@ -12364,7 +12364,7 @@ export const fetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPost = <
 /**
  * Delete Row Endpoint
  *
- * Delete ... ... Rows ...
+ * Delete a single row by primary key. Two-phase confirmation required.
  */
 export const deleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDelete = <
   ThrowOnError extends boolean = false,
@@ -12391,7 +12391,7 @@ export const deleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDelete 
 /**
  * Update Row Endpoint
  *
- * Update ... ... Rows ...
+ * Update a single row by primary key with optimistic concurrency.
  */
 export const updateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatch = <
   ThrowOnError extends boolean = false,
@@ -12503,7 +12503,7 @@ export const renewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLock
 /**
  * Stream Table Endpoint
  *
- * Get ... ... Stream
+ * Stream all rows in a table as Server-Sent Events.
  */
 export const streamTableEndpointApiV1TablesConnectionIdTableNameStreamGet = <
   ThrowOnError extends boolean = false,
@@ -12529,7 +12529,7 @@ export const streamTableEndpointApiV1TablesConnectionIdTableNameStreamGet = <
 /**
  * Accept Workspace Invite
  *
- * Create Invites ... Accept
+ * Accept a workspace invitation for the authenticated account user. This is an account-level membership mutation because the invite token determines the target workspace.
  */
 export const acceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPost = <
   ThrowOnError extends boolean = false,
@@ -12553,7 +12553,7 @@ export const acceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPost = <
 /**
  * Redeem Public Share Link
  *
- * Create Share-links ... Redeem
+ * Redeems a public workspace share link into a share-link guest session. This is the route used by anonymous/public visitors who open a copied share URL.
  */
 export const redeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPost = <
   ThrowOnError extends boolean = false,
@@ -12580,7 +12580,7 @@ export const redeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPost = <
 /**
  * List Workspaces
  *
- * Get Workspaces
+ * List the active workspaces available to the authenticated interactive account session. This route powers the frontend workspace picker/account shell; it is not a CLI/API-key discovery route.
  */
 export const listWorkspacesApiV1TeamsWorkspacesGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListWorkspacesApiV1TeamsWorkspacesGetData, ThrowOnError>
@@ -12602,7 +12602,7 @@ export const listWorkspacesApiV1TeamsWorkspacesGet = <ThrowOnError extends boole
 /**
  * Create Workspace Endpoint
  *
- * Create Workspaces
+ * Create a new workspace for the authenticated interactive account user and make that user the workspace owner. This is an account-level workspace-management route, not a workspace-scoped API-key/CLI route.
  */
 export const createWorkspaceEndpointApiV1TeamsWorkspacesPost = <
   ThrowOnError extends boolean = false,
@@ -12681,7 +12681,7 @@ export const lookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGet =
 /**
  * Delete Workspace Endpoint
  *
- * Delete Workspaces ...
+ * Soft-delete an active workspace. This is an owner-only workspace lifecycle mutation; authorization is based on the caller's current workspace role, not the historical `created_by` value.
  */
 export const deleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDelete = <
   ThrowOnError extends boolean = false,
@@ -12849,7 +12849,7 @@ export const updateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultS
 /**
  * Invite Member
  *
- * Create Workspaces ... Invite
+ * Create a 7-day workspace invitation and enqueue the invite email for delivery. This is an admin-level workspace mutation.
  */
 export const inviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePost = <
   ThrowOnError extends boolean = false,
@@ -12982,7 +12982,7 @@ export const leaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDelete = 
 /**
  * List Workspace Members
  *
- * Get Workspaces ... Members
+ * List active membership rows for an active workspace. This is a workspace-scoped read route for team roster UI and CLI inspection.
  */
 export const listWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGet = <
   ThrowOnError extends boolean = false,
@@ -13033,7 +13033,7 @@ export const removeWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUs
 /**
  * Update Member Role
  *
- * Update Workspaces ... Members ...
+ * Change an active workspace member's role. This is a privileged membership mutation and is safe against stale role checks: the service re-locks the actor and target membership rows before applying the change.
  */
 export const updateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatch = <
   ThrowOnError extends boolean = false,
@@ -13064,7 +13064,7 @@ export const updateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdP
 /**
  * Resolve Workspace Subdomain
  *
- * Get Workspaces ... Resolve
+ * Read the workspace's current subdomain routing target. This route is pure read: it never allocates, changes, or commits a subdomain.
  */
 export const resolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGet = <
   ThrowOnError extends boolean = false,
@@ -13091,7 +13091,7 @@ export const resolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGet 
 /**
  * Get Workspace Security Policy
  *
- * Read Workspaces ... Security Policy (owner-only)
+ * Read the current workspace-level security-policy state. Owner-only.
  */
 export const getWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGet = <
   ThrowOnError extends boolean = false,
@@ -13118,7 +13118,7 @@ export const getWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPo
 /**
  * Update Workspace Security Policy
  *
- * Update Workspaces ... Security Policy (owner-only)
+ * Toggle workspace-level security-policy fields. Each field is an independent hard-enforcement gate applied at the corresponding domain's mutation surfaces, flipping a field affects future writes, not existing state retroactively.
  */
 export const updateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatch = <
   ThrowOnError extends boolean = false,
@@ -13149,7 +13149,7 @@ export const updateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurit
 /**
  * List Workspace Share Links
  *
- * Get Workspaces ... Share-links
+ * Lists active share links for an active workspace so admins can inspect, copy, or revoke existing guest access links.
  */
 export const listWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGet = <
   ThrowOnError extends boolean = false,
@@ -13234,7 +13234,7 @@ export const revokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTo
 /**
  * Redeem Workspace Share Link
  *
- * Create Workspaces ... Share-links ... Redeem
+ * Redeems a share link through a workspace-qualified compatibility path. Use this route only when the caller already has the expected workspace context and wants the backend to reject tokens that do not belong to that workspace.
  */
 export const redeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPost = <
   ThrowOnError extends boolean = false,
@@ -13257,7 +13257,7 @@ export const redeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTo
 /**
  * Update Workspace Subdomain
  *
- * Update Workspaces ... Subdomain
+ * Set or auto-allocate the workspace subdomain. This is the only Teams route that mutates workspace subdomain routing state.
  */
 export const updateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatch = <
   ThrowOnError extends boolean = false,
@@ -13288,7 +13288,7 @@ export const updateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPat
 /**
  * Transfer Workspace Owner
  *
- * Create Workspaces ... Transfer-ownership
+ * Transfers workspace ownership from the current owner to another existing member of an active workspace.
  */
 export const transferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPost = <
   ThrowOnError extends boolean = false,
@@ -13319,7 +13319,7 @@ export const transferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwners
 /**
  * Get Avatar Options
  *
- * Get Avatar-options
+ * List active platform-owned illustration avatars the user can choose as their fallback or active avatar.
  */
 export const getAvatarOptionsApiV1UsersAvatarOptionsGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetAvatarOptionsApiV1UsersAvatarOptionsGetData, ThrowOnError>
@@ -13341,7 +13341,7 @@ export const getAvatarOptionsApiV1UsersAvatarOptionsGet = <ThrowOnError extends 
 /**
  * Delete Account
  *
- * Delete Me
+ * Soft-delete the authenticated account user. This is a destructive account operation and must be called with an interactive access token; Calyphant API keys and share-link guest sessions are not allowed to delete accounts.
  */
 export const deleteAccountApiV1UsersMeDelete = <ThrowOnError extends boolean = false>(
   options?: Options<DeleteAccountApiV1UsersMeDeleteData, ThrowOnError>
@@ -13363,7 +13363,7 @@ export const deleteAccountApiV1UsersMeDelete = <ThrowOnError extends boolean = f
 /**
  * Get Current User Profile
  *
- * Get Me
+ * Return the authenticated account user's profile. This route is the frontend's source of truth for the current account profile only; it does not return workspace membership, preferences, API keys, authorization roles, or internal security state.
  */
 export const getCurrentUserProfileApiV1UsersMeGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetCurrentUserProfileApiV1UsersMeGetData, ThrowOnError>
@@ -13385,7 +13385,7 @@ export const getCurrentUserProfileApiV1UsersMeGet = <ThrowOnError extends boolea
 /**
  * Update User Profile
  *
- * Update Me
+ * Update the authenticated account user's editable profile metadata: display name and selected platform avatar fallback. This route never accepts arbitrary avatar URLs and never handles binary avatar uploads.
  */
 export const updateUserProfileApiV1UsersMePatch = <ThrowOnError extends boolean = false>(
   options: Options<UpdateUserProfileApiV1UsersMePatchData, ThrowOnError>
@@ -13411,7 +13411,7 @@ export const updateUserProfileApiV1UsersMePatch = <ThrowOnError extends boolean 
 /**
  * List User Api Keys
  *
- * Get Me Api-keys
+ * List the authenticated account user's active API keys for the current workspace context. The route returns key metadata only; it never returns the raw API key or stored key hash.
  */
 export const listUserApiKeysApiV1UsersMeApiKeysGet = <ThrowOnError extends boolean = false>(
   options?: Options<ListUserApiKeysApiV1UsersMeApiKeysGetData, ThrowOnError>
@@ -13433,7 +13433,7 @@ export const listUserApiKeysApiV1UsersMeApiKeysGet = <ThrowOnError extends boole
 /**
  * Create User Api Key
  *
- * Create Me Api-keys
+ * Create a new API key for the authenticated account user in the current workspace context. The raw key secret is returned exactly once in this response and is never stored by the backend.
  */
 export const createUserApiKeyApiV1UsersMeApiKeysPost = <ThrowOnError extends boolean = false>(
   options: Options<CreateUserApiKeyApiV1UsersMeApiKeysPostData, ThrowOnError>
@@ -13459,7 +13459,7 @@ export const createUserApiKeyApiV1UsersMeApiKeysPost = <ThrowOnError extends boo
 /**
  * Revoke User Api Key
  *
- * Delete Me Api-keys ...
+ * Revoke an API key owned by the authenticated account user. Revocation is a soft delete: the API-key row remains for ownership/audit continuity, but `is_active` is set to `false` so the key can no longer authenticate future requests.
  */
 export const revokeUserApiKeyApiV1UsersMeApiKeysKeyIdDelete = <
   ThrowOnError extends boolean = false,
@@ -13483,7 +13483,7 @@ export const revokeUserApiKeyApiV1UsersMeApiKeysKeyIdDelete = <
 /**
  * Delete Custom Avatar
  *
- * Delete Me Avatar
+ * Remove the active custom avatar and fall back to the user's selected platform avatar.
  */
 export const deleteCustomAvatarApiV1UsersMeAvatarDelete = <ThrowOnError extends boolean = false>(
   options?: Options<DeleteCustomAvatarApiV1UsersMeAvatarDeleteData, ThrowOnError>
@@ -13505,7 +13505,7 @@ export const deleteCustomAvatarApiV1UsersMeAvatarDelete = <ThrowOnError extends 
 /**
  * Upload Custom Avatar
  *
- * Create Me Avatar
+ * Upload a custom profile avatar. The backend validates, decodes, resizes, re-encodes, stores the processed image in Cloudflare R2, and returns the resulting active profile avatar.
  */
 export const uploadCustomAvatarApiV1UsersMeAvatarPost = <ThrowOnError extends boolean = false>(
   options: Options<UploadCustomAvatarApiV1UsersMeAvatarPostData, ThrowOnError>
@@ -13532,7 +13532,7 @@ export const uploadCustomAvatarApiV1UsersMeAvatarPost = <ThrowOnError extends bo
 /**
  * Get My Onboarding
  *
- * Get Me Onboarding
+ * Report which onboarding steps are done. Nothing is stored for this: every field is derived from the account and its workspaces at request time.
  */
 export const getMyOnboardingApiV1UsersMeOnboardingGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetMyOnboardingApiV1UsersMeOnboardingGetData, ThrowOnError>
@@ -13578,7 +13578,7 @@ export const completeMyOnboardingApiV1UsersMeOnboardingCompletePost = <
 /**
  * Get User Preferences
  *
- * Get Me Preferences
+ * Return the authenticated account user's UI preferences as a complete backend-shaped object. Stored preferences are treated as overrides on top of `DEFAULT_PREFERENCES`, so nested preference groups such as `notifications` always include every documented key.
  */
 export const getUserPreferencesApiV1UsersMePreferencesGet = <ThrowOnError extends boolean = false>(
   options?: Options<GetUserPreferencesApiV1UsersMePreferencesGetData, ThrowOnError>
@@ -13600,7 +13600,7 @@ export const getUserPreferencesApiV1UsersMePreferencesGet = <ThrowOnError extend
 /**
  * Update User Preferences
  *
- * Update Me Preferences
+ * Update the authenticated account user's editable UI preferences. The request is validated before any database mutation; unsupported keys, `null` values, empty update bodies, and invalid values are rejected.
  */
 export const updateUserPreferencesApiV1UsersMePreferencesPatch = <
   ThrowOnError extends boolean = false,

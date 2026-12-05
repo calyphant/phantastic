@@ -37,7 +37,32 @@ const KINDS = {
   EXTENSION_OWNED_OBJECT: "extension_owned",
   BODY_PATH_MISMATCH: "client_bug",
   OPTIONS_MOVED_TO_BODY: "client_bug",
+  // A request the server rejected for a reason it states in `message`.
+  SCHEMA_REQUEST_INVALID: "bad_request",
+  NO_COLUMN_CHANGES: "bad_request",
+  EXPRESSION_INVALID: "bad_request",
+  EXPRESSION_TIMEOUT: "bad_request",
+  SNAPSHOT_ID_REQUIRED: "bad_request",
+  SCRATCH_URL_REQUIRED: "bad_request",
+  BACKUP_FILE_INVALID: "bad_request",
+  BACKUP_FILE_EMPTY: "bad_request",
+  BACKUP_FILE_TOO_LARGE: "bad_request",
+  SCHEMA_NAME_INVALID: "bad_request",
   HTTP_ERROR: "bad_request",
+  // These arrive as `404` and `503`, which the status checks below read first; the entries keep
+  // the table total, so a code the server adds fails the type check here.
+  CONNECTION_NOT_FOUND: "not_found",
+  TABLE_NOT_FOUND: "not_found",
+  CONSTRAINT_NOT_FOUND: "not_found",
+  SEQUENCE_NOT_FOUND: "not_found",
+  DIFF_JOB_NOT_FOUND: "not_found",
+  CONSTRAINT_INTROSPECTION_FAILED: "unavailable",
+  SEQUENCE_INTROSPECTION_FAILED: "unavailable",
+  EXPORT_METADATA_UNAVAILABLE: "unavailable",
+  SNAPSHOT_STORE_UNAVAILABLE: "unavailable",
+  // A workspace route called without a workspace token: a console bug, shown as "Something went
+  // wrong".
+  NO_WORKSPACE: "unknown",
 } as const satisfies Record<SchemaRefusalCode, SchemaRefusal["kind"]>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -78,10 +103,16 @@ export function schemaRefusal(error: unknown): SchemaRefusal {
   if ((error.status === 400 || error.status === 409) && Object.hasOwn(KINDS, error.code)) {
     const code = error.code as SchemaRefusalCode;
     const kind = KINDS[code];
-    if (kind === "client_bug") {
-      return { kind, code: code as "BODY_PATH_MISMATCH" | "OPTIONS_MOVED_TO_BODY" };
+    switch (kind) {
+      case "client_bug":
+        return { kind, code: code as "BODY_PATH_MISMATCH" | "OPTIONS_MOVED_TO_BODY" };
+      case "not_found":
+      case "unavailable":
+      case "unknown":
+        return { kind };
+      default:
+        return { kind, message: messageOf(error.body, error.message) };
     }
-    return { kind, message: messageOf(error.body, error.message) };
   }
   return { kind: "unknown" };
 }

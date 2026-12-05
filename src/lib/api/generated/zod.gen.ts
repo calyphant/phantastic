@@ -30,6 +30,64 @@ export const zAiConfidence = z.object({
 });
 
 /**
+ * AIErrorDetail
+ *
+ * `detail` of an ai route refusal.
+ */
+export const zAiErrorDetail = z.object({
+  code: z.enum([
+    "AI_REQUEST_INVALID",
+    "AI_CONTEXT_SQL_REQUIRED",
+    "AI_SAFETY_VIOLATION",
+    "AI_TASK_UNSUPPORTED",
+    "SCHEMA_CACHE_NOT_READY",
+    "CONNECTION_NOT_FOUND",
+    "CHAT_SESSION_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "CHAT_SESSION_LIMIT_REACHED",
+    "CHAT_SESSION_CREATE_FAILED",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "CHAT_DISABLED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AIErrorResponse
+ *
+ * The body of an ai route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAiErrorResponse = z.object({
+  code: z.enum([
+    "AI_REQUEST_INVALID",
+    "AI_CONTEXT_SQL_REQUIRED",
+    "AI_SAFETY_VIOLATION",
+    "AI_TASK_UNSUPPORTED",
+    "SCHEMA_CACHE_NOT_READY",
+    "CONNECTION_NOT_FOUND",
+    "CHAT_SESSION_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "CHAT_SESSION_LIMIT_REACHED",
+    "CHAT_SESSION_CREATE_FAILED",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "CHAT_DISABLED",
+    "HTTP_ERROR",
+  ]),
+  detail: zAiErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * AIEvidenceSql
  */
 export const zAiEvidenceSql = z.object({
@@ -431,6 +489,68 @@ export const zAdminDeletedUserResponse = z.object({
 export const zAdminDeletedWorkspaceResponse = z.object({
   deleted: z.boolean(),
   workspace_id: z.string(),
+});
+
+/**
+ * AdminErrorDetail
+ *
+ * `detail` of an admin route refusal.
+ */
+export const zAdminErrorDetail = z.object({
+  code: z.enum([
+    "ADMIN_REQUEST_INVALID",
+    "FILTER_CONFLICT",
+    "FLAG_NAME_INVALID",
+    "SETTING_KEY_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "SUBSCRIPTION_NOT_FOUND",
+    "RATE_LIMIT_OVERRIDE_NOT_FOUND",
+    "INVOICE_NOT_FOUND",
+    "PAYMENT_NOT_FOUND",
+    "SETTING_NOT_FOUND",
+    "DIAGNOSTIC_CHECK_UNKNOWN",
+    "DIAGNOSTICS_COOLDOWN",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AdminErrorResponse
+ *
+ * The body of an admin route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAdminErrorResponse = z.object({
+  code: z.enum([
+    "ADMIN_REQUEST_INVALID",
+    "FILTER_CONFLICT",
+    "FLAG_NAME_INVALID",
+    "SETTING_KEY_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "SUBSCRIPTION_NOT_FOUND",
+    "RATE_LIMIT_OVERRIDE_NOT_FOUND",
+    "INVOICE_NOT_FOUND",
+    "PAYMENT_NOT_FOUND",
+    "SETTING_NOT_FOUND",
+    "DIAGNOSTIC_CHECK_UNKNOWN",
+    "DIAGNOSTICS_COOLDOWN",
+    "HTTP_ERROR",
+  ]),
+  detail: zAdminErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -2070,6 +2190,88 @@ export const zArchivedResponse = z.object({
 });
 
 /**
+ * AuthErrorDetail
+ *
+ * `detail` of an authentication refusal.
+ */
+export const zAuthErrorDetail = z.object({
+  code: z.enum([
+    "VERIFICATION_TOKEN_INVALID",
+    "ACCOUNT_ALREADY_VERIFIED",
+    "PASSWORD_UNCHANGED",
+    "EMAIL_CHANGE_TOKEN_INVALID",
+    "RESET_TOKEN_INVALID",
+    "AUTHORIZATION_MISSING",
+    "INVALID_CREDENTIALS",
+    "INVALID_CURRENT_PASSWORD",
+    "API_KEY_INVALID",
+    "TOKEN_INVALID",
+    "TOKEN_EXPIRED",
+    "TOKEN_TYPE_INVALID",
+    "TOKEN_REVOKED",
+    "REFRESH_TOKEN_INVALID",
+    "REFRESH_TOKEN_NOT_ROTATABLE",
+    "REFRESH_TOKEN_REUSED",
+    "REFRESH_TOKEN_NOT_REVOCABLE",
+    "REFRESH_TOKEN_OWNER_MISMATCH",
+    "SHARE_SESSION_INVALID",
+    "USER_INACTIVE",
+    "WORKSPACE_INACTIVE",
+    "MEMBERSHIP_INACTIVE",
+    "USER_NOT_FOUND",
+    "VERIFICATION_IN_PROGRESS",
+    "RATE_LIMITED",
+    "AUTH_UNAVAILABLE",
+    "EMAIL_DISPATCH_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AuthErrorResponse
+ *
+ * The body of an authentication error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAuthErrorResponse = z.object({
+  code: z.enum([
+    "VERIFICATION_TOKEN_INVALID",
+    "ACCOUNT_ALREADY_VERIFIED",
+    "PASSWORD_UNCHANGED",
+    "EMAIL_CHANGE_TOKEN_INVALID",
+    "RESET_TOKEN_INVALID",
+    "AUTHORIZATION_MISSING",
+    "INVALID_CREDENTIALS",
+    "INVALID_CURRENT_PASSWORD",
+    "API_KEY_INVALID",
+    "TOKEN_INVALID",
+    "TOKEN_EXPIRED",
+    "TOKEN_TYPE_INVALID",
+    "TOKEN_REVOKED",
+    "REFRESH_TOKEN_INVALID",
+    "REFRESH_TOKEN_NOT_ROTATABLE",
+    "REFRESH_TOKEN_REUSED",
+    "REFRESH_TOKEN_NOT_REVOCABLE",
+    "REFRESH_TOKEN_OWNER_MISMATCH",
+    "SHARE_SESSION_INVALID",
+    "USER_INACTIVE",
+    "WORKSPACE_INACTIVE",
+    "MEMBERSHIP_INACTIVE",
+    "USER_NOT_FOUND",
+    "VERIFICATION_IN_PROGRESS",
+    "RATE_LIMITED",
+    "AUTH_UNAVAILABLE",
+    "EMAIL_DISPATCH_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zAuthErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * AuthMessageResponse
  */
 export const zAuthMessageResponse = z.object({
@@ -2165,6 +2367,111 @@ export const zBackupDownloadLink = z.object({
 export const zBackupDrillQueued = z.object({
   backup_id: z.string(),
   status: z.literal("queued"),
+});
+
+/**
+ * BackupErrorDetail
+ *
+ * `detail` of a backup route refusal.
+ *
+ * The 409 admission refusals add their sizing figures and deletion suggestions next to `code`
+ * and `message`, so the model is open.
+ */
+export const zBackupErrorDetail = z.object({
+  code: z.enum([
+    "NO_WORKSPACE",
+    "BACKUP_FORMAT_INVALID",
+    "BACKUP_FORMAT_UNSUPPORTED",
+    "BACKUP_FILE_MISSING",
+    "BACKUP_PART_INVALID",
+    "BACKUP_REQUEST_INVALID",
+    "SCHEDULE_INTERVAL_TOO_SHORT",
+    "CRON_INVALID",
+    "STORAGE_LIMIT_REACHED",
+    "BACKUP_COUNT_LIMIT_REACHED",
+    "BANDWIDTH_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "BACKUP_NOT_FOUND",
+    "RESTORE_SESSION_NOT_FOUND",
+    "RESTORE_JOB_NOT_FOUND",
+    "SCHEDULE_NOT_FOUND",
+    "STORAGE_NOT_CONFIGURED",
+    "BACKUP_IN_PROGRESS",
+    "BACKUP_EXCEEDS_OBJECT_SIZE",
+    "BACKUP_EXCEEDS_PART_CEILING",
+    "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
+    "BACKUP_NOT_COMPLETED",
+    "DATABASE_LOCKED",
+    "RESTORE_INITIALIZING",
+    "RESTORE_SESSION_STATE_INVALID",
+    "BACKUP_IMPORT_TOO_LARGE",
+    "BACKUP_IMPORT_INVALID",
+    "RESTORE_PROPOSAL_INVALID",
+    "RESTORE_DRILL_UNSUPPORTED",
+    "SNAPSHOT_ACK_MISMATCH",
+    "STORAGE_CONFIG_INVALID",
+    "WORKSPACE_BACKUP_LIMIT_REACHED",
+    "RESTORE_DRILL_RATE_LIMITED",
+    "STORAGE_DELETE_FAILED",
+    "DATABASE_UNREACHABLE",
+    "LIVE_SCHEMA_UNAVAILABLE",
+    "PRE_RESTORE_SNAPSHOT_FAILED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * BackupErrorResponse
+ *
+ * The body of a backup route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zBackupErrorResponse = z.object({
+  code: z.enum([
+    "NO_WORKSPACE",
+    "BACKUP_FORMAT_INVALID",
+    "BACKUP_FORMAT_UNSUPPORTED",
+    "BACKUP_FILE_MISSING",
+    "BACKUP_PART_INVALID",
+    "BACKUP_REQUEST_INVALID",
+    "SCHEDULE_INTERVAL_TOO_SHORT",
+    "CRON_INVALID",
+    "STORAGE_LIMIT_REACHED",
+    "BACKUP_COUNT_LIMIT_REACHED",
+    "BANDWIDTH_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "BACKUP_NOT_FOUND",
+    "RESTORE_SESSION_NOT_FOUND",
+    "RESTORE_JOB_NOT_FOUND",
+    "SCHEDULE_NOT_FOUND",
+    "STORAGE_NOT_CONFIGURED",
+    "BACKUP_IN_PROGRESS",
+    "BACKUP_EXCEEDS_OBJECT_SIZE",
+    "BACKUP_EXCEEDS_PART_CEILING",
+    "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
+    "BACKUP_NOT_COMPLETED",
+    "DATABASE_LOCKED",
+    "RESTORE_INITIALIZING",
+    "RESTORE_SESSION_STATE_INVALID",
+    "BACKUP_IMPORT_TOO_LARGE",
+    "BACKUP_IMPORT_INVALID",
+    "RESTORE_PROPOSAL_INVALID",
+    "RESTORE_DRILL_UNSUPPORTED",
+    "SNAPSHOT_ACK_MISMATCH",
+    "STORAGE_CONFIG_INVALID",
+    "WORKSPACE_BACKUP_LIMIT_REACHED",
+    "RESTORE_DRILL_RATE_LIMITED",
+    "STORAGE_DELETE_FAILED",
+    "DATABASE_UNREACHABLE",
+    "LIVE_SCHEMA_UNAVAILABLE",
+    "PRE_RESTORE_SNAPSHOT_FAILED",
+    "HTTP_ERROR",
+  ]),
+  detail: zBackupErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -5049,6 +5356,42 @@ export const zExtensionDetail = z.object({
 });
 
 /**
+ * ExtensionErrorDetail
+ *
+ * `detail` of an extension route refusal.
+ */
+export const zExtensionErrorDetail = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "EXTENSION_NOT_FOUND",
+    "DATABASE_POOL_UNAVAILABLE",
+    "EXTENSION_CATALOG_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * ExtensionErrorResponse
+ *
+ * The body of an extension route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zExtensionErrorResponse = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "EXTENSION_NOT_FOUND",
+    "DATABASE_POOL_UNAVAILABLE",
+    "EXTENSION_CATALOG_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zExtensionErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * ExtensionListResponse
  */
 export const zExtensionListResponse = z.object({
@@ -6183,6 +6526,30 @@ export const zExportInvoiceRow = z.object({
   total_minor: z.int(),
 });
 
+/**
+ * InvoiceResponse
+ */
+export const zInvoiceResponse = z.object({
+  amount_due_minor: z.int(),
+  amount_minor: z.int(),
+  amount_paid_minor: z.int(),
+  billing_account_id: z.uuid().nullish(),
+  created_at: z.string(),
+  currency: z.enum(["NGN", "USD"]),
+  due_at: z.string().nullish(),
+  id: z.uuid(),
+  invoice_number: z.string(),
+  issued_at: z.string().nullish(),
+  paid_at: z.string().nullish(),
+  pdf_url: z.string().nullish(),
+  plan_code: z.string().nullish(),
+  product_type: z.enum(["subscription", "workspace_slot", "ai_refill"]).nullish(),
+  status: zInvoiceStatus,
+  subtotal_minor: z.int(),
+  tax_minor: z.int(),
+  workspace_id: z.uuid().nullish(),
+});
+
 export const zJsonValue = z.unknown();
 
 /**
@@ -6348,6 +6715,165 @@ export const zAuditDiagnosticCheck = z.object({
   duration_ms: z.int(),
   message: z.string(),
   status: z.enum(["success", "warning", "info", "error"]),
+});
+
+/**
+ * BillingErrorDetail
+ *
+ * `detail` of an billing route refusal.
+ */
+export const zBillingErrorDetail = z.object({
+  code: z.enum([
+    "WEBHOOK_SIGNATURE_MISSING",
+    "WEBHOOK_SIGNATURE_INVALID",
+    "WEBHOOK_REJECTED",
+    "WEBHOOK_PROCESSING_FAILED",
+    "ai_refill_product_unsupported",
+    "billing_account_owner_required",
+    "billing_profile_incomplete",
+    "checkout_plan_unsupported",
+    "checkout_product_type_unsupported",
+    "downgrade_plan_unsupported",
+    "idempotency_key_required",
+    "idempotency_key_too_long",
+    "inconsistent_rollout_state",
+    "invalid_idempotency_key",
+    "invalid_redirect_url",
+    "invalid_rollout_control",
+    "not_a_downgrade",
+    "product_code_required",
+    "product_unavailable",
+    "redirect_url_required",
+    "sales_contact_required",
+    "target_plan_code_required",
+    "unsupported_ai_refill_product",
+    "unsupported_product_type",
+    "unsupported_workspace_slot_product",
+    "upgrade_plan_unsupported",
+    "workspace_id_required",
+    "workspace_required",
+    "billing_account_inactive",
+    "operator_required",
+    "payment_instrument_access_denied",
+    "billing_account_not_found",
+    "checkout_intent_not_found",
+    "invoice_not_found",
+    "not_found",
+    "payment_instrument_not_found",
+    "payment_not_found",
+    "purchase_intent_not_found",
+    "rollout_control_not_found",
+    "subscription_not_found",
+    "unsupported_product",
+    "PRODUCT_NOT_FOUND",
+    "cancelled_subscription",
+    "card_fingerprint_owner_conflict",
+    "card_fingerprint_payload_conflict",
+    "checkout_authorization_mismatch",
+    "checkout_in_progress",
+    "checkout_intent_consumed",
+    "checkout_intent_not_reusable",
+    "downgrade_in_progress",
+    "idempotency_conflict",
+    "instrument_has_payment_history",
+    "instrument_in_use",
+    "intent_not_reusable",
+    "purchase_intent_invalid",
+    "rollout_control_exists",
+    "upgrade_in_progress",
+    "ai_usage_fetch_failed",
+    "balance_calculation_invariant_violated",
+    "invoice_pdf_generation_failed",
+    "payment_provider_rejected",
+    "payment_provider_unavailable",
+    "product_price_unavailable",
+    "payment_provider_timeout",
+    "BILLING_NOT_FOUND",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+  meta: z.record(z.string(), zJsonValue).nullish(),
+});
+
+/**
+ * BillingErrorResponse
+ *
+ * The body of an billing route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zBillingErrorResponse = z.object({
+  code: z.enum([
+    "WEBHOOK_SIGNATURE_MISSING",
+    "WEBHOOK_SIGNATURE_INVALID",
+    "WEBHOOK_REJECTED",
+    "WEBHOOK_PROCESSING_FAILED",
+    "ai_refill_product_unsupported",
+    "billing_account_owner_required",
+    "billing_profile_incomplete",
+    "checkout_plan_unsupported",
+    "checkout_product_type_unsupported",
+    "downgrade_plan_unsupported",
+    "idempotency_key_required",
+    "idempotency_key_too_long",
+    "inconsistent_rollout_state",
+    "invalid_idempotency_key",
+    "invalid_redirect_url",
+    "invalid_rollout_control",
+    "not_a_downgrade",
+    "product_code_required",
+    "product_unavailable",
+    "redirect_url_required",
+    "sales_contact_required",
+    "target_plan_code_required",
+    "unsupported_ai_refill_product",
+    "unsupported_product_type",
+    "unsupported_workspace_slot_product",
+    "upgrade_plan_unsupported",
+    "workspace_id_required",
+    "workspace_required",
+    "billing_account_inactive",
+    "operator_required",
+    "payment_instrument_access_denied",
+    "billing_account_not_found",
+    "checkout_intent_not_found",
+    "invoice_not_found",
+    "not_found",
+    "payment_instrument_not_found",
+    "payment_not_found",
+    "purchase_intent_not_found",
+    "rollout_control_not_found",
+    "subscription_not_found",
+    "unsupported_product",
+    "PRODUCT_NOT_FOUND",
+    "cancelled_subscription",
+    "card_fingerprint_owner_conflict",
+    "card_fingerprint_payload_conflict",
+    "checkout_authorization_mismatch",
+    "checkout_in_progress",
+    "checkout_intent_consumed",
+    "checkout_intent_not_reusable",
+    "downgrade_in_progress",
+    "idempotency_conflict",
+    "instrument_has_payment_history",
+    "instrument_in_use",
+    "intent_not_reusable",
+    "purchase_intent_invalid",
+    "rollout_control_exists",
+    "upgrade_in_progress",
+    "ai_usage_fetch_failed",
+    "balance_calculation_invariant_violated",
+    "invoice_pdf_generation_failed",
+    "payment_provider_rejected",
+    "payment_provider_unavailable",
+    "product_price_unavailable",
+    "payment_provider_timeout",
+    "BILLING_NOT_FOUND",
+    "HTTP_ERROR",
+  ]),
+  detail: zBillingErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -7232,6 +7758,64 @@ export const zMigrationEnvironmentUpdateRequest = z.object({
 });
 
 /**
+ * MigrationErrorDetail
+ *
+ * `detail` of an migration route refusal.
+ */
+export const zMigrationErrorDetail = z.object({
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * MigrationErrorResponse
+ *
+ * The body of an migration route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zMigrationErrorResponse = z.object({
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "HTTP_ERROR",
+  ]),
+  detail: zMigrationErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * MigrationEventSortField
  */
 export const zMigrationEventSortField = z.enum(["created_at", "event_type"]);
@@ -7609,6 +8193,52 @@ export const zFindingBucketMissingApprovalFinding = z.object({
 });
 
 /**
+ * MonitoringErrorDetail
+ *
+ * `detail` of an monitoring route refusal.
+ */
+export const zMonitoringErrorDetail = z.object({
+  code: z.enum([
+    "MIGRATION_CREATE_INVALID",
+    "CONNECTION_NOT_FOUND",
+    "FINDING_METRIC_UNKNOWN",
+    "FINDING_ACTION_UNAVAILABLE",
+    "ACTION_CONFIRMATION_REQUIRED",
+    "MIGRATION_CREATE_FAILED",
+    "ACTION_EXECUTION_FAILED",
+    "RECOMMENDATION_FAILED",
+    "TARGET_DATABASE_UNREACHABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * MonitoringErrorResponse
+ *
+ * The body of an monitoring route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zMonitoringErrorResponse = z.object({
+  code: z.enum([
+    "MIGRATION_CREATE_INVALID",
+    "CONNECTION_NOT_FOUND",
+    "FINDING_METRIC_UNKNOWN",
+    "FINDING_ACTION_UNAVAILABLE",
+    "ACTION_CONFIRMATION_REQUIRED",
+    "MIGRATION_CREATE_FAILED",
+    "ACTION_EXECUTION_FAILED",
+    "RECOMMENDATION_FAILED",
+    "TARGET_DATABASE_UNREACHABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zMonitoringErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * MonitoringOverview
  *
  * Database summary. A role without pg_monitor gets only the size, version and counts.
@@ -7953,6 +8583,30 @@ export const zNotificationDispatchFailureRequest = z.object({
   error: z.string().min(1).max(4000),
   next_attempt_at: z.iso.datetime().nullish(),
   permanently_failed: z.boolean().optional().default(false),
+});
+
+/**
+ * NotificationErrorDetail
+ *
+ * `detail` of an notification route refusal.
+ */
+export const zNotificationErrorDetail = z.object({
+  code: z.enum(["NOTIFICATION_NOT_FOUND", "HTTP_ERROR"]),
+  message: z.string(),
+});
+
+/**
+ * NotificationErrorResponse
+ *
+ * The body of an notification route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zNotificationErrorResponse = z.object({
+  code: z.enum(["NOTIFICATION_NOT_FOUND", "HTTP_ERROR"]),
+  detail: zNotificationErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -8563,6 +9217,30 @@ export const zConflictsByObjectView = z.object({
 });
 
 /**
+ * OpsErrorDetail
+ *
+ * `detail` of an ops route refusal.
+ */
+export const zOpsErrorDetail = z.object({
+  code: z.enum(["TASK_PULL_SECRET_INVALID", "TASK_PULL_UNCONFIGURED", "HTTP_ERROR"]),
+  message: z.string(),
+});
+
+/**
+ * OpsErrorResponse
+ *
+ * The body of an ops route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zOpsErrorResponse = z.object({
+  code: z.enum(["TASK_PULL_SECRET_INVALID", "TASK_PULL_UNCONFIGURED", "HTTP_ERROR"]),
+  detail: zOpsErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * OptimizeRequest
  */
 export const zOptimizeRequest = z.object({
@@ -9015,30 +9693,6 @@ export const zCreateTempUserRequest = z.object({
   expires_in_days: z.int().gte(1).lte(30),
   fake_tier: zPlanCode,
   full_name: z.string().nullish(),
-});
-
-/**
- * InvoiceResponse
- */
-export const zInvoiceResponse = z.object({
-  amount_due_minor: z.int(),
-  amount_minor: z.int(),
-  amount_paid_minor: z.int(),
-  billing_account_id: z.uuid().nullish(),
-  created_at: z.string(),
-  currency: z.enum(["NGN", "USD"]),
-  due_at: z.string().nullish(),
-  id: z.uuid(),
-  invoice_number: z.string(),
-  issued_at: z.string().nullish(),
-  paid_at: z.string().nullish(),
-  pdf_url: z.string().nullish(),
-  plan_code: zPlanCode.nullish(),
-  product_type: z.enum(["subscription", "workspace_slot", "ai_refill"]).nullish(),
-  status: zInvoiceStatus,
-  subtotal_minor: z.int(),
-  tax_minor: z.int(),
-  workspace_id: z.uuid().nullish(),
 });
 
 /**
@@ -10898,6 +11552,56 @@ export const zPurgedCountResponse = z.object({
 export const zQueryConflictResponse = z.object({
   code: z.enum(["CONFIRMATION_REQUIRED", "CONFIRMATION_INVALID", "APPLY_LOCK_CONTENTION"]),
   detail: z.union([zConfirmationDetail, zApplyLockDetail]),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
+ * QueryErrorDetail
+ *
+ * `detail` of an query route refusal.
+ */
+export const zQueryErrorDetail = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "SAVED_QUERY_NOT_FOUND",
+    "AI_QUOTA_EXHAUSTED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "AI_PROVIDER_FAILED",
+    "AI_EXPLANATION_FAILED",
+    "COLUMN_DESCRIPTION_FAILED",
+    "QUERY_EXECUTION_FAILED",
+    "EXPLAIN_FAILED",
+    "EXPLAIN_REJECTED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * QueryErrorResponse
+ *
+ * The body of an query route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zQueryErrorResponse = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "SAVED_QUERY_NOT_FOUND",
+    "AI_QUOTA_EXHAUSTED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "AI_PROVIDER_FAILED",
+    "AI_EXPLANATION_FAILED",
+    "COLUMN_DESCRIPTION_FAILED",
+    "QUERY_EXECUTION_FAILED",
+    "EXPLAIN_FAILED",
+    "EXPLAIN_REJECTED",
+    "HTTP_ERROR",
+  ]),
+  detail: zQueryErrorDetail.nullish(),
   error: z.string(),
   request_id: z.string().nullish(),
 });
@@ -13457,18 +14161,11 @@ export const zSchemaEpochsMetadata = z.object({
 });
 
 /**
- * SchemaListResponse
- */
-export const zSchemaListResponse = z.object({
-  schemas: z.array(z.string()),
-});
-
-/**
- * SchemaRefusalDetail
+ * SchemaErrorDetail
  *
  * `detail` of a schema route refusal that is not a registry result.
  */
-export const zSchemaRefusalDetail = z.object({
+export const zSchemaErrorDetail = z.object({
   code: z.enum([
     "MIGRATION_REGISTRATION_REQUIRED",
     "DIRECT_APPLY_NOT_ALLOWED",
@@ -13477,18 +14174,46 @@ export const zSchemaRefusalDetail = z.object({
     "OPTIONS_MOVED_TO_BODY",
     "PRIVILEGE_NOT_SUPPORTED",
     "EXTENSION_OWNED_OBJECT",
+    "SCHEMA_REQUEST_INVALID",
+    "NO_COLUMN_CHANGES",
+    "EXPRESSION_INVALID",
+    "EXPRESSION_TIMEOUT",
+    "SNAPSHOT_ID_REQUIRED",
+    "SCRATCH_URL_REQUIRED",
+    "BACKUP_FILE_INVALID",
+    "BACKUP_FILE_EMPTY",
+    "NO_WORKSPACE",
+    "CONNECTION_NOT_FOUND",
+    "TABLE_NOT_FOUND",
+    "CONSTRAINT_NOT_FOUND",
+    "SEQUENCE_NOT_FOUND",
+    "DIFF_JOB_NOT_FOUND",
+    "BACKUP_FILE_TOO_LARGE",
+    "SCHEMA_NAME_INVALID",
+    "CONSTRAINT_INTROSPECTION_FAILED",
+    "SEQUENCE_INTROSPECTION_FAILED",
+    "EXPORT_METADATA_UNAVAILABLE",
+    "SNAPSHOT_STORE_UNAVAILABLE",
+    "HTTP_ERROR",
   ]),
   message: z.string(),
   status: z.literal("blocked").nullish(),
 });
 
 /**
+ * SchemaListResponse
+ */
+export const zSchemaListResponse = z.object({
+  schemas: z.array(z.string()),
+});
+
+/**
  * SchemaRefusalResponse
  *
- * The body of a `400` or `409` from a schema write route: the standard error envelope.
+ * The body of a schema route error: the standard error envelope.
  *
- * `code` is the `detail.code` of the coded refusals above, or `HTTP_ERROR` for a validation
- * message, where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
+ * `code` is the `detail.code` of the coded refusal, or `HTTP_ERROR` for a plain message,
+ * where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
  * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
  * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
  */
@@ -13501,9 +14226,29 @@ export const zSchemaRefusalResponse = z.object({
     "OPTIONS_MOVED_TO_BODY",
     "PRIVILEGE_NOT_SUPPORTED",
     "EXTENSION_OWNED_OBJECT",
+    "SCHEMA_REQUEST_INVALID",
+    "NO_COLUMN_CHANGES",
+    "EXPRESSION_INVALID",
+    "EXPRESSION_TIMEOUT",
+    "SNAPSHOT_ID_REQUIRED",
+    "SCRATCH_URL_REQUIRED",
+    "BACKUP_FILE_INVALID",
+    "BACKUP_FILE_EMPTY",
+    "NO_WORKSPACE",
+    "CONNECTION_NOT_FOUND",
+    "TABLE_NOT_FOUND",
+    "CONSTRAINT_NOT_FOUND",
+    "SEQUENCE_NOT_FOUND",
+    "DIFF_JOB_NOT_FOUND",
+    "BACKUP_FILE_TOO_LARGE",
+    "SCHEMA_NAME_INVALID",
+    "CONSTRAINT_INTROSPECTION_FAILED",
+    "SEQUENCE_INTROSPECTION_FAILED",
+    "EXPORT_METADATA_UNAVAILABLE",
+    "SNAPSHOT_STORE_UNAVAILABLE",
     "HTTP_ERROR",
   ]),
-  detail: zSchemaRefusalDetail.nullish(),
+  detail: zSchemaErrorDetail.nullish(),
   error: z.string(),
   request_id: z.string().nullish(),
 });
@@ -15512,6 +16257,77 @@ export const zTableEpochRow = z.object({
 });
 
 /**
+ * TableErrorDetail
+ *
+ * `detail` of an table route refusal.
+ */
+export const zTableErrorDetail = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "TABLE_REQUEST_INVALID",
+    "QUERY_FAILED",
+    "INSERT_FAILED",
+    "UPDATE_FAILED",
+    "DELETE_FAILED",
+    "BULK_UPDATE_FAILED",
+    "BULK_DELETE_FAILED",
+    "IMPORT_VALUE_INVALID",
+    "IMPORT_ROW_LIMIT_REACHED",
+    "IMPORT_CONCURRENCY_LIMIT_REACHED",
+    "ROW_LOCK_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "ROW_NOT_FOUND",
+    "IMPORT_SESSION_EXPIRED",
+    "IMPORT_FOREIGN_KEY_VIOLATION",
+    "IMPORT_INSERT_FAILED",
+    "DATABASE_UNAVAILABLE",
+    "IMPORT_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  column: z.string().nullish(),
+  constraint: z.string().nullish(),
+  db_detail: z.string().nullish(),
+  message: z.string(),
+  rows_in_chunk: z.int().nullish(),
+  table: z.string().nullish(),
+});
+
+/**
+ * TableErrorResponse
+ *
+ * The body of an table route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zTableErrorResponse = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "TABLE_REQUEST_INVALID",
+    "QUERY_FAILED",
+    "INSERT_FAILED",
+    "UPDATE_FAILED",
+    "DELETE_FAILED",
+    "BULK_UPDATE_FAILED",
+    "BULK_DELETE_FAILED",
+    "IMPORT_VALUE_INVALID",
+    "IMPORT_ROW_LIMIT_REACHED",
+    "IMPORT_CONCURRENCY_LIMIT_REACHED",
+    "ROW_LOCK_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "ROW_NOT_FOUND",
+    "IMPORT_SESSION_EXPIRED",
+    "IMPORT_FOREIGN_KEY_VIOLATION",
+    "IMPORT_INSERT_FAILED",
+    "DATABASE_UNAVAILABLE",
+    "IMPORT_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zTableErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * TableExportDiff
  */
 export const zTableExportDiff = z.object({
@@ -15777,6 +16593,66 @@ export const zTableStreamEvent = z.discriminatedUnion("type", [
   zTableStreamDoneEvent,
   zTableStreamErrorEvent,
 ]);
+
+/**
+ * TeamErrorDetail
+ *
+ * `detail` of an team route refusal.
+ */
+export const zTeamErrorDetail = z.object({
+  code: z.enum([
+    "TEAM_REQUEST_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "INVITE_NOT_FOUND",
+    "MEMBER_NOT_FOUND",
+    "NOT_A_MEMBER",
+    "SHARE_LINK_NOT_FOUND",
+    "SUBDOMAIN_UNAVAILABLE",
+    "WORKSPACE_RENAME_CONFLICT",
+    "POLICY_UPDATE_CONFLICT",
+    "DEFAULT_SCHEMA_UPDATE_CONFLICT",
+    "SUBDOMAIN_INVALID",
+    "SUBDOMAIN_RESERVED",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "INVITES_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * TeamErrorResponse
+ *
+ * The body of an team route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zTeamErrorResponse = z.object({
+  code: z.enum([
+    "TEAM_REQUEST_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "INVITE_NOT_FOUND",
+    "MEMBER_NOT_FOUND",
+    "NOT_A_MEMBER",
+    "SHARE_LINK_NOT_FOUND",
+    "SUBDOMAIN_UNAVAILABLE",
+    "WORKSPACE_RENAME_CONFLICT",
+    "POLICY_UPDATE_CONFLICT",
+    "DEFAULT_SCHEMA_UPDATE_CONFLICT",
+    "SUBDOMAIN_INVALID",
+    "SUBDOMAIN_RESERVED",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "INVITES_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zTeamErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
 
 /**
  * TempFileStats
@@ -18095,6 +18971,62 @@ export const zUserDeletedAuditEntry = z.object({
   resource_id: z.string().nullable(),
   resource_type: z.literal("user"),
   workspace_id: z.uuid().nullable(),
+});
+
+/**
+ * UserErrorDetail
+ *
+ * `detail` of an user route refusal.
+ */
+export const zUserErrorDetail = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "PROFILE_UPDATE_EMPTY",
+    "PLATFORM_AVATAR_UNAVAILABLE",
+    "AVATAR_REQUIRED",
+    "AVATAR_IMAGE_INVALID",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "SOLE_OWNER_BLOCKS_DELETION",
+    "AVATAR_TOO_LARGE",
+    "AVATAR_DIMENSIONS_TOO_LARGE",
+    "AVATAR_TYPE_UNSUPPORTED",
+    "AVATAR_CATALOG_UNAVAILABLE",
+    "AVATAR_STORAGE_UNAVAILABLE",
+    "AVATAR_PROCESSING_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * UserErrorResponse
+ *
+ * The body of an user route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zUserErrorResponse = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "PROFILE_UPDATE_EMPTY",
+    "PLATFORM_AVATAR_UNAVAILABLE",
+    "AVATAR_REQUIRED",
+    "AVATAR_IMAGE_INVALID",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "SOLE_OWNER_BLOCKS_DELETION",
+    "AVATAR_TOO_LARGE",
+    "AVATAR_DIMENSIONS_TOO_LARGE",
+    "AVATAR_TYPE_UNSUPPORTED",
+    "AVATAR_CATALOG_UNAVAILABLE",
+    "AVATAR_STORAGE_UNAVAILABLE",
+    "AVATAR_PROCESSING_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zUserErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -20896,7 +21828,7 @@ export const zRolloutControlsApiV1BillingRolloutControlsGetResponse = zRolloutCo
 export const zRolloutControlCreateApiV1BillingRolloutControlsPostBody = zRolloutControlRequest;
 
 /**
- * Successful Response
+ * A control with this key and scope already existed and is returned as it was.
  */
 export const zRolloutControlCreateApiV1BillingRolloutControlsPostResponse = zRolloutControlResponse;
 

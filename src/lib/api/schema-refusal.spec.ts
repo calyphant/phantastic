@@ -31,6 +31,20 @@ describe("schemaRefusal", () => {
     }
   );
 
+  it.each([
+    "SCHEMA_REQUEST_INVALID",
+    "NO_COLUMN_CHANGES",
+    "EXPRESSION_INVALID",
+    "SCHEMA_NAME_INVALID",
+    "BACKUP_FILE_TOO_LARGE",
+  ] as const)("reads 400 %s as a bad request with the server's words", (code) => {
+    expect(refusal(400, envelope(code))).toEqual({ kind: "bad_request", message: "Server words" });
+  });
+
+  it("reads NO_WORKSPACE as a console bug shown as unknown", () => {
+    expect(refusal(400, envelope("NO_WORKSPACE"))).toEqual({ kind: "unknown" });
+  });
+
   it("reads HTTP_ERROR from its error text, with no detail", () => {
     expect(refusal(400, { code: "HTTP_ERROR", error: "name is too long", detail: null })).toEqual({
       kind: "bad_request",
