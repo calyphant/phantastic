@@ -75,7 +75,7 @@ Built so far (seven commits on the Phase 5 branch):
   - The Extensions page at `/c/[connectionId]/extensions` with its nav entry: the catalogue with its counts and filter, the advisory superuser badge and the `can_manage_extensions` prediction, and Enable and Remove through the flow under `extensions.change` (preview and Save for later) and `schema.apply` (applying), with the `INSUFFICIENT_PRIVILEGES` answer explained. `e2e/extensions.e2e.ts` covers the list, an enable through its three calls, and a remove with `cascade`.
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
-  - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions and vector presets, but smart defaults only for `uuid`. The guard spec against a recorded `GET /column-types` waits for backend question 77.
+  - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions, vector presets and every type's smart defaults (question 77, answered); `column-types.spec.ts` checks them against the doc.
   - 15: the registry messages, and the copy for the list, the table page and the editors built so far, are in. The copy for each refusal kind lands with the editor that places it.
   - 16 and 17: the fixtures and the mock cover:
     - the list, the table page reads, the governance policy, the index methods and the extensions catalogue;

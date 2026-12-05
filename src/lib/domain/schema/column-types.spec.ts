@@ -23,6 +23,32 @@ describe("COLUMN_TYPES", () => {
     });
   });
 
+  it("offers the smart defaults the doc lists, by value, and none for any other type", () => {
+    const offered = Object.fromEntries(
+      COLUMN_TYPES.filter((t) => t.smart_defaults.length > 0).map((t) => [
+        t.name,
+        t.smart_defaults.map((d) => d.value),
+      ])
+    );
+    const number = ["zero", "one"];
+    const timestamp = ["current_timestamp", "now"];
+    expect(offered).toEqual({
+      smallint: number,
+      integer: number,
+      bigint: number,
+      decimal: number,
+      numeric: number,
+      boolean: ["true", "false"],
+      date: ["current_date"],
+      time: ["current_time"],
+      timetz: ["current_time"],
+      timestamp,
+      timestamptz: timestamp,
+      uuid: ["auto_uuid", "auto_uuidv7"],
+      jsonb: ["empty_object", "empty_array"],
+    });
+  });
+
   it("carries vector's presets and bounds", () => {
     const vector = typeByName("vector");
     expect(vector?.vector_dimension_presets?.openai_small).toBe(1536);

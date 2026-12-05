@@ -3,8 +3,8 @@ import type { ColumnTypeEntry } from "#lib/api/index.ts";
 // The column type catalogue (Phase 5 D15; schema-editor.md, `GET /column-types`). The console
 // does not call the route: it holds the catalogue as this constant, diffed by hand when the
 // backend changes it. The names, the extension each type needs and `vector`'s dimension presets
-// and bounds are the doc's. The doc shows smart defaults for `uuid` only, so every other type
-// has none here until the backend sends a full snapshot (backend question 77).
+// and bounds, and the smart defaults by type, are the doc's (backend question 77, answered); a
+// type the table below leaves out has none, as the route returns `[]` for it.
 
 const NAMES = [
   "timetz",
@@ -80,7 +80,37 @@ const EXTENSIONS: Partial<Record<ColumnTypeName, string>> = {
   ltree: "ltree",
 };
 
-const SMART_DEFAULTS: Partial<Record<ColumnTypeName, ColumnTypeEntry["smart_defaults"]>> = {
+type SmartDefaults = ColumnTypeEntry["smart_defaults"];
+
+const NUMBER: SmartDefaults = [
+  { label: "Zero", value: "zero" },
+  { label: "One", value: "one" },
+];
+const TIME: SmartDefaults = [{ label: "Current Time", value: "current_time" }];
+const TIMESTAMP: SmartDefaults = [
+  { label: "Current Timestamp", value: "current_timestamp" },
+  { label: "Now (with timezone)", value: "now" },
+];
+
+const SMART_DEFAULTS: Partial<Record<ColumnTypeName, SmartDefaults>> = {
+  smallint: NUMBER,
+  integer: NUMBER,
+  bigint: NUMBER,
+  decimal: NUMBER,
+  numeric: NUMBER,
+  boolean: [
+    { label: "True", value: "true" },
+    { label: "False", value: "false" },
+  ],
+  date: [{ label: "Today", value: "current_date" }],
+  time: TIME,
+  timetz: TIME,
+  timestamp: TIMESTAMP,
+  timestamptz: TIMESTAMP,
+  jsonb: [
+    { label: "Empty Object", value: "empty_object" },
+    { label: "Empty Array", value: "empty_array" },
+  ],
   uuid: [
     { label: "Auto Generate (UUID4)", value: "auto_uuid" },
     { label: "Auto Generate (UUID7 — time-ordered)", value: "auto_uuidv7" },

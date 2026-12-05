@@ -119,9 +119,12 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 32. **A blocked host on the connection test**: `POST /test` answers `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` answers `422 CONNECTION_TEST_FAILED`. The console reads the codes and reports every `500`. Applied in [phase-3.md](./phase-3.md) D18.
 33. **The re-onboard `409`**: declared, with `ConnectionResponse` as its body. The console reads it. Applied in phase-3.md D9.
 
+## Answered on 2026-12-05 (10f6b0c)
+
+74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.
+75. **`404` on the new schema routes**: `openapi.json` now declares it on `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes.
+76. **The full `GET /column-types` answer**: schema-editor.md now lists `smart_defaults` for every type (numbers, `boolean`, `date`, `time`/`timetz`, `timestamp`/`timestamptz`, `uuid`, `jsonb`; every other type returns `[]`). `COLUMN_TYPES` holds them, and `column-types.spec.ts` checks each type's values. Applied in phase-5.md D15.
+
 ## Open (raised 2026-12-01, after bd61585)
 
-74. **The `413` on `diff-against-calyph`** (Phase 5): schema-intelligence.md documents a `413` past 64 MiB, but `openapi.json` declares only `202`, `400`, `401`, `403`, `422` and `429` for the route. Please declare it, with its `{"detail": ...}` body. Until then the console handles it from the doc. ([phase-5.md](./phase-5.md) D28)
-75. **`404` on the new schema routes** (Phase 5): schema-editor.md documents `404` (connection not found) for `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes, but `openapi.json` declares none, as for most schema routes (9 of 73 declare one). Please declare it where the doc does. Until then the error adapter reads it by status.
 76. **"No 500-class code" in connections.md is stale** (raised after c79dc60): the section still says a `ValueError` from the SSRF check escapes `test_connection` as an uncoded `500` on `/test`, `POST /`, `refresh`, `ssl-mode` and `ca-bundle` (and the 2026-11-2x notes repeat it), while the 2026-12-01 changelog says `/test` and `POST /` now answer with codes. Please confirm that `refresh`, `ssl-mode` and `ca-bundle` also answer a blocked or unresolvable host with a coded failure (and which), and correct the section. Until then the console reports any `500` on them as a server failure. ([phase-3.md](./phase-3.md) D18)
-77. **The full `GET /column-types` answer** (raised in Phase 5, task 11): schema-editor.md lists all 60 type names, the extension each needs and `vector`'s presets and bounds, but shows `smart_defaults` only for `uuid` (and says `timetz` has the `current_time` default without its label). The console holds the catalogue as the constant `COLUMN_TYPES` (`src/lib/domain/schema/column-types.ts`), so please send a full snapshot of the answer. Until then every type except `uuid` offers no quick default, and the planned guard spec against a recorded fixture is not written. ([phase-5.md](./phase-5.md) D15)
