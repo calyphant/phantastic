@@ -58,9 +58,10 @@ Validation errors (422) include structured detail:
 | Code | HTTP | When |
 | --- | --- | --- |
 | `HTTP_ERROR` | 403 | Caller has no active workspace context. Message: `"Workspace context is required."` |
-| `HTTP_ERROR` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
-| `HTTP_ERROR` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
-| `HTTP_ERROR` | 503 | Extension catalog read failed on the target database. Message: `"Extension catalog unavailable: {reason}"` or `"Database pool unavailable for extensions."` — `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` failures to 503 instead of 500. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
+| `EXTENSION_NOT_FOUND` | 404 | `GET /{connection_id}/{extension_name}`: the extension is not in `pg_available_extensions` on this server. |
+| `DATABASE_POOL_UNAVAILABLE` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
+| `EXTENSION_CATALOG_UNAVAILABLE` | 503 | Reading `pg_available_extensions` failed on the target database. Message: `"Extension catalog unavailable: {reason}"` or `"Database pool unavailable for extensions."` |
 | `UNAUTHENTICATED` | 401 | Missing, expired, or invalid bearer token. |
 | `VALIDATION_ERROR` | 422 | Pydantic validation failure on request body or path parameter. `detail` contains per-field errors. DELETE with no body no longer 422 — body is optional. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error. |
@@ -299,7 +300,16 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| Same fields as each item in the list endpoint response. | | |
+| `name` | string | Canonical PostgreSQL extension name (slug). |
+| `default_version` | string or null | Default version available on the server. |
+| `installed_version` | string or null | Currently installed version; `null` if not installed. |
+| `installed` | boolean | `true` if `installed_version` is not null. |
+| `display_name` | string | Human-friendly name for UI display. |
+| `description` | string | Short description; empty string if unknown. |
+| `category` | string | One of: `ai`, `data_types`, `geospatial`, `language`, `monitoring`, `performance`, `search`, `security`, `time_series`, `utility`, `other`. |
+| `requires_superuser` | boolean | Whether the extension requires superuser privileges to install. |
+| `docs_url` | string or null | Link to external documentation; `null` if unknown. |
+| `is_curated` | boolean | `true` if metadata comes from the platform catalog or seed data. `false` for unknown extensions. |
 
 ### Backend behavior
 
@@ -455,13 +465,10 @@ When `dry_run: false`, the response is the schema-change result from the governa
 
 | Code | When |
 | --- | --- |
-| `201` | Extension install registered and applied (or pending). |
-| `200` | Dry-run preview returned. |
+| `201` | Extension install registered and applied (or pending), or the dry-run preview returned. |
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
-| `404` | Connection not found. |
 | `422` | Request body validation failure (invalid extension name, schema name, etc.). |
-| `503` | Database pool unreachable. |
 
 ---
 
@@ -582,9 +589,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 | `200` | Extension uninstall registered (or dry-run preview returned). |
 | `401` | Missing, expired, or invalid bearer token. |
 | `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
-| `404` | Connection not found. |
 | `422` | `extension_name` path parameter fails pattern validation. |
-| `503` | Database pool unreachable. |
 
 ---
 
@@ -592,6 +597,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of these routes carry a code from one closed set (`ExtensionErrorCode`), such as `EXTENSION_NOT_FOUND`, `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. |
 | 2026-11-30 | Hardened | No | Install and remove check the caller's role and API key scope before anything else, dry runs included: guests and viewers get `403 INSUFFICIENT_ROLE`, a read-only API key gets `403 API_KEY_SCOPE_INSUFFICIENT`. Documented connection-access and `requires_superuser` behavior. |
 | 2026-11-22 | Contract | No | `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-09-24 | Hardened | No | Platform catalog: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |

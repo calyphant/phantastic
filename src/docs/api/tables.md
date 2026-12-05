@@ -352,6 +352,7 @@ Status: `200`
 | `422` | `SENSITIVE_COLUMN_QUERY`: a filter or sort names a sensitive column. |
 | `429` | Rate limit exceeded (300/minute). |
 | `503` | Target database unreachable. |
+| `404` | Connection not found. |
 
 ---
 
@@ -422,6 +423,8 @@ On error:
 | `200` | Stream started. |
 | `429` | Rate limit exceeded: 10 per minute per user, counted separately on each export route. |
 | `503` | Target database unreachable. |
+| `400` | Workspace ID is required. |
+| `404` | Connection not found. |
 
 ---
 
@@ -500,6 +503,7 @@ The full inserted row as returned by `RETURNING *`.
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `429` | Rate limit exceeded (60/minute). |
 | `503` | Target database unreachable. |
+| `404` | Connection not found. |
 
 ---
 
@@ -652,6 +656,7 @@ Status: `200`
 | `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), or FK constraint blocks delete. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (checked before the preview, so no `confirm_token` is issued). |
 | `429` | Rate limit exceeded (60/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -769,6 +774,7 @@ Same shapes as `DELETE .../rows/{pk_value}`: the preview adds `confirm_token` wh
 | `409` | Missing or mismatched `confirm_token` (`CONFIRMATION_REQUIRED`), FK constraint blocks delete, or stale schema. |
 | `422` | `SENSITIVE_COLUMN_QUERY` (a `pk` key is a sensitive column; checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
 | `429` | Rate limit exceeded (60/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -836,6 +842,7 @@ Body: `application/json`
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column (no preview count or token is returned). |
 | `422` | `PK_MISMATCH` (`pks` or `pk_columns` do not name exactly the primary key columns, listed in `expected_columns`) or `NO_PRIMARY_KEY`. Also when both key forms are sent, or the keys name different columns. |
 | `429` | Rate limit exceeded (20/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -922,6 +929,7 @@ Preview statuses: `would_update`, `not_found`, `locked`, `stale`.
 | `422` | `COLUMN_NOT_WRITABLE`: the payload writes an identity `ALWAYS` or generated (stored or virtual) column. |
 | `429` | Rate limit exceeded (20/minute). |
 | `422` | `PK_MISMATCH` or `NO_PRIMARY_KEY` for `pk_columns`, which must name exactly the primary key columns. Also when both `pk_column` and `pk_columns` are sent, or neither. |
+| `404` | Connection not found. |
 
 ---
 
@@ -978,6 +986,8 @@ Status: `200`
 | `200` | PK detected. `pk_column` is the first key column (`null` if the table has no primary key); `pk_columns` lists every key column in order, so more than one entry means a composite key (use the body-key routes). `display_column` is the configured dropdown label column or `null`. |
 | `429` | Rate limit exceeded (300/minute). |
 | `503` | Target database unreachable. |
+| `400` | Workspace ID is required. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1021,7 +1031,7 @@ Status: `200`. The caller now holds the lock.
 
 `conflict` is always `false` on a `200`. When another member holds the row the route answers `409` `ROW_LOCKED` instead:
 
-```json
+```json 409
 {
   "error": "Row is currently being edited by bob@example.com.",
   "code": "ROW_LOCKED",
@@ -1056,6 +1066,7 @@ Status: `200`. The caller now holds the lock.
 | `409` | `ROW_LOCKED`: the row is being edited by another user. `detail.holder` contains their identity. |
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute). |
+| `404` | Connection not found. |
 
 ### Lock keys
 
@@ -1085,6 +1096,12 @@ Claim a row lock by the row's full primary key in the body. Use this, and the `P
 
 ### Request
 
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pk` | object | Yes | Names exactly the primary key columns | The row's full primary key, column name to value. |
+
 ```json
 {"pk": {"a": 1, "b": "x/y"}}
 ```
@@ -1110,6 +1127,7 @@ Same as the path routes: `POST` returns the claim (with `pk_value` in the [Lock 
 | `409` | Row is being edited by another user (`POST`). |
 | `422` | `SENSITIVE_COLUMN_QUERY` (checked first), `PK_MISMATCH`, `NO_PRIMARY_KEY`, or an invalid `pk` shape. |
 | `429` | User has >= 50 concurrent locks, or rate limit exceeded (60/minute; `PUT` 120/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -1161,6 +1179,7 @@ Status: `200`
 | `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or neither `pk` nor `pk_value`. |
 | `429` | Rate limit exceeded (120/minute). |
 | `503` | The key needed resolving from the customer database and it is unreachable. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1211,6 +1230,7 @@ Status: `200`
 | `422` | `SENSITIVE_COLUMN_QUERY`, `PK_MISMATCH`, `NO_PRIMARY_KEY`, an invalid `pk` shape, or neither `pk` nor `pk_value`. |
 | `429` | Rate limit exceeded (60/minute). |
 | `503` | The key needed resolving from the customer database and it is unreachable. The lock is untouched; retry. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1253,6 +1273,7 @@ Status: `200`
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (60/minute). |
 | `503` | The key needed resolving from the customer database and it is unreachable. The lock is untouched; retry. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1303,6 +1324,7 @@ Status: `200`
 | `422` | `SENSITIVE_COLUMN_QUERY`: `pk_column` is a sensitive column. |
 | `429` | Rate limit exceeded (120/minute). |
 | `503` | The key needed resolving from the customer database and it is unreachable (see [Lock keys](#lock-keys)). |
+| `404` | Connection not found. |
 
 ---
 
@@ -1355,6 +1377,8 @@ Status: `200`
 | --- | --- |
 | `200` | Locks listed. Empty array if none active. |
 | `429` | Rate limit exceeded (300/minute). |
+| `400` | Workspace ID is required. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1410,7 +1434,7 @@ Body: `application/json`
   "chunk_size_limit": 5000,
   "status": "schema_changes_required",
   "message": "Target table is missing. Provide column_definitions...",
-  "required_schema_changes": [{"kind": "create_table", "label": "...", "sql": ["..."], "affected_objects": [{"type": "table", "schema_name": "public", "table_name": "users", "name": "users", "operation": "create"}], "can_register": true, "blocking": true, "missing_column_definitions": [], "registration": {"status": "pending", "applied": false, "...": "the SchemaChangeResult the registration returned"}}],
+  "required_schema_changes": [{"kind": "create_table", "label": "...", "sql": ["..."], "affected_objects": [{"type": "table", "schema_name": "public", "table_name": "users", "name": "users", "operation": "create"}], "can_register": true, "blocking": true, "missing_column_definitions": [], "registration": {"status": "pending", "applied": false}}],
   "optional_schema_changes": []
 }
 ```
@@ -1433,6 +1457,7 @@ Body: `application/json`
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
 | `409` | Schema migration conflict. |
 | `429` | Rate limit exceeded (30/minute). Concurrent import limit exceeded. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1619,6 +1644,8 @@ id,name,email,created_at
 | `422` | `limit` below 1 or above 500,000, or a negative `offset`. |
 | `429` | Rate limit exceeded: 10 per minute per user, counted separately on each export route. |
 | `503` | Target database unreachable. |
+| `400` | Workspace ID is required. |
+| `404` | Connection not found. |
 
 ---
 
@@ -1822,12 +1849,12 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 
 | Code | When |
 | --- | --- |
-| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `200` | Plan registered (and applied when `apply_mode` allows). A request that collides with pending changes is also a `200`: `status` reports the conflict and `conflicts` is filled. |
 | `400` | Workspace ID missing or invalid request. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -1902,12 +1929,12 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 
 | Code | When |
 | --- | --- |
-| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `200` | Plan registered (and applied when `apply_mode` allows). A request that collides with pending changes is also a `200`: `status` reports the conflict and `conflicts` is filled. |
 | `400` | Workspace ID missing or invalid request. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -1996,12 +2023,12 @@ Status: `200`, `Content-Type: application/json`. Body is a `SchemaChangeResult` 
 
 | Code | When |
 | --- | --- |
-| `200` | Plan registered (and applied when `apply_mode` allows). |
+| `200` | Plan registered (and applied when `apply_mode` allows). A request that collides with pending changes is also a `200`: `status` reports the conflict and `conflicts` is filled. |
 | `400` | Workspace ID missing or invalid request. |
 | `403` | Caller lacks owner/admin/editor role, or the connection is read-only. |
-| `409` | Migration conflict. See `conflicts` in the response. |
 | `422` | Field validation failure. |
 | `429` | Rate limit exceeded (20/minute). |
+| `404` | Connection not found. |
 
 ---
 
@@ -2227,6 +2254,11 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
 
 ### Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of the table routes carry a code from one closed set (`TableErrorCode`), such as `WORKSPACE_REQUIRED`, `ROW_NOT_FOUND`, `QUERY_FAILED`, `IMPORT_SESSION_EXPIRED` or `ROW_LOCK_LIMIT_REACHED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. The import foreign-key `409` keeps `constraint`, `table`, `column` and `db_detail` in `detail` and gains `code: IMPORT_FOREIGN_KEY_VIOLATION`. Connection lookups keep their `ConnectionErrorCode` values.
 
 ### 2026-12-01 NON-BREAKING
 

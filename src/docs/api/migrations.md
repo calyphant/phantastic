@@ -67,25 +67,34 @@ The `execution_status` field on a migration response is one of the five values b
 
 ### Domain-Wide Error Envelope
 
-All error responses use this shape:
+Every refusal uses the standard error envelope. `code` and `error` repeat `detail.code` and `detail.message`, and `request_id` correlates the response with the logs. Some refusals add `next_actions` inside `detail`, a list of suggested follow-up action names.
 
 ```json
 {
+  "error": "Human-readable message.",
+  "code": "ERROR_CODE",
   "detail": {
     "code": "ERROR_CODE",
     "message": "Human-readable message.",
     "next_actions": ["suggested_action_1", "suggested_action_2"]
-  }
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Or for simple errors:
+### Severity and Status Vocabularies
 
-```json
-{
-  "detail": "Human-readable error message."
-}
-```
+Five closed vocabularies describe how risky a conflict or comparison is. They are different enums on purpose: each one belongs to a different question, and a value from one is never valid in another. Branch on the field you are reading, and do not map values across them by name.
+
+| Vocabulary | Where it appears | Values, mildest first |
+| --- | --- | --- |
+| Record conflict severity | `severity` of conflicts on migrations, series trees and merge conflicts (`ConflictDetailView`, `MergeConflictItem`, `PendingConflict`), and `conflict_severity` on pending changes | `info`, `ordering`, `review_required`, `hard_block` |
+| Overlap severity | `severity` of each overlap in a series comparison (`AffectedObjectOverlap`) | `review`, `hard_blocked` |
+| Comparison summary severity | `severity` of the whole comparison (`ConflictSeveritySummary`) | `none`, `warning`, `review`, `hard_blocked` |
+| Merge status | `merge_status` of a comparison, and `comparison_merge_status` on the merged event | `safe`, `requires_review`, `hard_blocked`, `resolved` |
+| Drift status | `status` of a promotion drift report, and `severity` of a drift finding | `clean`, `warning`, `requires_review`, `hard_block` (a finding has no `clean`) |
+
+`hard_block` and `hard_blocked` both mean "stops the operation"; `review_required`, `requires_review` and `review` all mean "a person must look first". Which spelling appears depends only on the vocabulary above.
 
 ### Request Validation Errors
 
@@ -412,8 +421,8 @@ Status: `200`
       "migration_id": "uuid",
       "migration_version": "20250115_103000",
       "migration_label": "add_users_table",
-      "code": "OBJECT_OVERLAP",
-      "severity": "warning",
+      "code": "SAME_TABLE_PENDING_CHANGE",
+      "severity": "review_required",
       "message": "Both migrations modify table 'users'"
     }
   ],
@@ -509,7 +518,7 @@ Returns a `MigrationResponse` object.
   "has_conflict": false,
   "conflict_report": null,
   "risk_level": "normal",
-  "affected_objects": [{"kind": "table", "name": "users", "schema": "public"}],
+  "affected_objects": [{"type": "table", "schema_name": "public", "name": "users", "operation": "create"}],
   "requires_confirmation": false,
   "status": "pending",
   "created_at": "2025-01-15T10:30:00"
@@ -579,11 +588,10 @@ Returns a single `MigrationResponse` object (same shape as items in `GET /{conne
 {
   "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "version": "20260620_01",
-  "name": "Add audit events",
+  "label": "Add audit events",
   "status": "applied",
-  "direction": "up",
-  "sql_up": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT);",
-  "sql_down": "DROP TABLE audit_events;",
+  "up_sql": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT);",
+  "down_sql": "DROP TABLE audit_events;",
   "applied_at": "2026-06-20T12:00:00Z",
   "pending_predecessor_count": 0
 }
@@ -790,7 +798,7 @@ Status: `200`
 {
   "id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "version": "20260620_01",
-  "name": "Add audit events",
+  "label": "Add audit events",
   "status": "pending",
   "applied": false,
   "rolled_back_at": "2026-06-20T15:00:00Z"
@@ -1000,6 +1008,7 @@ Status: `200`
 | `401` | Authentication required. |
 | `403` | Insufficient role (viewer required). |
 | `404` | Connection or target migration not found. |
+| `409` | `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker. |
 
 ---
 
@@ -1047,7 +1056,7 @@ Status: `200`
 {
   "id": "5e5a4d3c-2b1a-0f9e-8d7c-6b5a4f3e2d1c",
   "version": "20260620_rewind_01",
-  "name": "Rewind to 20260620_01",
+  "label": "Rewind to 20260620_01",
   "status": "applied",
   "generated_by": "rewind",
   "applied_at": "2026-06-20T14:30:00Z"
@@ -1143,10 +1152,10 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200` | Rollback simulation computed successfully. |
-| `400` | Target migration is not an ancestor of current head. |
 | `401` | Authentication required. |
 | `403` | Insufficient role (viewer required). |
-| `404` | Connection or migration milestone not found. |
+| `404` | `SERIES_NOT_FOUND`: no active series for the connection. |
+| `409` | `REWIND_PLAN_BLOCKED`: the plan cannot be built, for example because the target migration is not an ancestor of the current head. `message` names the blocker. |
 
 ---
 
@@ -1227,6 +1236,7 @@ Status: `200`
 | `401` | Authentication required. |
 | `403` | Insufficient role (viewer required). |
 | `404` | Connection or migration not found. |
+| `409` | `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker. |
 
 ---
 
@@ -1269,7 +1279,7 @@ Status: `200`
   "migration": {
     "id": "6f6e5d4c-3b2a-1f0e-9d8c-7b6a5f4e3d2c",
     "version": "20260620_drift_01",
-    "name": "Adopt external billing index",
+    "label": "Adopt external billing index",
     "status": "applied",
     "applied_at": "2026-06-20T14:45:00Z"
   }
@@ -1292,6 +1302,7 @@ Status: `200`
 | `401` | Authentication required. |
 | `403` | Insufficient role (editor required). |
 | `404` | Connection not found. |
+| `409` | Another schema migration or drift operation is already in progress for this connection. |
 
 ---
 
@@ -1606,6 +1617,7 @@ Returns an `ApprovalRequestResponse` with the newly created request, including r
 | `404` | Connection or migration not found. |
 | `409` | Migration state conflict (e.g. already has an active approval request). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -1711,6 +1723,7 @@ Status: `200`
 | `404` | Connection or migration not found. |
 | `409` | Migration state conflict. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -1807,6 +1820,7 @@ Returns the updated `ApprovalStatusResponse` reflecting the new review state.
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Approval already resolved, duplicate reviewer decision, or expired request. |
 | `422` | Request body failed validation — most commonly a `rejected` decision submitted without `comment`. Uses FastAPI's default validation-error envelope (`{"detail": [{"type": "value_error", "msg": "Value error, comment is required when decision is rejected", ...}]}`), not the domain-wide error envelope. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -1893,6 +1907,7 @@ Returns the updated `ApprovalStatusResponse` with `status: "cancelled"`.
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Migration state conflict (e.g. already resolved). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -1977,6 +1992,7 @@ Status: `201`
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Migration state conflict. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2062,6 +2078,8 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2169,6 +2187,8 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2267,6 +2287,8 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2364,6 +2386,7 @@ Returns the created `ApplyWindowResponse`.
 | `404` | Connection not found. |
 | `409` | State conflict (e.g. idempotency key collision with different payload). |
 | `422` | Validation failure (identical start/end time, invalid days, etc.). |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2437,6 +2460,7 @@ Returns the updated `ApplyWindowResponse`.
 | `404` | Connection or window not found. |
 | `409` | State conflict. |
 | `422` | Validation failure (e.g. no fields provided, identical start/end time). |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2513,6 +2537,7 @@ Status: `200`
 | `404` | Connection or window not found. |
 | `409` | State conflict. |
 | `422` | `confirm_delete` is `false` or missing. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2608,6 +2633,8 @@ Status: `200`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2691,6 +2718,7 @@ Status: `200`
 | `404` | Connection or audit record not found. |
 | `409` | State conflict. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2740,12 +2768,12 @@ Status: `200`
       "id": "UUID",
       "workspace_id": "UUID",
       "connection_id": "UUID",
-      "migration_id": "UUID | null",
+      "migration_id": "UUID",
       "event_type": "migration_approval_expired",
       "actor_id": "UUID",
       "payload": { "approval_request_id": "UUID" },
-      "payload_hash": "sha256-hex-string (64 chars)",
-      "previous_event_hash": "sha256-hex-string (64 chars) | null",
+      "payload_hash": "3f786850e387550fdab836ed7e6dc881de23001b3f5e6c5a7e9b1d2c4a6f8e0b",
+      "previous_event_hash": null,
       "redacted_fields": [],
       "created_at": "2026-06-28T12:00:00+00:00"
     }
@@ -2841,6 +2869,8 @@ Notes:
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -2895,6 +2925,8 @@ Status: `200`
 | `401` | Authentication required. |
 | `403` | Insufficient role (admin required). |
 | `404` | Connection not found in workspace. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ---
 
@@ -2961,6 +2993,7 @@ Status: `200`
 | `404` | Connection or event not found. |
 | `409` | State conflict. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3057,7 +3090,49 @@ Status: `200`
     "updated_at": "2026-06-15T12:00:00+00:00"
   },
   "effective_policy": {
-    "...same shape as policy..."
+    "id": "UUID",
+    "workspace_id": "UUID",
+    "connection_id": "UUID",
+    "environment_id": null,
+    "scope_kind": "connection",
+    "min_approvals_by_risk": {
+      "safe": 0,
+      "normal": 1,
+      "risky": 2,
+      "destructive": 2,
+      "security_sensitive": 2
+    },
+    "review_required_risk_levels": ["risky", "destructive", "security_sensitive"],
+    "backup_required_risk_levels": ["destructive"],
+    "backup_freshness_minutes": 60,
+    "apply_window_required_risk_levels": ["risky", "destructive"],
+    "force_apply_allowed_roles": ["owner", "admin"],
+    "active_series_switch_allowed_roles": ["owner", "admin"],
+    "self_approval_allowed": false,
+    "version": 3,
+    "emergency_force_apply_allowed": true,
+    "force_apply_bypass_apply_windows": false,
+    "event_retention_days": 365,
+    "bundle_retention_days": 90,
+    "ai_advisory_retention_days": 30,
+    "sql_preview_redaction_policy": {},
+    "rewind_allowed": false,
+    "rewind_max_hops": null,
+    "rewind_requires_reversible_only": true,
+    "pre_restore_local_only": true,
+    "pre_restore_snapshot_required": true,
+    "pre_restore_retention_days": null,
+    "pre_restore_retention_hold_days": null,
+    "restore_reconcile_max_severity": "safe",
+    "handpick_max_tables": null,
+    "rewind_approval_role_min": "admin",
+    "rewind_backup_freshness_minutes": null,
+    "restore_notification_channels": [],
+    "emergency_force_rewind_allowed": false,
+    "rollback_to_allowed": true,
+    "created_by": "UUID",
+    "created_at": "2026-06-01T12:00:00+00:00",
+    "updated_at": "2026-06-15T12:00:00+00:00"
   }
 }
 ```
@@ -3074,35 +3149,35 @@ Status: `200`
 | `requested_scope.scope_kind` | string | One of: `workspace`, `connection`, `environment`, `connection_environment`. |
 | `policy` | object or null | The policy explicitly configured at this scope. Null if no policy exists at this exact scope. |
 | `effective_policy` | object or null | The resolved policy after merging scope hierarchy. Null only if `include_effective` is `false`. |
-| `min_approvals_by_risk` | object | Map of risk level to required approval count (0-10). |
-| `review_required_risk_levels` | list | Risk levels that require review before apply. |
-| `backup_required_risk_levels` | list | Risk levels that require a backup before apply. |
-| `backup_freshness_minutes` | integer or null | Maximum age (in minutes) of a valid backup. |
-| `apply_window_required_risk_levels` | list | Risk levels that must be applied within an apply window. |
-| `force_apply_allowed_roles` | list | Workspace roles allowed to force-apply. |
-| `active_series_switch_allowed_roles` | list | Workspace roles allowed to switch the active migration series. |
-| `self_approval_allowed` | boolean | Whether the approval request creator can approve their own request. |
-| `version` | integer | Optimistic concurrency version. Supply this as `expected_version` when updating. |
-| `emergency_force_apply_allowed` | boolean | Whether emergency force-apply is permitted. |
-| `force_apply_bypass_apply_windows` | boolean | Whether force-apply ignores apply window restrictions. |
-| `event_retention_days` | integer or null | How long governance events are retained. |
-| `bundle_retention_days` | integer or null | How long promotion bundles are retained. |
-| `ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
-| `sql_preview_redaction_policy` | object | Always the same closed shape, each setting `null` for the server default: `redact_all_sql`, `replacement`, `redact_literals`, `literal_replacement`, `max_length` (16 to 2000), `additional_patterns` (up to 50 `{pattern, replacement}` rules, patterns are regular expressions, and all of a policy's patterns share a 0.1 second budget per snippet) and `sensitive_keywords` (up to 50). A snippet whose patterns exceed that budget is not shown: it is replaced by `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
-| `rewind_allowed` | boolean | Whether time-travel rewind is permitted for this connection. Defaults to `false`. |
-| `rewind_max_hops` | integer or null | Maximum number of migrations a single rewind can traverse. |
-| `rewind_requires_reversible_only` | boolean | Whether rewind is restricted to migrations that have rollback SQL. Defaults to `true`. |
-| `pre_restore_local_only` | boolean | Whether pre-restore snapshots may only be stored locally. Defaults to `true`. |
-| `pre_restore_snapshot_required` | boolean | Whether a pre-restore snapshot must be taken before a restore proceeds. Defaults to `true`. |
-| `pre_restore_retention_days` | integer or null | How long pre-restore snapshots are retained. |
-| `pre_restore_retention_hold_days` | integer or null | Additional legal-hold retention period for pre-restore snapshots. |
-| `restore_reconcile_max_severity` | string | One of `safe`, `lossy`, `destructive`. Defaults to `safe`. |
-| `handpick_max_tables` | integer or null | Maximum number of tables selectable in a hand-picked (partial) restore. |
-| `rewind_approval_role_min` | string | One of `editor`, `admin`, `owner`. Defaults to `admin`. |
-| `rewind_backup_freshness_minutes` | integer or null | Maximum backup age in minutes for a rewind to proceed. |
-| `restore_notification_channels` | list of string | Channels notified on restore lifecycle events. Defaults to `[]`. |
-| `emergency_force_rewind_allowed` | boolean | Whether emergency force-rewind is permitted. Defaults to `false`. |
-| `rollback_to_allowed` | boolean | `false` keeps the connection's history forward-only: `POST .../rollback-to/{target_migration_id}` is refused with `409` `ROLLBACK_TO_NOT_ALLOWED`. Defaults to `true`. Offer `rollback-to` in the console only when this is `true`. Single-migration rollback and rewind are unaffected. |
+| `policy.min_approvals_by_risk` | object | Map of risk level to required approval count (0-10). |
+| `policy.review_required_risk_levels` | list | Risk levels that require review before apply. |
+| `policy.backup_required_risk_levels` | list | Risk levels that require a backup before apply. |
+| `policy.backup_freshness_minutes` | integer or null | Maximum age (in minutes) of a valid backup. |
+| `policy.apply_window_required_risk_levels` | list | Risk levels that must be applied within an apply window. |
+| `policy.force_apply_allowed_roles` | list | Workspace roles allowed to force-apply. |
+| `policy.active_series_switch_allowed_roles` | list | Workspace roles allowed to switch the active migration series. |
+| `policy.self_approval_allowed` | boolean | Whether the approval request creator can approve their own request. |
+| `policy.version` | integer | Optimistic concurrency version. Supply this as `expected_version` when updating. |
+| `policy.emergency_force_apply_allowed` | boolean | Whether emergency force-apply is permitted. |
+| `policy.force_apply_bypass_apply_windows` | boolean | Whether force-apply ignores apply window restrictions. |
+| `policy.event_retention_days` | integer or null | How long governance events are retained. |
+| `policy.bundle_retention_days` | integer or null | How long promotion bundles are retained. |
+| `policy.ai_advisory_retention_days` | integer or null | How long AI advisory records are retained. |
+| `policy.sql_preview_redaction_policy` | object | Always the same closed shape, each setting `null` for the server default: `redact_all_sql`, `replacement`, `redact_literals`, `literal_replacement`, `max_length` (16 to 2000), `additional_patterns` (up to 50 `{pattern, replacement}` rules, patterns are regular expressions, and all of a policy's patterns share a 0.1 second budget per snippet) and `sensitive_keywords` (up to 50). A snippet whose patterns exceed that budget is not shown: it is replaced by `replacement` (default `[SQL_REDACTED_BY_POLICY]`). |
+| `policy.rewind_allowed` | boolean | Whether time-travel rewind is permitted for this connection. Defaults to `false`. |
+| `policy.rewind_max_hops` | integer or null | Maximum number of migrations a single rewind can traverse. |
+| `policy.rewind_requires_reversible_only` | boolean | Whether rewind is restricted to migrations that have rollback SQL. Defaults to `true`. |
+| `policy.pre_restore_local_only` | boolean | Whether pre-restore snapshots may only be stored locally. Defaults to `true`. |
+| `policy.pre_restore_snapshot_required` | boolean | Whether a pre-restore snapshot must be taken before a restore proceeds. Defaults to `true`. |
+| `policy.pre_restore_retention_days` | integer or null | How long pre-restore snapshots are retained. |
+| `policy.pre_restore_retention_hold_days` | integer or null | Additional legal-hold retention period for pre-restore snapshots. |
+| `policy.restore_reconcile_max_severity` | string | One of `safe`, `lossy`, `destructive`. Defaults to `safe`. |
+| `policy.handpick_max_tables` | integer or null | Maximum number of tables selectable in a hand-picked (partial) restore. |
+| `policy.rewind_approval_role_min` | string | One of `editor`, `admin`, `owner`. Defaults to `admin`. |
+| `policy.rewind_backup_freshness_minutes` | integer or null | Maximum backup age in minutes for a rewind to proceed. |
+| `policy.restore_notification_channels` | list of string | Channels notified on restore lifecycle events. Defaults to `[]`. |
+| `policy.emergency_force_rewind_allowed` | boolean | Whether emergency force-rewind is permitted. Defaults to `false`. |
+| `policy.rollback_to_allowed` | boolean | `false` keeps the connection's history forward-only: `POST .../rollback-to/{target_migration_id}` is refused with `409` `ROLLBACK_TO_NOT_ALLOWED`. Defaults to `true`. Offer `rollback-to` in the console only when this is `true`. Single-migration rollback and rewind are unaffected. |
 
 ### Scope note — workspace policy has no direct HTTP route
 
@@ -3124,6 +3199,8 @@ All policy routes are connection-scoped: `GET /{connection_id}/governance-policy
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3278,6 +3355,7 @@ Returns the updated `GovernancePolicyResponse` with incremented `version`.
 | `404` | Connection not found. |
 | `409` | Optimistic concurrency version mismatch, or other state conflict. |
 | `422` | Validation failure (no fields to update, invalid risk levels, etc.). |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3405,6 +3483,8 @@ Each notification type is its own response member, so narrowing on `notification
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3495,6 +3575,8 @@ Status: `200`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3576,6 +3658,8 @@ Status: `200`
 | `403` | Insufficient role or share-link guest. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3640,6 +3724,7 @@ Returns the updated notification (the `notification_type` union) with `status: "
 | `404` | Connection or notification not found. |
 | `409` | Dispatch token mismatch or notification already completed. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3709,6 +3794,7 @@ Returns the updated notification (the `notification_type` union) with `status: "
 | `404` | Connection or notification not found. |
 | `409` | Dispatch token mismatch or notification already completed. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3774,6 +3860,7 @@ Returns the updated notification (the `notification_type` union) with `status: "
 | `404` | Connection or notification not found. |
 | `409` | State conflict (e.g. notification already sent or dead-lettered). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3838,6 +3925,7 @@ Returns the updated notification (the `notification_type` union) with `status: "
 | `404` | Connection or notification not found. |
 | `409` | State conflict. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3900,6 +3988,7 @@ Returns the updated notification (the `notification_type` union) with `status: "
 | `404` | Connection or notification not found. |
 | `409` | State conflict (e.g. notification already sent). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -3985,6 +4074,9 @@ Status: `200`
 | --- | --- |
 | `200` | Environments returned. |
 | `403` | Insufficient role or no workspace context. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `404` | The resource was not found. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4092,6 +4184,7 @@ Returns a single `MigrationEnvironmentResponse` object (same shape as items in t
 | `404` | Connection not found in the workspace. |
 | `409` | Environment name already exists. |
 | `422` | Request body validation failed. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4172,6 +4265,7 @@ Returns the updated `MigrationEnvironmentResponse`.
 | `404` | Environment not found. |
 | `409` | Name conflict with another environment. |
 | `422` | No fields provided or validation failure. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4234,6 +4328,8 @@ Status: `204` — no body.
 | `204` | Environment deleted. |
 | `403` | Insufficient role. |
 | `404` | Environment not found in the workspace. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4296,7 +4392,7 @@ Status: `201`
   "source_connection_id": "uuid",
   "target_connection_id": "uuid",
   "source_series_id": "uuid",
-  "status": "created",
+  "status": "draft",
   "bundle_checksum": "sha256:...",
   "drift_report": {},
   "created_by": "uuid",
@@ -4355,6 +4451,7 @@ Status: `201`
 | `403` | Insufficient role. |
 | `404` | Source or target connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4437,6 +4534,8 @@ Returns the updated `PromotionRunResponse` with `drift_report` populated and `st
 | `403` | Insufficient role. |
 | `404` | Promotion run or connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4475,11 +4574,18 @@ Status: `200`
 ```json
 {
   "id": "7b7a6c5d-4e3f-2a1b-0c9d-8e7f6a5b4c3d",
+  "workspace_id": "9b2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
   "source_connection_id": "2a2d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
-  "series_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "source_series_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
+  "target_connection_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
   "status": "ready",
-  "target_environment": "production",
-  "created_at": "2026-06-20T16:00:00Z"
+  "bundle_checksum": "sha256:...",
+  "bundle_export_id": null,
+  "drift_report": null,
+  "items": [],
+  "created_by": "5d5a4b3c-1a09-4e8d-9c7b-6a5f4e3d2c1b",
+  "created_at": "2026-06-20T16:00:00Z",
+  "updated_at": "2026-06-20T16:00:00Z"
 }
 ```
 
@@ -4505,6 +4611,8 @@ Returns a `PromotionRunResponse` (same shape as the create response).
 | `403` | Insufficient role. |
 | `404` | Promotion run not found in this workspace. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4578,6 +4686,7 @@ Returns the updated `PromotionRunResponse` with items now containing `target_mig
 | `403` | Insufficient role. |
 | `404` | Promotion run, connection, or bundle not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4623,6 +4732,8 @@ Body: `application/json`
 | `confirm_token` | string | No | 8-512 characters | Required for destructive or security-sensitive promotions. |
 | `backup_id` | UUID | No | -- | Required when the effective backup-before-apply policy applies. |
 | `idempotency_key` | string | No | 8-160 characters | Prevents duplicate apply on retry. |
+| `async_apply` | boolean | No | Defaults to `false` | Run the migration in a background worker instead of inside the request. |
+| `auto_backup` | boolean | No | Defaults to `false` | Take a snapshot backup before the migration runs. |
 
 ```json
 {
@@ -4663,6 +4774,7 @@ Returns the updated `PromotionRunResponse` with `status` reflecting the apply ou
 | `404` | Promotion run or connection not found. |
 | `409` | Drift detected since last check, or governance block. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4708,7 +4820,7 @@ Returns the updated `PromotionRunResponse` with `status: "cancelled"`.
 {
   "id": "7b7a6c5d-4e3f-2a1b-0c9d-8e7f6a5b4c3d",
   "status": "cancelled",
-  "cancelled_at": "2026-06-20T16:05:00Z"
+  "updated_at": "2026-06-20T16:05:00Z"
 }
 ```
 
@@ -4732,6 +4844,7 @@ Returns the updated `PromotionRunResponse` with `status: "cancelled"`.
 | `404` | Promotion run not found. |
 | `409` | Cancellation blocked (run already applied or in a non-cancellable state). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4774,8 +4887,16 @@ Status: `200`
   "encryption_key_id": "string | null",
   "redaction_summary": {},
   "bundle": {
-    "migrations": [],
-    "metadata": {}
+    "format_version": 1,
+    "canonicalization_version": 1,
+    "workspace_id": "uuid",
+    "source_connection_id": "uuid",
+    "source_series_id": "uuid",
+    "base_migration_id": null,
+    "created_at": "2026-09-21T12:00:00+00:00",
+    "bundle_checksum": "sha256:...",
+    "signature": "string",
+    "migrations": []
   }
 }
 ```
@@ -4811,6 +4932,8 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Promotion run or bundle not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -4930,6 +5053,8 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -5002,7 +5127,14 @@ All other fields are identical to the list response.
 
 ### Status Codes
 
-Same as `GET /{connection_id}/series`. This includes `422` for invalid typed path or query parameters.
+| Code | When |
+| --- | --- |
+| `200` | Series tree returned. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `403` | Insufficient role. |
+| `404` | Connection not found. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
+| `422` | Invalid typed path or query parameters. The response uses the validation envelope documented above. |
 
 ### Error Codes
 
@@ -5142,6 +5274,8 @@ Returns a `MigrationSeriesResponse` object (same shape as items in the list resp
 | `403` | Insufficient role. |
 | `404` | Connection or series not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -5281,6 +5415,7 @@ Returns a `DeleteMigrationSeriesResponse`:
 | `403` | Insufficient role (requires admin). |
 | `404` | Connection or series not found. |
 | `409` | Conflict (active series, applied migrations, or child branches exist). |
+| `400` | The request was refused. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -5563,7 +5698,7 @@ Status: `200`
   "source_series_id": "uuid",
   "target_series_id": "uuid",
   "common_ancestor": null,
-  "common_ancestor_status": "none",
+  "common_ancestor_status": "COMMON_ANCESTOR_NOT_FOUND",
   "migrations_only_in_source": [],
   "migrations_only_in_target": [],
   "affected_object_overlap": [],
@@ -5571,7 +5706,7 @@ Status: `200`
   "conflict_severity_summary": {"severity": "none", "affected_object_overlap_count": 0, "sql_checksum_overlap_count": 0, "destructive_overlap": false, "warning_count": 0},
   "projected_validation": {"valid": true, "checks": [], "codes": [], "error_codes": [], "projection_complete": true},
   "projection_uncertainty": {"uncertain": false, "codes": [], "fallback": null, "unsupported_sql_fragments": null},
-  "merge_status": "clean",
+  "merge_status": "safe",
   "warnings": []
 }
 ```
@@ -5581,7 +5716,7 @@ Status: `200`
 | `source_series_id` | UUID | The source series. |
 | `target_series_id` | UUID | The target series. |
 | `common_ancestor` | object or null | The most recent common migration, or null if none exists. |
-| `common_ancestor_status` | string | Status of the common ancestor search. |
+| `common_ancestor_status` | string | `found`, or `COMMON_ANCESTOR_NOT_FOUND` when the two series share no migration. |
 | `migrations_only_in_source` | array | Migrations in the source but not the target. |
 | `migrations_only_in_target` | array | Migrations in the target but not the source. |
 | `affected_object_overlap` | array | Objects both series change: `conflict_id`, `type`, `schema_name`, `table_name`, `name`, `severity` (`hard_blocked` or `review`), `is_destructive`, `source_migrations` and `target_migrations` (each `{migration_id, version, operation, source}`, where `source` is `metadata` or `sql_parser`) and `suggested_strategies` (`rebase`, `squash`, `rename`, `accept`). |
@@ -5589,7 +5724,7 @@ Status: `200`
 | `conflict_severity_summary` | object | `severity` (`none`, `warning`, `review`, `hard_blocked`), the two overlap counts, `destructive_overlap` and `warning_count`. |
 | `projected_validation` | object | `valid`, `checks` (each `{code, passed, severity, message}` plus the fields that check has: `migration_id`, `statement_index`, `object_ref`, `risk_level`, `required_approvals`, `policy`, `next_window`), `codes`, `error_codes`, and when a full projection ran `projection_complete`, `projection_confidence` (`complete`, `partial`, `unsupported`), `projection_errors`, `governance_policy_checks`, `full_projection_ran`, `base_schema_epoch`, `projected_schema_epoch_marker`. Keys a pass did not produce are `null`. |
 | `projection_uncertainty` | object | `uncertain`, `codes`, `fallback` and, when a full projection ran, `unsupported_sql_fragments` (`migration_id`, `statement_index`, `reason`, `redacted_sql_snippet`). |
-| `merge_status` | string | Overall merge readiness: `clean`, `conflicts`, or `blocked`. |
+| `merge_status` | string | Overall merge readiness: `safe`, `requires_review`, `hard_blocked` or `resolved`. |
 | `warnings` | array of strings | Human-readable warnings about the comparison. |
 
 ### Backend behavior
@@ -5763,10 +5898,14 @@ Status: `200`
       "schema_name": "public",
       "table_name": "users",
       "name": "users",
-      "severity": "review",
+      "severity": "review_required",
       "is_destructive": false,
-      "source_migrations": ["5e5a4d3c-2b1a-0f9e-8d7c-6b5a4f3e2d1c"],
-      "target_migrations": ["6f6e5d4c-3b2a-1f0e-9d8c-7b6a5f4e3d2c"],
+      "source_migrations": [
+        {"migration_id": "5e5a4d3c-2b1a-0f9e-8d7c-6b5a4f3e2d1c", "version": "20260620_add_email", "operation": "alter", "source": "metadata"}
+      ],
+      "target_migrations": [
+        {"migration_id": "6f6e5d4c-3b2a-1f0e-9d8c-7b6a5f4e3d2c", "version": "20260621_drop_email", "operation": "drop", "source": "metadata"}
+      ],
       "suggested_strategies": ["rebase", "rename", "accept"]
     }
   ],
@@ -5797,6 +5936,8 @@ Status: `200`
 | `401` | Authentication required. |
 | `403` | Insufficient role (viewer required). |
 | `404` | Connection or series not found. |
+| `400` | The request was refused. Branch on `code` in the error body. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ---
 
@@ -5942,7 +6083,7 @@ Status: `200`
   "validation_summary": {},
   "dependency_graph": {},
   "projection_complete": true,
-  "projection_confidence": "full",
+  "projection_confidence": "complete",
   "projection_completeness": {},
   "unsupported_or_uncertain_state": false,
   "base_schema_epoch_used": 5,
@@ -6040,8 +6181,18 @@ Status: `200`
   "status": "pass",
   "total_findings": 0,
   "checks": {
+    "expired_approvals_not_marked_expired": {"count": 0, "items": []},
+    "governance_policies_invalid": {"count": 0, "items": []},
+    "invalid_parent_chains": {"count": 0, "items": []},
+    "malformed_schema_change_metadata": {"count": 0, "items": []},
+    "migration_event_backfill_boundaries": {"count": 0, "items": []},
+    "missing_approval_records_for_review_required_migrations": {"count": 0, "items": []},
+    "notification_outbox_failures_phase7_events": {"count": 0, "items": []},
     "orphaned_series_ids": {"count": 0, "items": []},
-    "...": "the other eleven checks, same shape"
+    "projection_cache_stale": {"count": 0, "items": []},
+    "promotion_runs_stuck_non_terminal": {"count": 0, "items": []},
+    "retention_exceeded": {"count": 0, "items": []},
+    "stale_apply_leases": {"count": 0, "items": []}
   },
   "backfill_safety": {
     "migration_series_backfill_required": false,
@@ -6084,6 +6235,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -6187,6 +6339,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -6251,7 +6404,15 @@ Status: `200`
     "explanation": "text, at most 8000 characters",
     "context_hash": "sha256-hex-string",
     "latency_ms": 1200,
-    "safety": { "...": "see safety below" }
+    "safety": {
+      "input_sanitized": true,
+      "sql_bounded_and_redacted": true,
+      "can_change_conflict_state": false,
+      "can_approve": false,
+      "can_force_apply": false,
+      "can_modify_sql": false,
+      "can_bypass_deterministic_recommendations": false
+    }
   },
   "safety": {
     "input_sanitized": true,
@@ -6459,10 +6620,16 @@ Status: `200`
   "connection_id": "uuid",
   "suggestions": [
     {
-      "old_name": "users",
-      "new_name": "accounts",
-      "object_type": "table",
-      "sql": "ALTER TABLE users RENAME TO accounts;"
+      "confidence": "high",
+      "old_object": {"type": "table", "schema_name": "public", "table_name": null, "name": "users", "data_type": null, "signature": [{"column": "id", "data_type": "uuid"}]},
+      "new_object": {"type": "table", "schema_name": "public", "table_name": null, "name": "accounts", "data_type": null, "signature": [{"column": "id", "data_type": "uuid"}]},
+      "generated_sql_suggestion": "ALTER TABLE users RENAME TO accounts;",
+      "risks": ["Existing queries referencing 'users' will break."],
+      "required_approval": true,
+      "required_confirmation": true,
+      "resolution_path": "requires_new_migration",
+      "auto_apply": false,
+      "statement_indexes": [0, 1]
     }
   ],
   "risks": ["Existing queries referencing 'users' will break."],
@@ -6505,6 +6672,7 @@ Status: `200`
 | `403` | Insufficient role. |
 | `404` | Connection not found. |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
+| `409` | The request conflicts with the current state. Branch on `code` in the error body. |
 
 ### Error Codes
 
@@ -6517,6 +6685,11 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of the migration routes carry a code from one closed set (`MigrationErrorCode`), such as `MIGRATION_NOT_FOUND`, `SERIES_NOT_FOUND`, `MIGRATION_APPLY_FAILED` or `AI_QUOTA_EXHAUSTED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Governance refusals keep their own codes, and connection lookups keep their `ConnectionErrorCode` values.
 
 ### 2026-11-30 NON-BREAKING
 

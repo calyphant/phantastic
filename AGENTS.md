@@ -22,6 +22,8 @@ Trade-offs are settled by the decision order: user data and database integrity, 
 
 Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task. Both fail on any warning, and a warning from any other tool (bundler, Wrangler, test runner, browser console) is fixed too, not skipped (C50).
 
+When developing on **Termux / Android**, see [`.agents/references/termux-environment.md`](.agents/references/termux-environment.md) and run commands inside `proot-distro login ubuntu` rather than native Termux Node.js.
+
 ## Conventions
 
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No stores, `$:`, `export let` or `on:` directives. See the `svelte-core-bestpractices`, `svelte-code-writer` and `sveltekit-best-practices` skills.

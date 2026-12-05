@@ -287,6 +287,7 @@ Every path's certificates are added to the system trust store used by every `ver
 | `401` | Missing, expired, or invalid token. |
 | `403` | Share-link guest attempted to test. |
 | `422` | URL failed Pydantic validation (not a valid PostgreSQL DSN). |
+| `413` | CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit. |
 
 ### Error Response Shape
 
@@ -493,12 +494,19 @@ Returns a full `ConnectionResponse` with `baseline_state` reflecting the automat
 | `403` | Share-link guest, a workspace plan without keep-alive, or a non-owner sending `ca_bundle_pem`. |
 | `409` | Duplicate name, slug, or endpoint in the workspace. |
 | `422` | Connection test failed, or URL validation failed. Detail includes the test error reason (e.g. `"Connection test failed: Authentication failed."`). |
+| `413` | CA_BUNDLE_TOO_LARGE (ConnectionErrorResponse), or a body over the request size limit. |
 
 ### Error Response Shape
 
 ```json
 {
-  "detail": "A connection with the same name or database endpoint already exists in this workspace."
+  "error": "A connection with the same name or database endpoint already exists in this workspace.",
+  "code": "CONNECTION_CONFLICT",
+  "detail": {
+    "code": "CONNECTION_CONFLICT",
+    "message": "A connection with the same name or database endpoint already exists in this workspace."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -506,7 +514,13 @@ Or for test failures:
 
 ```json
 {
-  "detail": "Connection test failed: Authentication failed. Check your username and password."
+  "error": "Connection test failed: Authentication failed. Check your username and password.",
+  "code": "CONNECTION_TEST_FAILED",
+  "detail": {
+    "code": "CONNECTION_TEST_FAILED",
+    "message": "Connection test failed: Authentication failed. Check your username and password."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -540,7 +554,7 @@ Status: `200`
 ```json
 {
   "items": [
-    { "id": "...", "name": "Production DB", "status": "active", "...": "..." }
+    { "id": "...", "name": "Production DB", "status": "active" }
   ],
   "total": 3,
   "limit": 50,
@@ -769,11 +783,11 @@ Returns the updated `ConnectionResponse`.
 | `403` | Share-link guest, insufficient role, or enabling keep-alive on a plan without it. |
 | `404` | Connection not found. |
 | `409` | Name or slug conflict with another connection in the workspace. |
-| `422` | Request body validation failed (e.g. `name` empty, `keep_alive_interval_seconds` out of range). Also fires with the plain-string detail `"default_schema cannot be set to null; omit the field to leave it unchanged."` when the caller sends `default_schema: null`. Standard Pydantic validation on `default_schema` (empty string, over 63 chars, non-identifier characters) surfaces through FastAPI's `422` validation-detail array. |
+| `422` | Request body validation failed (e.g. `name` empty, `keep_alive_interval_seconds` out of range). Also fires with code `CONNECTION_UPDATE_INVALID` and message `"default_schema cannot be set to null; omit the field to leave it unchanged."` when the caller sends `default_schema: null`. Standard Pydantic validation on `default_schema` (empty string, over 63 chars, non-identifier characters) surfaces through FastAPI's `422` validation-detail array. |
 
 ### Error Codes
 
-No structured `detail.code` values on this route. The `default_schema: null` case above returns a plain-string `detail`. See the domain-level Error Codes table for the shared code surface.
+The `default_schema: null` case above returns `CONNECTION_UPDATE_INVALID`. See the domain-level Error Codes table for the shared code surface.
 
 ---
 
@@ -881,7 +895,12 @@ Status: `200`
 
 ### Error Codes
 
-No structured `detail.code` values. See the domain-level Error Codes table for the shared code surface.
+| Code | HTTP | When |
+| --- | --- | --- |
+| `SHARE_GUEST_FORBIDDEN` | `403` | A share-link guest tried to ping. |
+| `CONNECTION_NOT_FOUND` | `404` | The connection does not exist in the workspace. |
+
+See the domain-level Error Codes table for the shared code surface.
 
 ---
 
@@ -1014,6 +1033,7 @@ Returns the updated `ConnectionResponse` with fresh metadata.
 | `401` | Missing, expired, or invalid token. |
 | `403` | Share-link guest. |
 | `404` | Connection not found. |
+| `413` | The request body exceeds the size limit. |
 
 ---
 
@@ -1249,7 +1269,19 @@ Returns the updated `ConnectionResponse` in both cases. On failure, HTTP status 
 
 ```json
 {
-  "detail": "Baseline re-onboard requires owner/admin role."
+  "error": "Baseline re-onboard requires owner/admin role.",
+  "code": "INSUFFICIENT_ROLE",
+  "detail": {
+    "code": "INSUFFICIENT_ROLE",
+    "message": "Baseline re-onboard requires owner/admin role.",
+    "required_role": "admin",
+    "current_role": "viewer",
+    "allowed_roles": [
+      "owner",
+      "admin"
+    ]
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1358,11 +1390,11 @@ No query parameters or request body. Path parameter `connection_id` (UUID).
 
 ## Error Codes
 
-The router primarily returns FastAPI `detail` responses rather than one universal machine-error envelope. Frontends must switch on `detail.code` **only** where documented below; plain-string `detail` values are display text, not stable identifiers. Standard request validation uses FastAPI's `422` validation-detail array.
+Every refusal other than request validation uses one error envelope with a stable `code` (`code`, `error`, `detail.code`, `detail.message`, `request_id`). Branch on `code`; the `message` is display text. Standard request validation uses FastAPI's `422` validation-detail array.
 
 Every code in the table below is a closed set in the OpenAPI document: `ConnectionErrorResponse` (`code` is an enum, `detail` is a `ConnectionErrorDetail` with `code`, `message` and, on the two `SSL_MODE_*` codes, `recommended_sslmode`). It is declared on every route that returns it (`404` on each `/{connection_id}` route, `409` on create and update, `413` on the three that take a PEM, `422` on test, create, update, `ssl-mode` and both `ca-bundle` routes, `500` on `ssl-mode`) as a union with `ConnectionErrorEnvelope` (the standard envelope for what remains, such as request validation). Narrow on `code`. `error_code` on a test result is likewise closed: `SSL_VERIFY_FULL_FAILED`, `UNRESOLVABLE_HOST`, `BLOCKED_HOST` or `null`.
 
-Routes that do not carry their own "Error Codes" subsection emit no structured `detail.code`; only HTTP status and plain-string details. Frontends on those routes must branch on HTTP status alone. Routes with their own subsection either repeat the relevant rows from the table below or point back here.
+Routes with their own "Error Codes" subsection repeat the relevant rows from the table below or point back here.
 
 | Code | Routes | HTTP | Meaning and frontend action |
 | --- | --- | --- | --- |

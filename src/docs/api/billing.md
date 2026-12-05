@@ -83,9 +83,9 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `product_type` | string | Yes | Must be `subscription` | Kept for API compatibility; route rejects other product types. |
+| `product_type` | string | No | Must be `subscription`, default `subscription` | Kept for API compatibility; route rejects other product types. |
 | `product_code` | string | Yes | Paid plan code (`team` or `business`) | `explorer`/free and `enterprise` are not checkout-supported. |
-| `currency` | string | Yes | `USD` or `NGN` | Stored uppercase. |
+| `currency` | string | No | `USD` or `NGN`, default `USD` | Stored uppercase. |
 | `redirect_url` | string | Yes | HTTPS URL on configured app/CORS origins | No credentials or non-configured hosts. |
 | `workspace_id` | UUID | Yes | Workspace the user can administer | The workspace to bill. |
 | `idempotency_key` | string | Yes | 1-160 nonblank chars | Must be stable for retries of the same checkout. |
@@ -427,6 +427,7 @@ The handler performs these steps in order:
 | `400` | Event was rejected (no matching checkout, validation failure, etc.). |
 | `401` | Missing or invalid `flutterwave-signature` header. |
 | `500` | Event processing failed (provider verification error or unhandled exception). |
+| `409` | The webhook refers to a purchase intent that is no longer valid. |
 
 ### Flutterwave retry behavior
 
@@ -439,7 +440,13 @@ Flutterwave retries webhook calls on non-2xx responses with exponential backoff.
 
 ```json
 {
-  "detail": "Webhook rejected."
+  "error": "Webhook rejected.",
+  "code": "WEBHOOK_REJECTED",
+  "detail": {
+    "code": "WEBHOOK_REJECTED",
+    "message": "Webhook rejected."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -537,7 +544,13 @@ The response is a list of validated catalog entries. Each entry describes one bi
 
 ```json
 {
-  "detail": "Internal Server Error"
+  "error": "An unexpected error occurred. Our team has been notified.",
+  "code": "INTERNAL_ERROR",
+  "detail": {
+    "code": "INTERNAL_ERROR",
+    "message": "An unexpected error occurred. Our team has been notified."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -679,7 +692,13 @@ The response is one validated catalog entry. It describes the product, its curre
 
 ```json
 {
-  "detail": "Internal Server Error"
+  "error": "An unexpected error occurred. Our team has been notified.",
+  "code": "INTERNAL_ERROR",
+  "detail": {
+    "code": "INTERNAL_ERROR",
+    "message": "An unexpected error occurred. Our team has been notified."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -804,7 +823,37 @@ Status: `200`
     "plan_code": "team",
     "tier": "team",
     "status": "active",
-    "limits": { "connections": 30, "workspace_members": 15, "...": "every key of PlanLimits" },
+    "limits": {
+      "connections": 30,
+      "backups": 300,
+      "backup_retention_days": 90,
+      "max_backup_storage_bytes": 53687091200,
+      "max_concurrent_backup_jobs": 2,
+      "max_monthly_egress_bytes": 107374182400,
+      "can_schedule_backups": true,
+      "can_keep_alive": true,
+      "min_backup_interval_seconds": 21600,
+      "workspace_members": 15,
+      "saved_queries": 1500,
+      "ai_requests_per_day": 500,
+      "streaming_rows": 5000000,
+      "query_timeout_seconds": 300,
+      "export_max_rows": 200000,
+      "max_concurrent_imports": 3,
+      "max_import_rows_per_job": 500000,
+      "can_rewind": true,
+      "rewind_max_hops": 20,
+      "rewind_reversibility_min": "snapshot_required",
+      "restore_reconcile_max_severity": "lossy",
+      "pre_restore_local_only_forced": false,
+      "pre_restore_retention_days_max": 7,
+      "max_concurrent_restore_jobs": 2,
+      "handpick_max_tables": 25,
+      "can_run_shadow_restore": false,
+      "can_run_simulation_dry_run": "reversible_only",
+      "can_emergency_force_rewind": false,
+      "can_require_approvals": true
+    },
     "features": ["basic_editor", "ai_assist", "team_collab"],
     "source": "subscription"
   }
@@ -1234,6 +1283,7 @@ The response is a list of `PurchaseIntentResponse` entries ordered newest first 
 | `404` | Workspace not found or caller is not an owner/admin. |
 | `422` | `limit` is outside the allowed range. |
 | `429` | Rate limit exceeded. |
+| `400` | A workspace id is required. |
 
 ### Error Response Shape
 
@@ -1267,10 +1317,10 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `idempotency_key` | string | Yes | 1-160 nonblank chars; no control characters | Stable retry key for the same instrument payload. |
+| `idempotency_key` | string | No | 1-160 nonblank chars; no control characters | Omitting it returns `idempotency_key_required`. Stable retry key for the same instrument payload. |
 | `provider` | string | No | Must be `flutterwave` | Defaults to `flutterwave`. |
-| `provider_card_fingerprint` | string or null | Yes when no `provider_session_id` | 16-160 alphanumeric chars; raw card numbers rejected | Provider-issued card fingerprint, not a PAN. |
-| `provider_session_id` | string or null | Yes when no `provider_card_fingerprint` | 1-160 nonblank chars; no control characters | Provider session reference for non-card instruments. |
+| `provider_card_fingerprint` | string or null | No | 16-160 alphanumeric chars; raw card numbers rejected | One of this or `provider_session_id` is required. Provider-issued card fingerprint, not a PAN. |
+| `provider_session_id` | string or null | No | 1-160 nonblank chars; no control characters | One of this or `provider_card_fingerprint` is required. Provider session reference for non-card instruments. |
 | `fingerprint_quality` | string or null | No | `strong` or `weak` | Weak fingerprints are stored as `requires_review`. |
 | `instrument_type` | string or null | No | `card`, `bank`, `wallet`, or `provider_customer` | Defaults to `card`. |
 | `brand` | string or null | No | Max 40 chars | Card brand such as `visa`. |
@@ -1497,7 +1547,13 @@ Returns a paginated list of the user's payment instruments, ordered by creation 
 
 ```json
 {
-  "detail": "Authorization header missing."
+  "error": "Authorization header missing.",
+  "code": "AUTHORIZATION_MISSING",
+  "detail": {
+    "code": "AUTHORIZATION_MISSING",
+    "message": "Authorization header missing."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -2030,6 +2086,7 @@ Same shape as `GET /workspace/{workspace_id}/billing-account` — the full billi
 | `404` | Workspace not found or caller is not an owner/admin. |
 | `422` | A field failed validation (e.g. `country` not a 2-letter code). |
 | `429` | Rate limit exceeded. |
+| `400` | Only the account owner can change the billing account. |
 
 ### Error Response Shape
 
@@ -2155,6 +2212,7 @@ Same shape as `GET /billing-account` — the full billing account record after t
 | `401` | Missing or invalid bearer token. |
 | `422` | A field failed validation. |
 | `429` | Rate limit exceeded. |
+| `400` | Only the account owner can change the billing account. |
 
 ### Error Response Shape
 
@@ -2574,6 +2632,8 @@ Body: `application/json`
 | --- | --- | --- | --- | --- |
 | `immediate` | boolean | No | Defaults to `false` | `false` = cancel at period end. `true` = cancel and revoke access immediately. |
 | `reason` | string | No | Max 500 characters | Free-text cancellation reason, stored in subscription metadata. |
+| `idempotency_key` | string or null | No | Max 160 chars | Stable key for idempotent retries. |
+| `target_plan_code` | string or null | No | A plan code | Only upgrade and downgrade read it; they reject a missing value with `target_plan_code_required`. Ignored by cancel and resume. |
 
 ```json
 {
@@ -2676,7 +2736,10 @@ Body: `application/json` (optional — an empty body is accepted)
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `idempotency_key` | string | No | Max 160 chars | Stable key for idempotent retries. |
+| `idempotency_key` | string or null | No | Max 160 chars | Stable key for idempotent retries. |
+| `immediate` | boolean | No | Defaults to `false` | Accepted by every subscription lifecycle route; only cancel acts on it. |
+| `reason` | string | No | Max 500 chars | Free-text reason, stored in subscription metadata. |
+| `target_plan_code` | string or null | No | A plan code | Only upgrade and downgrade read it; they reject a missing value with `target_plan_code_required`. Ignored by cancel and resume. |
 
 ```json
 {}
@@ -2801,8 +2864,10 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `target_plan_code` | string | Yes | `team` or `business` | Must be strictly lower tier than the current plan. |
-| `idempotency_key` | string | No | Max 160 chars | Stable key for idempotent retries. |
+| `target_plan_code` | string | No | `team` or `business` | Required in practice. Must be strictly lower tier than the current plan. |
+| `idempotency_key` | string or null | No | Max 160 chars | Stable key for idempotent retries. |
+| `immediate` | boolean | No | Defaults to `false` | Accepted by every subscription lifecycle route; only cancel acts on it. |
+| `reason` | string | No | Max 500 chars | Free-text reason, stored in subscription metadata. |
 
 ```json
 {
@@ -2929,9 +2994,10 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `target_plan_code` | string | Yes | `team` or `business` | Must be strictly higher tier than the current plan. Passed case-insensitively (`TEAM` → `team`). |
+| `target_plan_code` | string | No | `team` or `business` | Required in practice. Must be strictly higher tier than the current plan. Passed case-insensitively (`TEAM` → `team`). |
 | `idempotency_key` | string | No | Max 160 chars | Stable key for idempotent retries. If the same key is resubmitted with the same plan while a pending change already exists, the response is `200` — a no-op rather than a conflict. |
 | `reason` | string | No | Max 500 chars | Free-text reason for the upgrade. Stored in subscription metadata. |
+| `immediate` | boolean | No | Defaults to `false` | Accepted by every subscription lifecycle route; only cancel acts on it. |
 
 ```json
 {
@@ -3108,7 +3174,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `currency` | `string` | Yes | `"USD"` or `"NGN"` | Defaults to `"USD"` in the schema. |
+| `currency` | `string` | No | `"USD"` or `"NGN"` | Defaults to `"USD"`. |
 | `idempotency_key` | `string` | Yes | 1-160 chars, no control chars | Must be unique per checkout. Use `ws_slot:<uuid>` or similar. |
 | `redirect_url` | `string` | Yes | Must be `https://` | URL Flutterwave redirects to after payment. |
 | `card` | `object` | Yes | Same card fields as `POST /checkout` | `card_number` (12-19 digits), `expiry_month` (`1`-`12`), `expiry_year` (2-4 digits), `cvv` (3-4 digits). |
@@ -3182,6 +3248,8 @@ Status: `200`
 | `502` | Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`. |
 | `503` | Provider unavailable (Flutterwave 5xx/network) or product price unavailable. |
 | `504` | Provider timeout. |
+| `404` | The workspace slot product does not exist or is not supported. |
+| `409` | A checkout for this key is already in progress, consumed or not reusable. |
 
 ### Error Codes
 
@@ -3681,6 +3749,7 @@ Status: `200`
 | `502` | Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`. |
 | `503` | Provider unavailable (Flutterwave 5xx/network) or product price unavailable. |
 | `504` | Provider timeout. |
+| `409` | A checkout for this key is already in progress, consumed or not reusable. |
 
 ### Error Codes
 
@@ -3857,7 +3926,7 @@ Status: `200`
       "source_domain": "ai",
       "source_id": "chat_msg_abc123",
       "status": "settled",
-      "meta": {"operation_type": "chat_completion"}
+      "meta": {"operation": "chat_completion"}
     }
   ],
   "has_more": false
@@ -3872,6 +3941,16 @@ Status: `200`
 - Cursor is base64-encoded `occurred_at:entry_id`. Decoding failure is silently ignored.
 - Auth exceptions (`HTTPException`) are re-raised directly. All other DB exceptions are caught and re-raised as `ai_usage_fetch_failed` (500) — prevents internal error details from leaking to the client.
 
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | Credit usage page retrieved successfully. |
+| `401` | Authentication required. |
+| `403` | Caller is not owner or admin in target workspace. |
+| `404` | Workspace not found. |
+| `422` | Invalid pagination cursor or status filter. |
+
 ### Rate limiting
 
 `GET /workspace/{workspace_id}/ai-credits/usage` is not separately rate-limited. The router-level read limiter applies.
@@ -3883,16 +3962,6 @@ Status: `200`
 Rollout controls are lightweight feature-gating records used to enable, disable, or change the availability mode for billing product flows (checkout, webhooks, ai_refill, etc.) at global, workspace, or user scope. Every endpoint below requires `user.is_superadmin` — there is no lesser admin role that can manage rollout controls.
 
 `key` must be one of: `ai_refill_checkout`, `checkout`, `subscription_checkout`, `webhook_fulfillment`, `workspace_slot_checkout`. `scope_type` is `global`, `workspace`, or `user`; use `scope_id` to target the chosen scope when applicable. `mode` values are `enabled`, `disabled`, `sales_only`, `maintenance` (see catalog availability semantics).
-
-### Status Codes
-
-| Code | When |
-| --- | --- |
-| `200` | Credit usage page retrieved successfully. |
-| `401` | Authentication required. |
-| `403` | Caller is not owner or admin in target workspace. |
-| `404` | Workspace not found. |
-| `422` | Invalid pagination cursor or status filter. |
 
 ## GET /rollout-controls
 
@@ -4193,6 +4262,8 @@ Status: `201` (or `200` if existing record returned)
 | `401` | Missing or invalid bearer token. |
 | `403` | Caller is not a superadmin (`operator_required`). |
 | `422` | Validation failure (e.g. invalid `key`, `reason` too short/long). |
+| `400` | The rollout control is invalid or its state is inconsistent. |
+| `409` | Rollout control with this key and scope already exists |
 
 
 ## PATCH /rollout-controls/{key}
@@ -4222,6 +4293,7 @@ Body (all fields optional — only supplied fields change):
 
 | Field | Type | Notes |
 | --- | --- | --- |
+| `scope_type` | string | Accepted for symmetry with the create body but ignored: the control to update is chosen by the `scope_type` query parameter. Default `global`. |
 | `enabled` | boolean or null | New enabled state. |
 | `mode` | string or null | New mode. |
 | `reason` | string or null | Justification for this change, recorded on the audit entry. |
@@ -4279,12 +4351,14 @@ Updated control, same shape as `GET /billing/rollout-controls/{key}`.
 | `403` | Caller is not a superadmin (`operator_required`). |
 | `404` | No control exists for this `key`+`scope_type`+`scope_id` combination. |
 | `422` | Validation failure, or an unknown body field. |
+| `400` | The change would leave the rollout control in an inconsistent state. |
 
 
 ## Changelog
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of these routes carry a code from one closed set (`BillingErrorCode`), such as `WEBHOOK_SIGNATURE_MISSING`, `WEBHOOK_SIGNATURE_INVALID`, `WEBHOOK_REJECTED` or `WEBHOOK_PROCESSING_FAILED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Only the Flutterwave webhook route and the workspace membership `404` are covered; other billing errors keep their own domain codes. |
 | 2026-11-23 | Contract | No | `GET /workspace/{workspace_id}/ai-credits` now tells the two refusals apart: a non-member still gets `404 not_found`, a member below admin now gets `403 INSUFFICIENT_ROLE` (was `404`). `404` is now declared in openapi.json. |
 | 2026-11-22 | Contract | No | Every authenticated route declares its `403` as the shared typed union; billing's own `403` codes (`payment_instrument_access_denied`, `operator_required`, `billing_account_inactive`) are unchanged and included in it. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Contract | No | `POST /webhooks/flutterwave` declares its `{status}` acknowledgement (`ok`, or `accepted` with `202`). Wire shape unchanged. |

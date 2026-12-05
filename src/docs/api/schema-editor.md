@@ -286,6 +286,27 @@ The full list of 60 types currently returned, by `name`:
 
 Types requiring an extension: `citext` (citext), `vector` (vector), `geometry`/`geography` (postgis), `hstore` (hstore), `ltree` (ltree). All others require no extension.
 
+### Smart defaults by type
+
+Only the types below return non-empty `smart_defaults`. Every other type in the catalog returns `[]`. `value` is the stable key to send; `label` is display text.
+
+| Types | `label` | `value` |
+| --- | --- | --- |
+| `smallint`, `integer`, `bigint`, `decimal`, `numeric` | Zero | `zero` |
+| | One | `one` |
+| `boolean` | True | `true` |
+| | False | `false` |
+| `date` | Today | `current_date` |
+| `time`, `timetz` | Current Time | `current_time` |
+| `timestamp`, `timestamptz` | Current Timestamp | `current_timestamp` |
+| | Now (with timezone) | `now` |
+| `uuid` | Auto Generate (UUID4) | `auto_uuid` |
+| | UUID7 time-ordered option (label as in the example above) | `auto_uuidv7` |
+| `jsonb` | Empty Object | `empty_object` |
+| | Empty Array | `empty_array` |
+
+The `vector` type is the only one with `vector_dimension_presets`, `vector_dimensions_min`, `vector_dimensions_max` and `note`; its values are in the example above.
+
 ### Backend behavior
 
 - Returns a static, O(1) catalog. No database query.
@@ -606,6 +627,7 @@ Status: `200`
 | `200` | Snapshot returned. |
 | `401` | No workspace associated with the session. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -705,6 +727,7 @@ Status: `200`
 | `200` | Table list returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -755,6 +778,7 @@ Status: `200`
 | `200` | Schema list returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -967,6 +991,7 @@ Example: a domain column and an array column.
 | `200` | Table detail returned. |
 | `401` | No workspace context. |
 | `404` | Connection or table not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1052,6 +1077,7 @@ With `base_schema_epoch`:
 | `200` | Epochs returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1142,6 +1168,7 @@ Status: `200`
 | `200` | Pending changes returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1195,7 +1222,7 @@ Status: `200`
   "base_schema_epoch_used": 5,
   "base_schema_epoch": 5,
   "pending_head_migration_used": null,
-  "projected_schema_epoch_marker": null,
+  "projected_schema_epoch_marker": "base:5:tail:none",
   "ordered_migrations_included": []
 }
 ```
@@ -1229,6 +1256,7 @@ Status: `200`
 | `200` | Projected schema returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1268,25 +1296,38 @@ Same shape as `GET /{connection_id}/projected` with `live_state` scoped to the s
 
 ```json
 {
-  "table_name": "users",
-  "schema_name": "public",
+  "contract": "projected_schema.v1",
   "live_state": {
     "name": "users",
-    "schema_name": "public",
+    "schema": "public",
+    "kind": "table",
     "columns": [
       {"name": "id", "data_type": "integer", "nullable": false},
       {"name": "email", "data_type": "text", "nullable": false}
     ]
   },
   "pending_projected_state": {
-    "name": "users",
-    "schema_name": "public",
-    "columns": [
-      {"name": "id", "data_type": "integer", "nullable": false},
-      {"name": "email", "data_type": "text", "nullable": false},
-      {"name": "avatar_url", "data_type": "text", "nullable": true}
+    "database": "mydb",
+    "pg_version": "PostgreSQL 16.1",
+    "schemas": [{"name": "public", "owner": null, "comment": null, "sources": []}],
+    "enums": [],
+    "extensions": [],
+    "tables": [
+      {
+        "name": "users",
+        "schema_name": "public",
+        "kind": "table",
+        "columns": [
+          {"name": "id", "data_type": "integer", "nullable": false},
+          {"name": "email", "data_type": "text", "nullable": false},
+          {"name": "avatar_url", "data_type": "text", "nullable": true}
+        ]
+      }
     ]
-  }
+  },
+  "projection_complete": true,
+  "projection_confidence": "complete",
+  "projected_schema_epoch_marker": "base:5:tail:none"
 }
 ```
 
@@ -1306,6 +1347,7 @@ Same shape as `GET /{connection_id}/projected` with `live_state` scoped to the s
 | `200` | Projected table returned. |
 | `401` | No workspace context. |
 | `404` | Connection or table not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1404,6 +1446,7 @@ Status: `200`
 | `200` | Constraints returned. |
 | `404` | Connection not found. |
 | `500` | Introspection failed. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1471,6 +1514,7 @@ Returns a single constraint object (same shape as items in the list endpoint).
 | `200` | Constraint returned. |
 | `404` | Constraint not found. |
 | `500` | Introspection failed. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1534,6 +1578,7 @@ Status: `200`
 | `200` | Sequences returned. |
 | `404` | Connection not found. |
 | `500` | Introspection failed. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1590,6 +1635,7 @@ Returns a single sequence object (same shape as items in the list endpoint).
 | `200` | Sequence returned. |
 | `404` | Sequence not found. |
 | `500` | Introspection failed. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1652,6 +1698,7 @@ Status: `200`
 | `200` | Enums returned. |
 | `401` | No workspace context. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1700,9 +1747,16 @@ Status: `200`
       "source": "visual_editor",
       "editable_visual": true,
       "policy_ast": {
-        "operator": "=",
-        "left": {"kind": "column", "column": "owner_id"},
-        "right": {"kind": "auth_uid"}
+        "mode": "PERMISSIVE",
+        "name": "orders_select_own",
+        "command": "SELECT",
+        "roles": ["authenticated"],
+        "using": {
+          "operator": "=",
+          "left": {"kind": "column", "column": "owner_id"},
+          "right": {"kind": "auth_uid"}
+        },
+        "with_check": null
       },
       "metadata_sql_hash": null,
       "metadata_updated_at": null
@@ -1734,6 +1788,7 @@ Status: `200`
 | --- | --- |
 | `200` | Policies returned. |
 | `404` | Table not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1941,6 +1996,9 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `200` | Table renamed or SQL previewed. |
 | `403` | Read-only connection. |
 | `401` | No workspace context. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2084,6 +2142,8 @@ Returns `SqlPreviewResponse`. Risk is classified as:
 | `200` | Column added or SQL previewed. |
 | `400` | Invalid column definition or expression validation failed. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2155,6 +2215,8 @@ Returns `SqlPreviewResponse`. Risk classification uses database metadata samplin
 | `200` | Column altered or SQL previewed. |
 | `400` | Invalid type, expression, or extension not installed. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2213,6 +2275,8 @@ Returns `SqlPreviewResponse`. Same risk classification as `PATCH /columns`.
 | `200` | Column altered atomically or SQL previewed. |
 | `400` | No changes specified, invalid type, expression validation failed, or `body.table_name`/`body.column_name` don't match the path parameters. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2274,6 +2338,7 @@ With `dry_run=false`, the request is routed through the migration registry first
 | `400` | Validation message (`HTTP_ERROR`), such as an invalid `base_schema_epoch`. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 | `409` | `MIGRATION_REGISTRATION_REQUIRED`. A stale schema is `200` with `status: blocked` and `code: STALE_SCHEMA`, not a `409`. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2358,6 +2423,7 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `400` | Invalid index definition or extension not installed. |
 | `403` | Read-only connection. |
 | `409` | Migration registration required for concurrent builds. |
+| `404` | Connection not found. |
 
 ---
 
@@ -2434,6 +2500,9 @@ Returns `SqlPreviewResponse`. Risk level:
 | --- | --- |
 | `200` | Index dropped, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2492,6 +2561,8 @@ Returns `SqlPreviewResponse` with `risk_level: "safe"`.
 | `200` | Index renamed or SQL previewed. |
 | `400` | Invalid identifier. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2558,6 +2629,8 @@ Returns `SqlPreviewResponse`. Risk:
 | `200` | FK added or SQL previewed. |
 | `400` | Invalid FK definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2630,6 +2703,8 @@ Returns `SqlPreviewResponse` with `risk_level: "destructive"`. The `sql` array c
 | `200` | FK altered or SQL previewed. |
 | `400` | Invalid FK definition, or `BODY_PATH_MISMATCH` when `constraint_name` differs from the path. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2692,6 +2767,8 @@ Returns `SqlPreviewResponse` with `risk_level: "safe"` and `risk_reasons: ["RENA
 | `200` | FK renamed or SQL previewed. |
 | `400` | Invalid identifier, or `BODY_PATH_MISMATCH` when `old_name` differs from the path. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2752,6 +2829,8 @@ Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated, `normal` 
 | `200` | Check constraint added or SQL previewed. |
 | `400` | Invalid constraint definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2807,6 +2886,8 @@ Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated, `normal` 
 | `200` | Unique constraint added or SQL previewed. |
 | `400` | Invalid constraint definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2863,6 +2944,8 @@ Returns `SqlPreviewResponse`. Risk: `risky` if the table is populated (existing 
 | `200` | Primary key added or SQL previewed. |
 | `400` | Invalid constraint definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2928,6 +3011,8 @@ Returns `SqlPreviewResponse`. Risk classification depends on constraint type:
 | `200` | Constraint dropped, preview returned, or confirmation requested. |
 | `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -2988,6 +3073,8 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `400` | Invalid sequence definition. |
 | `403` | Read-only connection. |
 | `422` | Field validation failure (e.g. increment is zero). |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3054,6 +3141,9 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | --- | --- |
 | `200` | Sequence altered or SQL previewed. |
 | `403` | Read-only connection. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3110,6 +3200,9 @@ Returns `SqlPreviewResponse`. Risk: `destructive` if CASCADE, `normal` otherwise
 | --- | --- |
 | `200` | Sequence dropped or SQL previewed. |
 | `403` | Read-only connection. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3170,6 +3263,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | `400` | Invalid table name. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3239,6 +3333,8 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the c
 | `200` | RLS disabled, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3301,6 +3397,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | `400` | Invalid table name. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3370,6 +3467,8 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the c
 | `200` | No-force applied, preview returned, or confirmation requested. A missing, expired or used token is also a `200`, with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`, never a `400`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `400` | A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3446,6 +3545,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`.
 | `400` | Invalid policy definition (including per-command `using`/`with_check` rule violations). |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3523,6 +3623,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. May return
 | `400` | No changes provided, or invalid expression. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3588,6 +3689,7 @@ Returns `SqlPreviewResponse` with `risk_level: "security_sensitive"`. Uses the c
 | `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
 | `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3641,6 +3743,8 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `200` | Enum created or SQL previewed. |
 | `400` | Invalid enum definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3702,6 +3806,8 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `200` | Enum value added or SQL previewed. |
 | `400` | Invalid enum definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3762,6 +3868,8 @@ Returns `SqlPreviewResponse` with `risk_level: "risky"` and `risk_reasons: ["Ren
 | `200` | Enum value renamed or SQL previewed. |
 | `400` | Invalid enum definition. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3837,6 +3945,7 @@ Status: `200` (once `connection_id` is validated — returns successfully but wi
 | --- | --- |
 | `200` | Connection is valid and belongs to the caller's workspace. Response body contains `status: "blocked"`. |
 | `404` | `connection_id` not found or not in this workspace. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ### Error Codes
 
@@ -3905,6 +4014,8 @@ Returns `SqlPreviewResponse` with `risk_level: "destructive"` and `risk_reasons:
 | `200` | Enum dropped, preview returned, or confirmation requested. |
 | `400` | Validation message (`HTTP_ERROR`), such as an invalid identifier or SQL mismatch. A missing, expired or used token is not a `400`: it is `200` with `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -3963,6 +4074,8 @@ Returns `SqlPreviewResponse` with `risk_level: "safe"`.
 | `200` | Comment set or SQL previewed. |
 | `400` | Invalid table name. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -4022,6 +4135,8 @@ Returns `SqlPreviewResponse` with `risk_level: "safe"`.
 | `200` | Comment set or SQL previewed. |
 | `400` | Invalid table or column name. |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -4099,6 +4214,7 @@ Status: `202`
 | `401` | No workspace context. |
 | `404` | Connection not found. |
 | `429` | Rate limit exceeded. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4242,6 +4358,7 @@ Status: `200`
 | --- | --- |
 | `200` | Grants returned. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4303,6 +4420,8 @@ Returns `SqlPreviewResponse`. Risk:
 | `400` | Invalid identifier, or grantee role does not exist. |
 | `422` | `privilege` is not one of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL` (uppercase). |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -4361,6 +4480,8 @@ Returns `SqlPreviewResponse` with `risk_level: "normal"`.
 | `400` | Invalid identifier, or grantee role does not exist. |
 | `422` | `privilege` is not one of `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `ALL` (uppercase). |
 | `403` | Read-only connection. |
+| `404` | Connection not found. |
+| `409` | `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`. |
 
 ---
 
@@ -4435,6 +4556,7 @@ Status: `200`
 | --- | --- |
 | `200` | Referencing foreign keys returned (possibly empty). |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4477,7 +4599,7 @@ Status: `200`
   "tables": [
     {
       "table": "users",
-      "kind": "r",
+      "kind": "table",
       "rls_enabled": true,
       "rls_forced": false,
       "rls_known": true,
@@ -4488,7 +4610,8 @@ Status: `200`
       ],
       "exposure": {
         "level": "ok",
-        "reasons": []
+        "findings": [],
+        "exposed_roles": []
       }
     }
   ],
@@ -4581,6 +4704,7 @@ Status: `200`
 | --- | --- |
 | `200` | Roles returned. |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4667,6 +4791,7 @@ Fields that do not apply to a `kind` are `null`: `values` is for enums; `base_ty
 | `200` | Types returned (possibly empty). |
 | `404` | Connection not found. |
 | `422` | `kind` is not one of the three. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4708,6 +4833,7 @@ Status: `200`
 | --- | --- |
 | `200` | Functions returned (possibly empty). |
 | `404` | Connection not found. |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -4765,6 +4891,7 @@ Status: `200`. `SqlPreviewResponse` with `risk_level: "normal"`. Broadcasts `sch
 | `403` | Role, scope or connection access refused. |
 | `409` | `EXTENSION_OWNED_OBJECT`. |
 | `422` | Body validation failure. |
+| `404` | Connection not found. |
 
 ---
 
@@ -4811,6 +4938,7 @@ Status: `200`. `SqlPreviewResponse`. `risk_level` is `risky` for `disabled` or `
 | `403` | Role, scope or connection access refused. |
 | `409` | `EXTENSION_OWNED_OBJECT`. |
 | `422` | Neither `enable_state` nor `new_name` was sent, or an unknown `enable_state`. |
+| `404` | Connection not found. |
 
 ---
 
@@ -4855,10 +4983,16 @@ Status: `200`. `SqlPreviewResponse`. Broadcasts `trigger_dropped` after a real a
 | `400` | An invalid identifier. |
 | `403` | Role, scope or connection access refused. |
 | `409` | `EXTENSION_OWNED_OBJECT`. |
+| `404` | Connection not found. |
 
 ---
 
 ## Changelog
+
+### 2026-12-04
+
+**Changed**
+- Every error from the schema routes carries a code from one closed set (`SchemaErrorCode`), such as `TABLE_NOT_FOUND`, `SCHEMA_REQUEST_INVALID` or `NO_COLUMN_CHANGES`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Connection lookups keep their `ConnectionErrorCode` values (`CONNECTION_NOT_FOUND` and the rest).
 
 ### 2026-11-30
 

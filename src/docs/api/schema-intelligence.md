@@ -31,11 +31,17 @@ All diff responses share a common `changes` array. Each change has a `kind` valu
 
 ### Error Codes
 
-Errors in this domain use a plain-string envelope — there is no machine-readable `code`/`field`/`meta` object. Branch on HTTP status; `detail` carries the human-readable reason.
+Errors in this domain use the standard error envelope with a machine-readable `code` from the published schema error set. `detail.code` and `detail.message` repeat the top-level `code` and `error`, and every body carries `request_id`. Branch on `code`; the `message` is for display.
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -150,7 +156,13 @@ Status: `200`
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -237,12 +249,19 @@ Status: `202`
 | `403` | No workspace context. |
 | `404` | Connection not found. |
 | `429` | More than 5 diffs per minute (shared by all four diff routes). |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ### Error Response Shape
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -336,7 +355,13 @@ Status: `202`
 
 ```json
 {
-  "detail": "File must be a .calyph.gz backup file."
+  "error": "File must be a .calyph.gz backup file.",
+  "code": "BACKUP_FILE_INVALID",
+  "detail": {
+    "code": "BACKUP_FILE_INVALID",
+    "message": "File must be a .calyph.gz backup file."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -535,7 +560,13 @@ CREATE TABLE public.users (
 
 ```json
 {
-  "detail": "Failed to load export metadata: connection refused"
+  "error": "Failed to load export metadata: connection refused",
+  "code": "EXPORT_METADATA_UNAVAILABLE",
+  "detail": {
+    "code": "EXPORT_METADATA_UNAVAILABLE",
+    "message": "Failed to load export metadata: connection refused"
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -675,7 +706,13 @@ Status: `200`
 
 ```json
 {
-  "detail": "Table 'public.users' not found."
+  "error": "Table 'public.users' not found.",
+  "code": "TABLE_NOT_FOUND",
+  "detail": {
+    "code": "TABLE_NOT_FOUND",
+    "message": "Table 'public.users' not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -754,7 +791,13 @@ Status: `200`
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -875,7 +918,13 @@ When no changes are detected:
 
 ```json
 {
-  "detail": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow."
+  "error": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow.",
+  "code": "SNAPSHOT_ID_REQUIRED",
+  "detail": {
+    "code": "SNAPSHOT_ID_REQUIRED",
+    "message": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -983,7 +1032,13 @@ Status: `200`
 
 ```json
 {
-  "detail": "scratch_url is required for semantic diff."
+  "error": "scratch_url is required for semantic diff.",
+  "code": "SCRATCH_URL_REQUIRED",
+  "detail": {
+    "code": "SCRATCH_URL_REQUIRED",
+    "message": "scratch_url is required for semantic diff."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -994,6 +1049,11 @@ The frontend should branch on HTTP status. The `detail` string provides context 
 ---
 
 ## Changelog
+
+### 2026-12-04
+
+**Fixed**
+- Error examples and the Error Codes intro described a plain-string `detail`. Every refusal in this domain carries a `code` from the published schema error set; the examples now show the real body.
 
 ### 2026-11-30
 

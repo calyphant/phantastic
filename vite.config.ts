@@ -18,7 +18,8 @@ export default defineConfig({
     tailwindcss(),
     // SvelteKit 3 has no svelte.config.js: the configuration is passed here.
     sveltekit({
-      adapter: adapter(),
+      // Vitest and kernels without 48-bit VA (e.g. Android proot) cannot run workerd's platformProxy.
+      adapter: process.env.VITEST || process.env.DISABLE_WORKERD ? undefined : adapter(),
       compilerOptions: {
         // Runes mode for the project, not for libraries.
         runes: ({ filename }) =>
@@ -31,6 +32,7 @@ export default defineConfig({
   ssr: { noExternal: ["elkjs"] },
   test: {
     expect: { requireAssertions: true },
+    maxWorkers: process.env.DISABLE_WORKERD ? 2 : undefined,
     projects: [
       {
         extends: "./vite.config.ts",
@@ -44,7 +46,12 @@ export default defineConfig({
             enabled: true,
             // PW_CHROMIUM_PATH points at a pre-installed Chromium in sandboxes that cannot download one.
             provider: playwright({
-              launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH || undefined },
+              launchOptions: {
+                executablePath: process.env.PW_CHROMIUM_PATH || undefined,
+                args: process.env.PW_NO_SANDBOX
+                  ? ["--no-sandbox", "--disable-dev-shm-usage"]
+                  : undefined,
+              },
             }),
             instances: [{ browser: "chromium", headless: true }],
           },

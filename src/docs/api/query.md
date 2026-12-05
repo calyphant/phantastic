@@ -474,7 +474,7 @@ Status: `200`
 
 ```json
 {
-  "plan": [{"Plan": {"Node Type": "Seq Scan", "Relation Name": "orders", "..."}}],
+  "plan": [{"Plan": {"Node Type": "Seq Scan", "Relation Name": "orders", "Total Cost": 35.5}}],
   "text_plan": "Seq Scan on orders  (cost=0.00..35.50 rows=10 width=540)\n  Filter: (status = 'pending')",
   "analyzed": true
 }
@@ -550,7 +550,7 @@ Status: `200`
 ```json
 {
   "model": "gemini-2.0-flash",
-  "payload": {"contents": [{"role": "user", "parts": [{"text": "..."}]}], "...": "..."},
+  "payload": {"contents": [{"role": "user", "parts": [{"text": "SELECT ..."}]}]},
   "explanation": "This query finds all users who have placed more than 5 orders..."
 }
 ```
@@ -584,6 +584,7 @@ Status: `200`
 | `404 Not Found` | Connection not found. |
 | `422 Unprocessable Entity` | Request body validation failed. |
 | `503 Service Unavailable` | AI provider unreachable or returned an error. |
+| `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
 ---
 
@@ -971,6 +972,11 @@ Status: `204 No Content` — empty body.
 ---
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of these routes carry a code from one closed set (`QueryErrorCode`), such as `SAVED_QUERY_NOT_FOUND`, `QUERY_EXECUTION_FAILED`, `AI_QUOTA_EXHAUSTED` or `AI_DISABLED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Connection lookups keep their `ConnectionErrorCode` values.
 
 ### 2026-12-01 BREAKING
 

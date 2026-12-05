@@ -161,6 +161,7 @@ recovery_required   -> aborted
 
 ```json
 {
+  "code": "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
   "message": "This backup would exceed your external storage limit.",
   "estimated_size_bytes": 5000000000,
   "max_object_size_bytes": 5497558138880,
@@ -173,14 +174,15 @@ recovery_required   -> aborted
 }
 ```
 
-Only the fields relevant to the refusal are populated:
+`code` names the gate and is closed: `BACKUP_EXCEEDS_OBJECT_SIZE` (single-object ceiling), `BACKUP_EXCEEDS_PART_CEILING` (part-count ceiling) or `EXTERNAL_STORAGE_LIMIT_EXCEEDED` (the self-imposed cap). Only the fields relevant to the refusal are populated:
 
 - **Physical gate** (fires for every non-schema-only backup): `estimated_size_bytes` and `max_object_size_bytes` are set. `max_object_size_bytes` is the pinned storage target's measured ceiling (from `capabilities.max_object_size_bytes`, filled by the §8 probe), not a static per-provider constant. Show the user the ceiling and suggest switching to `format: "calyph"` — it splits data across many independent part objects so the single-object ceiling doesn't apply.
+- **Part ceiling** (`format: "calyph"` only): `estimated_size_bytes`, `estimated_parts` and `max_parts` are set. Split the backup (schema-only plus per-table exports) or contact support.
 - **Policy gate** (fires only when `storage_id` is external and the workspace set `storage_limit_bytes`): `current_usage_bytes`, `limit_bytes`, and `suggested_deletions` are set, plus a `recovery_window_after` naming the oldest–newest span that would remain if the user accepted the suggestions. `suggested_deletions` is oldest-first, cumulative, sized to cover the deficit. The user must either accept the suggestions via explicit `DELETE /{connection_id}/{backup_id}` calls, or raise their limit via `PATCH /backups/storage/limit`. **The backend never auto-deletes and never blocks the user from lowering their limit below current usage; being over the limit is a legal, non-destructive state.**
 
 ### Restore Session Error Codes
 
-The `RestoreSession` routes (`restore-proposal` through `restore-sessions/{id}/*`, excluding `snapshot`, `snapshot-ack`, and `import`) return a structured `detail` object — `{"code": ..., "message": ...}` — instead of a plain string. Branch on `detail.code`, not on HTTP status alone: several codes share a status, and `ENTITLEMENT_EXCEEDED` alone covers five distinct ceilings.
+The `RestoreSession` routes (`restore-proposal` through `restore-sessions/{id}/*`, excluding `snapshot`, `snapshot-ack`, and `import`) return a structured `detail` object, `{"code": ..., "message": ...}`. Branch on `detail.code`, not on HTTP status alone: several codes share a status, and `ENTITLEMENT_EXCEEDED` alone covers five distinct ceilings.
 
 | Code | HTTP | When |
 | --- | --- | --- |
@@ -442,6 +444,7 @@ Status: `202 Accepted`
 | `409` | Backup already in progress for this connection, or the two-gate preflight refused the backup (see **Backup Admission Payload**) |
 | `422` | Pydantic validation failure on request body |
 | `429` | Workspace concurrency cap exceeded |
+| `404` | Connection not found. |
 
 ---
 
@@ -475,7 +478,7 @@ Status: `200`
 {
   "schema_delta": {
     "version": 1,
-    "fingerprint_sha256": "9f2c1a5e...64 hex chars",
+    "fingerprint_sha256": "9f2c1a5e0b7d4c3a8e6f1d2b5a4c7e9f0b3d6a8c1e4f7a2b5d8c0e3f6a9b1c4d",
     "summary": {
       "added_tables": ["audit_log"],
       "dropped_tables": [],
@@ -545,11 +548,17 @@ Status: `200`
 
 ```json
 {
-  "detail": "Live schema inspection is unavailable; retry the restore proposal."
+  "error": "Live schema inspection is unavailable; retry the restore proposal.",
+  "code": "LIVE_SCHEMA_UNAVAILABLE",
+  "detail": {
+    "code": "LIVE_SCHEMA_UNAVAILABLE",
+    "message": "Live schema inspection is unavailable; retry the restore proposal."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-This route's failures are plain strings in `detail`, not the `{code, message}` object used by the routes below.
+This route's failures use the same `{code, message}` object as the routes below.
 
 ### Error Codes
 
@@ -582,7 +591,7 @@ Body: `application/json`
 ```json
 {
   "strategy": "diff_and_reconcile",
-  "proposal_fingerprint": "9f2c1a5e...64 hex chars",
+  "proposal_fingerprint": "9f2c1a5e0b7d4c3a8e6f1d2b5a4c7e9f0b3d6a8c1e4f7a2b5d8c0e3f6a9b1c4d",
   "idempotency_key": "restore-attempt-2026-09-12T10:00:00Z-e4b1"
 }
 ```
@@ -755,7 +764,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `conflict_strategy` | string | Yes | `"skip"`, `"overwrite"`, or `"review"` | Same semantics as the legacy `/restore` endpoint's `strategy`. Required for every strategy, including `rewind_then_restore`. |
+| `conflict_strategy` | string | No | `"skip"`, `"overwrite"`, or `"review"` | Same semantics as the legacy `/restore` endpoint's `strategy`. Needed for every strategy, including `rewind_then_restore`: leaving it out answers `422 CONFLICT_STRATEGY_REQUIRED`. |
 | `per_row_overrides` | object | No | `{table: {pk_value: "skip"\|"overwrite"}}` | Only meaningful with `conflict_strategy: "review"` |
 | `selected_tables` | string[] | `handpick` only | Max 100 entries | Required and non-empty for `handpick`; rejected on any other strategy |
 | `reconciliation` | object | Conditional | See below | Required whenever the proposal has an operation with a non-empty `requires_input`. Ignored for `rewind_then_restore`. |
@@ -905,7 +914,13 @@ Same `RestoreSessionResponse` shape as session creation, now `state: "snapshot_s
 
 ```json
 {
-  "detail": "Only preflighted sessions can stage a snapshot."
+  "error": "Only preflighted sessions can stage a snapshot.",
+  "code": "RESTORE_SESSION_STATE_INVALID",
+  "detail": {
+    "code": "RESTORE_SESSION_STATE_INVALID",
+    "message": "Only preflighted sessions can stage a snapshot."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -939,7 +954,7 @@ Body: `application/json`
 
 ```json
 {
-  "sha256": "a1b2c3d4...64 hex chars",
+  "sha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "size_bytes": 52428800,
   "downloaded_at": "2026-09-12T10:10:00Z"
 }
@@ -977,7 +992,13 @@ Same `RestoreSessionResponse` shape as `snapshot`, with `state: "snapshot_downlo
 
 ```json
 {
-  "detail": "Snapshot acknowledgement does not match staged object."
+  "error": "Snapshot acknowledgement does not match staged object.",
+  "code": "SNAPSHOT_ACK_MISMATCH",
+  "detail": {
+    "code": "SNAPSHOT_ACK_MISMATCH",
+    "message": "Snapshot acknowledgement does not match staged object."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1015,7 +1036,7 @@ Status: `200`
 {
   "schema_delta": {
     "version": 1,
-    "fingerprint_sha256": "...",
+    "fingerprint_sha256": "9f2c1a5e0b7d4c3a8e6f1d2b5a4c7e9f0b3d6a8c1e4f7a2b5d8c0e3f6a9b1c4d",
     "summary": { "added_tables": [], "dropped_tables": [], "changed_tables": ["users"], "unchanged_tables": ["orders"], "table_fingerprints": {} },
     "operations": [
       {
@@ -1156,7 +1177,7 @@ Status: `201 Created`
 ### Frontend behavior
 
 - After a successful import, refresh the backup list for the connection — the new record appears with `status: "completed"` immediately, with no polling needed (unlike `POST /{connection_id}`).
-- On `422`, the message is the raw parse/validation error — display it directly; there is no structured code to branch on.
+- On `422`, the code is `BACKUP_IMPORT_INVALID` and the message is the raw parse/validation error, so display it directly.
 
 ### Status Codes
 
@@ -1173,7 +1194,13 @@ Status: `201 Created`
 
 ```json
 {
-  "detail": "Backup integrity signature is invalid."
+  "error": "Backup integrity signature is invalid.",
+  "code": "BACKUP_IMPORT_INVALID",
+  "detail": {
+    "code": "BACKUP_IMPORT_INVALID",
+    "message": "Backup integrity signature is invalid."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1546,6 +1573,7 @@ A `format: "sql"` backup completes with a third result, and `result.kind` tells 
 | `409` | Another backup or restore is in progress, restore lock contention, or (for `format: "calyph"` only) live schema differs from sealed backup — `detail.code: "SCHEMA_RECONCILIATION_REQUIRED"` with `detail.proposal` (`domains/backups/engine.py:restore_backup_endpoint:3737-3745`) |
 | `422` | Pydantic validation failure on request body, or sealed `.calyph` schema block unparsable |
 | `503` | Live schema introspection unavailable/timed out |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ---
 
@@ -1693,11 +1721,16 @@ Status: `200`
   "migration_count": 4,
   "changes": [
     {
-      "kind": "add_column",
-      "table": "users",
-      "column": "phone",
-      "data_type": "varchar(20)",
-      "is_destructive": false
+      "kind": "column_added",
+      "object_type": "column",
+      "object_name": "phone",
+      "table_name": "users",
+      "detail": "varchar(20)",
+      "is_destructive": false,
+      "sql": null,
+      "migration_version": "abc123",
+      "migration_order_index": 4,
+      "migration_label": "add phone to users"
     }
   ],
   "up_sql": "ALTER TABLE users ADD COLUMN phone varchar(20);",
@@ -1839,6 +1872,7 @@ Status: `201 Created`
 | `201` | Schedule created or updated |
 | `400` | Invalid cron expression or interval below tier minimum |
 | `403` | Plan does not support scheduling, or insufficient role |
+| `404` | Connection not found. |
 
 ---
 
@@ -2103,7 +2137,7 @@ Status: `200`. Bare `current_storage` object (not enveloped) — same shape as `
 
 ```json
 {
-  "provider": "aws_s3",
+  "provider": "aws",
   "region": "us-east-1",
   "bucket": "my-backup-bucket",
   "endpoint": null,
@@ -2111,7 +2145,14 @@ Status: `200`. Bare `current_storage` object (not enveloped) — same shape as `
   "verify_ssl": true,
   "access_key_configured": true,
   "capabilities": {
-    "supports_multipart": true
+    "checksum_mode": "when_supported",
+    "multipart_supported": true,
+    "non_uniform_middle_parts_supported": true,
+    "multipart_min_part_bytes": 5242880,
+    "max_parts": 10000,
+    "max_object_size_bytes": 5497558138880,
+    "presigned_downloads_supported": true,
+    "download_must_proxy_through_backend": false
   },
   "validated_at": "2026-06-27T12:00:00Z"
 }
@@ -2187,7 +2228,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `storage_limit_bytes` | int \| null | Yes | >= 0 | Null clears the cap. |
+| `storage_limit_bytes` | int \| null | No | >= 0 | Null, or omitting the field, clears the cap. |
 
 ### Response
 
@@ -2266,7 +2307,7 @@ Status: `200`
 | --- | --- | --- |
 | `calyphant.total_bytes` | int | Managed pool only. Compared against the tier storage cap. |
 | `external.total_bytes` | int | BYO-S3 pool only. Compared only against the workspace's self-imposed `storage_limit_bytes`, never against a tier limit. |
-| `oldest` / `newest` | ISO 8601 UTC \| null | Age span per pool. `oldest` is what would move if the user accepts a deletion suggestion, so this is what powers "recovery window" copy in the UI. |
+| `calyphant.oldest` / `calyphant.newest`, `external.oldest` / `external.newest` | ISO 8601 UTC \| null | Age span per pool. `oldest` is what would move if the user accepts a deletion suggestion, so this is what powers "recovery window" copy in the UI. |
 | `storage_limit_bytes` | int \| null | Echoes the workspace policy. Null means unlimited. |
 | `over_limit` | bool | Derived from `external.total_bytes > storage_limit_bytes`. |
 
@@ -2503,36 +2544,46 @@ Body: `application/json`
 
 Status: `200`
 
-Returns a `SchemaChangeResult` with the generated DDL statements and migration plan.
+Returns the plan: the tables it recreates, the ones it skips, and the generated DDL. After a confirmed run, `result` holds the `SchemaChangeResult` of the governed migration it registered; on a dry run it is `null`.
 
 ```json
 {
-  "status": "applied",
-  "code": null,
-  "message": null,
-  "migration_id": "9b1d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
-  "migration_version": "20261114170000_recreate_tables",
-  "migration_label": "Recreate dropped tables from backup",
-  "parent_id": null,
-  "series_id": null,
+  "dry_run": false,
+  "recreated": ["users"],
+  "skipped": [],
   "sql": [
     "CREATE TABLE public.users (id serial PRIMARY KEY, email text NOT NULL)"
   ],
-  "affected_objects": [
-    {"type": "table", "schema_name": "public", "name": "users", "operation": "create"}
-  ],
   "risk_level": "normal",
   "risk_reasons": [],
-  "conflicts": [],
-  "warnings": [],
-  "next_actions": [],
-  "requires_confirmation": false,
-  "extensions_required": [],
-  "applied": true,
-  "schema_epoch": 45,
-  "object_schema_epochs": [],
-  "current_schema_epoch": 45,
-  "client_schema_epoch": null
+  "result": {
+    "status": "applied",
+    "code": null,
+    "message": null,
+    "migration_id": "9b1d1c4e-7d77-4f0f-9c08-1c2a4b6d8e90",
+    "migration_version": "20261114170000_recreate_tables",
+    "migration_label": "Recreate dropped tables from backup",
+    "parent_id": null,
+    "series_id": null,
+    "sql": [
+      "CREATE TABLE public.users (id serial PRIMARY KEY, email text NOT NULL)"
+    ],
+    "affected_objects": [
+      {"type": "table", "schema_name": "public", "name": "users", "operation": "create"}
+    ],
+    "risk_level": "normal",
+    "risk_reasons": [],
+    "conflicts": [],
+    "warnings": [],
+    "next_actions": [],
+    "requires_confirmation": false,
+    "extensions_required": [],
+    "applied": true,
+    "schema_epoch": 45,
+    "object_schema_epochs": [],
+    "current_schema_epoch": 45,
+    "client_schema_epoch": null
+  }
 }
 ```
 
@@ -2560,6 +2611,11 @@ Returns a `SchemaChangeResult` with the generated DDL statements and migration p
 | `422` | One or more tables cannot be recreated or request body validation failed. |
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- Every error from the backup routes carries a code from one closed set (`BackupErrorCode`), such as `BACKUP_NOT_FOUND`, `RESTORE_SESSION_NOT_FOUND` or `STORAGE_LIMIT_REACHED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Connection lookups keep their `ConnectionErrorCode` values.
 
 ### 2026-11-30 NON-BREAKING
 

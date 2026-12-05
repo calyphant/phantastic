@@ -297,6 +297,9 @@ data: {"type": "done"}
 | `200` | Stream opened (errors delivered as SSE events) |
 | `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
+| `400` | Schema cache is not ready. Please sync the database connection first. |
+| `413` | AI context payload exceeds allowed size. |
+| `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
 The following error conditions are delivered as SSE `error` events (with a `status` field) rather than HTTP status codes, since the stream is already open:
 
@@ -619,6 +622,7 @@ data: {"type": "done"}
 | --- | --- |
 | `200` | Stream opened (errors delivered as SSE events) |
 | `403` | Connection not in workspace |
+| `413` | AI context payload exceeds allowed size. |
 
 The following error conditions are delivered as SSE `error` events (with a `status` field) rather than HTTP status codes, since the stream is already open:
 
@@ -733,8 +737,7 @@ Status: `200`
       "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
       "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
       "scope": {
-        "tables": ["users", "orders"],
-        "connection_name": "production-pg"
+        "schema_snapshot": {"tables": ["users", "orders"]}
       },
       "turns": [
         {
@@ -812,8 +815,7 @@ Status: `200`
       "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
       "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
       "scope": {
-        "tables": ["users", "orders"],
-        "connection_name": "production-pg"
+        "schema_snapshot": {"tables": ["users", "orders"]}
       },
       "turns": [
         {
@@ -882,8 +884,7 @@ Status: `200`
   "connection_id": "3b3e2d5f-8e88-4a1a-ad19-2d3b5c7e9f01",
   "user_id": "4c4f3e6a-9f99-4b2b-be2a-3e4c6d8f0a12",
   "scope": {
-    "tables": ["users", "orders"],
-    "connection_name": "production-pg"
+    "schema_snapshot": {"tables": ["users", "orders"]}
   },
   "turns": [
     {
@@ -1022,6 +1023,12 @@ data: {"type":"error","error":"…","status":429}
 | `502` | Upstream Gemini error |
 | `503` | Chat disabled or quota service unavailable |
 
+HTTP statuses, answered before the stream opens:
+
+| Code | When |
+| --- | --- |
+| `404` | The session does not exist or is not yours. |
+
 Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: an `EventSource` to a dead session fails at open. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
 
 ---
@@ -1155,7 +1162,7 @@ Status: `200`
   "advisory_conflict_explanation": null,
   "advisory_only": true,
   "parser_fallback_objects": [
-    {"type": "index", "name": "idx_orders_user", "table": "orders"}
+    {"type": "index", "schema_name": "public", "table_name": "orders", "name": "idx_orders_user", "operation": "create"}
   ],
   "parent_id": "uuid-or-null",
   "series_id": "uuid"
@@ -1201,6 +1208,11 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of the AI routes carry a code from one closed set (`AIErrorCode`), such as `AI_DISABLED`, `AI_QUOTA_EXHAUSTED`, `AI_QUOTA_UNAVAILABLE`, `SCHEMA_CACHE_NOT_READY`, `CHAT_SESSION_NOT_FOUND` or `CHAT_DISABLED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Connection lookups keep their `ConnectionErrorCode` values.
 
 ### 2026-12-01 NON-BREAKING
 

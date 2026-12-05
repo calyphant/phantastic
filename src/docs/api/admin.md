@@ -643,6 +643,7 @@ Status: `200`
 | `404` | User does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `400` | `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ### Error Codes
 
@@ -1426,6 +1427,7 @@ Status: `200`
 | `404` | Workspace does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `400` | `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ---
 
@@ -1462,7 +1464,11 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| All credit fields | integer | Values are in credits (not cents). |
+| `monthly_remaining` | integer | Credits left from the monthly allowance. Values are in credits (not cents). |
+| `paid_refill_remaining` | integer | Credits left from paid refills. |
+| `rollover_remaining` | integer | Credits carried over from the previous period. |
+| `admin_grant_remaining` | integer | Credits left from admin grants. |
+| `total_remaining` | integer | Sum of the four balances above. |
 | `total_remaining` | integer | Sum of all four buckets. Use this for a single balance display. |
 
 ### Status Codes
@@ -1473,6 +1479,7 @@ Status: `200`
 | `404` | Workspace does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `400` | `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ---
 
@@ -1645,7 +1652,7 @@ Status: `200`
   "id": "uuid",
   "workspace_id": "uuid",
   "status": "active",
-  "plan_code": "team_monthly",
+  "plan_code": "team",
   "current_period_start": "2025-06-01T00:00:00Z",
   "current_period_end": "2025-07-01T00:00:00Z",
   "cancel_at_period_end": false
@@ -1869,6 +1876,7 @@ Status: `200`
 | `404` | Connection does not exist. |
 | `401` | Missing or invalid token. |
 | `403` | Caller is not a superadmin. |
+| `400` | `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ---
 
@@ -3173,6 +3181,11 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- Every error from the admin routes carries a code from one closed set (`AdminErrorCode`), such as `USER_NOT_FOUND`, `WORKSPACE_NOT_FOUND` or `ADMIN_REQUEST_INVALID`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`.
 
 ### 2026-11-23 NON-BREAKING
 
