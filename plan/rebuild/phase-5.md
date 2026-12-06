@@ -57,7 +57,7 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 84.
+- **Done:** 4 to 10, 12 to 14, 18 to 98.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -101,7 +101,7 @@ Built so far (on the Phase 5 branch):
 
     The policy writes, create table and the diff jobs (a job reads as processing once, then completed) are in the mock too.
 
-  - 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix; a visual policy built, edited and dropped; a new table with a foreign key, and one with RLS held for review; Compare against a connection and pasted SQL, saved as a migration).
+  - The editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix; a visual policy built, edited and dropped; a new table with a foreign key, and one with RLS held for review; Compare against a connection and pasted SQL, saved as a migration).
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
@@ -114,9 +114,10 @@ Built so far (on the Phase 5 branch):
   - The editors share `SchemaEditing` (`src/lib/features/schema/editing.svelte.ts`), which builds each flow with the access, the policy, the epoch and the refresh after a change.
   - Which index methods and column types need an extension is read from the extensions catalogue (`installed.svelte.ts`). While it loads or fails, nothing is marked missing.
   - Rename and drop of a table show a toast instead of a cookie notice, since they navigate in the browser.
+  - Task 85's `e2e/schema.e2e.ts` is two files, `schema-list.e2e.ts` and `schema-table.e2e.ts`, one per page; `schema-compare.e2e.ts` holds Compare (task 87).
+  - Task 86's "disable RLS typed" is tested as held for review: turning RLS off is a security decrease at `security_sensitive`, which D36 always sends for review, and only `apply_mode: "now"` holds a change for its typed confirmation (schema-editor.md, "Apply modes"). The confirmation comes when the reviewed migration is applied, in Phase 6.
 - **Next:**
-  - 85 to 88: the e2e coverage left.
-  - 89 to 109: the plan corrections, verifications and final runs.
+  - 99 to 109: the validation runs.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 
@@ -383,13 +384,15 @@ Every question this phase raised is answered: 46 to 52 by the contract sync c34a
 
 ### Stale doc shapes (task 91)
 
-bd61585 corrected every shape this table listed after c34a0da (questions 70 to 73). What remains between `src/docs/api` and `openapi.json`, where the console follows the schema for shapes and the doc for statuses the schema does not declare:
+bd61585 corrected every shape this table listed after c34a0da (questions 70 to 73). Checked again against `openapi.json` for task 91: the schema now declares `413` on `POST /diff-against-calyph` and `404` on `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes, so the first two rows below are closed (backend questions 74 and 75, answered by 10f6b0c). What remains between `src/docs/api` and `openapi.json`, where the console follows the schema for shapes and the doc for behaviour the schema cannot say:
 
-| Doc                                                                                           | Says                                                | Schema says                                                                                              |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| schema-intelligence.md, `POST /diff-against-calyph`                                           | `413` past 64 MiB, `{"detail": ...}` with no `code` | no `413` declared (`202`, `400`, `401`, `403`, `422`, `429`); the console handles it from the doc (D28)  |
-| schema-editor.md, `GET /roles`, `GET /types`, `GET /trigger-functions` and the trigger writes | `404` when the connection is not found              | no `404` declared, as for most schema routes (9 of 73 declare one); the error adapter reads it by status |
-| schema-editor.md, `POST /sequences`                                                           | the example sends `start_value` as a number         | allowed (integer or digit string); noted because the console always sends digit strings (D25)            |
+| Doc                                                                                           | Says                                                                         | Schema says                                                                                                          | State                                                                |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| schema-intelligence.md, `POST /diff-against-calyph`                                           | `413` past 64 MiB, `{"detail": ...}` with no `code`                          | `413` declared                                                                                                       | Closed; the console reads it by status (D28)                         |
+| schema-editor.md, `GET /roles`, `GET /types`, `GET /trigger-functions` and the trigger writes | `404` when the connection is not found                                       | `404` declared                                                                                                       | Closed                                                               |
+| schema-editor.md, `POST /sequences`                                                           | the example sends `start_value` as a number                                  | integer or a digit string matching `^-?[0-9]{1,19}$`                                                                 | Open, a note: the console always sends digit strings (D25)           |
+| schema-intelligence.md, "Error Codes" intro                                                   | "branch on HTTP status; the `detail` string provides context for 400 errors" | every refusal carries a `code` (`SchemaRefusalResponse`, `ConnectionErrorResponse`); the doc's own changelog says so | Open: stale prose in seven sections, reported as backend question 78 |
+| schema-intelligence.md, `GET /schema/{id}/export`                                             | "Use `response.blob()`" to download                                          | `text/plain` body                                                                                                    | Not stale: the console streams it through `export.sql` instead (D24) |
 
 ### Deferred closures
 

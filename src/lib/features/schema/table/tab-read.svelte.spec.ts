@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
+import { toast } from "svelte-sonner";
 import { render } from "vitest-browser-svelte";
 import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { constraintsOf, exportOf, referencingOf } from "#lib/testing/api/fixtures/schema.ts";
@@ -87,6 +88,18 @@ describe("the table page's read tabs", () => {
     await expect.element(page.getByTestId("definition")).toHaveTextContent("CREATE TABLE");
     // Each choice is kept in the address, Columns as the bare path.
     expect(nav.url.searchParams.get("tab")).toBe("definition");
+  });
+
+  it("says so when the browser refuses to copy the definition, and marks nothing copied", async () => {
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    const said = vi.spyOn(toast, "error");
+    await show("users");
+    await choose("Definition");
+    await page.getByTestId("definition-copy").click();
+    await expect.poll(() => said.mock.calls.length).toBe(1);
+    expect(said).toHaveBeenCalledWith("Could not copy: the browser refused the clipboard.");
+    expect(page.getByText("Copied", { exact: true }).elements()).toHaveLength(0);
+    vi.restoreAllMocks();
   });
 
   it("starts the constraints, incoming keys and DDL reads only when their tab opens", async () => {

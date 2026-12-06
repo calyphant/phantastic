@@ -11,6 +11,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { isIdentifier } from "#lib/domain/tables/identifier.ts";
   import { m } from "#paraglide/messages.js";
+  import { toast } from "svelte-sonner";
   import { schemaKeys } from "../keys.ts";
   import ProjectedColumns from "./ProjectedColumns.svelte";
 
@@ -43,10 +44,20 @@
   }));
 
   let copied = $state(false);
+  let resetCopied: ReturnType<typeof setTimeout> | undefined;
+  // The "Copied" mark outlives no tab: its timer goes with the component (C16).
+  $effect(() => () => clearTimeout(resetCopied));
   async function copy(sql: string) {
-    await navigator.clipboard.writeText(sql);
+    try {
+      await navigator.clipboard.writeText(sql);
+    } catch {
+      // The browser refused (no permission, not focused); the SQL is still on screen to select.
+      toast.error(m.table_copy_failed());
+      return;
+    }
     copied = true;
-    setTimeout(() => (copied = false), 2000);
+    clearTimeout(resetCopied);
+    resetCopied = setTimeout(() => (copied = false), 2000);
   }
 
   function download(sql: string) {
