@@ -38,6 +38,11 @@ describe("SchemaDiagram", () => {
     await expect
       .element(page.getByTestId("diagram-node-sales.customers"))
       .toHaveTextContent("sales.customers");
+    // The self reference is drawn as a loop over the node, not as two loose stubs.
+    const loop = document.querySelector(
+      '[data-id="public.employees:employees_manager_fk"] path.svelte-flow__edge-path'
+    );
+    expect(loop?.getAttribute("d")?.split(" L ")).toHaveLength(6);
     await expect
       .element(page.getByTestId("diagram-unreadable"))
       .toHaveTextContent("audit_log.audit_stamp: Unknown");

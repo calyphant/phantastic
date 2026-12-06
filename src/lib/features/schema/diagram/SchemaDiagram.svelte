@@ -28,6 +28,7 @@
     type RelationData,
   } from "./layout.ts";
   import RelationNode from "./RelationNode.svelte";
+  import SelfEdge from "./SelfEdge.svelte";
 
   // The list's Diagram view (Phase 5 task 25, D6), loaded with a dynamic import so that neither
   // `@xyflow/svelte` nor the ELK worker is in the list's bundle. It reads the whole schema
@@ -83,6 +84,7 @@
     snapshot.data && !tooMany ? buildGraph(snapshot.data, schema, order, filter) : null
   );
   const nodeTypes = { relation: RelationNode };
+  const edgeTypes = { self: SelfEdge };
 
   $effect(() => {
     const next = graph;
@@ -112,11 +114,13 @@
             href: node.kind !== "stub" && hrefOf ? hrefOf(node.name) : null,
           },
         }));
+        const heights = new Map(next.nodes.map((n) => [n.id, n.height]));
         edges = next.edges.map((edge) => ({
           id: edge.id,
           source: edge.source,
           target: edge.target,
-          type: "smoothstep",
+          type: edge.source === edge.target ? "self" : "smoothstep",
+          data: { height: heights.get(edge.source) ?? 0 },
           markerEnd: { type: MarkerType.ArrowClosed },
           ariaLabel: edge.label,
         }));
@@ -183,6 +187,7 @@
               bind:nodes
               bind:edges
               {nodeTypes}
+              {edgeTypes}
               fitView
               nodesDraggable={false}
               nodesConnectable={false}
