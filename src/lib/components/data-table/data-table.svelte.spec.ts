@@ -13,6 +13,27 @@ const focused = () => document.activeElement as HTMLElement | null;
 const header = (name: string) => page.getByRole("columnheader", { name });
 
 describe("DataTable", () => {
+  it("keeps the header with no rows, and says so beneath it, outside the grid", async () => {
+    const onSort = vi.fn();
+    const screen = await render(Fixture, { rows: [], onSort, emptyText: "Nothing here yet" });
+    const grid = page.getByRole("grid", { name: "Tables" });
+    await expect.element(grid.getByRole("columnheader", { name: /Name/ })).toBeVisible();
+    await expect.element(page.getByTestId("grid-empty-body")).toHaveTextContent("Nothing here yet");
+    expect(grid.getByText("Nothing here yet").elements()).toHaveLength(0);
+    expect(page.getByTestId("grid-ghosts").elements()).toHaveLength(0);
+    // The header still works: sorting an empty result is still asked of the server.
+    await userEvent.click(header("Name"));
+    await expect.element(header("Name")).toHaveAttribute("aria-sort", "ascending");
+    expect(onSort).toHaveBeenCalledTimes(1);
+    await expectNoAxeViolations(screen.container);
+  });
+
+  it("draws empty lines, not a message, when no message is given", async () => {
+    await render(Fixture, { rows: [] });
+    await expect.element(page.getByRole("grid", { name: "Tables" })).toBeVisible();
+    expect(page.getByTestId("grid-empty-body").elements()).toHaveLength(0);
+  });
+
   it("draws only the rows in view and reports the full count", async () => {
     const screen = await render(Fixture, { rows: make(1000), totalCount: 5000 });
     const grid = page.getByRole("grid", { name: "Tables" });

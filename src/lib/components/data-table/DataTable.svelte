@@ -61,6 +61,7 @@
     fill = false,
     contextMenu,
     headerMenu,
+    empty,
   }: {
     /** The rows loaded so far, in the server's order. */
     rows: readonly T[];
@@ -125,6 +126,11 @@
     contextMenu?: Snippet<[MenuTarget<T>]>;
     /** A control at the end of each column's header, such as a column menu. */
     headerMenu?: Snippet<[Column<T>]>;
+    /**
+     * What to say when there are no rows. The header stays, with its sort, filter and column
+     * menus, and this shows beneath it in the body's place.
+     */
+    empty?: Snippet;
   } = $props();
 
   const windowed = $derived(rowAt !== undefined);
@@ -134,6 +140,8 @@
   );
   /** Rows the grid draws: every loaded row, or in window mode the whole result. */
   const count = $derived(windowed ? total : list.length);
+  /** No rows and something to say about it: the scroll area shrinks to the header. */
+  const showEmpty = $derived(empty !== undefined && count === 0);
   /** The row at an index, or `undefined` for a window row not loaded yet. */
   const rowOf = (index: number): T | undefined => (rowAt ? rowAt(index) : list[index]);
   /** Every key that is loaded: the list, or the drawn rows of the window. */
@@ -633,9 +641,9 @@
         bind:this={scroller}
         style:position="relative"
         style:overflow="auto"
-        style:height={fill ? undefined : height}
-        style:flex={fill ? "1 1 0%" : undefined}
-        style:min-height={fill ? "8rem" : undefined}
+        style:height={fill || showEmpty ? undefined : height}
+        style:flex={showEmpty ? "none" : fill ? "1 1 0%" : undefined}
+        style:min-height={fill && !showEmpty ? "8rem" : undefined}
       >
         <div
           role="grid"
@@ -889,7 +897,7 @@
               </div>
             {/each}
           </div>
-          {#if ghosts > 0}
+          {#if ghosts > 0 && !showEmpty}
             <!-- Empty lines to the bottom edge, drawn only, never read or focused. -->
             <div aria-hidden="true" data-testid="grid-ghosts">
               {#each { length: ghosts }, ghost (ghost)}
@@ -952,6 +960,19 @@
       </ContextMenu.Root>
     {:else}
       {@render scrollArea({})}
+    {/if}
+
+    {#if empty && showEmpty}
+      <!-- Outside the grid, so it reads as text and not as a row; it keeps the body's height so
+           the page does not jump when the last row goes or the first arrives. -->
+      <div
+        class="grid place-items-center border-t p-6"
+        style:flex={fill ? "1 1 0%" : undefined}
+        style:min-height={fill ? "8rem" : `calc(${height} - ${headerHeight}px)`}
+        data-testid="grid-empty-body"
+      >
+        {@render empty()}
+      </div>
     {/if}
 
     {#if statusBar}

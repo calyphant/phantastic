@@ -406,18 +406,28 @@
       <Skeleton class="h-8 w-full" />
       <Skeleton class="h-8 w-5/6" />
     </div>
-  {:else if rows.total === 0 && !grid.untouched}
-    <EmptyState title={m.grid_no_match_title()} description={m.grid_no_match_description()}>
-      {#snippet action()}
-        <Button variant="outline" size="sm" onclick={() => (grid.filters = [])}>
-          {m.grid_filter_clear()}
-        </Button>
-      {/snippet}
-    </EmptyState>
-  {:else if rows.total === 0}
-    <EmptyState icon={TableIcon} title={m.grid_empty_title()} />
   {:else}
+    <!-- With no rows the header stays, so the columns, their menus and the filters that emptied
+         the result are still in view; the message takes the body's place. -->
+    {#snippet noRows()}
+      {#if !grid.untouched}
+        <EmptyState
+          bordered={false}
+          title={m.grid_no_match_title()}
+          description={m.grid_no_match_description()}
+        >
+          {#snippet action()}
+            <Button variant="outline" size="sm" onclick={() => (grid.filters = [])}>
+              {m.grid_filter_clear()}
+            </Button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState bordered={false} icon={TableIcon} title={m.grid_empty_title()} />
+      {/if}
+    {/snippet}
     <DataTable
+      empty={noRows}
       rows={[]}
       totalCount={rows.total ?? 0}
       rowAt={(index) => rows.rowAt(index)}
