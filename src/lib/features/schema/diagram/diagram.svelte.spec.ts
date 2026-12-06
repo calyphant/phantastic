@@ -38,13 +38,14 @@ describe("SchemaDiagram", () => {
     await expect
       .element(page.getByTestId("diagram-node-sales.customers"))
       .toHaveTextContent("sales.customers");
-    // Every key follows ELK's route; the self reference bends back into its own node.
+    // Every key follows ELK's route; the self reference bends back into its own node. Svelte Flow
+    // draws edges only after it has measured the nodes, so the paths are waited for, not read once.
     const routeOf = (edge: string) =>
       document.querySelector(`[data-id="${edge}"] path.svelte-flow__edge-path`)?.getAttribute("d");
-    expect(routeOf("public.employees:employees_manager_fk")?.split(" L ").length).toBeGreaterThan(
-      2
-    );
-    expect(routeOf("public.orders:orders_user_fk")).toMatch(/^M [\d.]+ [\d.]+ L /);
+    await expect
+      .poll(() => routeOf("public.employees:employees_manager_fk")?.split(" L ").length ?? 0)
+      .toBeGreaterThan(2);
+    await expect.poll(() => routeOf("public.orders:orders_user_fk")).toMatch(/^M [\d.]+ [\d.]+ L /);
 
     // Focusing a table (or pointing at it) marks its keys and dims the others.
     (diagram.getByRole("link", { name: "users", exact: true }).element() as HTMLElement).focus();
