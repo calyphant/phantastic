@@ -205,6 +205,19 @@ describe("AppShell", () => {
     await expect.element(page.getByRole("complementary", { name: "Row details" })).toBeVisible();
   });
 
+  it("keeps the panel's content mounted when the window crosses the phone breakpoint", async () => {
+    await page.viewport(1440, 900);
+    await render(Shell, { sections });
+    await page.getByRole("button", { name: "Open note" }).click();
+    await page.getByRole("textbox", { name: "Note" }).fill("half typed");
+    await page.viewport(390, 844);
+    const sheet = page.getByRole("dialog", { name: "Note" });
+    await expect.element(sheet.getByRole("textbox", { name: "Note" })).toHaveValue("half typed");
+    await page.viewport(1440, 900);
+    const aside = page.getByRole("complementary", { name: "Note" });
+    await expect.element(aside.getByRole("textbox", { name: "Note" })).toHaveValue("half typed");
+  });
+
   it("is a bottom sheet on a phone", async () => {
     await page.viewport(390, 844);
     await render(Shell, { sections });
