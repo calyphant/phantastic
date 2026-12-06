@@ -1,6 +1,8 @@
 <script lang="ts">
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import { createQuery } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import {
     browserClient,
     diffAgainstBackup,
@@ -58,7 +60,20 @@
   const run = new DiffRun((jobId, signal) => getDiffJob(browserClient(scope), jobId, signal));
   $effect(() => () => run.destroy());
 
-  let source = $state<DiffSource>("connection");
+  // The open source tab lives in `?source=`, so a link or a reload opens the same one.
+  const SOURCES: readonly DiffSource[] = ["connection", "sql", "backup"];
+  const source = $derived<DiffSource>(
+    SOURCES.find((s) => s === page.url.searchParams.get("source")) ?? "connection"
+  );
+
+  function chooseSource(next: string) {
+    if (next === source) return;
+    const url = new URL(page.url.href);
+    if (next === "connection") url.searchParams.delete("source");
+    else url.searchParams.set("source", next);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page, query only
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+  }
   // The schema compared, editable since the target may name it differently; starts as this one.
   // svelte-ignore state_referenced_locally
   let schemaName = $state(schema);
@@ -168,7 +183,7 @@
   <form class="grid gap-4" onsubmit={compare} aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`} class="sr-only">{m.compare_title()}</h2>
     <p class="text-sm text-text-secondary">{m.compare_lead()}</p>
-    <Tabs.Root bind:value={source}>
+    <Tabs.Root value={source} onValueChange={chooseSource}>
       <Tabs.List aria-label={m.compare_sources_label()}>
         <Tabs.Trigger value="connection" data-testid="compare-tab-connection"
           >{m.compare_source_connection()}</Tabs.Trigger

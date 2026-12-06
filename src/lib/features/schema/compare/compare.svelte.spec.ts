@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { DiffJobResponse, DiffResult } from "#lib/api/index.ts";
@@ -7,7 +7,18 @@ import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { handle, op, problem, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
+import { nav } from "#lib/testing/nav.svelte.ts";
 import Fixture from "./compare.fixture.svelte";
+
+vi.mock("$app/state", async () => ({
+  page: (await import("#lib/testing/nav.svelte.ts")).nav.page,
+}));
+vi.mock("$app/navigation", async () => ({
+  goto: (await import("#lib/testing/nav.svelte.ts")).nav.goto,
+}));
+
+const HERE = "/w/w1/c/c1/schema/public/compare";
+beforeEach(() => nav.reset(HERE));
 
 // Phase 5 task 79 (D28, D29): each source end to end through msw, the shared `429` pause, a
 // `TIMEOUT` retried, a `413` read as a file too large, a lost job compared again, and saving.
@@ -80,6 +91,25 @@ async function chooseTarget() {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("Compare's source tab", () => {
+  it("opens the tab the URL names and keeps a choice in ?source=", async () => {
+    worker.use(...answers());
+    nav.reset(`${HERE}?source=backup`);
+    await render(Fixture, props);
+    await expect
+      .element(page.getByTestId("compare-tab-backup"))
+      .toHaveAttribute("aria-selected", "true");
+    await page.getByTestId("compare-tab-sql").click();
+    expect(nav.goto).toHaveBeenLastCalledWith(`${HERE}?source=sql`, {
+      replace: true,
+      reset: false,
+    });
+    await expect.element(page.getByRole("textbox", { name: "Target schema SQL" })).toBeVisible();
+    await page.getByTestId("compare-tab-connection").click();
+    expect(nav.goto).toHaveBeenLastCalledWith(HERE, { replace: true, reset: false });
+  });
+});
 
 describe("Compare", () => {
   it("compares with another connection, never itself, and saves the SQL as a migration", async () => {
