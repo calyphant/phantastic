@@ -159,9 +159,14 @@
         </Table.Header>
         <Table.Body>
           {#each rows as extension (extension.name)}
+            <!-- The row the link points at is marked for every reader, and scrolled to. -->
             <Table.Row
               data-testid={`extension-${extension.name}`}
+              aria-current={highlighted === extension.name ? "true" : undefined}
               class={highlighted === extension.name ? "bg-muted" : undefined}
+              {@attach (row) => {
+                if (highlighted === extension.name) row.scrollIntoView({ block: "center" });
+              }}
             >
               <Table.Cell>
                 <span class="grid">

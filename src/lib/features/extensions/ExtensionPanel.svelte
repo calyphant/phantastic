@@ -89,18 +89,14 @@
 >
   <div class="grid gap-3" data-testid="extension-form">
     {#if extension.description}<p class="text-sm">{extension.description}</p>{/if}
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 text-xs text-text-secondary">
+    <div class="grid text-xs text-text-secondary">
       {#if extension.installed_version}
-        <dd class="col-span-2">
-          {m.extensions_installed_version({ version: extension.installed_version })}
-        </dd>
+        <p>{m.extensions_installed_version({ version: extension.installed_version })}</p>
       {/if}
       {#if extension.default_version}
-        <dd class="col-span-2">
-          {m.extensions_default_version({ version: extension.default_version })}
-        </dd>
+        <p>{m.extensions_default_version({ version: extension.default_version })}</p>
       {/if}
-    </dl>
+    </div>
     {#if extension.docs_url}
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an external link -->
       <a

@@ -1,4 +1,4 @@
-import type { ComponentProps } from "svelte";
+import type { Component, ComponentProps } from "svelte";
 import type { ConnectionResponse } from "#lib/api/index.ts";
 import type TableStructure from "#lib/features/schema/table/TableStructure.svelte";
 import { readWriteConnection } from "./api/fixtures/connections.ts";
@@ -32,4 +32,19 @@ export function structureOf(
 export function tablePageOf(table: string, tab?: string, schema = "public"): string {
   const path = `/w/${workspaces.owner.id}/c/${readWriteConnection.id}/schema/${schema}/tables/${table}`;
   return tab ? `${path}?tab=${tab}` : path;
+}
+
+/** The props of whichever view `page.fixture.svelte` mounts. */
+export type Mounted = Record<string, unknown>;
+
+/**
+ * The props for `page.fixture.svelte`: `input` is checked against `view`'s own props here, since
+ * `render` cannot carry a generic component's type parameter. The widening afterwards is safe
+ * because the fixture only spreads `input` back into the same `view`.
+ */
+export function viewOf<P extends object>(
+  view: Component<P>,
+  input: P
+): { view: Component<Mounted>; input: Mounted } {
+  return { view: view as unknown as Component<Mounted>, input: input as Mounted };
 }

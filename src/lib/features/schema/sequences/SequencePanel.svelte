@@ -108,6 +108,15 @@
     },
   });
 
+  // A number outside the bigint range is never sent: `digits` would leave it out of the draft, so
+  // the preview waits until every field reads as one (D25).
+  const incomplete = $derived(
+    mode !== "drop" &&
+      ([start, increment, min, max, restart].some(bad) ||
+        zeroIncrement ||
+        (mode === "create" && name.trim() === ""))
+  );
+
   const title = $derived(
     mode === "create"
       ? m.schemas_new_sequence()
@@ -143,6 +152,7 @@
   target={`${editing.input.schema}.${mode === "create" ? name || "…" : (sequence?.name ?? "")}`}
   fields={["name", "start_value", "increment", "min_value", "max_value", "restart"]}
   migrationHref={editing.migrationHref}
+  {incomplete}
 >
   <div class="grid gap-3" data-testid="sequence-form">
     {#if mode === "drop"}

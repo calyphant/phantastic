@@ -88,6 +88,16 @@
     },
   });
 
+  // What the server would refuse waits here instead: a create with no name, no values or a value
+  // twice, and an add or rename with no value.
+  const incomplete = $derived(
+    mode === "create"
+      ? newName.trim() === "" || parsed.length === 0 || repeated
+      : mode === "add" || mode === "rename"
+        ? value.trim() === ""
+        : false
+  );
+
   const TITLES: Record<Mode, () => string> = {
     create: m.schemas_new_enum,
     add: () => m.schemas_add_value({ name }),
@@ -118,6 +128,7 @@
   target={`${editing.input.schema}.${mode === "create" ? newName || "…" : name}`}
   fields={["name", "values", "value", "new_value"]}
   migrationHref={editing.migrationHref}
+  {incomplete}
 >
   <div class="grid gap-3" data-testid="enum-form">
     {#if mode === "create"}
@@ -175,8 +186,9 @@
         </Select.Root>
       </div>
       {#if position !== "end"}
+        <!-- Named by its position, so it is told apart from the new value's field above. -->
         {@render valueSelect(
-          m.schemas_enum_value(),
+          position === "after" ? m.schemas_enum_after() : m.schemas_enum_before(),
           `${id}-anchor`,
           anchor,
           (next) => (anchor = next)

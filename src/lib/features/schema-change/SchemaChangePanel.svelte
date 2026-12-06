@@ -6,7 +6,7 @@
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { untrack, type Snippet } from "svelte";
-  import type { ApplyMode } from "#lib/api/index.ts";
+  import { schemaRefusal, type ApplyMode } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -356,9 +356,21 @@
         {/if}
       </Alert.Root>
     {:else}
-      <ErrorState
-        error={presentError(current.failure.error, {}, { operation: "mutation", fields })}
-      />
+      <!-- A refusal that states its reason shows the server's words (D13): an extension owns the
+           object, a request the server rejected, or a grantee or privilege the editor also marks
+           on its field. Every other one reads as its kind. -->
+      {@const refusal = schemaRefusal(current.failure.error)}
+      {#if "message" in refusal}
+        <Alert.Root variant="destructive" data-slot="schema-change-refused">
+          <TriangleAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.schema_change_refused()}</Alert.Title>
+          <Alert.Description>{refusal.message}</Alert.Description>
+        </Alert.Root>
+      {:else}
+        <ErrorState
+          error={presentError(current.failure.error, {}, { operation: "mutation", fields })}
+        />
+      {/if}
     {/if}
   {:else if current.status === "stale"}
     <Alert.Root role="status">
