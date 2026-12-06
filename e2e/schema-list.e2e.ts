@@ -80,3 +80,24 @@ test("replaces a schema the connection does not list with the chosen one", async
   await page.waitForURL(`**${base}/public`);
   await expect(page.getByRole("grid", { name: "Tables and views in public" })).toBeVisible();
 });
+
+test("draws the diagram on demand and opens a table from it by keyboard", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${base}/public`);
+  await page.getByTestId("view-diagram").click();
+  await expect(page).toHaveURL(/\?view=diagram$/);
+  const diagram = page.getByRole("group", { name: "Diagram of public" });
+  await expect(diagram).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(page.getByTestId("diagram-node-sales.customers")).toContainText("sales.customers");
+  await expect(page.getByTestId("diagram-unreadable")).toContainText("Unknown");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/18-diagram.png`, fullPage: true });
+
+  const orders = diagram.getByRole("link", { name: "orders", exact: true });
+  await orders.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(`**${base}/public/tables/orders`);
+});

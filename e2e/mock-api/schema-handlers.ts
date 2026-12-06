@@ -8,6 +8,7 @@ import {
   indexMethods,
   policyCapabilities,
   projectedOf,
+  snapshotOf,
   roles,
   tableListOf,
   triggerFunctions,
@@ -1353,6 +1354,10 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       const list = tableListOf(t.schema);
       const tables = liveTables(String(info.params.connection_id), t.schema, list.tables);
       return { ...list, tables, total: tables.length };
+    }),
+    handle(op.getFullSnapshotApiV1SchemaConnectionIdGet, (info) => {
+      const t = readFor(info);
+      return t instanceof Response ? t : snapshotOf(t.schema);
     }),
     handle(op.getProjectedSchemaApiV1SchemaConnectionIdProjectedGet, (info) => {
       const t = readFor(info);

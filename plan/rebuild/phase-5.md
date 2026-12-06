@@ -57,7 +57,7 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55 to 59, 61, 62, 64 to 66, 68 to 70, 72, 73, 75 to 83.
+- **Done:** 4 to 10, 12 to 14, 18 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55 to 59, 61, 62, 64 to 66, 68 to 70, 72, 73, 75 to 83.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -72,6 +72,7 @@ Built so far (on the Phase 5 branch):
     - sequences on their own page: create, change only what changed, drop, every number a digit string;
     - types on their own page: every kind listed, enums created, given a value after or before another, a value renamed, and the type dropped; a value drop is disabled with the reason.
   - The Access view on the list (`?view=access`), with the summary as returned and Unknown cells.
+  - The Diagram view on the list (`?view=diagram`, `src/lib/features/schema/diagram/`), imported on demand: `GET /schema/{id}` read only there, ELK's own worker build placing the nodes off the main thread (terminated on leave), `@xyflow/svelte` with pan, zoom and fit, relations as links in list order with their key columns, self references and cycles, a stub for a foreign key into another schema or a relation the filter hides, the name filter and its prompt above 200 relations, a layout failure with a retry, and `unreadable_entities` as Unknown. Partitions are not drawn, as the list hides them by default; the description says how many. `diagram-bundle.spec.ts` walks the list page's static imports and finds neither library (task 26).
   - The Extensions page at `/c/[connectionId]/extensions` with its nav entry: the catalogue with its counts and filter, the advisory superuser badge and the `can_manage_extensions` prediction, and Enable and Remove through the flow under `extensions.change` (preview and Save for later) and `schema.apply` (applying), with the `INSUFFICIENT_PRIVILEGES` answer explained. `e2e/extensions.e2e.ts` covers the list, an enable through its three calls, and a remove with `cascade`.
   - The visual policy editor (`src/lib/features/schema/policies/`): create and alter from the Security tab with the expression tree, the plain reading of each side, the command's rules from the capabilities checked before preview, and drop. Only a policy the server marks `editable_visual` with a `policy_ast` offers Edit.
   - New table (`src/lib/features/schema/create-table/`) on the Schema list and the Tables list: one `POST /tables` with columns, the primary key (one column or `composite_pk`), foreign keys, indexes, unique and check constraints, and RLS with its policies; the rules are checked before preview, a table with RLS is security-sensitive, and an applied table opens its page.
@@ -101,6 +102,7 @@ Built so far (on the Phase 5 branch):
   - `listUserTypes` takes `kind` after the signal.
   - `NavEntry` gains `page`: `/schema` only redirects and has no page file, so the Schema entry shows when `/schema/[schema]` exists.
   - The section tabs (task 19) list only pages that exist: Tables, Types, Sequences and Compare. Access is a view of the list (`?view=access`), not a tab.
+  - Task 24 names `layout.worker.ts`; the diagram talks to `elk-worker.min.js` directly instead (registering `layered`, then one `layout` per graph), since the bundled `elkjs` entry is CommonJS that Vite serves raw in dev. The bundle check is a node spec, `diagram-bundle.spec.ts`, because it reads source files.
   - Save as migration shows the version without a link, since the migration pages come in a later phase.
   - The list's messages use the `schemas_` prefix, because `schema_title` and `schema_lead` belong to the workspace's default-schema setting.
   - `schemaChangeMessage` maps each registry code to one of 24 groups (`src/lib/domain/schema-change/codes.ts`), typed over the generated enum, rather than one message per code.
@@ -112,7 +114,6 @@ Built so far (on the Phase 5 branch):
   - 60, 63 and 67: the security, trigger and new-table browser specs (the pure parts have node specs: `policy-tree.spec.ts`, `table-draft.spec.ts`).
   - 71 and 74: the sequence and type browser specs.
   - 84: the extensions browser spec.
-  - 24 to 26: the diagram.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 

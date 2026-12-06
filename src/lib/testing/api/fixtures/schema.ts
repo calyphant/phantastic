@@ -19,7 +19,7 @@ import type {
   TriggerFunctionListResponse,
   UserTypeListResponse,
 } from "#lib/api/generated/types.gen.ts";
-import { SCHEMA_EPOCH } from "./tables";
+import { SCHEMA_EPOCH, tableDetails } from "./tables";
 
 // The Schema section's fixtures (Phase 5 task 16, the list's reads), typed by the generated types
 // so a contract change breaks them at `pnpm check`. `public` holds every kind the list shows: a
@@ -672,3 +672,48 @@ export const policyCapabilities: PolicyCapabilities = {
   ],
   routes: {},
 };
+
+/**
+ * The whole-schema read for the diagram: each relation of the list, with the key columns and
+ * foreign keys of its detail where the table fixtures have one. `audit_log` also points into
+ * `sales` so the diagram draws a stub, and one trigger in `public` could not be read.
+ */
+export function snapshotOf(schema: string): SchemaSnapshotOutput {
+  const tables = (schemaBlueprints[schema] ?? []).map((t) => {
+    const detail = tableDetails[t.name];
+    const same = detail?.schema === schema;
+    return {
+      name: t.name,
+      schema,
+      kind: t.kind,
+      is_partitioned: t.is_partitioned ?? false,
+      partition_of: t.partition_of ?? null,
+      comment: t.comment ?? null,
+      row_count_estimate: t.row_count_estimate ?? null,
+      columns: same ? detail.columns : [],
+      primary_key: same ? detail.primary_key : [],
+      foreign_keys:
+        t.name === "audit_log" && schema === "public"
+          ? [
+              {
+                name: "audit_log_customer_fk",
+                columns: ["customer_id"],
+                ref_columns: ["id"],
+                ref_schema: "sales",
+                ref_table: "customers",
+              },
+            ]
+          : same
+            ? detail.foreign_keys
+            : [],
+    };
+  });
+  return {
+    ...emptySnapshot(schema),
+    tables,
+    unreadable_entities:
+      schema === "public"
+        ? [{ type: "trigger", name: "audit_log.audit_stamp", reason: "permission denied" }]
+        : [],
+  };
+}

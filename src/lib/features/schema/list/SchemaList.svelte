@@ -76,6 +76,7 @@
   const view = $derived(page.url.searchParams.get("view"));
   const projectedOn = $derived(view === "projected");
   const accessOn = $derived(view === "access");
+  const diagramOn = $derived(view === "diagram");
   const projected = createQuery(() => ({
     queryKey: schemaKeys.projected(scope, connectionId, schema),
     queryFn: ({ signal }) => getProjectedSchema(browserClient(scope), connectionId, schema, signal),
@@ -114,7 +115,9 @@
     { id: "comment", header: m.schemas_col_comment(), cell: commentCell, width: 300 },
   ];
 
-  const current = $derived(projectedOn ? "projected" : accessOn ? "access" : "live");
+  const current = $derived(
+    projectedOn ? "projected" : accessOn ? "access" : diagramOn ? "diagram" : "live"
+  );
 
   function setView(next: string) {
     if (!next || next === current) return;
@@ -207,6 +210,9 @@
       <ToggleGroup.Item value="access" data-testid="view-access"
         >{m.schemas_view_access()}</ToggleGroup.Item
       >
+      <ToggleGroup.Item value="diagram" data-testid="view-diagram"
+        >{m.schemas_view_diagram()}</ToggleGroup.Item
+      >
     </ToggleGroup.Root>
     {#if !pending}
       <span class="text-xs text-text-secondary">{m.schemas_view_nothing_pending()}</span>
@@ -283,6 +289,22 @@
     {#if accessOn}
       <div class="mb-3 flex">{@render viewToggle()}</div>
       <AccessMatrix {workspaceId} {connectionId} {schema} />
+    {:else if diagramOn}
+      <div class="mb-3 flex">{@render viewToggle()}</div>
+      <!-- Imported on demand, so the list's bundle carries neither the flow nor ELK (D6). -->
+      {#await import("../diagram/SchemaDiagram.svelte")}
+        <p class="text-sm text-text-secondary" role="status">{m.diagram_loading()}</p>
+      {:then { default: SchemaDiagram }}
+        <SchemaDiagram
+          {workspaceId}
+          {connectionId}
+          {schema}
+          order={data.tables.map((t) => t.name)}
+          hrefOf={linked ? hrefOf : null}
+        />
+      {:catch}
+        <p role="alert" class="text-sm text-destructive">{m.diagram_load_failed()}</p>
+      {/await}
     {:else if projectedOn}
       <AsyncView query={projected}>
         {#snippet success(next)}
