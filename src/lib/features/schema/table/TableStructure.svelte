@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import {
@@ -110,6 +111,17 @@
     definition: m.table_page_tab_definition,
   };
 
+  const current = $derived(
+    chooseTab(panel ? panel.tab : page.url.searchParams.get("tab"), detail.data?.kind ?? "table")
+  );
+  // A tab mounts the first time it opens and then stays, so its own reads (constraints, the keys
+  // pointing in, the DDL) start when someone looks, and its scroll and open editor survive
+  // switching away and back.
+  const opened = new SvelteSet<TableTab>();
+  $effect.pre(() => {
+    opened.add(current);
+  });
+
   function open(tab: string) {
     if (panel) {
       const next = TABS.find((known) => known === tab);
@@ -126,7 +138,6 @@
 
 <AsyncView query={detail}>
   {#snippet success(data)}
-    {@const current = chooseTab(panel ? panel.tab : page.url.searchParams.get("tab"), data.kind)}
     {#if !panel}
       <TableHeader {workspaceId} {connectionId} {schema} detail={data} {editing} {host} />
     {/if}
@@ -146,54 +157,71 @@
         {/each}
       </Tabs.List>
       <Tabs.Content value="columns">
-        <ColumnsTab
-          detail={data}
-          {masked}
-          {editing}
-          {host}
-          installed={installed.current}
-          request={panel?.request?.tab === "columns" ? panel.request : null}
-        />
-      </Tabs.Content>
-      <Tabs.Content value="triggers"><TriggersTab detail={data} {editing} {host} /></Tabs.Content>
-      {#if data.kind === "table"}
-        <Tabs.Content value="indexes"
-          ><IndexesTab
+        {#if opened.has("columns")}<ColumnsTab
             detail={data}
+            {masked}
             {editing}
             {host}
             installed={installed.current}
-            request={panel?.request?.tab === "indexes" ? panel.request : null}
-          /></Tabs.Content
+            request={panel?.request?.tab === "columns" ? panel.request : null}
+          />{/if}
+      </Tabs.Content>
+      <Tabs.Content value="triggers"
+        >{#if opened.has("triggers")}<TriggersTab
+            detail={data}
+            {editing}
+            {host}
+          />{/if}</Tabs.Content
+      >
+      {#if data.kind === "table"}
+        <Tabs.Content value="indexes"
+          >{#if opened.has("indexes")}<IndexesTab
+              detail={data}
+              {editing}
+              {host}
+              installed={installed.current}
+              request={panel?.request?.tab === "indexes" ? panel.request : null}
+            />{/if}</Tabs.Content
         >
         <Tabs.Content value="constraints">
-          <ConstraintsTab
-            {workspaceId}
-            {connectionId}
-            {schema}
-            {table}
-            detail={data}
-            {editing}
-            {host}
-          />
+          {#if opened.has("constraints")}<ConstraintsTab
+              {workspaceId}
+              {connectionId}
+              {schema}
+              {table}
+              detail={data}
+              {editing}
+              {host}
+            />{/if}
         </Tabs.Content>
         <Tabs.Content value="relationships">
-          <RelationshipsTab
-            {workspaceId}
-            {connectionId}
-            {schema}
-            {table}
-            detail={data}
-            {editing}
-            {host}
-          />
+          {#if opened.has("relationships")}<RelationshipsTab
+              {workspaceId}
+              {connectionId}
+              {schema}
+              {table}
+              detail={data}
+              {editing}
+              {host}
+            />{/if}
         </Tabs.Content>
         <Tabs.Content value="security"
-          ><SecurityTab detail={data} {masked} {editing} {host} /></Tabs.Content
+          >{#if opened.has("security")}<SecurityTab
+              detail={data}
+              {masked}
+              {editing}
+              {host}
+            />{/if}</Tabs.Content
         >
       {/if}
       <Tabs.Content value="definition">
-        <DefinitionTab {workspaceId} {connectionId} {schema} {table} detail={data} />
+        {#if opened.has("definition")}<DefinitionTab
+            {workspaceId}
+            {connectionId}
+            {schema}
+            {table}
+            detail={data}
+          />{/if}
       </Tabs.Content>
     </Tabs.Root>
   {/snippet}

@@ -2731,5 +2731,6 @@
   "table_page_projected_nullable": "NULL erlaubt",
   "table_page_projected_no_columns": "Keine Spalten",
   "notice_schema_export_failed": "Das Schema konnte nicht exportiert werden. Versuche es gleich noch einmal.",
-  "schemas_export_sql": "Als SQL exportieren"
+  "schemas_export_sql": "Als SQL exportieren",
+  "table_page_mask_column": "Spalte maskieren"
 }

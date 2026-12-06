@@ -88,6 +88,11 @@ export class SchemaEditing {
     return can("schema.apply", this.#context());
   }
 
+  /** Masking and unmasking a column, a console setting kept on `tables.mask` (Phase 4 D20). */
+  get maskAccess(): Access {
+    return can("tables.mask", this.#context());
+  }
+
   get migrationHref(): ((id: string) => string) | undefined {
     if (!pageExists(MIGRATION)) return undefined;
     const { workspaceId, connection } = this.#input();

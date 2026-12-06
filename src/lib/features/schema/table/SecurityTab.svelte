@@ -1,5 +1,15 @@
 <script lang="ts">
-  import type { RlsAction, TableDetailResponse } from "#lib/api/index.ts";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    browserClient,
+    getDisplayColumns,
+    workspace,
+    type RlsAction,
+    type TableDetailResponse,
+  } from "#lib/api/index.ts";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import MaskDialogs from "#lib/features/tables/masking/MaskDialogs.svelte";
+  import { tablesKeys } from "#lib/features/tables/keys.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import type { SchemaEditing } from "../editing.svelte.ts";
@@ -111,6 +121,37 @@
         ? [rls.forced ? "no_force" : "force", "disable"]
         : ["enable"]
   );
+  // Masked columns take the grid's own Mask and Unmask (Phase 5 D20, Phase 4 D20): a console
+  // setting for admins, not a schema change, so it has its own access and no preview.
+  const maskAccess = $derived(editing?.maskAccess ?? null);
+  const maskable = $derived(
+    !!editing && !!maskAccess && (maskAccess.allowed || maskAccess.presentation === "disabled")
+  );
+  const maskReason = $derived(
+    maskAccess && !maskAccess.allowed ? maskAccess.blocker.label : undefined
+  );
+  const queryClient = useQueryClient();
+  const scope = $derived(workspace(editing?.input.workspaceId ?? ""));
+  const connectionId = $derived(editing?.input.connection.id ?? "");
+  // Read only to warn that masking the display column clears it, as the grid's confirm does.
+  const display = createQuery(() => ({
+    queryKey: tablesKeys.display(scope, connectionId),
+    queryFn: ({ signal }) => getDisplayColumns(browserClient(scope), connectionId, signal),
+    enabled: maskable,
+  }));
+  const unmasked = $derived(
+    (detail.columns ?? []).map((c) => c.name).filter((name) => !masked.includes(name))
+  );
+  let dialogs = $state<MaskDialogs | null>(null);
+  function masksChanged() {
+    const keys = [
+      tablesKeys.sensitive(scope, connectionId),
+      tablesKeys.display(scope, connectionId),
+      tablesKeys.detail(scope, connectionId, detail.schema, detail.name),
+    ];
+    return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  }
+
   const policies = $derived(detail.policies ?? []);
   const grants = $derived(detail.grants ?? []);
 </script>
@@ -313,10 +354,59 @@
 </section>
 
 <section aria-labelledby="sec-masked">
-  <h3 id="sec-masked" class="mb-2 text-sm font-medium">{m.table_page_masked_heading()}</h3>
+  <div class="mb-2 flex items-center justify-between gap-2">
+    <h3 id="sec-masked" class="text-sm font-medium">{m.table_page_masked_heading()}</h3>
+    {#if maskable && unmasked.length > 0}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          disabled={!maskAccess?.allowed}
+          title={maskReason}
+          data-testid="mask-column"
+        >
+          {#snippet child({ props })}
+            <Button {...props} size="sm" variant="outline">{m.table_page_mask_column()}</Button>
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          {#each unmasked as name (name)}
+            <DropdownMenu.Item class="font-mono" onSelect={() => dialogs?.mask(name)}
+              >{name}</DropdownMenu.Item
+            >
+          {/each}
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    {/if}
+  </div>
   {#if masked.length === 0}
     <p class="text-sm text-text-secondary">{m.table_page_masked_none()}</p>
   {:else}
-    <p class="font-mono text-sm" data-testid="masked-list">{masked.join(", ")}</p>
+    <ul class="grid gap-1" data-testid="masked-list">
+      {#each masked as name (name)}
+        <li class="flex items-center justify-between gap-2">
+          <span class="font-mono text-sm">{name}</span>
+          {#if maskable}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!maskAccess?.allowed}
+              title={maskReason}
+              onclick={() => dialogs?.unmask(name)}
+              data-testid={`unmask-${name}`}>{m.column_unmask()}</Button
+            >
+          {/if}
+        </li>
+      {/each}
+    </ul>
   {/if}
 </section>
+
+{#if editing && maskable}
+  <MaskDialogs
+    bind:this={dialogs}
+    workspaceId={editing.input.workspaceId}
+    ref={{ connectionId, schema: detail.schema, table: detail.name }}
+    displayColumn={display.data?.display_columns[`${detail.schema}.${detail.name}`] ?? null}
+    keyColumns={(detail.columns ?? []).filter((c) => c.is_primary_key).map((c) => c.name)}
+    onchanged={masksChanged}
+  />
+{/if}

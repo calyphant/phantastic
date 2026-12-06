@@ -6,17 +6,20 @@ import {
   projectedTableOf,
   referencingOf,
 } from "./fixtures/schema.ts";
-import { sensitiveColumns, tableDetails } from "./fixtures/tables.ts";
+import { displayColumns, sensitiveColumns, tableDetails } from "./fixtures/tables.ts";
 import { handle, op } from "./handlers.ts";
 
 /**
  * The reads one table's structure tabs make on arrival (every tab mounts with the page), answered
  * from the fixtures as the e2e mock answers them: the detail, masked columns, installed
- * extensions, the connection's review policy, constraints, the keys pointing in, the DDL, and the
- * table live against projected.
- * `onDetail` counts the detail reads, for a spec that checks the panel and the page share one.
+ * extensions, the connection's review policy, constraints, the keys pointing in, the DDL, the
+ * table live against projected, and the display columns the Security tab's Mask warns about.
+ * `onDetail` counts the detail reads, for a spec that checks the panel and the page share one;
+ * `policy` changes the connection's review policy, for a spec that applies what it would review.
  */
-export function structureReads(options: { onDetail?: () => void } = {}): HttpHandler[] {
+export function structureReads(
+  options: { onDetail?: () => void; policy?: Partial<typeof governancePolicy> } = {}
+): HttpHandler[] {
   const detailOf = (table: unknown) => tableDetails[String(table)];
   return [
     handle(op.getTableApiV1SchemaConnectionIdTablesTableNameGet, (info) => {
@@ -27,6 +30,10 @@ export function structureReads(options: { onDetail?: () => void } = {}): HttpHan
       op.getSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGet,
       () => sensitiveColumns
     ),
+    handle(
+      op.getDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGet,
+      () => displayColumns
+    ),
     handle(op.listAllExtensionsApiV1ExtensionsConnectionIdGet, () => ({
       extensions: [],
       installed_count: 0,
@@ -36,7 +43,7 @@ export function structureReads(options: { onDetail?: () => void } = {}): HttpHan
       op.getMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyGet,
       (info) => ({
         policy: null,
-        effective_policy: governancePolicy,
+        effective_policy: { ...governancePolicy, ...options.policy },
         requested_scope: {
           scope_kind: "connection" as const,
           connection_id: String(info.params.connection_id),
