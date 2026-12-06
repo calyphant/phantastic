@@ -1,12 +1,19 @@
 import type { HttpHandler } from "msw";
-import { constraintsOf, exportOf, governancePolicy, referencingOf } from "./fixtures/schema.ts";
+import {
+  constraintsOf,
+  exportOf,
+  governancePolicy,
+  projectedTableOf,
+  referencingOf,
+} from "./fixtures/schema.ts";
 import { sensitiveColumns, tableDetails } from "./fixtures/tables.ts";
 import { handle, op } from "./handlers.ts";
 
 /**
  * The reads one table's structure tabs make on arrival (every tab mounts with the page), answered
  * from the fixtures as the e2e mock answers them: the detail, masked columns, installed
- * extensions, the connection's review policy, constraints, the keys pointing in, and the DDL.
+ * extensions, the connection's review policy, constraints, the keys pointing in, the DDL, and the
+ * table live against projected.
  * `onDetail` counts the detail reads, for a spec that checks the panel and the page share one.
  */
 export function structureReads(options: { onDetail?: () => void } = {}): HttpHandler[] {
@@ -49,6 +56,9 @@ export function structureReads(options: { onDetail?: () => void } = {}): HttpHan
     ),
     handle(op.exportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGet, (info) =>
       exportOf(detailOf(info.params.table_name))
+    ),
+    handle(op.getProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGet, (info) =>
+      projectedTableOf(detailOf(info.params.table_name))
     ),
   ];
 }

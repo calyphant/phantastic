@@ -10,6 +10,7 @@ import {
   indexMethods,
   policyCapabilities,
   projectedOf,
+  projectedTableOf,
   referencingOf,
   snapshotOf,
   roles,
@@ -1247,6 +1248,34 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
         return { referencing_foreign_keys: incoming, total: incoming.length };
       }
     ),
+    // The whole schema as SQL, streamed in chunks. `sales` is refused, so the e2e test can follow
+    // a refused export back to the list.
+    handle(op.exportSchemaSqlApiV1SchemaConnectionIdExportGet, (info) => {
+      const t = readFor(info);
+      if (t instanceof Response) return t;
+      if (t.schema === "sales") return coded(403, "INSUFFICIENT_PRIVILEGES");
+      const chunks = tableListOf(t.schema).tables.map(
+        (table) => `CREATE TABLE ${t.schema}.${table.name} ();\n`
+      );
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`-- Schema ${t.schema}\n`));
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      });
+      return new HttpResponse(body, {
+        headers: {
+          "content-type": "application/sql",
+          "content-disposition": `attachment; filename="schema_app_${t.schema}.sql"`,
+        },
+      }) as never;
+    }),
+    handle(op.getProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGet, (info) => {
+      const detail = tableFor(info);
+      return detail instanceof Response ? detail : projectedTableOf(detail);
+    }),
     handle(op.exportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGet, (info) => {
       const detail = tableFor(info);
       return detail instanceof Response ? detail : exportOf(detail);

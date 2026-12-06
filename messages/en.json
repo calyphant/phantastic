@@ -2722,5 +2722,14 @@
   "structure_panel_lead": "The same tabs as the Schema page. The grid keeps its filters, selection and unsaved rows while this is open.",
   "column_rename": "Rename column",
   "column_change_type": "Change type",
-  "column_add_index": "Add index"
+  "column_add_index": "Add index",
+  "table_page_projected_title": "Live against projected",
+  "table_page_projected_nothing": "Nothing pending: no migration waiting to run changes this table.",
+  "table_page_projected_absent": "The pending migrations leave no table named {table}.",
+  "table_page_projected_live": "Live now",
+  "table_page_projected_after": "After pending migrations",
+  "table_page_projected_nullable": "NULL allowed",
+  "table_page_projected_no_columns": "No columns",
+  "notice_schema_export_failed": "The schema could not be exported. Try again in a moment.",
+  "schemas_export_sql": "Export as SQL"
 }

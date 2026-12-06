@@ -1,5 +1,7 @@
 import type { Client } from "./client";
+import { toApiError } from "./errors";
 import {
+  exportSchemaSqlApiV1SchemaConnectionIdExportGet,
   exportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGet,
   getAccessMatrixApiV1SchemaConnectionIdAccessMatrixGet,
   getFullSnapshotApiV1SchemaConnectionIdGet,
@@ -188,6 +190,30 @@ export async function getProjectedSchema(
     signal,
   });
   return data;
+}
+
+/**
+ * `GET /schema/{id}/export?schema_name=`: the whole schema as a streamed `application/sql` body
+ * (D24). Server code only (the export route): the answer is the raw response, body unread, for
+ * the route to pass on or refuse by status.
+ */
+export async function exportSchemaSql(
+  client: Client,
+  connectionId: string,
+  schemaName: string,
+  signal?: AbortSignal
+): Promise<Response> {
+  const result = await exportSchemaSqlApiV1SchemaConnectionIdExportGet({
+    client,
+    throwOnError: false,
+    parseAs: "stream",
+    path: { connection_id: connectionId },
+    query: { schema_name: schemaName },
+    signal,
+  });
+  // No response means the request itself failed; that is a network error, not an export answer.
+  if (!result.response) throw toApiError(null);
+  return result.response;
 }
 
 /** `GET /schema/{id}/tables/{table}/projected?schema_name=`: one table, live and projected (D24). */

@@ -2722,5 +2722,14 @@
   "structure_panel_lead": "Dieselben Reiter wie auf der Schema-Seite. Das Raster behält Filter, Auswahl und ungespeicherte Zeilen, solange dies offen ist.",
   "column_rename": "Spalte umbenennen",
   "column_change_type": "Typ ändern",
-  "column_add_index": "Index hinzufügen"
+  "column_add_index": "Index hinzufügen",
+  "table_page_projected_title": "Live gegen projiziert",
+  "table_page_projected_nothing": "Nichts ausstehend: keine wartende Migration ändert diese Tabelle.",
+  "table_page_projected_absent": "Nach den ausstehenden Migrationen gibt es keine Tabelle namens {table}.",
+  "table_page_projected_live": "Jetzt live",
+  "table_page_projected_after": "Nach ausstehenden Migrationen",
+  "table_page_projected_nullable": "NULL erlaubt",
+  "table_page_projected_no_columns": "Keine Spalten",
+  "notice_schema_export_failed": "Das Schema konnte nicht exportiert werden. Versuche es gleich noch einmal.",
+  "schemas_export_sql": "Als SQL exportieren"
 }

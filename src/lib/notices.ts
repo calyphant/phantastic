@@ -18,6 +18,7 @@ export const NOTICES = {
   table_not_found: m.notice_table_not_found,
   export_failed: m.notice_export_failed,
   export_rate_limited: m.notice_export_rate_limited,
+  schema_export_failed: m.notice_schema_export_failed,
 } as const satisfies Record<string, () => string>;
 
 export type NoticeCode = keyof typeof NOTICES;

@@ -12,10 +12,12 @@
   import { isIdentifier } from "#lib/domain/tables/identifier.ts";
   import { m } from "#paraglide/messages.js";
   import { schemaKeys } from "../keys.ts";
+  import ProjectedColumns from "./ProjectedColumns.svelte";
 
-  // The Definition tab (Phase 5 task 36, D24): the server's DDL for every kind, with Copy and a
-  // `.sql` download built from the string already in memory. The export route takes identifier
-  // names only (D2): a view whose name it refuses shows `view_definition` from the detail.
+  // The Definition tab (Phase 5 tasks 36 and 37, D24): the server's DDL for every kind, with Copy
+  // and a `.sql` download built from the string already in memory, then the columns live against
+  // projected. The export and projected routes take identifier names only (D2): a view whose name
+  // they refuse shows `view_definition` from the detail.
 
   let {
     workspaceId,
@@ -75,6 +77,7 @@
       <div data-testid="definition">{@render sqlView(data.sql)}</div>
     {/snippet}
   </AsyncView>
+  <ProjectedColumns {workspaceId} {connectionId} {schema} {table} />
 {:else if detail.view_definition}
   <p class="mb-2 text-sm text-text-secondary">{m.table_page_definition_view_only()}</p>
   {@render sqlView(detail.view_definition)}

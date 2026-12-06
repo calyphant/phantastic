@@ -1,5 +1,8 @@
 import type {
   AccessMatrixResponse,
+  ColumnInfo,
+  ProjectedColumn,
+  ProjectedTableResponse,
   ConstraintListResponse,
   ReferencingForeignKeysResponse,
   TableDetailResponse,
@@ -1032,4 +1035,74 @@ export function referencingOf(detail: TableDetailResponse): ReferencingForeignKe
         on_update: k.on_update ?? "NO ACTION",
       }))
   );
+}
+
+const projectedColumn = (c: ColumnInfo, sources: ProjectionSource[] = []): ProjectedColumn => ({
+  name: c.name,
+  data_type: c.data_type,
+  nullable: c.nullable,
+  default: c.default,
+  comment: c.comment ?? null,
+  character_maximum_length: c.character_maximum_length ?? null,
+  datetime_precision: c.datetime_precision ?? null,
+  numeric_precision: c.numeric_precision ?? null,
+  numeric_scale: c.numeric_scale ?? null,
+  element_type: c.element_type ?? null,
+  is_array: c.is_array ?? false,
+  is_primary_key: c.is_primary_key ?? false,
+  sources,
+});
+
+/**
+ * `GET /schema/{id}/tables/{t}/projected` for one fixture table: `public.users` has the pending
+ * migration that adds `last_seen_at`, marked by its source; every other table has nothing
+ * pending (`pending_projected_state: null`).
+ */
+export function projectedTableOf(detail: TableDetailResponse): ProjectedTableResponse {
+  const pending = detail.schema === "public" && detail.name === "users";
+  const live = detail.columns ?? [];
+  const columns = live.map((c) => projectedColumn(c));
+  if (pending) {
+    columns.push(
+      projectedColumn(
+        {
+          name: "last_seen_at",
+          data_type: "timestamp with time zone",
+          nullable: true,
+          default: null,
+        },
+        [pendingSource]
+      )
+    );
+  }
+  const table: ProjectedTable = {
+    ...projectedTable(
+      {
+        name: detail.name,
+        schema: detail.schema,
+        kind: detail.kind,
+        comment: detail.comment ?? null,
+        row_count_estimate: detail.row_count_estimate ?? null,
+      } as TableBlueprint,
+      pending ? [pendingSource] : []
+    ),
+    columns,
+  };
+  const projected = {
+    database: "app",
+    enums: [],
+    extensions: [],
+    pg_version: "16.4",
+    schemas: [{ name: detail.schema, comment: null, owner: "app_owner", sources: [] }],
+    tables: [table],
+  };
+  const { live_state: _snapshot, ...rest } = projectedOf(detail.schema);
+  return {
+    ...rest,
+    live_state: { ...detail, columns: live },
+    ordered_migrations_included: pending ? [pendingMigration] : [],
+    pending_head_migration_used: pending ? pendingMigration : null,
+    pending_projected_state: pending ? projected : null,
+    projected_schema: projected,
+  };
 }
