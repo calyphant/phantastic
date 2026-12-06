@@ -57,7 +57,7 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 98.
+- **Done:** 4 to 10, 12 to 14, 18 to 109. The last full run (2026-12-06): `pnpm test:unit` 198 files and 3004 tests, `pnpm test:e2e` 312 tests, with `check`, `lint`, `knip`, `routes:check`, `api:check`, `check:i18n` and `lint:i18n` clean.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -117,7 +117,7 @@ Built so far (on the Phase 5 branch):
   - Task 85's `e2e/schema.e2e.ts` is two files, `schema-list.e2e.ts` and `schema-table.e2e.ts`, one per page; `schema-compare.e2e.ts` holds Compare (task 87).
   - Task 86's "disable RLS typed" is tested as held for review: turning RLS off is a security decrease at `security_sensitive`, which D36 always sends for review, and only `apply_mode: "now"` holds a change for its typed confirmation (schema-editor.md, "Apply modes"). The confirmation comes when the reviewed migration is applied, in Phase 6.
 - **Next:**
-  - 99 to 109: the validation runs.
+  - 11 and 15 to 17 stay partly done as recorded above; they grow with each later phase that adds a type, a refusal's copy or a mocked write.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 
