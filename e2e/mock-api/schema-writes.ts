@@ -238,9 +238,10 @@ export function registry(caller: Caller, body: Record<string, unknown>, change: 
   return HttpResponse.json({
     ...preview(change, store.epoch),
     dry_run: false,
-    // Confirmed and applied: nothing is left to confirm.
+    // Confirmed and applied: nothing is left to confirm. A background apply answers `applying`
+    // (schema-editor.md, "Apply modes"); the mock's worker has already run it by then.
     requires_confirmation: false,
-    status: "applied",
+    status: mode === "background" ? "applying" : "applied",
     migration_id: `00000000-0000-4000-8000-${String(store.serial++).padStart(12, "0")}`,
   } as SqlPreviewResponse);
 }

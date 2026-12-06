@@ -20,7 +20,11 @@ export const SCHEMA_EPOCH = 7;
 /** The `big` table's size: rows are made from the offset, never stored (C28). */
 export const BIG_TOTAL = 100_000;
 
-export const schemaNames = ["public", "sales", "commerce", "Weird-Schema"] as const;
+/**
+ * `extensions` is a schema many hosted databases have; its name is also the connection's
+ * Extensions page, so the Schema URLs must keep the two apart (D1).
+ */
+export const schemaNames = ["public", "sales", "commerce", "Weird-Schema", "extensions"] as const;
 
 /** A column with the defaults the schema declares, so each fixture names only what it changes. */
 export function column(
@@ -305,6 +309,11 @@ const specs: Record<string, TableSpec> = {
       view_definition:
         "SELECT date_trunc('day', created_at)::date AS day, sum(total) AS total FROM orders GROUP BY 1",
     },
+  },
+  // A table named like the Schema section's Types page, so its URL must stay apart (D1).
+  types: {
+    columns: [key("id", "bigint"), column("label", "text", { nullable: false })],
+    rowEstimate: 14,
   },
   legacy: {
     columns: [column("id", "bigint"), column("payload", "text")],

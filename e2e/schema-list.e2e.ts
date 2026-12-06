@@ -135,3 +135,22 @@ test("lays out a realistic schema, and narrows it by name", async ({ page, signe
   await expect(diagram).toHaveAttribute("aria-busy", "false");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/21-diagram-dark.png`, fullPage: true });
 });
+
+test("reaches a table named types, not the Types page", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${base}/public/tables/types`);
+  await expect(page.getByTestId("table-header")).toContainText("types");
+  await page.goto(`${base}/public/types`);
+  await expect(page.getByTestId("type-order_status")).toBeVisible();
+});
+
+test("reaches a schema named extensions, apart from the Extensions page", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${base}/extensions`);
+  await expect(page.getByText("extensions has no tables or views")).toBeVisible();
+  await page.goto(`/w/${WS}/c/${CONN}/extensions`);
+  await expect(page.getByTestId("extensions-table")).toBeVisible();
+});

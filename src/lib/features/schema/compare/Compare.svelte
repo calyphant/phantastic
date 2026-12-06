@@ -25,6 +25,7 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
+  import type { AreaMessages } from "#lib/features/errors/messages.ts";
   import { errorText, presentError } from "#lib/features/errors/present.ts";
   import { scopedKey } from "#lib/features/query/keys.ts";
   import { m } from "#paraglide/messages.js";
@@ -163,13 +164,20 @@
     void run.start(lastStart.source, lastStart.begin);
   }
 
+  // The diff routes' own 400 codes, in their words rather than "Something went wrong".
+  const refusals: AreaMessages = {
+    BACKUP_FILE_EMPTY: m.compare_refusal_backup_empty,
+    BACKUP_FILE_INVALID: m.compare_refusal_backup_invalid,
+    CONNECTION_URL_REJECTED: m.conn_error_url_rejected,
+  };
+
   const failure = $derived(
     current.status === "failed"
       ? current.message !== null
         ? current.message
         : isApiError(current.error) && current.error.status === 429
           ? null
-          : errorText(presentError(current.error, {}, { operation: "read" }))
+          : errorText(presentError(current.error, refusals, { operation: "read" }))
       : null
   );
   const pausedAt = $derived(

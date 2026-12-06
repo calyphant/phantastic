@@ -5,6 +5,7 @@ import type { DiffJobResponse, DiffResult } from "#lib/api/index.ts";
 import { readOnlyConnection, readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { handle, op, problem, sessionFresh } from "#lib/testing/api/handlers.ts";
+import { refusalOf } from "#lib/testing/api/schema-writes.ts";
 import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import { nav } from "#lib/testing/nav.svelte.ts";
@@ -234,6 +235,26 @@ describe("Compare", () => {
     await page.getByTestId("compare-run").click();
     await expect.element(page.getByTestId("compare-too-large")).toBeVisible();
     expect(uploads).toBe(1);
+  });
+
+  it("says in its own words that the server refused the file as a backup", async () => {
+    worker.use(
+      ...answers(),
+      handle(op.diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost, () =>
+        refusalOf(400, "BACKUP_FILE_INVALID", "File must be a .calyph.gz backup file.")
+      )
+    );
+    const screen = await render(Fixture, props);
+    await page.getByTestId("compare-tab-backup").click();
+    await page
+      .getByLabelText("Backup file (.gz)")
+      .upload(new File([new Uint8Array([1])], "renamed.calyph.gz"));
+    await page.getByTestId("compare-run").click();
+    await expect
+      .element(page.getByText("That file is not a Calyphant backup.", { exact: false }))
+      .toBeVisible();
+    expect(page.getByText("Something went wrong.").elements()).toHaveLength(0);
+    await expectNoAxeViolations(screen.container);
   });
 
   it("pauses Compare on every tab after a 429, until Retry-After passes", async () => {

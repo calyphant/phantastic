@@ -2650,6 +2650,8 @@
   "compare_sql_placeholder": "CREATE TABLE …",
   "compare_file": "Sicherungsdatei (.gz)",
   "compare_file_hint": "Eine gzip-Sicherung von höchstens {limit}.",
+  "compare_refusal_backup_empty": "Die Sicherungsdatei ist leer.",
+  "compare_refusal_backup_invalid": "Diese Datei ist keine Calyphant-Sicherung. Wählen Sie eine .calyph.gz-Datei aus einer Sicherung.",
   "compare_file_not_gz": "Wähle eine .gz-Sicherungsdatei.",
   "compare_file_too_large": "Diese Datei ist größer als {limit}, das Maximum für den Vergleich. Wähle eine kleinere Sicherung.",
   "compare_schema": "Schema",

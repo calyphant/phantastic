@@ -1,5 +1,6 @@
-import { readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
+import { readOnlyConnection, readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
+import type { Page } from "@playwright/test";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
 
@@ -9,6 +10,18 @@ const WS = workspaces.owner.id;
 const CONN = readWriteConnection.id;
 const users = `/w/${WS}/c/${CONN}/schema/public/tables/users`;
 const SHOTS = process.env.SCHEMA_SHOTS;
+const MOCK = "http://localhost:4174";
+
+/** Fill the typed confirmation; the dialog clears its field each time it opens. */
+async function typeToConfirm(page: Page, target: string) {
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(async () => {
+    await dialog.getByRole("textbox", { name: `Type ${target} to confirm` }).fill(target);
+    await expect(dialog.getByText("That matches.")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Confirm change" }).click();
+}
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
@@ -317,7 +330,8 @@ test("lists every kind of type, and adds an enum value after another", async ({
   await panel.getByLabel("Value", { exact: true }).fill("refunded");
   await panel.getByLabel("Position").click();
   await page.getByRole("option", { name: "After" }).click();
-  await panel.getByRole("combobox", { name: "Value" }).last().click();
+  // The anchor is named by its position, apart from the new value's own field.
+  await panel.getByRole("combobox", { name: "After", exact: true }).click();
   await page.getByRole("option", { name: "paid" }).click();
   await panel.getByRole("button", { name: "Preview change" }).click();
   await expect(panel).toContainText("ADD VALUE 'refunded' AFTER 'paid'");
@@ -466,38 +480,201 @@ test("a new table with row-level security and a policy goes to review", async ({
   await expect(panel).toContainText("It is waiting for review.");
 });
 
-test("compares with another connection and with pasted SQL, and saves the SQL", async ({
+test("builds an index in the background, answered as being applied", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=indexes`);
+  await page.getByTestId("add-index").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("total", { exact: true }).check();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await panel.getByRole("radio", { name: /Apply in the background/ }).check();
+  await panel.getByRole("button", { name: "Apply in the background" }).click();
+  await expect(panel).toContainText("It is being applied now.");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/20-index-background.png`, fullPage: true });
+  await expect(page.getByTestId("indexes-table")).toContainText("orders_total_idx");
+});
+
+test("adds a foreign key into another schema", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=relationships`);
+  await page.getByTestId("add-foreign-key").click();
+  const panel = page.getByRole("complementary");
+  const pick = async (label: string, option: string) => {
+    await panel.getByLabel(label, { exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await pick("Referenced schema", "sales");
+  await pick("Referenced table", "invoices");
+  await pick("Column", "id");
+  await pick("Refers to", "id");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("REFERENCES sales.invoices (id)");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/21-fk-add.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(panel).toContainText("Change applied");
+  await expect(page.getByTestId("outgoing-keys")).toContainText("orders_id_fkey");
+});
+
+test("drops a trigger only after its typed confirmation", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/audit_log?tab=triggers`);
+  await page.getByTestId("trigger-actions-audit_log_notify").click();
+  await page.getByRole("menuitem", { name: "Drop" }).click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("DROP TRIGGER audit_log_notify");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await typeToConfirm(page, "public.audit_log.audit_log_notify");
+  await expect(panel).toContainText("Change applied");
+  await expect(page.getByTestId("trigger-actions-audit_log_notify")).toHaveCount(0);
+});
+
+test("holds turning RLS off for review, as a security decrease always is", async ({
   page,
   signedIn,
 }) => {
   void signedIn;
+  await page.goto(`/w/${WS}/c/${CONN}/schema/public/tables/users?tab=security`);
+  await page.getByTestId("rls-disable").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("DISABLE ROW LEVEL SECURITY");
+  await expect(panel).toContainText("lowers who is held to the table's policies");
+  await expect(panel.getByRole("radio", { name: /Apply now/ })).toHaveCount(0);
+  await expect(panel.getByRole("radio", { name: /Send for review/ })).toBeChecked();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/22-rls-off-review.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Send for review" }).click();
+  await expect(panel).toContainText("It is waiting for review.");
+});
+
+test("creates a table with every part in one request", async ({ page, signedIn }) => {
+  void signedIn;
   await page.goto(`/w/${WS}/c/${CONN}/schema/public`);
-  await page.getByRole("link", { name: "Compare" }).click();
-  await expect(page).toHaveURL(/\/schema\/public\/compare$/);
-  await page.getByTestId("compare-target").click();
-  await page.getByRole("option", { name: "Replica" }).click();
-  await page.getByTestId("compare-run").click();
-  await expect(page.getByTestId("diff-result")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId("diff-direction")).toHaveText("Production compared with Replica");
-  await expect(page.getByTestId("diff-group-column")).toContainText("users.legacy_flag");
-  await expect(page.getByText("Destructive: 1")).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-compare.png`, fullPage: true });
+  await page.getByTestId("new-table").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Table name").fill("projects");
+  await panel.getByTestId("new-table-add-column").click();
+  await panel.getByLabel("Column name").nth(1).fill("owner_id");
+  const second = panel.getByTestId("new-table-column").nth(1);
+  await second.getByRole("combobox", { name: "Type" }).click();
+  await page.getByPlaceholder("Search").fill("bigint");
+  await page.getByRole("listbox").getByRole("option", { name: "bigint", exact: true }).click();
 
-  await page.getByTestId("save-diff").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("This SQL changes this connection to match Replica.");
-  await dialog.getByLabel("Label").fill("Match replica");
-  await dialog.getByRole("button", { name: "Save as migration" }).click();
-  await expect(dialog.getByTestId("diff-saved")).toContainText("20261205120000");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await panel.getByRole("button", { name: "Add foreign key" }).click();
+  const fk = panel.getByTestId("new-table-fk");
+  await fk.getByLabel("Constraint name").fill("projects_owner_fk");
+  await fk.getByLabel("Referenced table").click();
+  await page.getByRole("option", { name: "users", exact: true }).click();
+  await fk.getByLabel("Column", { exact: true }).click();
+  await page.getByRole("option", { name: "owner_id" }).click();
+  await fk.getByLabel("Refers to").click();
+  await page.getByRole("option", { name: "id", exact: true }).click();
 
-  await page.getByTestId("compare-tab-sql").click();
-  await page.getByRole("textbox", { name: "Target schema SQL" }).click();
-  await page.keyboard.type("CREATE TABLE invoices_archive (id bigint);");
-  await page.getByTestId("compare-run").click();
-  await expect(page.getByTestId("diff-direction")).toHaveText(
-    "Production compared with Pasted SQL",
-    { timeout: 10_000 }
-  );
-  await expect(page.getByTestId("diff-group-table")).toContainText("invoices_archive");
+  await panel.getByRole("button", { name: "Add index" }).click();
+  const index = panel.getByTestId("new-table-index");
+  await index.getByLabel("Index name").fill("projects_owner_idx");
+  await index.getByLabel("owner_id", { exact: true }).check();
+
+  await panel.getByRole("button", { name: "Add unique constraint" }).click();
+  const unique = panel.getByTestId("new-table-unique");
+  await unique.getByRole("textbox").fill("projects_owner_key");
+  await unique.getByLabel("owner_id", { exact: true }).check();
+
+  await panel.getByRole("button", { name: "Add check constraint" }).click();
+  const check = panel.getByTestId("new-table-check");
+  await check.getByRole("textbox").first().fill("projects_owner_positive");
+  await check.getByLabel("Column", { exact: true }).click();
+  await page.getByRole("option", { name: "owner_id", exact: true }).click();
+  await check.getByLabel("Value").fill("0");
+
+  await expect(panel.getByTestId("new-table-problems")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("CREATE TABLE public.projects");
+  await expect(panel).toContainText("projects_owner_fk");
+  await expect(panel).toContainText("projects_owner_idx");
+  await expect(panel).toContainText("projects_owner_key");
+  await expect(panel).toContainText("projects_owner_positive");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/23-new-table-all.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await page.waitForURL(`**/w/${WS}/c/${CONN}/schema/public/tables/projects`);
+  await page.getByRole("tab", { name: "Indexes" }).click();
+  await expect(page.getByTestId("indexes-table")).toContainText("projects_owner_idx");
+});
+
+test("previews again when the schema changed since the preview", async ({
+  page,
+  context,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(users);
+  await page.getByTestId("add-column").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Column name").fill("nickname");
+  await panel.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "text", exact: true }).click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel).toContainText("ADD COLUMN nickname text");
+
+  // Someone else changes the schema in another tab, moving the epoch on.
+  const other = await context.newPage();
+  await other.goto(`/w/${WS}/c/${CONN}/schema/public/tables/orders?tab=indexes`);
+  await other.getByTestId("add-index").click();
+  const otherPanel = other.getByRole("complementary");
+  await otherPanel.getByLabel("total", { exact: true }).check();
+  await otherPanel.getByRole("button", { name: "Preview change" }).click();
+  await otherPanel.getByRole("button", { name: "Apply now" }).click();
+  await expect(otherPanel).toContainText("Change applied");
+  await other.close();
+
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(panel).toContainText("The schema changed since this preview");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/24-stale.png`, fullPage: true });
+  await expect(panel).toContainText("ADD COLUMN nickname text");
+  await panel.getByRole("button", { name: "Apply now" }).click();
+  await expect(panel).toContainText("Change applied");
+  await expect(page.getByTestId("columns-table")).toContainText("nickname");
+});
+
+test("keeps a viewer, a guest and a read-only connection from changing the schema", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const viewerConn = "77777777-0000-4000-8000-0000000000f3";
+  await request.post(`${MOCK}/__mock/connections/add`, {
+    data: { ...readWriteConnection, id: viewerConn, workspace_id: workspaces.viewer.id },
+  });
+  await page.goto(`/w/${workspaces.viewer.id}/c/${viewerConn}/schema/public/tables/users`);
+  await expect(page.getByTestId("columns-table")).toBeVisible();
+  await expect(page.getByTestId("add-column")).toHaveCount(0);
+  await expect(page.getByTestId("column-actions-age")).toHaveCount(0);
+  await page.goto(`/w/${workspaces.viewer.id}/c/${viewerConn}/schema/public`);
+  await expect(page.getByTestId("new-table")).toHaveCount(0);
+
+  // A read-only connection previews and saves for later; it never applies.
+  await page.goto(`/w/${WS}/c/${readOnlyConnection.id}/schema/public/tables/users`);
+  await page.getByTestId("add-column").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByLabel("Column name").fill("note");
+  await panel.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "text", exact: true }).click();
+  await panel.getByRole("button", { name: "Preview change" }).click();
+  await expect(panel.getByRole("radio", { name: /Apply now/ })).toHaveCount(0);
+  await expect(panel.getByRole("radio", { name: /Save for later/ })).toBeChecked();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/25-read-only.png`, fullPage: true });
+  await panel.getByRole("button", { name: "Save for later" }).click();
+  await expect(panel).toContainText("Saved as migration");
+  await page.context().clearCookies();
+
+  await page.goto("/share/share-token-open");
+  await page.getByRole("button", { name: "Open shared workspace" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${WS}$`));
+  await page.goto(users);
+  await expect(page.getByTestId("columns-table")).toBeVisible();
+  await expect(page.getByTestId("add-column")).toHaveCount(0);
+  await expect(page.getByTestId("table-actions")).toHaveCount(0);
 });

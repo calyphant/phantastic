@@ -557,6 +557,14 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
           (i) =>
             `CREATE ${i.unique ? "UNIQUE " : ""}INDEX ${i.name} ON ${w.schema}.${name} USING ${i.method ?? "btree"} (${i.columns.join(", ")});`
         ),
+        ...(body.unique_constraints ?? []).map(
+          (u) =>
+            `ALTER TABLE ${w.schema}.${name} ADD CONSTRAINT ${u.name} UNIQUE (${u.columns.join(", ")});`
+        ),
+        ...(body.check_constraints ?? []).map(
+          (c) =>
+            `ALTER TABLE ${w.schema}.${name} ADD CONSTRAINT ${c.name} CHECK (${c.column_name} ${c.constraint.operator}${"value" in c.constraint && c.constraint.value !== undefined ? ` ${String(c.constraint.value)}` : ""});`
+        ),
         ...(rls?.enabled ? [`ALTER TABLE ${w.schema}.${name} ENABLE ROW LEVEL SECURITY;`] : []),
         ...policies.map(
           (p) =>
@@ -603,6 +611,14 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
               extra: {
                 comment: null,
                 rls: { enabled: rls?.enabled ?? false, forced: rls?.forced ?? false, known: true },
+                indexes: (body.indexes ?? []).map((i) => ({
+                  name: i.name,
+                  columns: i.columns,
+                  method: i.method ?? "btree",
+                  unique: i.unique ?? false,
+                  partial: typeof i.predicate === "string",
+                  predicate: i.predicate ?? null,
+                })),
               },
             })
           ),
