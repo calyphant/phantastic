@@ -116,7 +116,10 @@
     data-slot="slide-panel"
     bind:this={aside}
     style:height={fitted}
-    class="sticky top-12 flex h-[calc(100svh-3rem)] w-96 shrink-0 flex-col self-start border-l bg-surface"
+    class={[
+      "sticky top-12 flex h-[calc(100svh-3rem)] shrink-0 flex-col self-start border-l bg-surface",
+      host.current.size === "wide" ? "w-[min(44rem,55vw)]" : "w-96",
+    ]}
   >
     <header class="flex items-start gap-2 border-b px-4 py-3">
       <div class="min-w-0 flex-1">

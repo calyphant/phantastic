@@ -1,17 +1,21 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import TablePropertiesIcon from "@lucide/svelte/icons/table-properties";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import { can } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
   import TableEditor from "#lib/features/tables/TableEditor.svelte";
+  import StructurePanel from "#lib/features/tables/grid/StructurePanel.svelte";
   import { createGridState } from "#lib/features/tables/grid/grid-state.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { PageProps } from "./$types";
 
-  // One table's rows (Phase 4 task 24). The document title leads with the table's name through
-  // `titleLead`, which the workspace layout reads.
+  // One table's rows (Phase 4 task 24), with its Structure panel beside the grid (Phase 5 task
+  // 35). The document title leads with the table's name through `titleLead`, which the workspace
+  // layout reads.
 
   let { data }: PageProps = $props();
 
@@ -41,6 +45,12 @@
     },
   }));
 
+  // The panel reads the detail and masked columns under the grid's own keys (task 35), so the
+  // seeds are the same load data and opening it fetches nothing new while that data is fresh.
+  const settledSeed = <T,>(settled: { ok: true; data: T } | { ok: false }) =>
+    settled.ok ? { data: settled.data, loadedAt: data.loadedAt } : null;
+  let structure = $state<StructurePanel | null>(null);
+
   const canPing = $derived(
     can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
   );
@@ -66,6 +76,32 @@
 
 <GuestPrintGuard guest={data.access === "guest"}>
   {#key `${data.connection.id}:${data.schema}.${data.table}`}
-    <TableEditor {grid} workspaceId={data.workspaceId} {canPing} />
+    <TableEditor {grid} workspaceId={data.workspaceId} {canPing}>
+      {#snippet actions()}
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={structure?.showing() ?? false}
+          onclick={() => structure?.open()}
+          data-testid="structure-open"
+        >
+          <TablePropertiesIcon aria-hidden="true" />{m.structure_panel_open()}
+        </Button>
+      {/snippet}
+    </TableEditor>
+    <StructurePanel
+      bind:this={structure}
+      structure={{
+        workspaceId: data.workspaceId,
+        connection: live.current,
+        role: data.role,
+        guest: data.access === "guest",
+        impersonating: data.impersonating,
+        schema: data.schema,
+        table: data.table,
+        seed: settledSeed(data.detail),
+        sensitiveSeed: settledSeed(data.sensitive),
+      }}
+    />
   {/key}
 </GuestPrintGuard>

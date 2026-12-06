@@ -3,33 +3,27 @@ import type { WorkspaceRole } from "#lib/api/index.ts";
 import { ROLE_RANK } from "#lib/domain/access/actions.ts";
 import {
   accessMatrixBySchema,
+  constraintsOf,
   epochsOf,
+  exportOf,
   governancePolicy,
   indexMethods,
   policyCapabilities,
   projectedOf,
+  referencingOf,
   snapshotOf,
   roles,
   tableListOf,
   triggerFunctions,
 } from "#lib/testing/api/fixtures/schema.ts";
-import {
-  column as columnInfo,
-  detailOf,
-  schemaNames,
-  tableDetails,
-} from "#lib/testing/api/fixtures/tables.ts";
+import { column as columnInfo, detailOf, schemaNames } from "#lib/testing/api/fixtures/tables.ts";
 import type {
-  ConstraintListResponse,
   CreateTableBody,
   DiffJobResponse,
   DiffResult,
   PolicyDefinition,
   TableDetailResponse,
-  TableExportResponse,
 } from "#lib/api/index.ts";
-
-type ConstraintInfo = ConstraintListResponse["constraints"][number];
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import {
   addTable,
@@ -59,83 +53,6 @@ const coded = (status: number, code: string, extra: object = {}) =>
     { code, error: code, detail: { code, message: code, ...extra }, request_id: "mock" } as never,
     { status }
   );
-
-/** The constraints read as the server lists them, built from the detail. */
-function constraintsOf(detail: TableDetailResponse): ConstraintInfo[] {
-  const at = { schema_name: detail.schema, table_name: detail.name };
-  const out: ConstraintInfo[] = [];
-  if (detail.primary_key?.length) {
-    out.push({
-      ...at,
-      name: `${detail.name}_pkey`,
-      type: "primary_key",
-      columns: detail.primary_key,
-      definition_sql: `PRIMARY KEY (${detail.primary_key.join(", ")})`,
-    });
-  }
-  for (const unique of detail.unique_constraints ?? []) {
-    out.push({
-      ...at,
-      name: unique.name,
-      type: "unique",
-      columns: unique.columns,
-      definition_sql: `UNIQUE (${unique.columns.join(", ")})`,
-    });
-  }
-  for (const check of detail.check_constraints ?? []) {
-    out.push({ ...at, name: check.name, type: "check", definition_sql: check.sqltext });
-  }
-  for (const key of detail.foreign_keys ?? []) {
-    if (!key.name) continue;
-    out.push({
-      ...at,
-      name: key.name,
-      type: "foreign_key",
-      columns: key.columns,
-      referred_schema: key.ref_schema,
-      referred_table: key.ref_table,
-      referred_columns: key.ref_columns,
-      on_delete: key.on_delete ?? "NO ACTION",
-      on_update: key.on_update ?? "NO ACTION",
-      definition_sql: `FOREIGN KEY (${key.columns.join(", ")}) REFERENCES ${key.ref_schema ?? detail.schema}.${key.ref_table}(${key.ref_columns.join(", ")}) ON DELETE ${key.on_delete ?? "NO ACTION"}`,
-      deferrable: false,
-      deferred: false,
-    });
-  }
-  return out;
-}
-
-/** A plausible DDL for the detail; the console shows whatever SQL the server sends. */
-function exportOf(detail: TableDetailResponse): TableExportResponse {
-  const name = `${detail.schema}.${detail.name}`;
-  const sql =
-    detail.kind === "view"
-      ? `CREATE OR REPLACE VIEW ${name} AS\n${detail.view_definition ?? "-- definition unavailable"};\n`
-      : detail.kind === "materialized_view"
-        ? `CREATE MATERIALIZED VIEW ${name} AS\n${detail.view_definition ?? "-- definition unavailable"}\nWITH NO DATA;\n`
-        : `CREATE TABLE ${name} (\n${(detail.columns ?? [])
-            .map(
-              (c) =>
-                `  ${c.name} ${c.data_type}${c.nullable ? "" : " NOT NULL"}${c.default ? ` DEFAULT ${c.default}` : ""}`
-            )
-            .concat(
-              detail.primary_key?.length ? [`  PRIMARY KEY (${detail.primary_key.join(", ")})`] : []
-            )
-            .join(",\n")}\n);\n`;
-  return {
-    schema: detail.schema,
-    table: detail.name,
-    kind: detail.kind,
-    sql,
-    columns: [],
-    primary_key: detail.primary_key ?? [],
-    foreign_keys: [],
-    indexes: [],
-    check_constraints: [],
-    unique_constraints: detail.unique_constraints ?? [],
-    row_count_estimate: detail.row_count_estimate ?? null,
-  };
-}
 
 export function schemaHandlers(h: Helpers): HttpHandler[] {
   /** A diff on this connection: any member (the read routes' rule), the connection found. */
@@ -1326,21 +1243,7 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       (info) => {
         const detail = tableFor(info);
         if (detail instanceof Response) return detail;
-        const incoming = Object.values(tableDetails).flatMap((other) =>
-          (other.foreign_keys ?? [])
-            .filter(
-              (k) => k.ref_table === detail.name && (k.ref_schema ?? other.schema) === detail.schema
-            )
-            .map((k) => ({
-              name: k.name,
-              referencing_schema: other.schema,
-              referencing_table: other.name,
-              referencing_columns: k.columns,
-              referred_columns: k.ref_columns,
-              on_delete: k.on_delete ?? "NO ACTION",
-              on_update: k.on_update ?? "NO ACTION",
-            }))
-        );
+        const incoming = referencingOf(detail);
         return { referencing_foreign_keys: incoming, total: incoming.length };
       }
     ),

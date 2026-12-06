@@ -29,11 +29,13 @@
   import SecurityTab from "./SecurityTab.svelte";
   import TableHeader from "./TableHeader.svelte";
   import TriggersTab from "./TriggersTab.svelte";
-  import { chooseTab, tabsFor, type TableTab } from "./tabs.ts";
+  import { chooseTab, TABS, tabsFor, type TableTab } from "./tabs.ts";
 
   // One table's structure (Phase 5 task 28). Every tab reads the one detail query, which the
-  // table editor's grid shares (D7). The open tab lives in `?tab=`; the kind decides which tabs
-  // there are (D8).
+  // table editor's grid shares (D7). On the page the open tab lives in `?tab=`; in the grid's
+  // Structure panel (task 35) the panel holds it, so the grid's URL is left alone and the page's
+  // header (rename, drop, Browse data) stays on the page. The kind decides which tabs there are
+  // (D8).
 
   let {
     workspaceId,
@@ -45,6 +47,7 @@
     table,
     seed,
     sensitiveSeed,
+    panel,
   }: {
     workspaceId: string;
     connection: ConnectionResponse;
@@ -55,6 +58,8 @@
     table: string;
     seed: { data: TableDetailResponse; loadedAt: number } | null;
     sensitiveSeed: { data: SensitiveColumnsMap; loadedAt: number } | null;
+    /** Set in the Structure panel: the tab it holds, and how to choose another. */
+    panel?: { tab: string | null; choose: (tab: TableTab) => void };
   } = $props();
 
   const connectionId = $derived(connection.id);
@@ -99,6 +104,11 @@
   };
 
   function open(tab: string) {
+    if (panel) {
+      const next = TABS.find((known) => known === tab);
+      if (next) panel.choose(next);
+      return;
+    }
     const url = new URL(page.url.href);
     if (tab === "columns") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
@@ -109,14 +119,21 @@
 
 <AsyncView query={detail}>
   {#snippet success(data)}
-    {@const current = chooseTab(page.url.searchParams.get("tab"), data.kind)}
-    <TableHeader {workspaceId} {connectionId} {schema} detail={data} {editing} {host} />
+    {@const current = chooseTab(panel ? panel.tab : page.url.searchParams.get("tab"), data.kind)}
+    {#if !panel}
+      <TableHeader {workspaceId} {connectionId} {schema} detail={data} {editing} {host} />
+    {/if}
     <PendingBanner banner={data.projection_banner} {workspaceId} {connectionId} />
     {#if data.owning_extension}
       <ExtensionOwned {workspaceId} {connectionId} name={data.owning_extension} />
     {/if}
     <Tabs.Root value={current} onValueChange={open}>
-      <Tabs.List aria-label={m.table_page_tabs_label({ table })} class="mb-3 flex-wrap">
+      <!-- Seven tabs wrap on a phone and in the panel: the list grows with them instead of keeping
+           the one-row height, which let the second row spill over what follows. -->
+      <Tabs.List
+        aria-label={m.table_page_tabs_label({ table })}
+        class="mb-3 flex-wrap justify-start group-data-horizontal/tabs:h-auto"
+      >
         {#each tabsFor(data.kind) as tab (tab)}
           <Tabs.Trigger value={tab} data-testid={`tab-${tab}`}>{LABELS[tab]()}</Tabs.Trigger>
         {/each}

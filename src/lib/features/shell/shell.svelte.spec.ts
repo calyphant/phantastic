@@ -276,4 +276,19 @@ describe("PanelHost", () => {
     host.discard();
     expect(host.current).toBeNull();
   });
+
+  it("disposes without asking, dropping a pending question and running the close", () => {
+    const host = new PanelHost();
+    const content = (() => {}) as never;
+    let closed = 0;
+    host.open({ id: "a", title: "A", content, dirty: () => true, onClose: () => (closed += 1) });
+    host.close();
+    expect(host.asking).toBe(true);
+    host.dispose();
+    expect(host.asking).toBe(false);
+    expect(host.current).toBeNull();
+    expect(closed).toBe(1);
+    host.dispose();
+    expect(closed).toBe(1);
+  });
 });

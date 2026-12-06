@@ -15,6 +15,8 @@ export interface PanelSpec {
   dirty?: () => boolean;
   /** Called once the panel has closed or been replaced. */
   onClose?: () => void;
+  /** "wide" for content laid out as tables, such as a table's structure; a phone ignores it. */
+  size?: "default" | "wide";
 }
 
 /** What waits for the person's answer: another panel, or closing this one. */
@@ -57,6 +59,15 @@ export class PanelHost {
     const pending = this.#pending;
     this.#pending = null;
     if (pending) this.#swap(pending.kind === "replace" ? pending.next : null);
+  }
+
+  /**
+   * Closes the panel without asking: what held this host has gone, and the person already
+   * answered the question for it (a nested host inside a panel the outer host closed).
+   */
+  dispose(): void {
+    this.#pending = null;
+    this.#swap(null);
   }
 
   /** The person chose to keep working in the open panel. */
