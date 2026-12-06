@@ -23,6 +23,7 @@
     { route: BASE, label: m.schemas_tab_tables },
     { route: `${BASE}/types`, label: m.schemas_tab_types },
     { route: `${BASE}/sequences`, label: m.schemas_tab_sequences },
+    { route: `${BASE}/compare`, label: m.schemas_tab_compare },
   ];
 
   const tabs = $derived(

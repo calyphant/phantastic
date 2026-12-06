@@ -21,6 +21,8 @@ import {
 import type {
   ConstraintListResponse,
   CreateTableBody,
+  DiffJobResponse,
+  DiffResult,
   PolicyDefinition,
   TableDetailResponse,
   TableExportResponse,
@@ -135,6 +137,18 @@ function exportOf(detail: TableDetailResponse): TableExportResponse {
 }
 
 export function schemaHandlers(h: Helpers): HttpHandler[] {
+  /** A diff on this connection: any member (the read routes' rule), the connection found. */
+  function diffReadFor(info: ResolverInfo): { connectionId: string; name: string } | Response {
+    const claims = h.claimsOf(info.request);
+    const workspaceId = claims?.workspace_id;
+    if (!claims?.sub || !workspaceId) return h.unauthorized();
+    const connection = state.connections.find(
+      (c) => c.id === info.params.connection_id && c.workspace_id === workspaceId
+    );
+    if (!connection) return coded(404, "CONNECTION_NOT_FOUND");
+    return { connectionId: connection.id, name: connection.name };
+  }
+
   /** A schema read: viewer and guest (schema-editor.md), a listed schema, the connection found. */
   function readFor(info: ResolverInfo): { schema: string } | Response {
     const claims = h.claimsOf(info.request);
@@ -1372,6 +1386,68 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       if (t instanceof Response) return t;
       return { ...epochsOf(t.schema), schema_epoch: epochOf(String(info.params.connection_id)) };
     }),
+
+    // Compare (D28): every source starts a job that answers `202`; the first status read reports
+    // it processing and the next one completed, so the page's poll is exercised end to end.
+    handle(op.requestSchemaDiffApiV1SchemaDiffPost, async (info) => {
+      const claims = h.claimsOf(info.request);
+      if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+      const body = (await info.request.json()) as {
+        source_connection_id: string;
+        target_connection_id: string;
+        schema_name: string;
+      };
+      const find = (id: string) =>
+        state.connections.find((c) => c.id === id && c.workspace_id === claims.workspace_id);
+      const source = find(body.source_connection_id);
+      const target = find(body.target_connection_id);
+      if (!source || !target) return coded(404, "CONNECTION_NOT_FOUND");
+      return diffJobOf(connectionDiff(source.name, target.name, body.schema_name));
+    }),
+    handle(op.diffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPost, async (info) => {
+      const t = diffReadFor(info);
+      if (t instanceof Response) return t;
+      const body = (await info.request.json()) as { schema_name: string; schema_sql: string };
+      const live = liveTables(
+        t.connectionId,
+        body.schema_name,
+        tableListOf(body.schema_name).tables
+      );
+      return diffJobOf(sqlDiff(t.name, body.schema_name, body.schema_sql, live));
+    }),
+    handle(op.diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost, async (info) => {
+      const t = diffReadFor(info);
+      if (t instanceof Response) return t;
+      const form = await info.request.formData();
+      const file = form.get("backup_file");
+      const schema = String(form.get("schema_name") ?? "public");
+      const name = file instanceof File ? file.name : "backup.calyph.gz";
+      return diffJobOf(backupDiff(t.name, schema, name));
+    }),
+    handle(op.getDiffStatusApiV1SchemaDiffJobIdStatusGet, (info) => {
+      const claims = h.claimsOf(info.request);
+      if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+      const job = diffJobs.get(String(info.params.job_id));
+      if (!job) return coded(404, "DIFF_JOB_NOT_FOUND");
+      job.reads += 1;
+      return job.reads === 1
+        ? { job_id: job.id, status: "PROCESSING" as const, result: null, error: null }
+        : { job_id: job.id, status: "COMPLETED" as const, result: job.result, error: null };
+    }),
+    handle(op.createDiffMigrationApiV1SchemaConnectionIdDiffMigrationPost, async (info) => {
+      const caller = writerFor(info, h.claimsOf, h.unauthorized);
+      if (caller instanceof Response) return caller;
+      const body = (await info.request.json()) as { label: string; up_sql: string };
+      return {
+        migration_id: crypto.randomUUID(),
+        version: "20261205120000",
+        label: body.label,
+        generated_by: "diff",
+        has_conflict: false,
+        syntax_valid: true,
+        parser_fallback_objects: [],
+      };
+    }),
   ];
 }
 
@@ -1414,4 +1490,126 @@ function policySql(node: PolicyNode | PolicyLeaf | PolicyLeaf[] | null | undefin
     case "current_role":
       return "current_role";
   }
+}
+
+interface DiffJob {
+  id: string;
+  result: DiffResult;
+  reads: number;
+}
+
+/** The started diff jobs, by id; a job lives for the server's run like the server's own cache. */
+const diffJobs = new Map<string, DiffJob>();
+
+function diffJobOf(result: DiffResult): DiffJobResponse {
+  const id = crypto.randomUUID();
+  diffJobs.set(id, { id, result, reads: 0 });
+  return { job_id: id, status: "PENDING", result: null, error: null };
+}
+
+type Change = DiffResult["changes"][number];
+const change = (c: Partial<Change> & Pick<Change, "kind" | "object_type" | "object_name">) =>
+  ({
+    table_name: null,
+    detail: null,
+    is_destructive: false,
+    sql: null,
+    migration_version: null,
+    migration_order_index: null,
+    migration_label: null,
+    ...c,
+  }) satisfies Change;
+
+function summaryOf(changes: Change[]): string {
+  const destructive = changes.filter((c) => c.is_destructive).length;
+  return changes.length === 0
+    ? "No differences."
+    : `${changes.length} change${changes.length === 1 ? "" : "s"}, ${destructive} destructive.`;
+}
+
+/** Another connection: it has an audit table this one lacks and no `legacy_flag` column. */
+function connectionDiff(source: string, target: string, schema: string): DiffResult {
+  const changes = [
+    change({
+      kind: "table_added",
+      object_type: "table",
+      object_name: "audit_log",
+      detail: "Exists in the target only.",
+    }),
+    change({
+      kind: "column_dropped",
+      object_type: "column",
+      object_name: "legacy_flag",
+      table_name: "users",
+      is_destructive: true,
+      detail: "Its data is lost.",
+    }),
+    change({
+      kind: "index_added",
+      object_type: "index",
+      object_name: "audit_log_created_idx",
+      table_name: "audit_log",
+    }),
+  ];
+  return {
+    source_label: source,
+    target_label: target,
+    diff_source: "live",
+    has_destructive_changes: true,
+    summary: summaryOf(changes),
+    changes,
+    sql: [
+      `CREATE TABLE ${schema}.audit_log (id bigint PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now());`,
+      `CREATE INDEX audit_log_created_idx ON ${schema}.audit_log (created_at);`,
+      `ALTER TABLE ${schema}.users DROP COLUMN legacy_flag;`,
+    ].join("\n"),
+  };
+}
+
+/** Pasted SQL: each `CREATE TABLE` this connection lacks is a table to add. */
+function sqlDiff(
+  source: string,
+  schema: string,
+  sql: string,
+  live: readonly { name: string }[]
+): DiffResult {
+  const have = new Set(live.map((t) => t.name));
+  const statements = [
+    ...sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?([^\s(]+)\s*\(([^;]*)\)\s*;?/gi),
+  ];
+  const added = statements.filter((s) => !have.has(s[1]!.split(".").pop()!.replaceAll('"', "")));
+  const changes = added.map((s) =>
+    change({
+      kind: "table_added",
+      object_type: "table",
+      object_name: s[1]!.split(".").pop()!.replaceAll('"', ""),
+    })
+  );
+  return {
+    source_label: source,
+    target_label: "Pasted SQL",
+    diff_source: "schema_only",
+    has_destructive_changes: false,
+    summary: summaryOf(changes),
+    changes,
+    sql: added
+      .map((s) => `CREATE TABLE ${schema}.${s[1]!.split(".").pop()} (${s[2]!.trim()});`)
+      .join("\n"),
+  };
+}
+
+/** A backup file: it holds an enum this connection lacks. */
+function backupDiff(source: string, schema: string, file: string): DiffResult {
+  const changes = [
+    change({ kind: "enum_added", object_type: "enum", object_name: "order_status" }),
+  ];
+  return {
+    source_label: source,
+    target_label: file,
+    diff_source: "schema_only",
+    has_destructive_changes: false,
+    summary: summaryOf(changes),
+    changes,
+    sql: `CREATE TYPE ${schema}.order_status AS ENUM ('pending', 'shipped');`,
+  };
 }

@@ -55,9 +55,9 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 ## Progress
 
-Built so far (seven commits on the Phase 5 branch):
+Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55, 57, 59, 61, 62, 68 to 70, 72, 73, 75 and 81 to 83.
+- **Done:** 4 to 10, 12 to 14, 18 to 23, 27 to 32, 34, 36, 39 to 42, 44, 46, 47, 49, 50, 52, 53, 55 to 59, 61, 62, 64 to 66, 68 to 70, 72, 73, 75 to 83.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -73,6 +73,10 @@ Built so far (seven commits on the Phase 5 branch):
     - types on their own page: every kind listed, enums created, given a value after or before another, a value renamed, and the type dropped; a value drop is disabled with the reason.
   - The Access view on the list (`?view=access`), with the summary as returned and Unknown cells.
   - The Extensions page at `/c/[connectionId]/extensions` with its nav entry: the catalogue with its counts and filter, the advisory superuser badge and the `can_manage_extensions` prediction, and Enable and Remove through the flow under `extensions.change` (preview and Save for later) and `schema.apply` (applying), with the `INSUFFICIENT_PRIVILEGES` answer explained. `e2e/extensions.e2e.ts` covers the list, an enable through its three calls, and a remove with `cascade`.
+  - The visual policy editor (`src/lib/features/schema/policies/`): create and alter from the Security tab with the expression tree, the plain reading of each side, the command's rules from the capabilities checked before preview, and drop. Only a policy the server marks `editable_visual` with a `policy_ast` offers Edit.
+  - New table (`src/lib/features/schema/create-table/`) on the Schema list and the Tables list: one `POST /tables` with columns, the primary key (one column or `composite_pk`), foreign keys, indexes, unique and check constraints, and RLS with its policies; the rules are checked before preview, a table with RLS is security-sensitive, and an applied table opens its page.
+  - Compare at `/schema/[schema]/compare` (`src/lib/features/schema/compare/`): another connection, pasted SQL or a `.gz` backup (checked for type and 64 MiB before upload), one `DiffRun` polling the job for all three tabs, the shared `429` pause, `TIMEOUT` and a lost job retried, the grouped result, and Save as migration under `migration.create`. `compare.svelte.spec.ts` and `diff-run.svelte.spec.ts` cover task 79.
+  - The slide panel keeps its content mounted when the window crosses the phone breakpoint; before, a resize, a rotation or a full-page screenshot remounted it and lost an open draft (solution archive: `panel-remounts-across-phone-breakpoint.md`).
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
   - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions, vector presets and every type's smart defaults (question 77, answered); `column-types.spec.ts` checks them against the doc.
@@ -89,14 +93,15 @@ Built so far (seven commits on the Phase 5 branch):
     - applies the change to a per-connection copy of the table, which the list and the grid read too;
     - sends `schema_changed`.
 
-    The policy writes, the diff jobs and the extension changes come with their slices.
+    The policy writes, create table and the diff jobs (a job reads as processing once, then completed) are in the mock too.
 
-  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix). The per-area browser specs are not written yet.
+  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix; a visual policy built, edited and dropped; a new table with a foreign key, and one with RLS held for review; Compare against a connection and pasted SQL, saved as a migration). The per-area browser specs are not written yet.
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
   - `NavEntry` gains `page`: `/schema` only redirects and has no page file, so the Schema entry shows when `/schema/[schema]` exists.
-  - The section tabs (task 19) list only pages that exist, so the bar stays hidden until Types, Sequences or Compare land.
+  - The section tabs (task 19) list only pages that exist: Tables, Types, Sequences and Compare. Access is a view of the list (`?view=access`), not a tab.
+  - Save as migration shows the version without a link, since the migration pages come in a later phase.
   - The list's messages use the `schemas_` prefix, because `schema_title` and `schema_lead` belong to the workspace's default-schema setting.
   - `schemaChangeMessage` maps each registry code to one of 24 groups (`src/lib/domain/schema-change/codes.ts`), typed over the generated enum, rather than one message per code.
   - The editors share `SchemaEditing` (`src/lib/features/schema/editing.svelte.ts`), which builds each flow with the access, the policy, the epoch and the refresh after a change.
@@ -104,11 +109,10 @@ Built so far (seven commits on the Phase 5 branch):
   - Rename and drop of a table show a toast instead of a cookie notice, since they navigate in the browser.
 - **Next:**
   - 33, 35, 37, 38, 45: the read-tab spec, the Structure panel, the projected definition, the schema export, and the grid's column menu.
-  - 56, 58, 60 and 63: the policy editor, and the security and trigger browser specs.
-  - 64 to 67: new table.
+  - 60, 63 and 67: the security, trigger and new-table browser specs (the pure parts have node specs: `policy-tree.spec.ts`, `table-draft.spec.ts`).
   - 71 and 74: the sequence and type browser specs.
   - 84: the extensions browser spec.
-  - 24 to 26 and 76 to 80: the diagram and compare.
+  - 24 to 26: the diagram.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 
