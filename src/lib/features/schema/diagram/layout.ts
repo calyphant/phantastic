@@ -38,7 +38,12 @@ type DiagramNode = {
 };
 
 /** What a node on the flow carries: the relation, its page, and the schema drawn. */
-export type RelationData = DiagramNode & { href: string | null; current: string };
+export type RelationData = DiagramNode & {
+  href: string | null;
+  current: string;
+  /** Marks this relation's keys while the pointer or focus is on it. */
+  onactive: (id: string | null) => void;
+};
 
 interface DiagramEdge {
   id: string;
@@ -53,7 +58,14 @@ export interface DiagramGraph {
   edges: DiagramEdge[];
 }
 
-export type Positions = Record<string, { x: number; y: number }>;
+type Point = { x: number; y: number };
+
+/** Where ELK put each node (its top-left corner) and the route it drew for each edge. */
+export interface Placement {
+  nodes: Record<string, Point>;
+  /** Start, bends and end of each edge, in the nodes' coordinates. */
+  edges: Record<string, Point[]>;
+}
 
 const idOf = (schema: string, name: string) => `${schema}.${name}`;
 
@@ -150,6 +162,11 @@ export function elkGraphOf(graph: DiagramGraph): ElkNode {
       "elk.spacing.nodeNode": "40",
       "elk.layered.spacing.nodeNodeBetweenLayers": "80",
       "elk.edgeRouting": "ORTHOGONAL",
+      // Room between parallel routes, so one foreign key can be followed by eye.
+      "elk.spacing.edgeEdge": "14",
+      "elk.layered.spacing.edgeEdgeBetweenLayers": "14",
+      "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+      "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
     },
     children: graph.nodes.map((n) => ({ id: n.id, width: n.width, height: n.height })),
     edges: graph.edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
@@ -179,15 +196,15 @@ const messageOf = (error: unknown) =>
 export class DiagramLayout {
   #worker: Worker | null = null;
   #next = REGISTER_ID;
-  #pending = new Map<number, { resolve: (p: Positions) => void; reject: (e: Error) => void }>();
+  #pending = new Map<number, { resolve: (p: Placement) => void; reject: (e: Error) => void }>();
   readonly #create: () => Worker;
 
   constructor(create: () => Worker) {
     this.#create = create;
   }
 
-  run(graph: DiagramGraph): Promise<Positions> {
-    if (graph.nodes.length === 0) return Promise.resolve({});
+  run(graph: DiagramGraph): Promise<Placement> {
+    if (graph.nodes.length === 0) return Promise.resolve({ nodes: {}, edges: {} });
     const worker = (this.#worker ??= this.#start());
     const id = ++this.#next;
     // Only the newest answer is wanted.
@@ -221,11 +238,7 @@ export class DiagramLayout {
         waiting.reject(new Error(messageOf(reply.error)));
         return;
       }
-      const positions: Positions = {};
-      for (const child of reply.data.children ?? []) {
-        positions[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
-      }
-      waiting.resolve(positions);
+      waiting.resolve(placementOf(reply.data));
     };
     worker.onerror = (event) => {
       event.preventDefault();
@@ -243,6 +256,24 @@ export class DiagramLayout {
     } satisfies ElkRequest);
     return worker;
   }
+}
+
+/** The nodes' corners and the edges' routes from ELK's answer. */
+export function placementOf(placed: ElkNode): Placement {
+  const placement: Placement = { nodes: {}, edges: {} };
+  for (const child of placed.children ?? []) {
+    placement.nodes[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
+  }
+  for (const edge of placed.edges ?? []) {
+    const section = edge.sections?.[0];
+    if (!section) continue;
+    placement.edges[edge.id] = [
+      section.startPoint,
+      ...(section.bendPoints ?? []),
+      section.endPoint,
+    ];
+  }
+  return placement;
 }
 
 /** ELK's worker build, served by Vite as an asset of its own. */

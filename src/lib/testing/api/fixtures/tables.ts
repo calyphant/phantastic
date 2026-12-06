@@ -20,7 +20,7 @@ export const SCHEMA_EPOCH = 7;
 /** The `big` table's size: rows are made from the offset, never stored (C28). */
 export const BIG_TOTAL = 100_000;
 
-export const schemaNames = ["public", "sales", "Weird-Schema"] as const;
+export const schemaNames = ["public", "sales", "commerce", "Weird-Schema"] as const;
 
 /** A column with the defaults the schema declares, so each fixture names only what it changes. */
 export function column(

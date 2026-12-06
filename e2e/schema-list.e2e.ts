@@ -101,3 +101,37 @@ test("draws the diagram on demand and opens a table from it by keyboard", async 
   await page.keyboard.press("Enter");
   await page.waitForURL(`**${base}/public/tables/orders`);
 });
+
+test("lays out a realistic schema, and narrows it by name", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${base}/commerce?view=diagram`);
+  const diagram = page.getByRole("group", { name: "Diagram of commerce" });
+  await expect(diagram).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  // 31 relations less the two partitions, with stubs for the other schemas' tables.
+  await expect(diagram.getByRole("link")).toHaveCount(29);
+  await expect(page.getByTestId("diagram-node-auth.users")).toContainText("auth.users");
+  await expect(page.getByTestId("diagram-node-billing.accounts")).toContainText("billing.accounts");
+  await expect(page.getByText(/Partitions are not drawn \(2\)/)).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/19-diagram-commerce.png`, fullPage: true });
+
+  // Pointing at orders marks its keys in and out and dims the rest.
+  await page.getByTestId("diagram-node-commerce.orders").hover();
+  await expect(
+    page.locator('[data-id="commerce.orders:orders_customer_id_fkey"] path.svelte-flow__edge-path')
+  ).toHaveAttribute("style", /--primary/);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/19b-diagram-hover.png`, fullPage: true });
+  await page.mouse.move(0, 0);
+
+  await page.getByLabel("Filter relations by name").fill("order");
+  // orders, order_items and order_totals; what they point at is drawn as stubs.
+  await expect(diagram.getByRole("link")).toHaveCount(3);
+  await expect(diagram).toHaveAttribute("aria-busy", "false");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/20-diagram-filtered.png`, fullPage: true });
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.getByLabel("Filter relations by name").fill("");
+  await expect(diagram.getByRole("link")).toHaveCount(29);
+  await expect(diagram).toHaveAttribute("aria-busy", "false");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/21-diagram-dark.png`, fullPage: true });
+});

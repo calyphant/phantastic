@@ -46,6 +46,186 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0
 /** `measurements_2026_01` to `_12`, each a partition of `measurements`. */
 export const partitionNames = MONTHS.map((month) => `measurements_2026_${month}`);
 
+/** A relation of the `commerce` schema: its key, its foreign keys, and how many rows it holds. */
+interface CommerceRelation {
+  kind?: TableBlueprint["kind"];
+  pk?: string[];
+  /** Each foreign key: its columns, the table it references, and that table's schema. */
+  fks?: [columns: string[], table: string, schema?: string][];
+  rows?: number | null;
+  partitioned?: boolean;
+  partitionOf?: string;
+}
+
+/**
+ * `commerce`: a realistic multi-tenant shop, for the diagram and its screenshots. It has
+ * composite keys, a self reference (`categories.parent_id`), a cycle (`customers` and
+ * `addresses`), several foreign keys between one pair (`orders` to `addresses`), keys into
+ * another schema (`auth.users`, `billing.accounts`), views, a materialized view and a partitioned
+ * table with its partitions.
+ */
+export const commerceRelations: Record<string, CommerceRelation> = {
+  organizations: { pk: ["id"], fks: [[["billing_account_id"], "accounts", "billing"]], rows: 420 },
+  users: {
+    pk: ["id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["auth_user_id"], "users", "auth"],
+    ],
+    rows: 18_340,
+  },
+  roles: { pk: ["id"], fks: [[["organization_id"], "organizations"]], rows: 1_260 },
+  memberships: {
+    pk: ["organization_id", "user_id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["user_id"], "users"],
+      [["role_id"], "roles"],
+    ],
+    rows: 19_002,
+  },
+  customers: {
+    pk: ["id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["default_address_id"], "addresses"],
+      [["user_id"], "users"],
+    ],
+    rows: 512_880,
+  },
+  addresses: { pk: ["id"], fks: [[["customer_id"], "customers"]], rows: 731_045 },
+  categories: {
+    pk: ["id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["parent_id"], "categories"],
+    ],
+    rows: 2_310,
+  },
+  products: {
+    pk: ["id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["category_id"], "categories"],
+    ],
+    rows: 48_900,
+  },
+  product_variants: { pk: ["id"], fks: [[["product_id"], "products"]], rows: 166_421 },
+  warehouses: {
+    pk: ["id"],
+    fks: [
+      [["organization_id"], "organizations"],
+      [["address_id"], "addresses"],
+    ],
+    rows: 38,
+  },
+  inventory_levels: {
+    pk: ["variant_id", "warehouse_id"],
+    fks: [
+      [["variant_id"], "product_variants"],
+      [["warehouse_id"], "warehouses"],
+    ],
+    rows: 1_204_377,
+  },
+  price_lists: { pk: ["id"], fks: [[["organization_id"], "organizations"]], rows: 96 },
+  prices: {
+    pk: ["price_list_id", "variant_id"],
+    fks: [
+      [["price_list_id"], "price_lists"],
+      [["variant_id"], "product_variants"],
+    ],
+    rows: 410_552,
+  },
+  carts: { pk: ["id"], fks: [[["customer_id"], "customers"]], rows: 88_310 },
+  cart_items: {
+    pk: ["cart_id", "variant_id"],
+    fks: [
+      [["cart_id"], "carts"],
+      [["variant_id"], "product_variants"],
+    ],
+    rows: 201_774,
+  },
+  coupons: { pk: ["id"], fks: [[["organization_id"], "organizations"]], rows: 3_120 },
+  orders: {
+    pk: ["id"],
+    fks: [
+      [["customer_id"], "customers"],
+      [["billing_address_id"], "addresses"],
+      [["shipping_address_id"], "addresses"],
+      [["coupon_id"], "coupons"],
+    ],
+    rows: 2_940_118,
+  },
+  order_items: {
+    pk: ["id"],
+    fks: [
+      [["order_id"], "orders"],
+      [["variant_id"], "product_variants"],
+    ],
+    rows: 7_512_604,
+  },
+  coupon_redemptions: {
+    pk: ["coupon_id", "order_id"],
+    fks: [
+      [["coupon_id"], "coupons"],
+      [["order_id"], "orders"],
+    ],
+    rows: 311_908,
+  },
+  payments: {
+    pk: ["id"],
+    fks: [
+      [["order_id"], "orders"],
+      [["provider_account_id"], "accounts", "billing"],
+    ],
+    rows: 3_002_441,
+  },
+  refunds: {
+    pk: ["id"],
+    fks: [
+      [["payment_id"], "payments"],
+      [["order_item_id"], "order_items"],
+    ],
+    rows: 41_270,
+  },
+  shipments: {
+    pk: ["id"],
+    fks: [
+      [["order_id"], "orders"],
+      [["warehouse_id"], "warehouses"],
+    ],
+    rows: 2_788_031,
+  },
+  shipment_items: {
+    pk: ["shipment_id", "order_item_id"],
+    fks: [
+      [["shipment_id"], "shipments"],
+      [["order_item_id"], "order_items"],
+    ],
+    rows: 7_301_112,
+  },
+  invoices: { pk: ["id"], fks: [[["order_id"], "orders"]], rows: 2_901_337 },
+  reviews: {
+    pk: ["id"],
+    fks: [
+      [["product_id"], "products"],
+      [["customer_id"], "customers"],
+    ],
+    rows: 640_219,
+  },
+  events: {
+    pk: ["id", "occurred_at"],
+    fks: [[["user_id"], "users"]],
+    rows: 96_000_000,
+    partitioned: true,
+  },
+  events_2026_11: { pk: ["id", "occurred_at"], rows: 47_500_000, partitionOf: "events" },
+  events_2026_12: { pk: ["id", "occurred_at"], rows: 48_500_000, partitionOf: "events" },
+  order_totals: { kind: "view", rows: null },
+  active_carts: { kind: "view", rows: null },
+  daily_revenue: { kind: "materialized_view", rows: 1_461 },
+};
+
 export const schemaBlueprints: Record<string, TableBlueprint[]> = {
   public: [
     blueprint("users", { row_count_estimate: 1_284, comment: "People who can sign in." }),
@@ -71,6 +251,18 @@ export const schemaBlueprints: Record<string, TableBlueprint[]> = {
     blueprint("invoices", { row_count_estimate: 5_120 }, "sales"),
     blueprint("customers", { row_count_estimate: 830 }, "sales"),
   ],
+  commerce: Object.entries(commerceRelations).map(([name, r]) =>
+    blueprint(
+      name,
+      {
+        kind: r.kind ?? "table",
+        is_partitioned: r.partitioned ?? false,
+        partition_of: r.partitionOf ? { schema: "commerce", name: r.partitionOf } : null,
+        row_count_estimate: r.rows === undefined ? 1_000 : r.rows,
+      },
+      "commerce"
+    )
+  ),
   "Weird-Schema": [],
 };
 
@@ -680,6 +872,25 @@ export const policyCapabilities: PolicyCapabilities = {
  */
 export function snapshotOf(schema: string): SchemaSnapshotOutput {
   const tables = (schemaBlueprints[schema] ?? []).map((t) => {
+    const relation = schema === "commerce" ? commerceRelations[t.name] : undefined;
+    if (relation) {
+      return {
+        name: t.name,
+        schema,
+        kind: t.kind,
+        is_partitioned: t.is_partitioned ?? false,
+        partition_of: t.partition_of ?? null,
+        row_count_estimate: t.row_count_estimate ?? null,
+        primary_key: relation.pk ?? [],
+        foreign_keys: (relation.fks ?? []).map(([columns, table, refSchema]) => ({
+          name: `${t.name}_${columns.join("_")}_fkey`,
+          columns,
+          ref_columns: ["id"],
+          ref_schema: refSchema ?? schema,
+          ref_table: table,
+        })),
+      };
+    }
     const detail = tableDetails[t.name];
     const same = detail?.schema === schema;
     return {
@@ -714,6 +925,8 @@ export function snapshotOf(schema: string): SchemaSnapshotOutput {
     unreadable_entities:
       schema === "public"
         ? [{ type: "trigger", name: "audit_log.audit_stamp", reason: "permission denied" }]
-        : [],
+        : schema === "commerce"
+          ? [{ type: "trigger", name: "orders.sync_to_warehouse", reason: "permission denied" }]
+          : [],
   };
 }

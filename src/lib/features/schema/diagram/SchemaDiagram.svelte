@@ -25,10 +25,11 @@
     matching,
     MAX_DIAGRAM_RELATIONS,
     type DiagramGraph,
+    type Placement,
     type RelationData,
   } from "./layout.ts";
   import RelationNode from "./RelationNode.svelte";
-  import SelfEdge from "./SelfEdge.svelte";
+  import RoutedEdge from "./RoutedEdge.svelte";
 
   // The list's Diagram view (Phase 5 task 25, D6), loaded with a dynamic import so that neither
   // `@xyflow/svelte` nor the ELK worker is in the list's bundle. It reads the whole schema
@@ -70,7 +71,9 @@
   let attempt = $state(0);
   let placed = $state<"idle" | "loading" | "ready" | "failed">("idle");
   let nodes = $state.raw<Node<RelationData>[]>([]);
-  let edges = $state.raw<Edge[]>([]);
+  let placement = $state.raw<{ graph: DiagramGraph; at: Placement } | null>(null);
+  /** The table under the pointer or holding focus: its keys are marked, the rest dimmed. */
+  let active = $state<string | null>(null);
 
   const relations = $derived(snapshot.data ? drawable(snapshot.data, schema) : []);
   const partitions = $derived(
@@ -84,26 +87,55 @@
     snapshot.data && !tooMany ? buildGraph(snapshot.data, schema, order, filter) : null
   );
   const nodeTypes = { relation: RelationNode };
-  const edgeTypes = { self: SelfEdge };
+  const edgeTypes = { routed: RoutedEdge };
+  const onactive = (id: string | null) => (active = id);
+
+  const edges = $derived.by<Edge[]>(() => {
+    if (!placement) return [];
+    const { graph: drawn, at } = placement;
+    const heights = new Map(drawn.nodes.map((n) => [n.id, n.height]));
+    return drawn.edges.map((edge) => {
+      const touches = edge.source === active || edge.target === active;
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        type: "routed",
+        data: {
+          points: at.edges[edge.id] ?? [],
+          height: heights.get(edge.source) ?? 0,
+          state: active === null ? "normal" : touches ? "active" : "dim",
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: touches ? "var(--primary)" : "var(--text-secondary)",
+        },
+        zIndex: touches ? 1 : 0,
+        ariaLabel: edge.label,
+      };
+    });
+  });
 
   $effect(() => {
     const next = graph;
     void attempt;
     if (!next) {
       nodes = [];
-      edges = [];
+      placement = null;
       placed = "idle";
       return;
     }
     let live = true;
     placed = "loading";
     layout.run(next).then(
-      (positions) => {
+      (at) => {
         if (!live) return;
         nodes = next.nodes.map((node) => ({
           id: node.id,
           type: "relation",
-          position: positions[node.id] ?? { x: 0, y: 0 },
+          position: at.nodes[node.id] ?? { x: 0, y: 0 },
           width: node.width,
           height: node.height,
           draggable: false,
@@ -112,18 +144,11 @@
             ...node,
             current: schema,
             href: node.kind !== "stub" && hrefOf ? hrefOf(node.name) : null,
+            onactive,
           },
         }));
-        const heights = new Map(next.nodes.map((n) => [n.id, n.height]));
-        edges = next.edges.map((edge) => ({
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          type: edge.source === edge.target ? "self" : "smoothstep",
-          data: { height: heights.get(edge.source) ?? 0 },
-          markerEnd: { type: MarkerType.ArrowClosed },
-          ariaLabel: edge.label,
-        }));
+        placement = { graph: next, at };
+        active = null;
         placed = "ready";
       },
       () => {
@@ -180,12 +205,12 @@
           aria-label={m.diagram_label({ schema })}
           aria-describedby={`${id}-desc`}
           aria-busy={placed !== "ready"}
-          class="h-[600px] overflow-hidden rounded-md border"
+          class="h-[min(80vh,900px)] min-h-[600px] overflow-hidden rounded-md border [--xy-background-color:var(--background)] [--xy-controls-button-background-color:var(--surface)]"
         >
           {#if placed === "ready"}
             <SvelteFlow
               bind:nodes
-              bind:edges
+              {edges}
               {nodeTypes}
               {edgeTypes}
               fitView

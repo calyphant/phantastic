@@ -38,11 +38,22 @@ describe("SchemaDiagram", () => {
     await expect
       .element(page.getByTestId("diagram-node-sales.customers"))
       .toHaveTextContent("sales.customers");
-    // The self reference is drawn as a loop over the node, not as two loose stubs.
-    const loop = document.querySelector(
-      '[data-id="public.employees:employees_manager_fk"] path.svelte-flow__edge-path'
+    // Every key follows ELK's route; the self reference bends back into its own node.
+    const routeOf = (edge: string) =>
+      document.querySelector(`[data-id="${edge}"] path.svelte-flow__edge-path`)?.getAttribute("d");
+    expect(routeOf("public.employees:employees_manager_fk")?.split(" L ").length).toBeGreaterThan(
+      2
     );
-    expect(loop?.getAttribute("d")?.split(" L ")).toHaveLength(6);
+    expect(routeOf("public.orders:orders_user_fk")).toMatch(/^M [\d.]+ [\d.]+ L /);
+
+    // Focusing a table (or pointing at it) marks its keys and dims the others.
+    (diagram.getByRole("link", { name: "users", exact: true }).element() as HTMLElement).focus();
+    const styleOf = (edge: string) =>
+      document
+        .querySelector(`[data-id="${edge}"] path.svelte-flow__edge-path`)
+        ?.getAttribute("style") ?? "";
+    await expect.poll(() => styleOf("public.orders:orders_user_fk")).toContain("var(--primary)");
+    expect(styleOf("public.employees:employees_manager_fk")).toContain("opacity");
     await expect
       .element(page.getByTestId("diagram-unreadable"))
       .toHaveTextContent("audit_log.audit_stamp: Unknown");

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SchemaSnapshotOutput } from "#lib/api/index.ts";
-import { buildGraph, DiagramLayout, elkGraphOf, matching } from "./layout.ts";
+import { buildGraph, DiagramLayout, elkGraphOf, matching, placementOf } from "./layout.ts";
 
 // Phase 5 task 24 (D6): the graph from the snapshot, in list order, with self edges, cycles and
 // stubs, and the worker's life: the newest answer wins and destroy terminates it.
@@ -115,6 +115,42 @@ describe("elkGraphOf", () => {
   });
 });
 
+describe("placementOf", () => {
+  it("keeps each node's corner and each edge's route through its bends", () => {
+    expect(
+      placementOf({
+        id: "root",
+        children: [{ id: "a", x: 10, y: 20 }, { id: "b" }],
+        edges: [
+          {
+            id: "e",
+            sources: ["a"],
+            targets: ["b"],
+            sections: [
+              {
+                id: "s",
+                startPoint: { x: 1, y: 1 },
+                bendPoints: [{ x: 5, y: 1 }],
+                endPoint: { x: 5, y: 9 },
+              },
+            ],
+          },
+          { id: "unrouted", sources: ["a"], targets: ["b"] },
+        ],
+      })
+    ).toEqual({
+      nodes: { a: { x: 10, y: 20 }, b: { x: 0, y: 0 } },
+      edges: {
+        e: [
+          { x: 1, y: 1 },
+          { x: 5, y: 1 },
+          { x: 5, y: 9 },
+        ],
+      },
+    });
+  });
+});
+
 /** A worker that answers each request when told to. */
 function fakeWorker() {
   const posted: { id: number }[] = [];
@@ -150,7 +186,7 @@ describe("DiagramLayout", () => {
       id: fake.posted[2]!.id,
       data: { id: "root", children: [{ id: "public.users", x: 3, y: 4 }] },
     });
-    await expect(second).resolves.toEqual({ "public.users": { x: 3, y: 4 } });
+    await expect(second).resolves.toEqual({ nodes: { "public.users": { x: 3, y: 4 } }, edges: {} });
     expect(firstSettled).toBe(false);
   });
 
@@ -166,7 +202,10 @@ describe("DiagramLayout", () => {
 
   it("needs no worker for an empty graph", async () => {
     const create = vi.fn();
-    await expect(new DiagramLayout(create).run({ nodes: [], edges: [] })).resolves.toEqual({});
+    await expect(new DiagramLayout(create).run({ nodes: [], edges: [] })).resolves.toEqual({
+      nodes: {},
+      edges: {},
+    });
     expect(create).not.toHaveBeenCalled();
   });
 });

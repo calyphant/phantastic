@@ -27,6 +27,11 @@
     data.kind === "stub" && "border-dashed text-text-secondary",
   ]}
   data-testid={`diagram-node-${data.id}`}
+  role="presentation"
+  onmouseenter={() => data.onactive(data.id)}
+  onmouseleave={() => data.onactive(null)}
+  onfocusin={() => data.onactive(data.id)}
+  onfocusout={() => data.onactive(null)}
 >
   <div class="flex items-baseline justify-between gap-2 border-b px-2 py-1.5">
     {#if data.href}
