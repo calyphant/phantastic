@@ -57,7 +57,7 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 32, 34 to 42, 44 to 47, 49, 50, 52, 53, 55 to 59, 61, 62, 64 to 66, 68 to 70, 72, 73, 75 to 83.
+- **Done:** 4 to 10, 12 to 14, 18 to 84.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
@@ -82,6 +82,7 @@ Built so far (on the Phase 5 branch):
   - The grid's column menu (task 45, D16), in the header's menu and the right-click and keyboard menu: Rename column, Change type and Add index open the Structure panel's own editors through a one-shot `StructureRequest`, which the Columns or Indexes tab acts on where its own menu would offer the editor. Rename focuses the name, Change type ticks it and focuses the type picker, Add index starts with the column chosen. The items show where the Columns tab's editors show (a table no extension owns, a role with `schema.change`) and are disabled with the reason otherwise. Swapping one editor for another from the same tab left the panel empty, as the first editor's close cleared the second; every tab now clears only when the panel moved elsewhere.
   - Live against projected on the Definition tab (task 37): `getProjectedTable`, the live columns beside the matching table in `pending_projected_state`, a column marked only when a migration source names it (`projected.ts`), "Nothing pending" when the state is `null`, and a note when the pending state holds no such table. Export as SQL on the list (task 38) is a plain navigation to `schema/[schema]/export.sql`, which streams `GET /schema/{id}/export` with the upstream's type and file name and `no-store`, serves same-origin requests only, checks the name with `isIdentifier`, and sends a refused export back to the list with `schema_export_failed`.
   - The slide panel keeps its content mounted when the window crosses the phone breakpoint; before, a resize, a rotation or a full-page screenshot remounted it and lost an open draft (solution archive: `panel-remounts-across-phone-breakpoint.md`).
+  - The browser specs for every area (tasks 33, 43, 48, 51, 54, 60, 63, 67, 71, 74, 84): `tab-read`, `columns`, `indexes`, `constraints`, `relationships`, `security`, `triggers`, `create-table`, `sequences`, `types` and `extensions`, each comparing the sent body with its generated request type. They found and fixed: a refusal's `detail.message` shown as a generic error (now under "The change was refused"), incomplete sequence and enum drafts reaching Preview, an unnamed enum anchor select, a `<dl>` of bare `<dd>`s, the `?extension=` row marked by colour only (now `aria-current` and scrolled to), every table tab reading at once (now on first open), and Security's masked list without its Phase 4 mask and unmask actions (`MaskDialogs.svelte`). The browser setup now unmounts each view and waits for its requests in `afterEach`, and gives each spec file a page-local refresh lock (solution archive: `spec-ends-with-work-in-flight.md`).
   - Every read and write wrapper, `schemaRefusal`, the registry code groups with their next steps in the panel, the compare and extension wrappers, the narrowed invalidation, `int8`, `policy-ast` and `COLUMN_TYPES`.
 - **Partly done:**
   - 11: `COLUMN_TYPES` holds the doc's 60 names, extensions, vector presets and every type's smart defaults (question 77, answered); `column-types.spec.ts` checks them against the doc.
@@ -100,7 +101,7 @@ Built so far (on the Phase 5 branch):
 
     The policy writes, create table and the diff jobs (a job reads as processing once, then completed) are in the mock too.
 
-  - 43, 48, 51, 54 and 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix; a visual policy built, edited and dropped; a new table with a foreign key, and one with RLS held for review; Compare against a connection and pasted SQL, saved as a migration). The per-area browser specs are not written yet.
+  - 86: the editors are covered by `e2e/schema-editors.e2e.ts` (add, rename and drop a column; add and drop an index; add a check; change a foreign key's actions; RLS held for review; grant and revoke; create and disable a trigger; rename and drop a table; a sequence change; an enum value; the access matrix; a visual policy built, edited and dropped; a new table with a foreign key, and one with RLS held for review; Compare against a connection and pasted SQL, saved as a migration).
 - **Changed from the plan:**
   - `exportTable` is named `exportTableDefinition`, since `exportTable` is the rows export.
   - `listUserTypes` takes `kind` after the signal.
@@ -114,10 +115,8 @@ Built so far (on the Phase 5 branch):
   - Which index methods and column types need an extension is read from the extensions catalogue (`installed.svelte.ts`). While it loads or fails, nothing is marked missing.
   - Rename and drop of a table show a toast instead of a cookie notice, since they navigate in the browser.
 - **Next:**
-  - 33, 35, 37, 38, 45: the read-tab spec, the Structure panel, the projected definition, the schema export, and the grid's column menu.
-  - 60, 63 and 67: the security, trigger and new-table browser specs (the pure parts have node specs: `policy-tree.spec.ts`, `table-draft.spec.ts`).
-  - 71 and 74: the sequence and type browser specs.
-  - 84: the extensions browser spec.
+  - 85 to 88: the e2e coverage left.
+  - 89 to 109: the plan corrections, verifications and final runs.
 
 ## Task list: 90 slices, 8 verifications and 11 validations, 109 tasks
 

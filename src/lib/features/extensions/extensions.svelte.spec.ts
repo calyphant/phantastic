@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { ConnectionResponse, DisableRequest, EnableRequest } from "#lib/api/index.ts";
-import { readOnlyConnection, readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
+import {
+  readOnlyConnection,
+  readWriteConnection,
+  unverifiedConnection,
+} from "#lib/testing/api/fixtures/connections.ts";
 import { epochsOf, extensionCatalogue } from "#lib/testing/api/fixtures/schema.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
@@ -122,6 +126,7 @@ describe("the extensions catalogue", () => {
     await button("Preview change").click();
     await expect.element(side().getByText(sql)).toBeVisible();
     await expectNoAxeViolations(screen.container);
+    // The preview carries no confirmation token; only the confirmed submit does.
     expect(enable.sent[0]!.body).toEqual({
       name: "vector",
       schema_name: "public",
@@ -168,7 +173,10 @@ describe("the extensions catalogue", () => {
     expect(remove.sent[1]!.body).toMatchObject({ cascade: true, dry_run: true });
   });
 
-  it("keeps a read-only connection to the preview and Save for later", async () => {
+  it.each([
+    ["read-only", readOnlyConnection],
+    ["unverified", unverifiedConnection],
+  ])("keeps a %s connection to the preview and Save for later", async (_, connection) => {
     const sql = 'CREATE EXTENSION IF NOT EXISTS "vector" SCHEMA public';
     const enable = recordWrites(op.enableApiV1ExtensionsConnectionIdEnablePost, sql, (sent) =>
       sent.body.apply_mode === "pending"
@@ -176,7 +184,7 @@ describe("the extensions catalogue", () => {
         : undefined
     );
     worker.use(enable.handler);
-    await show("owner", readOnlyConnection);
+    await show("owner", connection);
     await page.getByTestId("extension-action-vector").click();
     await button("Preview change").click();
     await expect.element(side().getByRole("radio", { name: "Save for later" })).toBeChecked();
