@@ -316,6 +316,17 @@ Built so far (on the Phase 5 branch):
 97. **Verify** that every Unknown the contract allows (`row_count_estimate`, `rls.known`, `rls_known`, `grants_known`, `triggers_known`, `unreadable_entities`, a sequence number past 2^53, `projection_confidence`, `exposure.level: unknown`) renders Unknown and never a zero, an empty cell or "off" (C43).
 98. **Verify** that the list page loads without `elkjs` or `@xyflow/svelte`, and that the diagram holds at most 200 nodes before the filter (C28).
 
+### Verification outcomes (91 to 98)
+
+- 91: see "Stale doc shapes" below; two rows closed by 10f6b0c, one note left, one stale prose section raised as question 78.
+- 92: `toApiError` reads the extensions envelope and a bare `{ detail }` body (code at the top or in `detail.code`); `present.spec.ts` proves both reach their row. Compare showed "Something went wrong" for its routes' documented 400 codes; it now words `BACKUP_FILE_EMPTY`, `BACKUP_FILE_INVALID` and `CONNECTION_URL_REJECTED` (`compare.svelte.spec.ts`).
+- 93: a confirm token lives in the flow's and dialogs' state and in request bodies only: never a URL, query key or toast. The `/api/v1` proxy logs nothing and forwards the query string untouched; Sentry drops payload keys and query strings (`sentry-scrub.ts`).
+- 94: no SQL statement is written anywhere in app code; every body is typed through `SchemaChange<Body>`, which drops `save_as_migration`, and each area's spec compares the sent body with its generated type. The only free SQL is the person's predicate, default and compare input.
+- 95: `DiffRun` aborts, stops its poll and clears its pause timer on `destroy()`, called from an effect; `DiagramLayout` starts its worker on the first layout (from an effect) and terminates it on destroy. DefinitionTab's copy timer had no teardown and a refused clipboard write went unhandled; both fixed and specced.
+- 96: viewers and guests see no write control (each area's spec and `schema-editors.e2e.ts`); a read-only or unverified connection offers Save for later only (`indexes`, `extensions` specs and e2e); the flow ignores a submit while one is in flight, and the buttons are disabled while busy (`flow.svelte.spec.ts`: one flight, a double click).
+- 97: an unread estimate, RLS, policy count, grants, triggers and unreadable entities render `Unknown`; `exposure.level: unknown` has its own badge; a partial projection marks the banner; a sequence number past 2^53 is shown digit for digit (`tab-read`, `schema-list`, `diagram`, `access`, `sequences` specs).
+- 98: `diagram-bundle.spec.ts` finds neither `elkjs` nor `@xyflow/svelte` in the list's imports, and the diagram asks for a filter above 200 relations (`diagram.svelte.spec.ts`).
+
 ### Validation tasks
 
 99. **Run** `pnpm exec vitest --run src/lib/api/schema src/lib/api/schema-intelligence src/lib/api/extensions src/lib/api/migrations src/lib/domain/schema src/lib/domain/schema-change`.
