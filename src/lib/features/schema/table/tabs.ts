@@ -21,6 +21,16 @@ export function tabsFor(kind: TableDetailResponse["kind"]): readonly TableTab[] 
   return kind === "table" ? TABS : VIEW_TABS;
 }
 
+/**
+ * An editor the grid's column menu asks the Structure panel to open on one column (task 45, D16):
+ * Rename and Change type open the column's editor with that field focused, Add index opens the
+ * index editor with the column chosen. `id` grows with each ask, so asking again for the same
+ * column opens it again; the tab that owns the editor acts on an `id` once.
+ */
+export type StructureRequest = { id: number; column: string } & (
+  { tab: "columns"; focus: "name" | "type" } | { tab: "indexes" }
+);
+
 /** The tab in `?tab=`, when this kind has it; else Columns. */
 export function chooseTab(requested: string | null, kind: TableDetailResponse["kind"]): TableTab {
   const tabs = tabsFor(kind);

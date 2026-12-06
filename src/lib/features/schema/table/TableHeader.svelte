@@ -58,7 +58,10 @@
       id: `table:${editor}:${detail.schema}.${detail.name}`,
       title,
       content: panel,
-      onClose: () => (open = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) open = null;
+      },
     });
   }
 

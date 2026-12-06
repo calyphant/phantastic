@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
-import { readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
+import {
+  readWriteConnection,
+  unverifiedConnection,
+} from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { expectAxeClean, expectNoSidewaysScroll } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
@@ -11,6 +14,7 @@ const WS = workspaces.owner.id;
 const CONN = readWriteConnection.id;
 const gridPath = (table: string) => `/w/${WS}/c/${CONN}/tables/public/${table}`;
 const SHOTS = process.env.SCHEMA_SHOTS;
+const MOCK = "http://localhost:4174";
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
@@ -159,4 +163,131 @@ test("fits a phone as a bottom sheet, and reads in the dark", async ({ page, sig
       fullPage: true,
       animations: "disabled",
     });
+});
+
+// Task 45 (D16): the grid's column menu reaches the panel's editors.
+
+const header = (page: Page, column: string) =>
+  page.getByRole("columnheader", { name: new RegExp(`^${column}\\b`) });
+
+async function columnMenu(page: Page, column: string) {
+  await page.goto(gridPath("users"));
+  await header(page, column).hover();
+  await page.getByTestId(`column-menu-${column}`).click();
+}
+
+test("renames a column from its header menu, the name field ready to type", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await columnMenu(page, "email");
+  await expect(page.getByRole("menuitem", { name: "Rename column" })).toBeVisible();
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/28-column-menu.png`, animations: "disabled" });
+  }
+  await page.getByRole("menuitem", { name: "Rename column" }).click();
+  const side = panel(page);
+  const name = side.getByLabel("New name");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("email");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("contact_email");
+  await side.getByRole("button", { name: "Preview change" }).click();
+  await expect(side).toContainText("RENAME COLUMN email TO contact_email");
+  await expectAxeClean(page);
+  if (SHOTS) {
+    await page.screenshot({
+      path: `${SHOTS}/29-column-rename.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+  await side.getByRole("button", { name: "Apply now" }).click();
+  await expect(side).toContainText("Change applied");
+  await expect(header(page, "contact_email")).toBeVisible();
+});
+
+test("changes a column's type from the keyboard menu, the type picker focused", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(gridPath("users"));
+  await header(page, "email").focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Change type" }).click();
+  const side = panel(page);
+  await expect(side.getByLabel("Change the type")).toBeChecked();
+  await expect(side.getByTestId("alter-column-form").getByRole("combobox")).toBeFocused();
+  if (SHOTS) {
+    await page.screenshot({
+      path: `${SHOTS}/30-column-change-type.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+
+  // Rename on the same column then asks for the name field, in the same editor.
+  await page.keyboard.press("Escape");
+  await header(page, "email").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename column" }).click();
+  await expect(side.getByLabel("New name")).toBeFocused();
+  await expect(side.getByLabel("Change the type")).not.toBeChecked();
+});
+
+test("adds an index on a column from its menu, the column already chosen", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await columnMenu(page, "email");
+  await page.getByRole("menuitem", { name: "Add index" }).click();
+  const side = panel(page);
+  await expect(side.getByTestId("structure-editor")).toContainText("Add index");
+  await expect(side.getByLabel("email", { exact: true })).toBeChecked();
+  await side.getByRole("button", { name: "Preview change" }).click();
+  await expect(side).toContainText("(email)");
+  if (SHOTS) {
+    await page.screenshot({
+      path: `${SHOTS}/31-column-add-index.png`,
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+  await side.getByRole("button", { name: "Apply now" }).click();
+  await expect(side).toContainText("Change applied");
+  // Back, the panel shows the Indexes tab the editor belongs to, with the new index.
+  await side.getByTestId("structure-back").click();
+  await expect(side.getByRole("tab", { name: "Indexes" })).toHaveAttribute("aria-selected", "true");
+  await expect(side.getByTestId("indexes-table")).toContainText("email");
+});
+
+test("offers the schema items to an editor only, disabled with the reason when access is unverified", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const viewerConn = "77777777-0000-4000-8000-0000000000f2";
+  await request.post(`${MOCK}/__mock/connections/add`, {
+    data: { ...readWriteConnection, id: viewerConn, workspace_id: workspaces.viewer.id },
+  });
+  await page.goto(`/w/${workspaces.viewer.id}/c/${viewerConn}/tables/public/users`);
+  await header(page, "email").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Hide column" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Rename column" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await request.post(`${MOCK}/__mock/connections/${CONN}/patch`, {
+    data: { capabilities: unverifiedConnection.capabilities },
+  });
+  await page.goto(gridPath("users"));
+  await header(page, "email").click({ button: "right" });
+  for (const item of ["Rename column", "Change type", "Add index"]) {
+    await expect(page.getByRole("menuitem", { name: item })).toHaveAttribute("data-disabled", "");
+  }
 });

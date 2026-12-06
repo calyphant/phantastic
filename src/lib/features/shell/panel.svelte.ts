@@ -13,7 +13,10 @@ export interface PanelSpec {
   content: Snippet;
   /** True while the panel holds work that closing would lose. */
   dirty?: () => boolean;
-  /** Called once the panel has closed or been replaced. */
+  /**
+   * Called once the panel has closed or been replaced; `current` already holds what replaced it,
+   * so a component that opens several editors can tell a swap between its own from a close.
+   */
   onClose?: () => void;
   /** "wide" for content laid out as tables, such as a table's structure; a phone ignores it. */
   size?: "default" | "wide";

@@ -3,6 +3,7 @@
   import KeyIcon from "@lucide/svelte/icons/key-round";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import LockIcon from "@lucide/svelte/icons/lock";
+  import { untrack } from "svelte";
   import type { ColumnInfo, TableDetailResponse } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
@@ -12,6 +13,7 @@
   import ColumnCommentPanel from "../columns/ColumnCommentPanel.svelte";
   import DropColumnPanel from "../columns/DropColumnPanel.svelte";
   import type { SchemaEditing } from "../editing.svelte.ts";
+  import type { StructureRequest } from "./tabs.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
@@ -28,12 +30,15 @@
     editing,
     host,
     installed = null,
+    request = null,
   }: {
     detail: TableDetailResponse;
     masked: readonly string[];
     editing?: SchemaEditing;
     host?: PanelHost;
     installed?: ReadonlySet<string> | null;
+    /** Rename or Change type from the grid's column menu, in the Structure panel (task 45). */
+    request?: (StructureRequest & { tab: "columns" }) | null;
   } = $props();
   const columns = $derived(detail.columns ?? []);
   const access = $derived(editing?.access ?? null);
@@ -49,7 +54,7 @@
 
   type Editor =
     | { kind: "add" }
-    | { kind: "alter"; column: ColumnInfo }
+    | { kind: "alter"; column: ColumnInfo; focus?: "name" | "type" }
     | { kind: "comment"; column: ColumnInfo }
     | { kind: "drop"; column: ColumnInfo };
   let open = $state<Editor | null>(null);
@@ -58,14 +63,36 @@
     if (!host) return;
     open = editor;
     const name = editor.kind === "add" ? "" : editor.column.name;
+    // The field asked for is part of the id, so Change type after Rename on one column reopens it.
+    const field = editor.kind === "alter" && editor.focus ? `:${editor.focus}` : "";
     host.open({
-      id: `column:${editor.kind}:${detail.schema}.${detail.name}.${name}`,
+      id: `column:${editor.kind}:${detail.schema}.${detail.name}.${name}${field}`,
       title,
       content: panel,
       dirty: () => false,
-      onClose: () => (open = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) open = null;
+      },
     });
   }
+
+  // An ask from the grid's column menu is acted on once, and only where the tab's own menu would
+  // offer the editor: a structural change the role may make, on a column the table has.
+  let answered = 0;
+  $effect(() => {
+    const ask = request;
+    if (!ask || ask.id === answered) return;
+    answered = ask.id;
+    const column = columns.find((c) => c.name === ask.column);
+    if (!column || !structural || !access?.allowed) return;
+    untrack(() =>
+      show(
+        { kind: "alter", column, focus: ask.focus },
+        m.schema_edit_edit_column({ column: column.name })
+      )
+    );
+  });
 </script>
 
 {#snippet panel()}
@@ -74,7 +101,7 @@
       {#if open.kind === "add"}
         <AddColumnPanel {editing} table={detail.name} {installed} />
       {:else if open.kind === "alter"}
-        <AlterColumnPanel {editing} table={detail.name} column={open.column} />
+        <AlterColumnPanel {editing} table={detail.name} column={open.column} focus={open.focus} />
       {:else if open.kind === "comment"}
         <ColumnCommentPanel
           {editing}

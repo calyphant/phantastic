@@ -2719,5 +2719,8 @@
   "structure_panel_title": "Structure of {table}",
   "structure_panel_open_in_schema": "Open in Schema",
   "structure_panel_back": "Back to the structure",
-  "structure_panel_lead": "The same tabs as the Schema page. The grid keeps its filters, selection and unsaved rows while this is open."
+  "structure_panel_lead": "The same tabs as the Schema page. The grid keeps its filters, selection and unsaved rows while this is open.",
+  "column_rename": "Rename column",
+  "column_change_type": "Change type",
+  "column_add_index": "Add index"
 }

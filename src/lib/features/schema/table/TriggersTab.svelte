@@ -54,7 +54,10 @@
       id: `trigger:${editor.kind}:${detail.schema}.${detail.name}.${"trigger" in editor ? editor.trigger.name : ""}`,
       title,
       content: panel,
-      onClose: () => (open = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) open = null;
+      },
     });
   }
 </script>

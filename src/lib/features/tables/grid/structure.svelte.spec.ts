@@ -105,6 +105,40 @@ describe("StructurePanel", () => {
   });
 });
 
+describe("StructurePanel's column requests", () => {
+  it("opens the column's editor with the type picker focused", async () => {
+    await render(Fixture, { structure });
+    await page.getByRole("button", { name: "Change email's type" }).click();
+    const editor = panel().getByTestId("structure-editor");
+    await expect.element(editor.getByLabelText("Change the type")).toBeChecked();
+    await expect
+      .element(editor.getByTestId("alter-column-form").getByRole("combobox"))
+      .toHaveFocus();
+  });
+
+  it("opens Add index with the column chosen", async () => {
+    await render(Fixture, { structure });
+    await page.getByRole("button", { name: "Index email" }).click();
+    await expect
+      .element(panel().getByTestId("structure-editor").getByLabelText("email", { exact: true }))
+      .toBeChecked();
+  });
+
+  it("opens nothing for a column the table lacks", async () => {
+    await render(Fixture, { structure });
+    await page.getByRole("button", { name: "Rename a missing column" }).click();
+    await expect.element(panel().getByTestId("columns-table")).toBeVisible();
+    await expect.element(panel().getByTestId("structure-editor")).not.toBeInTheDocument();
+  });
+
+  it("opens nothing for a viewer", async () => {
+    await render(Fixture, { structure: { ...structure, role: "viewer" } });
+    await page.getByRole("button", { name: "Change email's type" }).click();
+    await expect.element(panel().getByTestId("columns-table")).toBeVisible();
+    await expect.element(panel().getByTestId("structure-editor")).not.toBeInTheDocument();
+  });
+});
+
 describe("StructureBody", () => {
   it("leads back to the tabs, focusing the way back, then what opened the editor", async () => {
     const onclosed = vi.fn();

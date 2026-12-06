@@ -26,6 +26,9 @@
   <button onclick={() => host.open({ id: "other", title: "Another panel", content: other })}
     >Open another</button
   >
+  <button onclick={() => panel?.edit("email", "type")}>Change email's type</button>
+  <button onclick={() => panel?.edit("email", "index")}>Index email</button>
+  <button onclick={() => panel?.edit("missing", "rename")}>Rename a missing column</button>
   <button onclick={() => (mounted = false)}>Leave page</button>
   <output data-testid="showing">{String(panel?.showing() ?? false)}</output>
   {#if mounted}

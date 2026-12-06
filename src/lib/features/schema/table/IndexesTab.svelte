@@ -1,6 +1,7 @@
 <script lang="ts">
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import { untrack } from "svelte";
   import type { TableDetailResponse } from "#lib/api/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
@@ -13,6 +14,7 @@
   import AddIndexPanel from "../indexes/AddIndexPanel.svelte";
   import DropIndexPanel from "../indexes/DropIndexPanel.svelte";
   import RenameIndexPanel from "../indexes/RenameIndexPanel.svelte";
+  import type { StructureRequest } from "./tabs.ts";
 
   // The Indexes tab (Phase 5 tasks 31, 46 and 47, D17): an expression index shows its expression
   // read-only. Add, rename and drop open in the slide-in panel under `schema.change`, and are
@@ -23,11 +25,14 @@
     editing,
     host,
     installed = null,
+    request = null,
   }: {
     detail: TableDetailResponse;
     editing?: SchemaEditing;
     host?: PanelHost;
     installed?: ReadonlySet<string> | null;
+    /** Add index from the grid's column menu, in the Structure panel (task 45). */
+    request?: (StructureRequest & { tab: "indexes" }) | null;
   } = $props();
   const indexes = $derived(detail.indexes ?? []);
   const access = $derived(editing?.access ?? null);
@@ -39,19 +44,34 @@
   );
   const reason = $derived(access && !access.allowed ? access.blocker.label : undefined);
 
-  type Editor = { kind: "add" } | { kind: "rename" | "drop"; index: string };
+  type Editor = { kind: "add"; column?: string } | { kind: "rename" | "drop"; index: string };
   let open = $state<Editor | null>(null);
 
   function show(editor: Editor, title: string) {
     if (!host) return;
     open = editor;
     host.open({
-      id: `index:${editor.kind}:${detail.schema}.${detail.name}.${"index" in editor ? editor.index : ""}`,
+      id: `index:${editor.kind}:${detail.schema}.${detail.name}.${"index" in editor ? editor.index : (editor.column ?? "")}`,
       title,
       content: panel,
-      onClose: () => (open = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) open = null;
+      },
     });
   }
+
+  // Add index on one column, asked for by the grid's column menu: acted on once, and only where
+  // this tab's own Add index shows and is allowed.
+  let answered = 0;
+  $effect(() => {
+    const ask = request;
+    if (!ask || ask.id === answered) return;
+    answered = ask.id;
+    const known = (detail.columns ?? []).some((c) => c.name === ask.column);
+    if (!known || !editable || !access?.allowed) return;
+    untrack(() => show({ kind: "add", column: ask.column }, m.schema_edit_add_index()));
+  });
 </script>
 
 {#snippet panel()}
@@ -62,6 +82,7 @@
           {editing}
           table={detail.name}
           columns={(detail.columns ?? []).map((c) => c.name)}
+          initial={open.column ? [open.column] : []}
           {installed}
         />
       {:else if open.kind === "rename"}

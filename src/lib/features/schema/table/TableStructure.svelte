@@ -29,7 +29,7 @@
   import SecurityTab from "./SecurityTab.svelte";
   import TableHeader from "./TableHeader.svelte";
   import TriggersTab from "./TriggersTab.svelte";
-  import { chooseTab, TABS, tabsFor, type TableTab } from "./tabs.ts";
+  import { chooseTab, TABS, tabsFor, type StructureRequest, type TableTab } from "./tabs.ts";
 
   // One table's structure (Phase 5 task 28). Every tab reads the one detail query, which the
   // table editor's grid shares (D7). On the page the open tab lives in `?tab=`; in the grid's
@@ -58,8 +58,15 @@
     table: string;
     seed: { data: TableDetailResponse; loadedAt: number } | null;
     sensitiveSeed: { data: SensitiveColumnsMap; loadedAt: number } | null;
-    /** Set in the Structure panel: the tab it holds, and how to choose another. */
-    panel?: { tab: string | null; choose: (tab: TableTab) => void };
+    /**
+     * Set in the Structure panel: the tab it holds, how to choose another, and an editor the
+     * grid's column menu asked for.
+     */
+    panel?: {
+      tab: string | null;
+      choose: (tab: TableTab) => void;
+      request?: StructureRequest | null;
+    };
   } = $props();
 
   const connectionId = $derived(connection.id);
@@ -139,12 +146,25 @@
         {/each}
       </Tabs.List>
       <Tabs.Content value="columns">
-        <ColumnsTab detail={data} {masked} {editing} {host} installed={installed.current} />
+        <ColumnsTab
+          detail={data}
+          {masked}
+          {editing}
+          {host}
+          installed={installed.current}
+          request={panel?.request?.tab === "columns" ? panel.request : null}
+        />
       </Tabs.Content>
       <Tabs.Content value="triggers"><TriggersTab detail={data} {editing} {host} /></Tabs.Content>
       {#if data.kind === "table"}
         <Tabs.Content value="indexes"
-          ><IndexesTab detail={data} {editing} {host} installed={installed.current} /></Tabs.Content
+          ><IndexesTab
+            detail={data}
+            {editing}
+            {host}
+            installed={installed.current}
+            request={panel?.request?.tab === "indexes" ? panel.request : null}
+          /></Tabs.Content
         >
         <Tabs.Content value="constraints">
           <ConstraintsTab

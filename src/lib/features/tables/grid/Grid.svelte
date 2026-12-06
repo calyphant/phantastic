@@ -33,6 +33,7 @@
   import ColumnMenuItems from "./ColumnMenuItems.svelte";
   import FilterBar from "./FilterBar.svelte";
   import type { GridState } from "./grid-state.svelte.ts";
+  import type { ColumnStructure } from "./structure.ts";
 
   // The table's grid (Phase 4 task 24): the window of rows, the filters and sort, why it cannot
   // write, and the table's state banners (spreadsheet.md, "Grid states").
@@ -51,6 +52,7 @@
     selected,
     onSelectionChange,
     cellMenu,
+    structure,
   }: {
     grid: GridState;
     workspaceId: string;
@@ -77,6 +79,8 @@
     onSelectionChange?: (keys: Set<string>) => void;
     /** The editor's items in a cell's right-click menu (edit, NULL, delete), for its row. */
     cellMenu?: Snippet<[WindowRow, ColumnInfo | null]>;
+    /** The column menu's schema items, from the page that holds the Structure panel. */
+    structure?: ColumnStructure;
   } = $props();
 
   let filterBar = $state<{ startOn: (name: string) => void }>();
@@ -86,6 +90,9 @@
     unmask: (column: ColumnInfo) => void;
   }>();
   const menuProps = {
+    get structure() {
+      return structure;
+    },
     onfilter: (name: string) => filterBar?.startOn(name),
     ondisplay: (column: ColumnInfo) => void columnActions?.setDisplay(column),
     onmask: (column: ColumnInfo) => columnActions?.mask(column),

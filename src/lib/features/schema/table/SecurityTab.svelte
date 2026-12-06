@@ -60,7 +60,10 @@
             ? m.policy_edit({ name: policy?.name ?? "" })
             : m.policy_drop({ name: policy?.name ?? "" }),
       content: panel,
-      onClose: () => (policyEditor = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) policyEditor = null;
+      },
     });
   }
   function showGrant(revoke: Grant | null) {
@@ -74,7 +77,10 @@
         ? m.schema_edit_revoke({ privilege: revoke.privilege, grantee: revoke.grantee })
         : m.schema_edit_grant(),
       content: panel,
-      onClose: () => (grantEditor = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) grantEditor = null;
+      },
     });
   }
   const LABELS: Record<RlsAction, () => string> = {
@@ -92,7 +98,10 @@
       id: `rls:${next}:${detail.schema}.${detail.name}`,
       title: LABELS[next](),
       content: panel,
-      onClose: () => (action = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) action = null;
+      },
     });
   }
   const actions = $derived<RlsAction[]>(

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
   import { alterColumn, type AlterColumnBody, type ColumnInfo } from "#lib/api/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -76,9 +77,20 @@
   function edit() {
     flow.edit();
   }
-  function focusOn(node: HTMLElement, on: boolean) {
-    if (on) node.focus();
-  }
+  // The asked-for field takes focus a frame after it mounts: the panel moves focus to its own
+  // heading or way back when it opens, and a node still parked off screen cannot take it yet.
+  const focusOn =
+    (on: boolean): Attachment<HTMLElement> =>
+    (node) => {
+      if (!on) return;
+      const frame = requestAnimationFrame(() => {
+        const target = node.matches("input, button")
+          ? node
+          : node.querySelector<HTMLElement>("input, button");
+        target?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    };
 </script>
 
 <SchemaChangePanel
@@ -98,7 +110,7 @@
         maxlength={63}
         value={newName}
         oninput={(e) => ((newName = e.currentTarget.value), edit())}
-        use:focusOn={focus === "name"}
+        {@attach focusOn(focus === "name")}
       />
     </div>
     <div class="flex items-center gap-2">
@@ -110,7 +122,9 @@
       <span class="font-mono text-xs text-text-secondary">{column.data_type}</span>
     </div>
     {#if changeType}
-      <ColumnTypePicker id={`${id}-type`} bind:value={type} onchange={edit} />
+      <div {@attach focusOn(focus === "type")}>
+        <ColumnTypePicker id={`${id}-type`} bind:value={type} onchange={edit} />
+      </div>
     {/if}
     <div class="flex items-center gap-2">
       <Checkbox

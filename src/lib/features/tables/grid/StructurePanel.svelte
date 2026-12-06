@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
   import TableStructure from "#lib/features/schema/table/TableStructure.svelte";
-  import type { TableTab } from "#lib/features/schema/table/tabs.ts";
+  import type { StructureRequest, TableTab } from "#lib/features/schema/table/tabs.ts";
   import { PanelHost, usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import StructureBody from "./StructureBody.svelte";
+  import type { ColumnStructureAction } from "./structure.ts";
 
   // The Structure panel beside the grid (Phase 5 task 35, Phase 4 D19, spreadsheet.md "Where a
   // table's structure lives"): the Schema page's tabs, built once, in the shell's panel, with
@@ -25,6 +26,8 @@
   // The tabs' editors open here, inside the panel, not in the shell's one panel (StructureBody).
   const inner = new PanelHost();
   let tab = $state<TableTab>("columns");
+  let request = $state.raw<StructureRequest | null>(null);
+  let asked = 0;
 
   const id = $derived(
     `structure:${structure.connection.id}:${structure.schema}.${structure.table}`
@@ -56,6 +59,19 @@
     });
   }
 
+  /**
+   * Opens the panel on the tab that owns the editor, and asks that tab to open it on `column`
+   * (the grid's column menu, task 45): the column's editor with a field focused, or Add index.
+   */
+  export function edit(column: string, action: ColumnStructureAction) {
+    asked += 1;
+    request =
+      action === "index"
+        ? { id: asked, column, tab: "indexes" }
+        : { id: asked, column, tab: "columns", focus: action === "type" ? "type" : "name" };
+    open(request.tab);
+  }
+
   /** Whether the panel is showing now, for the toolbar button's pressed state. */
   export function showing(): boolean {
     return isOpen;
@@ -77,6 +93,6 @@
   <StructureBody
     host={inner}
     {schemaHref}
-    structure={{ ...structure, panel: { tab, choose: (next) => (tab = next) } }}
+    structure={{ ...structure, panel: { tab, choose: (next) => (tab = next), request } }}
   />
 {/snippet}

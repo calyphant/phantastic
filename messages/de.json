@@ -2719,5 +2719,8 @@
   "structure_panel_title": "Struktur von {table}",
   "structure_panel_open_in_schema": "Im Schema öffnen",
   "structure_panel_back": "Zurück zur Struktur",
-  "structure_panel_lead": "Dieselben Reiter wie auf der Schema-Seite. Das Raster behält Filter, Auswahl und ungespeicherte Zeilen, solange dies offen ist."
+  "structure_panel_lead": "Dieselben Reiter wie auf der Schema-Seite. Das Raster behält Filter, Auswahl und ungespeicherte Zeilen, solange dies offen ist.",
+  "column_rename": "Spalte umbenennen",
+  "column_change_type": "Typ ändern",
+  "column_add_index": "Index hinzufügen"
 }

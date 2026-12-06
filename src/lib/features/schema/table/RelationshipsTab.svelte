@@ -63,7 +63,10 @@
       id: `fk:${editor.kind}:${schema}.${table}.${"key" in editor ? editor.key.name : ""}`,
       title,
       content: panel,
-      onClose: () => (open = null),
+      // Swapped for another of these editors, the state already names it.
+      onClose: () => {
+        if (host?.current?.content !== panel) open = null;
+      },
     });
   }
 
