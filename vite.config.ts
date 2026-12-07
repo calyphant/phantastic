@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { msw } from "msw/vite";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     // Compiles messages/*.json into src/paraglide. The URL strategy puts the locale in the path
     // (/de/...), with a cookie to remember the choice and the base locale as the last resort.
@@ -18,8 +18,14 @@ export default defineConfig({
     tailwindcss(),
     // SvelteKit 3 has no svelte.config.js: the configuration is passed here.
     sveltekit({
-      // Vitest and kernels without 48-bit VA (e.g. Android proot) cannot run workerd's platformProxy.
-      adapter: process.env.VITEST || process.env.DISABLE_WORKERD ? undefined : adapter(),
+      // The adapter starts workerd's platformProxy only for `vite dev` and `vite preview`, which
+      // Vitest and kernels without 48-bit VA (e.g. Android proot) cannot run. A build never
+      // starts it and needs the adapter to emit `.svelte-kit/cloudflare`, so it always keeps it:
+      // without one, `vite build` still exits 0 with nothing to deploy.
+      adapter:
+        command === "serve" && (process.env.VITEST || process.env.DISABLE_WORKERD)
+          ? undefined
+          : adapter(),
       compilerOptions: {
         // Runes mode for the project, not for libraries.
         runes: ({ filename }) =>
@@ -70,4 +76,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));
