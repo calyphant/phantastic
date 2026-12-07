@@ -133,3 +133,19 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 ## Open (raised 2026-12-07, after 7513597)
 
 78. **Where refresh stores its reason**: connections.md's new table says `POST /{connection_id}/refresh` answers a blocked or unresolvable host with "`status: "unreachable"` and the reason in the stored last error", but `ConnectionResponse` has no last-error field (only `baseline_state.last_error`, which is about the baseline). Asked: name the field and add it to `ConnectionResponse`, or drop the phrase from the doc. Until then Refresh says only "The database could not be reached."
+
+## Open (raised 2026-12-07, Phase 6 migrations)
+
+Raised while slicing [phase-6.md](./phase-6.md); each decision there says what the console does until the answer comes.
+
+79. **The confirmation token on a migration apply**: apply, apply all, rollback, rollback-to, rewind apply and promotion apply take `confirm_token`, but `MigrationApplyBlockedDetail.warnings` has no `ConfirmationChallengeWarning` and migrations.md never says how the token is issued. Is it only on a `200` `SchemaChangeResult`'s `CONFIRMATION_CHALLENGE` warning? (D11)
+80. **Share-link guests on migrations reads**: the authorization matrix says Blocked for every group; approval status, the approval list, comments, windows, events and the governance policy say guests with workspace access are allowed; the timeline and detail say neither. Which is it? (D2)
+81. **Statements for split**: `split` and `resolve` with `split_groups` take statement indexes, but no route returns a migration's statements with the indexes the server's parser uses. Can the migration, or a preview route, return them? (D17)
+82. **Who may activate a branch**: the route says admin; the policy has `active_series_switch_allowed_roles`. Which gate applies, and can the list lower the floor below admin? (D3)
+83. **`next_actions` on the apply `409`**: `MigrationApplyBlockedDetail.next_actions` is `array[object]` with no item schema, while the docs show strings such as `rollback_head_first`. Type it like `SchemaChangeNextActionView`. (D10)
+84. **Documented codes missing from the declared enums**: `PROMOTION_DRIFT_STALE` and the other promotion codes on `MigrationGovernanceErrorResponse`; `REWIND_PLAN_BLOCKED` on `MigrationErrorResponse`; `PROMOTION_ENVIRONMENT_CONFLICT`, `PROMOTION_ENVIRONMENT_NOT_FOUND`, `PROMOTION_BUNDLE_INVALID`, `PROMOTION_BUNDLE_NOT_FOUND`, `PROMOTION_IMPORT_INVALID`, `ROLLED_BACK_HISTORY_IMMUTABLE`, `UNSUPPORTED_GENERATED_BY` and `MIGRATION_SAFETY_CHECKS_REQUIRED`; and the series delete codes, which arrive on the governance envelope whose enum lacks them. (D31)
+85. **`async_apply`**: declared as a query parameter and as a body field on apply and apply all. Which one is read, and do the governance gates answer before the `202`? (D13)
+86. **The environment of a promotion run**: the run does not keep the environment chosen at start, and import takes `target_environment_id`. Should the run carry it? (D27)
+87. **`reversibility` on the rewind plan**: a free string in `RewindPlanResponse`; the doc lists `reversible`, `snapshot_required` and `noop`. Make it an enum. (D29)
+88. **The two migrations docs disagree**: the guide says approvals are not broadcast (sections 0 and 7.1) while its section 10 and the socket doc list them; it calls the outbox controls worker-only and the outbox list the notification bell, while the routes describe an admin delivery dashboard; it says the requester cancels an approval, while the route is admin only. (D9, D19, D30)
+89. **A partly applied `failed` migration**: the guide offers "Rollback if partial", but rollback answers `400` for a migration that is not applied, and an apply runs in one transaction. Is there any partly applied state? (D6)
