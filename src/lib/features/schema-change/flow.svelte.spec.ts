@@ -332,6 +332,16 @@ describe("SchemaChangeFlow: the Answer table", () => {
     expect(flow.state.status).toBe("stale");
   });
 
+  it("keeps saying the preview was replaced until the person acts again", async () => {
+    route([submitted({ status: "blocked", code: "STALE_SCHEMA", current_schema_epoch: 6 })]);
+    const { flow } = makeFlow();
+    await submit(flow);
+    expect(flow.state.status).toBe("previewed");
+    expect(flow.replaced).toBe("schema_changed");
+    flow.edit();
+    expect(flow.replaced).toBeNull();
+  });
+
   it("READ_ONLY_CONNECTION (403): blocks with the hint, role and missing privileges", async () => {
     route([
       problem(403, {
@@ -425,5 +435,63 @@ describe("SchemaChangeFlow: the Answer table", () => {
     await submit(flow);
     expect(flow.state.status).toBe("failed");
     expect(flow.fieldErrors).toEqual({ "column.name": ["Name is taken"] });
+  });
+});
+
+describe("SchemaChangeFlow: the epoch the change was previewed at (C44)", () => {
+  it("submits and confirms with the previewed epoch, even after the page reads a newer one", async () => {
+    const bodies = route([
+      submitted({
+        requires_confirmation: true,
+        warnings: [
+          { code: "CONFIRMATION_CHALLENGE", confirm_token: "cf_1", expires_in_seconds: 600 },
+        ],
+      }),
+      submitted({ status: "applied" }),
+    ]);
+    let live = 4;
+    const { flow } = makeFlow({ epoch: () => live });
+    await flow.preview();
+    live = 5;
+    await flow.submit("now");
+    expect(flow.state.status).toBe("needs_confirmation");
+    live = 6;
+    await flow.confirm(flow.challenge!.token);
+    expect(bodies.map((b) => b.base_schema_epoch)).toEqual([4, 4, 4]);
+  });
+
+  it("refuses with schema_state_unknown and sends nothing while the epoch is unknown", async () => {
+    const bodies = route([]);
+    const { flow } = makeFlow({ epoch: () => null });
+    expect(flow.access).toMatchObject({
+      allowed: false,
+      blocker: { code: "schema_state_unknown" },
+      presentation: "disabled",
+    });
+    expect(flow.retryEpoch).toBeUndefined();
+    await flow.preview();
+    expect(bodies).toEqual([]);
+    expect(flow.state.status).toBe("draft");
+  });
+
+  it("offers to read the epoch again when the read failed", () => {
+    const retry = vi.fn();
+    const { flow } = makeFlow({ epoch: () => null, epochRead: { failed: () => true, retry } });
+    expect(flow.access).toMatchObject({
+      allowed: false,
+      blocker: { code: "schema_state_unknown" },
+    });
+    flow.retryEpoch!();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("puts the caller's own refusal first", () => {
+    const refused: Access = {
+      allowed: false,
+      blocker: { code: "read_only_connection", label: "Read only" },
+      presentation: "disabled",
+    };
+    const { flow } = makeFlow({ epoch: () => null, access: () => refused });
+    expect(flow.access).toBe(refused);
   });
 });

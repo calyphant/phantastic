@@ -16,6 +16,7 @@
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
 
   // Drop a table (Phase 5 task 68, D11, D23): the keys other tables hold on it are listed first,
   // `cascade` is off unless chosen, and every option goes in `DropTableBody`. Once applied, the
@@ -71,6 +72,12 @@
   migrationHref={editing.migrationHref}
 >
   <div class="grid gap-3">
+    <!-- Until this read answers, no list does not mean no table depends on this one. -->
+    <ReadStatus
+      query={incoming}
+      what={m.schema_read_incoming()}
+      testid="drop-table-incoming-read"
+    />
     {#if incoming.data && incoming.data.referencing_foreign_keys.length > 0}
       <div data-testid="drop-table-incoming">
         <p class="text-sm">{m.schema_edit_drop_table_incoming()}</p>

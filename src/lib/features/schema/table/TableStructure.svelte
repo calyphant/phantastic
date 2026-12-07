@@ -94,6 +94,7 @@
     schema,
     table,
     epoch: () => detail.data?.schema_epoch ?? null,
+    epochRead: { failed: () => detail.isError, retry: () => void detail.refetch() },
   }));
   const installed = installedExtensions(
     () => workspaceId,

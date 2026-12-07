@@ -132,15 +132,42 @@
 <section class="grid gap-4" aria-labelledby="{id}-title" aria-busy={flow.busy}>
   <h2 id="{id}-title" class="text-base font-semibold">{title}</h2>
 
-  {@render children?.()}
+  <!-- The draft is locked while a submit is in flight: the flow ignores edits then (it sends the
+       previewed body), so a field changed now would show a choice that was not sent. -->
+  <fieldset class="contents" disabled={current.status === "submitting"}>
+    {@render children?.()}
+  </fieldset>
 
   {#if !access.allowed}
     <Alert.Root data-slot="schema-change-blocked">
       <LockIcon aria-hidden="true" />
       <Alert.Title>{access.blocker.label}</Alert.Title>
-      {#if access.blocker.message}
-        <Alert.Description>{access.blocker.message}</Alert.Description>
+      {#if access.blocker.message || flow.retryEpoch}
+        <Alert.Description class="grid gap-2">
+          {#if access.blocker.message}<p>{access.blocker.message}</p>{/if}
+          {#if flow.retryEpoch}
+            {@const retry = flow.retryEpoch}
+            <Button variant="outline" size="sm" class="w-fit" onclick={() => retry()}>
+              {m.state_retry()}
+            </Button>
+          {/if}
+        </Alert.Description>
       {/if}
+    </Alert.Root>
+  {/if}
+
+  <!-- The flow replaced the person's preview on its own (the schema moved, or the token ran out).
+       The notice stays with the new preview, so a click on Apply that did not apply is explained
+       rather than looking like nothing happened (schema.md, the STALE_SCHEMA row). -->
+  {#if flow.replaced && (current.status === "previewing" || current.status === "previewed")}
+    <Alert.Root role="status" data-slot="schema-change-replaced">
+      <RefreshCwIcon aria-hidden="true" />
+      <Alert.Title>
+        {flow.replaced === "confirmation_expired"
+          ? m.confirm_token_expired()
+          : m.schema_change_stale()}
+      </Alert.Title>
+      <Alert.Description>{m.schema_change_restaled_hint()}</Alert.Description>
     </Alert.Root>
   {/if}
 

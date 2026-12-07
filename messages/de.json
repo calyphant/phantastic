@@ -2735,5 +2735,19 @@
   "table_page_projected_no_columns": "Keine Spalten",
   "notice_schema_export_failed": "Das Schema konnte nicht exportiert werden. Versuche es gleich noch einmal.",
   "schemas_export_sql": "Als SQL exportieren",
-  "table_page_mask_column": "Spalte maskieren"
+  "table_page_mask_column": "Spalte maskieren",
+  "schema_read_loading": "Die {what} werden geladen…",
+  "schema_read_failed": "Die {what} konnten nicht geladen werden.",
+  "schema_read_trigger_functions": "Triggerfunktionen",
+  "schema_read_roles": "Rollen",
+  "schema_read_index_methods": "Indexmethoden",
+  "schema_read_schemas": "Schemas",
+  "schema_read_tables": "Tabellen",
+  "schema_read_ref_columns": "Spalten der referenzierten Tabelle",
+  "schema_read_incoming": "Fremdschlüssel auf diese Tabelle",
+  "schema_edit_role_data_api_unknown": "Ob diese Rollen die Tabelle über die öffentliche Daten-API zugänglich machen, ist erst bekannt, wenn die Rollen geladen sind.",
+  "schema_change_restaled_hint": "Deine Änderung wurde nicht angewendet. Die Vorschau unten gilt für das Schema, wie es jetzt ist: Prüfe sie und wende sie dann erneut an.",
+  "schema_change_epoch_loading": "Der aktuelle Stand des Schemas wird gelesen",
+  "schema_change_epoch_failed": "Der aktuelle Stand des Schemas konnte nicht gelesen werden",
+  "schema_change_epoch_hint": "Änderungen warten, bis er bekannt ist, damit keine auf einer alten Kopie des Schemas aufbaut."
 }

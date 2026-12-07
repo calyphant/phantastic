@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { AlterTriggerBody, CreateTriggerBody, DropTriggerBody } from "#lib/api/index.ts";
 import { triggerFunctions } from "#lib/testing/api/fixtures/schema.ts";
-import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
+import { handle, op, problem, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { appliedOf, previewOf, recordWrites, refusalOf } from "#lib/testing/api/schema-writes.ts";
 import { structureReads } from "#lib/testing/api/structure.ts";
 import { worker } from "#lib/testing/api/worker.ts";
@@ -84,6 +84,26 @@ describe("the trigger editors", () => {
       base_schema_epoch: EPOCH,
     } satisfies Sent<CreateTriggerBody>);
     expect(create.sent[0]!.params.table_name).toBe("audit_log");
+  });
+
+  it("says the trigger functions could not be read, and reads them again on request", async () => {
+    let fail = true;
+    worker.use(
+      handle(op.listTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGet, () =>
+        fail ? problem(403, { code: "FORBIDDEN" }) : structuredClone(triggerFunctions)
+      )
+    );
+    await show("audit_log");
+    await page.getByTestId("add-trigger").click();
+    const alert = side().getByRole("alert").filter({ hasText: "trigger functions" });
+    await expect.element(alert).toHaveTextContent(/could not/i);
+    fail = false;
+    await alert.getByRole("button", { name: "Try again" }).click();
+    await expect.element(alert).not.toBeInTheDocument();
+    await side().getByRole("combobox", { name: "Function" }).click();
+    await expect
+      .element(page.getByRole("option", { name: /^public\.set_updated_at/ }))
+      .toBeVisible();
   });
 
   it("offers INSTEAD OF on a view, and only that", async () => {

@@ -16,6 +16,7 @@
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
 
   // Add an index (Phase 5 task 46, D17). Methods come from `GET /schema/index-methods`, read once
   // per session; one whose extension is not installed is disabled. Its `with_options` name the
@@ -179,6 +180,7 @@
           {/each}
         </Select.Content>
       </Select.Root>
+      <ReadStatus query={methods} what={m.schema_read_index_methods()} />
     </div>
     {#each withOptions as option (option)}
       <div class="grid gap-1">

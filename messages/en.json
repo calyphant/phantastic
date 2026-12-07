@@ -2735,5 +2735,19 @@
   "table_page_projected_no_columns": "No columns",
   "notice_schema_export_failed": "The schema could not be exported. Try again in a moment.",
   "schemas_export_sql": "Export as SQL",
-  "table_page_mask_column": "Mask a column"
+  "table_page_mask_column": "Mask a column",
+  "schema_read_loading": "Loading the {what}…",
+  "schema_read_failed": "The {what} could not be loaded.",
+  "schema_read_trigger_functions": "trigger functions",
+  "schema_read_roles": "roles",
+  "schema_read_index_methods": "index methods",
+  "schema_read_schemas": "schemas",
+  "schema_read_tables": "tables",
+  "schema_read_ref_columns": "columns of the referenced table",
+  "schema_read_incoming": "foreign keys that refer to this table",
+  "schema_edit_role_data_api_unknown": "Whether these roles expose the table through the public data API is not known until the roles load.",
+  "schema_change_restaled_hint": "Your change was not applied. The preview below is for the schema as it is now: check it, then apply again.",
+  "schema_change_epoch_loading": "Reading the schema's current state",
+  "schema_change_epoch_failed": "The schema's current state could not be read",
+  "schema_change_epoch_hint": "Changes wait until it is known, so that none is built on an old copy of the schema."
 }

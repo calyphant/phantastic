@@ -15,6 +15,7 @@
   import { tablesKeys } from "#lib/features/tables/keys.ts";
   import { m } from "#paraglide/messages.js";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
   import type { FkAction, ForeignKeyDraft } from "./table-draft.ts";
 
   // One foreign key of a new table (Phase 5 task 65, D22): the referenced table from any listed
@@ -128,6 +129,9 @@
       (next) => set({ refTable: next, pairs: fk.pairs.map((p) => ({ ...p, ref: "" })) })
     )}
   </div>
+  <ReadStatus query={schemas} what={m.schema_read_schemas()} />
+  <ReadStatus query={tables} what={m.schema_read_tables()} />
+  <ReadStatus query={referenced} what={m.schema_read_ref_columns()} />
   {#each fk.pairs as pair, index (index)}
     <div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
       {@render choice(

@@ -9,7 +9,7 @@ import type {
 } from "#lib/api/index.ts";
 import { policyCapabilities, roles } from "#lib/testing/api/fixtures/schema.ts";
 import { sensitiveColumns } from "#lib/testing/api/fixtures/tables.ts";
-import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
+import { handle, op, problem, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { appliedOf, previewOf, recordWrites, refusalOf } from "#lib/testing/api/schema-writes.ts";
 import { structureReads } from "#lib/testing/api/structure.ts";
 import { worker } from "#lib/testing/api/worker.ts";
@@ -217,6 +217,18 @@ describe("the Security tab's editors", () => {
       dry_run: true,
       base_schema_epoch: EPOCH,
     } satisfies Sent<GrantPrivilegeBody>);
+  });
+
+  it("says the roles could not be read, and that a chosen role's exposure is unknown", async () => {
+    worker.use(
+      handle(op.listRolesApiV1SchemaConnectionIdRolesGet, () => problem(403, { code: "FORBIDDEN" }))
+    );
+    await show();
+    await page.getByTestId("policy-edit-own_rows").click();
+    await expect.element(side().getByTestId("roles-read")).toHaveAttribute("data-state", "error");
+    await expect.element(side().getByTestId("roles-read")).toHaveAttribute("role", "alert");
+    await expect.element(side().getByTestId("data-api-unknown")).toBeVisible();
+    expect(side().getByTestId("data-api-warning").elements()).toHaveLength(0);
   });
 
   it("sends a MAINTAIN revoke, and lands PRIVILEGE_NOT_SUPPORTED on the privilege", async () => {

@@ -61,7 +61,10 @@
             client,
             editing.input.connection.id,
             extension.name,
-            { ...(body as DisableRequest), cascade },
+            // The previewed `cascade`, never the checkbox as it is now: the person confirms the
+            // preview they saw, and a tick made while the submit ran must not turn it into a
+            // cascading drop (C17).
+            { ...(body as DisableRequest), cascade: body.cascade === true },
             signal
           )) as never,
     onSettled: () => {
@@ -113,6 +116,7 @@
         <Checkbox
           id={`${id}-cascade`}
           bind:checked={() => cascade, (next) => ((cascade = next), flow.edit())}
+          disabled={flow.busy}
         />
         <div class="grid gap-0.5">
           <Label for={`${id}-cascade`}>{m.extensions_cascade()}</Label>

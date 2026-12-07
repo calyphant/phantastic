@@ -22,6 +22,7 @@
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
 
   // Add a foreign key, or change the actions of one (Phase 5 task 52, D19). The referenced table
   // may be in any listed schema; columns pair up by position. Changing the actions is always
@@ -189,6 +190,9 @@
           }
         )}
       </div>
+      <ReadStatus query={schemas} what={m.schema_read_schemas()} />
+      <ReadStatus query={tables} what={m.schema_read_tables()} />
+      <ReadStatus query={referenced} what={m.schema_read_ref_columns()} />
       {#each pairs as pair, index (index)}
         <div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2" data-testid="fk-pair">
           {@render choice(

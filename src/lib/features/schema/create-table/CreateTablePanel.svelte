@@ -25,6 +25,7 @@
   import type { SchemaEditing } from "../editing.svelte.ts";
   import { installedExtensions } from "../installed.svelte.ts";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
   import { policyCapabilities } from "../policies/capabilities.svelte.ts";
   import PolicyForm from "../policies/PolicyForm.svelte";
   import ForeignKeyRow from "./ForeignKeyRow.svelte";
@@ -327,6 +328,9 @@
 
     <section class="grid gap-2" aria-label={m.new_table_indexes()}>
       {@render section(m.new_table_indexes(), "new-table-indexes")}
+      {#if draft.indexes.length > 0}
+        <ReadStatus query={methods} what={m.schema_read_index_methods()} />
+      {/if}
       {#each draft.indexes as index (index.key)}
         <div class="grid gap-2 rounded-md border border-border p-3" data-testid="new-table-index">
           <div class="flex items-end gap-2">

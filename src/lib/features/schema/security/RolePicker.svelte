@@ -7,6 +7,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { m } from "#paraglide/messages.js";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
 
   // Pick database roles (Phase 5 task 57, D20, D21), from `GET /schema/{id}/roles` read when the
   // picker mounts. Each role says what it is in text: the connection's own role, Login, Superuser,
@@ -60,6 +61,8 @@
       })
   );
   const exposed = $derived(value.filter((name) => byName.get(name)?.is_data_api_role));
+  // Without the roles, whether a chosen one is a data-API role is unknown, not "no" (C43).
+  const exposureUnknown = $derived(!query.data && value.length > 0);
 
   function choose(name: string) {
     value = multiple ? [...value, name] : [name];
@@ -108,6 +111,12 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  <ReadStatus {query} what={m.schema_read_roles()} testid="roles-read" />
+  {#if exposureUnknown}
+    <p class="text-xs text-text-secondary" data-testid="data-api-unknown">
+      {m.schema_edit_role_data_api_unknown()}
+    </p>
   {/if}
   {#if exposed.length > 0}
     <p class="flex items-start gap-1 text-xs text-warning" data-testid="data-api-warning">

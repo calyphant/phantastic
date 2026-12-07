@@ -30,5 +30,9 @@ export function schemaPageEditing(input: () => PageEditingInput): SchemaEditing 
         getSchemaEpochs(browserClient(scope), connection.id, schema, signal),
     };
   });
-  return new SchemaEditing(() => ({ ...input(), epoch: () => epochs.data?.schema_epoch ?? null }));
+  return new SchemaEditing(() => ({
+    ...input(),
+    epoch: () => epochs.data?.schema_epoch ?? null,
+    epochRead: { failed: () => epochs.isError, retry: () => void epochs.refetch() },
+  }));
 }

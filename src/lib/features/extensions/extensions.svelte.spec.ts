@@ -173,6 +173,48 @@ describe("the extensions catalogue", () => {
     expect(remove.sent[1]!.body).toMatchObject({ cascade: true, dry_run: true });
   });
 
+  it("confirms the previewed `cascade`, and locks the checkbox while the submit runs", async () => {
+    const sql = 'DROP EXTENSION "postgis"';
+    const bodies: Record<string, unknown>[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    worker.use(
+      handle(op.disableApiV1ExtensionsConnectionIdExtensionNameDelete, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        if (body.dry_run) return previewOf(sql) as never;
+        if (body.confirmed) return appliedOf(sql) as never;
+        await held;
+        return previewOf(sql, {
+          dry_run: false,
+          status: "blocked",
+          code: "CONFIRMATION_REQUIRED",
+          requires_confirmation: true,
+          warnings: [
+            { code: "CONFIRMATION_CHALLENGE", confirm_token: "cf_drop", expires_in_seconds: 600 },
+          ],
+        }) as never;
+      })
+    );
+    await show();
+    await page.getByTestId("extension-action-postgis").click();
+    await button("Preview change").click();
+    await expect.element(side().getByText(sql)).toBeVisible();
+    await button("Apply now").click();
+    await expect.poll(() => bodies.length).toBe(2);
+    const box = side().getByLabelText("Also remove dependent objects");
+    // A tick while the submit runs: refused by the disabled box, and never sent if it got through.
+    (box.element() as HTMLElement).click();
+    await expect.element(box).toBeDisabled();
+    await expect.element(box).not.toBeChecked();
+    release();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("button", { name: "Confirm change" }).click();
+    await expect.element(side().getByText("Change applied")).toBeVisible();
+    expect(bodies.map((b) => b.cascade)).toEqual([false, false, false]);
+    expect(bodies[2]).toMatchObject({ confirmed: true, confirm_token: "cf_drop" });
+  });
+
   it.each([
     ["read-only", readOnlyConnection],
     ["unverified", unverifiedConnection],

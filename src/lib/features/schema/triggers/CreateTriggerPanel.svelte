@@ -26,6 +26,7 @@
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
   import { schemaKeys } from "../keys.ts";
+  import ReadStatus from "../ReadStatus.svelte";
 
   // Create a trigger (Phase 5 task 61, D34). The function comes from every schema's trigger
   // functions, read when the panel opens; the rules the server refuses are checked first, so the
@@ -142,6 +143,7 @@
         set({ functionSchema: value.slice(0, dot), functionName: value.slice(dot + 1) });
       }}
     />
+    <ReadStatus query={functions} what={m.schema_read_trigger_functions()} />
     {@render problem("function")}
     <fieldset class="grid gap-1">
       <legend class="mb-1 text-sm font-medium">{m.schema_edit_trigger_timing()}</legend>

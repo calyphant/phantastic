@@ -630,11 +630,18 @@ test("previews again when the schema changed since the preview", async ({
   await other.close();
 
   await panel.getByRole("button", { name: "Apply now" }).click();
-  await expect(panel).toContainText("The schema changed since this preview");
+  // The flow previews again by itself; the notice stays up with the new preview, so the person
+  // knows their Apply did nothing, instead of flashing while the re-preview runs.
+  const replaced = panel.locator('[data-slot="schema-change-replaced"]');
+  await expect(replaced).toContainText("The schema changed since this preview");
+  await expect(replaced).toContainText("Your change was not applied");
+  await expect(panel.getByRole("button", { name: "Apply now" })).toBeVisible();
+  await expect(replaced).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/24-stale.png`, fullPage: true });
   await expect(panel).toContainText("ADD COLUMN nickname text");
   await panel.getByRole("button", { name: "Apply now" }).click();
   await expect(panel).toContainText("Change applied");
+  await expect(replaced).toHaveCount(0);
   await expect(page.getByTestId("columns-table")).toContainText("nickname");
 });
 

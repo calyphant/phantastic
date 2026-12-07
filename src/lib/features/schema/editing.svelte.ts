@@ -29,6 +29,8 @@ export interface EditingInput {
   table?: string;
   /** The epoch the page's reads were made at: the table's, or the schema's (D9). */
   epoch: () => number | null;
+  /** The read behind `epoch`, so a panel can say it failed and offer to read it again. */
+  epochRead?: { failed: () => boolean; retry: () => void };
 }
 
 export interface FlowSpec<Body extends object> {
@@ -134,6 +136,10 @@ export class SchemaEditing {
       send: (body, signal) =>
         spec.send(browserClient(workspace(this.#input().workspaceId)), body, signal),
       epoch: () => this.#input().epoch(),
+      epochRead: {
+        failed: () => this.#input().epochRead?.failed() ?? false,
+        retry: () => this.#input().epochRead?.retry(),
+      },
       access: () =>
         spec.changeAccess === "extensions.change"
           ? can("extensions.change", this.#context())
