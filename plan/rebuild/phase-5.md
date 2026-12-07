@@ -57,7 +57,7 @@ These are built and are not sliced again: the schema-change flow (`src/lib/domai
 
 Built so far (on the Phase 5 branch):
 
-- **Done:** 4 to 10, 12 to 14, 18 to 109. The last full run (2026-12-06): `pnpm test:unit` 198 files and 3004 tests, `pnpm test:e2e` 312 tests, with `check`, `lint`, `knip`, `routes:check`, `api:check`, `check:i18n` and `lint:i18n` clean.
+- **Done:** 1 to 10, 12 to 14, 18 to 109. The last full run (2026-12-06): `pnpm test:unit` 198 files and 3004 tests, `pnpm test:e2e` 312 tests, with `check`, `lint`, `knip`, `routes:check`, `api:check`, `check:i18n` and `lint:i18n` clean.
   - The Schema list at `/schema/[schema]`, with the pending banner and the projected view.
   - The table page at `/schema/[schema]/tables/[table]`, with the read side of all seven tabs, the kind rules, the extension lock, Browse data and the Definition tab.
   - Editors in the slide-in panel, all through the schema-change flow:
