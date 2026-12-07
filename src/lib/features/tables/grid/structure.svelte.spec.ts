@@ -3,7 +3,8 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
-import { sessionFresh } from "#lib/testing/api/handlers.ts";
+import { indexMethods } from "#lib/testing/api/fixtures/schema.ts";
+import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { structureReads } from "#lib/testing/api/structure.ts";
 import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
@@ -40,7 +41,12 @@ beforeEach(async () => {
   detailReads = 0;
   // The handlers go in first: the last test's fixture stays mounted until the next render, and
   // the resize below can wake its queries.
-  worker.use(sessionFresh(), ...structureReads({ onDetail: () => (detailReads += 1) }));
+  // Add index reads the methods when it opens, and may do so after its test has finished.
+  worker.use(
+    sessionFresh(),
+    handle(op.listIndexMethodsApiV1SchemaIndexMethodsGet, () => structuredClone(indexMethods)),
+    ...structureReads({ onDetail: () => (detailReads += 1) })
+  );
   // Wide enough for the docked panel; a phone shows the same body in a sheet.
   await page.viewport(1280, 800);
 });
