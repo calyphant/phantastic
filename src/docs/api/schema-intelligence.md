@@ -55,6 +55,8 @@ Errors in this domain use the standard error envelope with a machine-readable `c
 | `502` | Database connectivity issue when loading export metadata (`Failed to load export metadata: ...`). |
 | `503` | Redis unavailable at auto-migrate diff time. `POST /snapshot` never 503s — it degrades to `200` with `redis_available: false` and an empty `snapshot_id`. |
 
+Each route's own Error Codes section lists the exact `code` values it can return.
+
 ---
 
 ## POST /{connection_id}/diff
@@ -168,7 +170,14 @@ Status: `200`
 
 ### Error Codes
 
-The frontend should branch on HTTP status. No stable `code` values beyond the status code itself.
+Branch on `code`. A failed diff is not an HTTP error: it is a `200` with a non-null `error` in the body.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The source or the target connection is not in the workspace. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
@@ -267,7 +276,15 @@ Status: `202`
 
 ### Error Codes
 
-The frontend should branch on HTTP status for the initial request, and on `status` / `error` fields when polling.
+Branch on `code` for the initial request. Once the job is accepted, a failed diff is not an HTTP error: read `status` and `error` when polling. `GET /schema/diff/{job_id}/status` answers `404` `DIFF_JOB_NOT_FOUND` for a job that is unknown, expired or not in the workspace.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `CONNECTION_URL_REJECTED` | 400 | The stored connection URL was refused: it does not resolve, or it points at a private or internal address. Fix the connection, not the SQL. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
@@ -347,7 +364,7 @@ Status: `202`
 | `202` | Job accepted and queued for background processing. |
 | `400` | File is not `.calyph.gz`, is empty, is not a valid backup (bad gzip, failed checksum), or contains no schema DDL. |
 | `403` | No workspace context. |
-| `413` | The upload is over 64 MiB (the whole multipart body may be up to 64 MiB plus 256 KiB): `{"detail": "Payload Too Large. Ingress connection severed."}`, sent before the handler runs. Also `413` when the decompressed backup is over 2 GiB or its schema block over 64 MiB, with the reason in `detail`. There is no `code`; branch on the status. |
+| `413` | The upload is over 64 MiB (the whole multipart body may be up to 64 MiB plus 256 KiB): `{"detail": "Payload Too Large. Ingress connection severed."}`, sent before the handler runs. Also `413` `BACKUP_FILE_TOO_LARGE` when the decompressed backup is over 2 GiB or its schema block over 64 MiB, with the reason in `message`. The first `413` has no `code` (its body is `{"detail": ...}`); the second does. Branch on the status, then on `code` when there is one. |
 | `404` | Connection not found. |
 | `429` | More than 5 diffs per minute (shared by all four diff routes). |
 
@@ -367,9 +384,19 @@ Status: `202`
 
 ### Error Codes
 
-| Code | When |
-| --- | --- |
-| `400` | Invalid file format or unparseable backup content. |
+| Code | HTTP | When |
+| --- | --- | --- |
+| `BACKUP_FILE_EMPTY` | 400 | The uploaded file has no bytes. |
+| `BACKUP_FILE_INVALID` | 400 | The file is not a `.gz`, is not a readable backup (bad gzip, failed checksum), or has no schema DDL. The `message` says which. |
+| `BACKUP_FILE_TOO_LARGE` | 413 | The decompressed backup is over 2 GiB or its schema block over 64 MiB. |
+| `SCHEMA_NAME_INVALID` | 422 | `schema_name` contains a double quote or a NUL byte. |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `CONNECTION_URL_REJECTED` | 400 | The stored connection URL was refused: it does not resolve, or it points at a private or internal address. Checked after the file, so a bad file is reported first. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
+
+The file is checked before the connection, so the three file codes win over `CONNECTION_NOT_FOUND`. Once the job is accepted, a failed diff is read from `status` and `error` when polling.
 
 ---
 
@@ -471,9 +498,15 @@ Status: `201`
 
 ### Error Codes
 
-| Code | When |
-| --- | --- |
-| `INSUFFICIENT_PRIVILEGES` | User does not have permission to create migrations on this connection. |
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller is below editor, or is a share-link guest. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | The API key does not have `write` scope. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | The database role cannot create migrations on this connection. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `SCHEMA_REQUEST_INVALID` | 400 | The SQL or the label failed validation. The reason is in `message`. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
@@ -572,7 +605,14 @@ CREATE TABLE public.users (
 
 ### Error Codes
 
-The frontend should branch on HTTP status only.
+Branch on `code`. A success is a file, so never call `response.json()` on a `200`; on any error status the body is the JSON envelope.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `EXPORT_METADATA_UNAVAILABLE` | 502 | The database could not be reached to read the export metadata. The `message` carries the cause. Retry. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | `schema_name` does not match `^[a-zA-Z0-9_]+$`. |
 
 ---
 
@@ -718,7 +758,14 @@ Status: `200`
 
 ### Error Codes
 
-The frontend should branch on HTTP status only.
+Branch on `code`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `TABLE_NOT_FOUND` | 404 | The table is not in the requested schema. The `message` names `schema.table`. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | `table_name` or `schema_name` does not match `^[a-zA-Z0-9_]+$`. |
 
 ---
 
@@ -803,7 +850,12 @@ Status: `200`
 
 ### Error Codes
 
-The frontend should branch on HTTP status only. Redis unavailability is signaled via `redis_available: false`, not via an error status.
+Branch on `code`. Redis unavailability is not an error: it is a `200` with `redis_available: false`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
 
 ---
 
@@ -930,7 +982,17 @@ When no changes are detected:
 
 ### Error Codes
 
-The frontend should branch on HTTP status. The `detail` string provides context for 400 and 503 errors.
+Branch on `code`. There is no `404` on this route: a connection that is not in the workspace is reported as `SCHEMA_REQUEST_INVALID`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller is below editor, or is a share-link guest. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | The API key does not have `write` scope. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `SNAPSHOT_ID_REQUIRED` | 400 | `snapshot_id` is empty. Usual cause: Redis was down when the snapshot was captured (`redis_available: false`). Use the manual migration workflow. |
+| `SCHEMA_REQUEST_INVALID` | 400 | The snapshot is unknown or expired (2-hour TTL), belongs to another connection or workspace, or the connection is not in the workspace. The reason is in `message`. Capture a new snapshot. |
+| `SNAPSHOT_STORE_UNAVAILABLE` | 503 | Redis is unavailable at diff time. Show the degraded-mode notice. |
+| `VALIDATION_ERROR` | 422 | A body field is missing or malformed. |
 
 ---
 
@@ -1044,11 +1106,26 @@ Status: `200`
 
 ### Error Codes
 
-The frontend should branch on HTTP status. The `detail` string provides context for 400 errors.
+Branch on `code`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `SCRATCH_URL_REQUIRED` | 400 | `semantic` is true and `scratch_url` is empty. |
+| `SCHEMA_REQUEST_INVALID` | 400 | Structural mode only: a `from_*` or `to_*` version or order index does not exist. The reason is in `message`. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
 ## Changelog
+
+### 2026-12-07
+
+**Fixed**
+- Seven routes still told the frontend to branch on the HTTP status and said there were no stable codes. Their Error Codes sections now list every code the route can return, taken from the published schema. `diff-against-calyph` and `diff-migration` had incomplete tables and are completed too.
+- `diff-against-calyph`: OpenAPI now declares `SCHEMA_NAME_INVALID` on its `422`, next to request validation (`VALIDATION_ERROR`). It was in the code and the docs only.
+- `diff-against-calyph`: the `413` row said it never has a `code`. Only the ingress limit has none; a backup that decompresses over the limits is `BACKUP_FILE_TOO_LARGE`.
 
 ### 2026-12-04
 

@@ -164356,11 +164356,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SchemaRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionErrorEnvelope"
+                    }
+                  ],
+                  "title": "Response 422 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post"
                 }
               }
             },
-            "description": "Validation Error",
+            "description": "`SCHEMA_NAME_INVALID`: schema_name contains a double quote or a NUL byte. Otherwise request validation (`VALIDATION_ERROR`).",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",

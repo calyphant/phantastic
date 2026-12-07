@@ -1416,7 +1416,19 @@ Routes with their own "Error Codes" subsection repeat the relevant rows from the
 | `CA_BUNDLE_TOO_LARGE` | `POST /test`, `POST /`, `POST /{connection_id}/ca-bundle` | 413 | UTF-8 PEM bytes exceed 32 KiB. Provide a smaller CA chain. |
 | `CA_BUNDLE_REQUIRES_VERIFYING_SSLMODE` | `POST /test`, `POST /` | 422 | A `ca_bundle_pem` was sent with an sslmode that never loads it. Use `sslmode=verify-ca` or `verify-full` in the URL, or drop the PEM. |
 
-No 500-class code short-circuits `success: false`. `test_connection` (used by `/test`, `POST /`, `POST /{connection_id}/refresh`, `POST /{connection_id}/ssl-mode`, and `POST /{connection_id}/ca-bundle`) catches every exception raised inside its connect + probe block and returns a `ConnectionTestResult` with `success: false` and an error message. The only exception that escapes is a `ValueError` from the pre-connect URL parse or SSRF check (an invalid or SSRF-blocked host), which surfaces through the app's unhandled-exception handler as `500 Internal Server Error`, not `503`. Any `503` a frontend sees on these routes came from upstream infrastructure (proxy, gateway, health probe), not from the connections domain itself.
+No 500-class code short-circuits `success: false`. `test_connection` (used by `/test`, `POST /`, `POST /{connection_id}/refresh`, `POST /{connection_id}/ssl-mode`, and `POST /{connection_id}/ca-bundle`) catches every exception raised inside its connect + probe block and returns a `ConnectionTestResult` with `success: false` and an error message. The pre-connect URL parse and SSRF check is caught the same way: a host that does not resolve, or that resolves to a loopback, link-local or private address, comes back as a failed test with `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`. It no longer escapes as a `500`. Any `503` a frontend sees on these routes came from upstream infrastructure (proxy, gateway, health probe), not from the connections domain itself.
+
+What each route that runs the test answers for such a host:
+
+| Route | Response | Code |
+| --- | --- | --- |
+| `POST /test` | `200`, `success: false` | `error_code`: `UNRESOLVABLE_HOST` or `BLOCKED_HOST` |
+| `POST /` | `422` | `CONNECTION_TEST_FAILED`; the message carries the reason. Nothing is saved. |
+| `POST /{connection_id}/refresh` | `200` with the connection, `status: "unreachable"` and the reason in the stored last error | None. This route never refuses on a failed test; read `status`. |
+| `POST /{connection_id}/ssl-mode` | `422` | `SSL_MODE_SWITCH_REFUSED`; the message carries the reason. The stored URL is unchanged. |
+| `POST /{connection_id}/ca-bundle` | `422` | `CA_BUNDLE_REJECTED`; the message carries the reason. The bundle is not stored. |
+
+`UNRESOLVABLE_HOST` and `BLOCKED_HOST` appear only in `error_code` on a test result. `ssl-mode` and `ca-bundle` do not repeat them: tell the two causes apart, if you need to, from the message text, which is fixed (`The host name could not be resolved...` or `The host resolves to a private or internal address...`) and never names the resolved address.
 
 ## ConnectionResponse Shape Reference
 
@@ -1501,6 +1513,7 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 **Fixed**
 - `POST /test` with a host that does not resolve, or that resolves to a private, loopback or link-local address, returned an uncoded `500`. It now returns `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` returns its usual `422 CONNECTION_TEST_FAILED`. The message no longer names the resolved internal address.
 - `POST /{connection_id}/baseline/reonboard` declares its `409` in OpenAPI. The body is the connection (`ConnectionResponse`), as the docs already described.
+- Error Codes said `refresh`, `ssl-mode` and `ca-bundle` also answered an uncoded `500` for such a host. They run the same test, so the fix above covered them too. The section now lists what each returns: `refresh` is `200` with `status: "unreachable"`, `ssl-mode` is `422 SSL_MODE_SWITCH_REFUSED`, `ca-bundle` is `422 CA_BUNDLE_REJECTED`.
 
 ### 2026-11-25 NON-BREAKING
 
