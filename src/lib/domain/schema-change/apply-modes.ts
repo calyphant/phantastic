@@ -3,15 +3,19 @@ import type { Blocker } from "#lib/domain/access/can.ts";
 import type { Answer } from "./machine.ts";
 
 // Which apply modes the console offers for a previewed change (schema.md, step 3). No field
-// lists the allowed modes, so they come from the preview's `risk_level` and `next_actions` and the
-// governance policy's `review_required_risk_levels`. `queued` is never offered: it behaves like
-// `pending` on the server, and the console shows one of them, labelled "Save for later".
+// lists the allowed modes. schema-editor.md (2026-11-30) names the three cases where the registry
+// holds an explicit `now` or `background` for review, so the console offers review in exactly
+// those: the preview's `risk_level` is in the policy's `review_required_risk_levels`, a policy or
+// row-level-security change is `security_sensitive`, or `conflicts` holds one at `review_required`
+// or `hard_block` severity. `next_actions` never names a mode, so it plays no part. `queued` is
+// never offered: it behaves like `pending` on the server, and the console shows one of them,
+// labelled "Save for later".
 
 export interface ModeOffer {
   /** In the order to show them; the first is the default unless `preferred` says otherwise. */
   modes: ApplyMode[];
   preferred: ApplyMode;
-  /** The policy requires review at this risk level, so the change cannot be applied directly. */
+  /** The server would hold a direct apply for review, so the change cannot be applied directly. */
   reviewRequired: boolean;
   /** The policy could not be read, so only the mode that runs nothing is offered. */
   policyUnknown: boolean;
@@ -23,14 +27,25 @@ export interface ModeOffer {
   applyBlocked: Blocker | null;
 }
 
-type Preview = Pick<Answer, "risk_level" | "next_actions">;
+type Preview = Pick<Answer, "risk_level" | "conflicts">;
 type Policy = Pick<GovernancePolicyResponse, "review_required_risk_levels">;
+
+export interface OfferContext {
+  /** Set after `MIGRATION_REGISTRATION_REQUIRED`: the only mode the server accepts. */
+  requiredMode?: ApplyMode | null;
+  /** Why `can("schema.apply")` refused, or `null` when the connection can apply. */
+  applyBlocked?: Blocker | null;
+  /**
+   * The route changes a policy or row-level security. Such a change at `security_sensitive` is
+   * always held for review, whatever the policy lists (schema-editor.md).
+   */
+  securityChange?: boolean;
+}
 
 const DIRECT: readonly ApplyMode[] = ["now", "pending", "background"];
 /** The modes that run SQL on the connection; the others only register the change. */
 const RUNS: ReadonlySet<ApplyMode> = new Set(["now", "background"]);
 const REVIEWED: readonly ApplyMode[] = ["review_required", "pending"];
-const OFFERABLE = new Set<ApplyMode>(["now", "pending", "review_required", "background"]);
 
 const RISK_LEVELS = new Set<string>([
   "safe",
@@ -43,7 +58,8 @@ const RISK_LEVELS = new Set<string>([
 const isRiskLevel = (level: unknown): level is RiskLevel =>
   typeof level === "string" && RISK_LEVELS.has(level);
 
-const isOfferable = (code: string): code is ApplyMode => OFFERABLE.has(code as ApplyMode);
+/** Conflict severities the registry holds for review (schema-editor.md, Migration Registration). */
+const HELD_SEVERITIES = new Set<string>(["review_required", "hard_block"]);
 
 /**
  * The modes on offer.
@@ -52,20 +68,18 @@ const isOfferable = (code: string): code is ApplyMode => OFFERABLE.has(code as A
  * - A policy of `null` could not be read: only `pending` is offered, since it registers the
  *   change and runs nothing, so no review rule can be skipped by mistake.
  * - A risk level that is missing or not one the console knows counts as `risky` (C48).
- * - When the level is in `review_required_risk_levels`, `now` and `background` are dropped and
- *   `review_required` is offered.
- * - A `next_actions` code that names an offerable mode is preferred, and `review_required` named
- *   there is offered even when the policy does not list the level: the server asked for it (C1).
+ * - When the server would hold a direct apply for review (see the file comment), `now` and
+ *   `background` are dropped and `review_required` is offered (C1: the rules are the server's).
  * - `applyBlocked` drops `now` and `background`, whatever else applies, since the server refuses
  *   them on that connection before any SQL runs.
  */
 export function offeredModes(
   preview: Preview,
   policy: Policy | null,
-  requiredMode: ApplyMode | null = null,
-  applyBlocked: Blocker | null = null
+  context: OfferContext = {}
 ): ModeOffer {
-  const offer = choose(preview, policy, requiredMode);
+  const { requiredMode = null, applyBlocked = null, securityChange = false } = context;
+  const offer = choose(preview, policy, requiredMode, securityChange);
   if (!applyBlocked) return { ...offer, applyBlocked: null };
   const modes = offer.modes.filter((mode) => !RUNS.has(mode));
   const kept = modes.length > 0 ? modes : (["pending"] as ApplyMode[]);
@@ -76,7 +90,8 @@ export function offeredModes(
 function choose(
   preview: Preview,
   policy: Policy | null,
-  requiredMode: ApplyMode | null
+  requiredMode: ApplyMode | null,
+  securityChange: boolean
 ): Omit<ModeOffer, "applyBlocked"> {
   if (requiredMode) {
     return {
@@ -91,13 +106,11 @@ function choose(
   }
 
   const level = isRiskLevel(preview.risk_level) ? preview.risk_level : "risky";
-  const reviewRequired = policy.review_required_risk_levels.includes(level);
-  const named = (preview.next_actions ?? []).map((action) => action.code).filter(isOfferable);
+  const reviewRequired =
+    policy.review_required_risk_levels.includes(level) ||
+    (securityChange && level === "security_sensitive") ||
+    (preview.conflicts ?? []).some((conflict) => HELD_SEVERITIES.has(conflict.severity));
 
-  let modes = [...(reviewRequired ? REVIEWED : DIRECT)];
-  if (named.includes("review_required") && !modes.includes("review_required")) {
-    modes = [...modes, "review_required"];
-  }
-  const preferred = named.find((mode) => modes.includes(mode)) ?? modes[0];
-  return { modes, preferred, reviewRequired, policyUnknown: false };
+  const modes = [...(reviewRequired ? REVIEWED : DIRECT)];
+  return { modes, preferred: modes[0], reviewRequired, policyUnknown: false };
 }

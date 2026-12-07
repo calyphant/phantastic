@@ -6,7 +6,7 @@
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { untrack, type Snippet } from "svelte";
-  import type { ApplyMode } from "#lib/api/index.ts";
+  import { schemaRefusal, type ApplyMode } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -18,6 +18,7 @@
   import { presentError } from "#lib/features/errors/present.ts";
   import RiskView from "#lib/features/risk/RiskView.svelte";
   import { m } from "#paraglide/messages.js";
+  import { schemaChangeMessage } from "./code-message.ts";
   import type { SchemaChangeFlow } from "./flow.svelte.ts";
   import WarningView from "./WarningView.svelte";
 
@@ -33,6 +34,7 @@
     fields = [],
     migrationHref,
     extensionsHref,
+    incomplete = false,
     children,
   }: {
     flow: SchemaChangeFlow<Body>;
@@ -46,6 +48,11 @@
     migrationHref?: (migrationId: string) => string;
     /** The extensions page, linked from an extension warning. */
     extensionsHref?: string;
+    /**
+     * The draft breaks a rule the server would refuse, shown on its field by the editor: the
+     * preview waits until it is fixed rather than spend a round trip on a known refusal.
+     */
+    incomplete?: boolean;
     children?: Snippet;
   } = $props();
 
@@ -125,15 +132,42 @@
 <section class="grid gap-4" aria-labelledby="{id}-title" aria-busy={flow.busy}>
   <h2 id="{id}-title" class="text-base font-semibold">{title}</h2>
 
-  {@render children?.()}
+  <!-- The draft is locked while a submit is in flight: the flow ignores edits then (it sends the
+       previewed body), so a field changed now would show a choice that was not sent. -->
+  <fieldset class="contents" disabled={current.status === "submitting"}>
+    {@render children?.()}
+  </fieldset>
 
   {#if !access.allowed}
     <Alert.Root data-slot="schema-change-blocked">
       <LockIcon aria-hidden="true" />
       <Alert.Title>{access.blocker.label}</Alert.Title>
-      {#if access.blocker.message}
-        <Alert.Description>{access.blocker.message}</Alert.Description>
+      {#if access.blocker.message || flow.retryEpoch}
+        <Alert.Description class="grid gap-2">
+          {#if access.blocker.message}<p>{access.blocker.message}</p>{/if}
+          {#if flow.retryEpoch}
+            {@const retry = flow.retryEpoch}
+            <Button variant="outline" size="sm" class="w-fit" onclick={() => retry()}>
+              {m.state_retry()}
+            </Button>
+          {/if}
+        </Alert.Description>
       {/if}
+    </Alert.Root>
+  {/if}
+
+  <!-- The flow replaced the person's preview on its own (the schema moved, or the token ran out).
+       The notice stays with the new preview, so a click on Apply that did not apply is explained
+       rather than looking like nothing happened (schema.md, the STALE_SCHEMA row). -->
+  {#if flow.replaced && (current.status === "previewing" || current.status === "previewed")}
+    <Alert.Root role="status" data-slot="schema-change-replaced">
+      <RefreshCwIcon aria-hidden="true" />
+      <Alert.Title>
+        {flow.replaced === "confirmation_expired"
+          ? m.confirm_token_expired()
+          : m.schema_change_stale()}
+      </Alert.Title>
+      <Alert.Description>{m.schema_change_restaled_hint()}</Alert.Description>
     </Alert.Root>
   {/if}
 
@@ -323,6 +357,8 @@
         <Alert.Title>{current.blocked.message ?? m.schema_change_refused()}</Alert.Title>
         <Alert.Description class="grid gap-1">
           {#if current.blocked.error}<p>{current.blocked.error}</p>{/if}
+          {@const action = schemaChangeMessage(current.blocked.code)}
+          {#if action}<p data-slot="schema-change-action">{action}</p>{/if}
           {#if current.blocked.answer.next_actions?.length}
             <ul class="list-disc pl-5">
               {#each current.blocked.answer.next_actions as action (action.code)}
@@ -338,13 +374,30 @@
       <Alert.Root data-slot="schema-change-failed">
         <TriangleAlertIcon aria-hidden="true" />
         <Alert.Title>{current.failure.message ?? m.schema_change_failed()}</Alert.Title>
-        {#if current.failure.error}<Alert.Description>{current.failure.error}</Alert.Description
-          >{/if}
+        {@const action = schemaChangeMessage(current.failure.code)}
+        {#if current.failure.error || action}
+          <Alert.Description class="grid gap-1">
+            {#if current.failure.error}<p>{current.failure.error}</p>{/if}
+            {#if action}<p data-slot="schema-change-action">{action}</p>{/if}
+          </Alert.Description>
+        {/if}
       </Alert.Root>
     {:else}
-      <ErrorState
-        error={presentError(current.failure.error, {}, { operation: "mutation", fields })}
-      />
+      <!-- A refusal that states its reason shows the server's words (D13): an extension owns the
+           object, a request the server rejected, or a grantee or privilege the editor also marks
+           on its field. Every other one reads as its kind. -->
+      {@const refusal = schemaRefusal(current.failure.error)}
+      {#if "message" in refusal}
+        <Alert.Root variant="destructive" data-slot="schema-change-refused">
+          <TriangleAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.schema_change_refused()}</Alert.Title>
+          <Alert.Description>{refusal.message}</Alert.Description>
+        </Alert.Root>
+      {:else}
+        <ErrorState
+          error={presentError(current.failure.error, {}, { operation: "mutation", fields })}
+        />
+      {/if}
     {/if}
   {:else if current.status === "stale"}
     <Alert.Root role="status">
@@ -364,6 +417,7 @@
         variant={offer ? "outline" : "default"}
         disabled={!access.allowed ||
           flow.busy ||
+          incomplete ||
           current.status === "needs_confirmation" ||
           (current.status === "blocked" && current.blocked.kind === "read_only")}
         onclick={() => flow.preview()}

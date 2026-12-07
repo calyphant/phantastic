@@ -1,6 +1,7 @@
 <script lang="ts">
   import XIcon from "@lucide/svelte/icons/x";
   import { tick } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Sheet from "#lib/components/ui/sheet/index.ts";
@@ -51,6 +52,23 @@
       window.removeEventListener("scroll", later);
     };
   });
+  // The content renders once, in `park`, and its node moves into whichever frame shows it: the
+  // docked aside or the phone sheet. Rendered inside each frame, it remounted whenever the window
+  // crossed the phone breakpoint (a resize, a rotation, a full-page screenshot), and the remount
+  // threw away an open editor's draft.
+  let park = $state<HTMLElement | null>(null);
+  let content = $state<HTMLElement | null>(null);
+  const adopt: Attachment<HTMLElement> = (slot) => {
+    const node = content;
+    if (!node) return;
+    slot.appendChild(node);
+    return () => {
+      // The other frame may have taken it already when both switch in one update.
+      // eslint-disable-next-line svelte/no-dom-manipulating -- the node moves whole; Svelte's blocks sit inside it
+      if (node.parentNode === slot) park?.appendChild(node);
+    };
+  };
+
   let shownId: string | null = null;
 
   $effect(() => {
@@ -70,11 +88,13 @@
   });
 </script>
 
-{#snippet body()}
-  {#if host.current}
-    {@render host.current.content()}
-  {/if}
-{/snippet}
+<div hidden bind:this={park}>
+  <div class="contents" bind:this={content}>
+    {#if host.current}
+      {@render host.current.content()}
+    {/if}
+  </div>
+</div>
 
 {#if phone.current}
   <Sheet.Root bind:open={() => host.current !== null, (open) => (open ? undefined : host.close())}>
@@ -86,7 +106,7 @@
             <Sheet.Description>{host.current.description}</Sheet.Description>
           {/if}
         </Sheet.Header>
-        <div class="px-4 pb-4">{@render body()}</div>
+        <div class="px-4 pb-4" {@attach adopt}></div>
       {/if}
     </Sheet.Content>
   </Sheet.Root>
@@ -96,7 +116,10 @@
     data-slot="slide-panel"
     bind:this={aside}
     style:height={fitted}
-    class="sticky top-12 flex h-[calc(100svh-3rem)] w-96 shrink-0 flex-col self-start border-l bg-surface"
+    class={[
+      "sticky top-12 flex h-[calc(100svh-3rem)] shrink-0 flex-col self-start border-l bg-surface",
+      host.current.size === "wide" ? "w-[min(44rem,55vw)]" : "w-96",
+    ]}
   >
     <header class="flex items-start gap-2 border-b px-4 py-3">
       <div class="min-w-0 flex-1">
@@ -123,7 +146,7 @@
     </header>
     <!-- Positioned, so what is absolutely placed inside (screen-reader-only inputs) scrolls with
          the body instead of hanging below the panel and stretching the page. -->
-    <div class="relative min-h-0 flex-1 overflow-y-auto p-4">{@render body()}</div>
+    <div class="relative min-h-0 flex-1 overflow-y-auto p-4" {@attach adopt}></div>
   </aside>
 {/if}
 

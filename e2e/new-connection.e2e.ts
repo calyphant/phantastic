@@ -280,13 +280,18 @@ test("a duplicate name lands on the name field; the test failure shows its reaso
   await expect(page.getByTestId("form-error")).toContainText("Reason: Connection test failed");
 });
 
-test("a blocked host is said on the URL field and is not retried", async ({ page, signedIn }) => {
+test("a blocked or unresolvable host is said on the URL field", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(NEW);
   await fill(page, url("db.blocked.example.com"));
   await page.getByTestId("test").click();
+  await expect(page.getByTestId("url-error")).toContainText("private or local address");
+  await expect(page.getByTestId("test-result")).toHaveAttribute("data-success", "false");
+  await expect(page.getByTestId("save")).toBeDisabled();
+  await fill(page, url("db.nowhere.example.com"));
+  await page.getByTestId("test").click();
   await expect(page.getByTestId("url-error")).toHaveText(
-    "This host cannot be reached from Calyphant."
+    "This host name did not resolve. Check it for typos."
   );
 });
 

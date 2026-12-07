@@ -43,7 +43,7 @@ Behind a proxy or CDN, set `RATE_LIMIT_CLIENT_IP_HEADER` (for example `CF-Connec
 
 ## GET /
 
-Service identity endpoint. Returns platform service name, current version, operational status, and UTC timestamp.
+Service identity endpoint. Returns the platform service name, current version, and a short tagline.
 
 ### Frontend intent
 
@@ -65,8 +65,7 @@ Status: `200`
 {
   "name": "Calyphant",
   "version": "0.1.0",
-  "status": "operational",
-  "timestamp": "2026-11-14T17:00:00Z"
+  "tagline": "Invisible in visible — no UI, just the data whispering back."
 }
 ```
 
@@ -361,6 +360,10 @@ There are no domain-wide error codes for system routes. These endpoints do not u
 
 ## Changelog
 
+### 2026-12-04 NON-BREAKING
+
+**Fixed**
+- `GET /` example and description listed `status` and `timestamp`; the route returns `name`, `version` and `tagline`.
 
 ### 2026-11-19 NON-BREAKING
 

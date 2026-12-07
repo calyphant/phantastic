@@ -26,14 +26,14 @@ Most routes require `Authorization: Bearer <token>`. Route sections state whethe
 
 ### Error Codes
 
-Teams does not currently expose a stable domain-level application error-code enum, with one exception: every refusal based on the caller's workspace role returns `code: "INSUFFICIENT_ROLE"` (see [Role refusals](#role-refusals)). For other failures the frontend must branch on HTTP status plus the route-specific FastAPI `detail` value documented in each route section.
+Every Teams refusal other than request validation carries a stable `code` from the published `TeamErrorResponse` set, in the standard error envelope (`code`, `error`, `detail.code`, `detail.message`, `request_id`). Workspace-role refusals return `code: "INSUFFICIENT_ROLE"` (see [Role refusals](#role-refusals)). Branch on `code`; the `message` is display text.
 
 | Shape | HTTP | When |
 | --- | --- | --- |
 | Validation `detail[]` | `422` | Path, header, or JSON body validation failed before route logic ran. Examples include invalid UUID path parameters, over-length headers, invalid role enum values, invalid email shape, or body fields outside documented bounds. |
 | `INSUFFICIENT_ROLE` | `403` | The caller's workspace role is too low, the caller is not a member, or a share-link guest tried something above viewer. See [Role refusals](#role-refusals). |
 | Coded `403` | `403` | Every other `403`. See [Coded 403s](#coded-403s). |
-| String `detail` | `400`, `401`, `404`, `409`, `429`, `503` | Most route failures, including wrong credential scope, missing/invalid tokens, inactive workspace, exhausted share link, member-limit enforcement, subdomain conflict, rate limits, or temporary dependency failure. See each route for exact strings. |
+| Coded envelope with `detail.code` | `400`, `401`, `404`, `409`, `429`, `503` | Most route failures, including wrong credential scope, missing/invalid tokens, inactive workspace, exhausted share link, member-limit enforcement, subdomain conflict, rate limits, or temporary dependency failure. See each route for its codes. |
 | No body | `204` | Successful delete/leave/revoke operations that intentionally return no JSON body. |
 | WebSocket close code | `4001`, `4003`, `1008` | WebSocket handshake or lifecycle failures. The WebSocket route section documents reconnect behavior for each close code. |
 
@@ -71,11 +71,11 @@ Every `403` the API returns carries a `code`, in every domain. A role refusal is
 
 ```json
 {
-  "error": "Table limit reached (20). Upgrade your plan to create more.",
+  "error": "Selected tables exceed the workspace plan limit.",
   "code": "ENTITLEMENT_EXCEEDED",
   "detail": {
     "code": "ENTITLEMENT_EXCEEDED",
-    "message": "Table limit reached (20). Upgrade your plan to create more."
+    "message": "Selected tables exceed the workspace plan limit."
   },
   "request_id": "6c1f..."
 }
@@ -180,8 +180,7 @@ Empty result:
 | `200` | The bearer credential is a valid interactive account-scoped access token for an active account; returns matching active workspaces, possibly an empty array. |
 | `401` | The authorization header is missing, the JWT is expired/invalid/revoked, the token type is not `access`, or the account is inactive/deleted/unverified. |
 | `403` | The bearer credential is a valid API key, workspace-scoped JWT, or share-link guest session, but this route requires an interactive account-scoped access token. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -199,8 +198,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `401` | `"Invalid or expired share guest session."` | The bearer credential falls through to share-link authentication but does not validate. |
 | `403` | `"Interactive account access token required for workspace listing."` | A valid API key or workspace-scoped JWT attempts to list account workspaces. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session attempts to list account workspaces. |
-| `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
-| `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
+| `503` | `"Database not ready."` | JWT state validation, share-link or API-key authentication runs before the auth database session factory is ready. |
 
 ### Frontend intent
 
@@ -283,8 +281,8 @@ Status: `201`
 | `403` | The caller has reached their purchased workspace-slot limit (`active_owned_workspace_count >= workspace_slots_total`). |
 | `409` | `Idempotency-Key` was already used to create a workspace with a different `name` (`code: "IDEMPOTENCY_KEY_REUSED"`). |
 | `422` | Request body validation fails, including missing `name`, non-string `name`, empty `name`, or `name` longer than 120 characters, or `Idempotency-Key` is longer than 160 characters. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready, workspace persistence fails unexpectedly, or slug uniqueness collides unexpectedly. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `500` | Workspace persistence fails unexpectedly, or slug uniqueness collides unexpectedly. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -305,8 +303,7 @@ Teams routes do not currently expose a stable application error-code enum. The f
 | `409` | `{"code": "IDEMPOTENCY_KEY_REUSED", "message": "This Idempotency-Key was already used to create a different workspace."}` | The key created a workspace with a different `name` within the last 24 hours. |
 | `403` | `"Workspace slot limit reached (X/Y). Purchase an additional workspace slot to create more workspaces."` | Caller already owns `workspace_slots_total` active workspaces; `X` is `active_owned_workspace_count` and `Y` is `workspace_slots_total` at the time of the request. |
 | `422` | FastAPI validation error array | Body shape or `name` validation fails. |
-| `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
-| `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
+| `503` | `"Database not ready."` | JWT state validation, share-link or API-key authentication runs before the auth database session factory is ready. |
 
 ### Frontend intent
 
@@ -591,8 +588,7 @@ No assigned subdomain:
 | `403` | Credential is valid but not scoped to this workspace, has no active membership, or lacks viewer access. |
 | `404` | Workspace does not exist or is inactive after authorization succeeds. |
 | `422` | `workspace_id` is not a valid UUID. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -687,8 +683,7 @@ Status: `200`
 | `404` | Workspace does not exist or is inactive after owner validation succeeds. |
 | `409` | Database rejects the selected subdomain, usually because a concurrent request took the same unique subdomain. |
 | `422` | `workspace_id` is not a valid UUID, `subdomain` is not `null` and fails raw string validation, the sanitized custom label is shorter than 3 characters, or the label is reserved. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -815,11 +810,11 @@ Status: `200`
 | `ca_bundle_fingerprint` | string or `null` | SHA-256 hex digest of the pinned workspace CA bundle. Echoed unchanged (PATCH does not touch the workspace bundle — use `POST/DELETE /workspaces/{id}/ca-bundle` for that). |
 | `changed_fields` | array of strings | Field names that actually changed on this call. Empty on no-op. |
 
-**Downstream reject code — WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED**
+#### Downstream reject code: WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED
 
 Once `require_verify_full_on_connections=true` is committed, any call in the connections domain that would leave the workspace with a non-verify-full sslmode is refused with:
 
-```json
+```jsonc
 {
   "detail": {
     "code": "WORKSPACE_POLICY_TLS_VERIFY_FULL_REQUIRED",
@@ -835,11 +830,11 @@ Surfaces returning this code:
 
 Existing connections are NOT retroactively re-tested when the policy is enabled — an owner enabling this policy sees the change apply to future writes only. A follow-up sweep (out of v1 scope) would let owners audit existing connections against the new policy.
 
-**Downstream reject code — WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED**
+#### Downstream reject code: WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED
 
 Once `require_ca_bundle_pinned=true` is committed, any call in the connections domain that would leave a `verify-full` connection with no pinned CA bundle is refused with:
 
-```json
+```jsonc
 {
   "detail": {
     "code": "WORKSPACE_POLICY_CA_BUNDLE_PINNING_REQUIRED",
@@ -980,6 +975,12 @@ Attach or replace the workspace-wide CA bundle (Stage 4). Owner-only.
 
 ### Request
 
+Body: `application/json`
+
+| Field | Type | Required | Constraints | Notes |
+| --- | --- | --- | --- | --- |
+| `pem` | string | Yes | PEM text, at most 32 KiB | One or more X.509 certificates. |
+
 ```json
 { "pem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n" }
 ```
@@ -1089,8 +1090,7 @@ No response body.
 | `403` | Credential is not scoped to this workspace, caller is a share-link guest, caller is not an active member, or caller is not the current owner. |
 | `404` | Workspace does not exist or is already inactive after owner validation succeeds. |
 | `422` | `workspace_id` is not a valid UUID. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -1184,8 +1184,7 @@ Status: `200`
 | `403` | Credential is valid but not scoped to this workspace, has no active membership, or lacks viewer access. |
 | `404` | Workspace does not exist or is inactive after viewer validation succeeds. |
 | `422` | `workspace_id` is not a valid UUID. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 **Error Response Shapes**
 
@@ -1273,7 +1272,7 @@ Status: `201`
 | `404` | Workspace does not exist or is inactive after admin validation succeeds. |
 | `429` | Workspace invite rate limit is exceeded. |
 | `422` | `workspace_id` is not a valid UUID, `email` is invalid or longer than 255 characters, or `role` is not a valid workspace role. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready, or invite persistence fails unexpectedly. |
+| `500` | Or invite persistence fails unexpectedly. |
 | `503` | JWT/share-link auth state validation or invite rate-limit enforcement cannot validate current state because required infrastructure is unavailable. |
 
 **Error Response Shapes**
@@ -1344,8 +1343,8 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `id` | string (UUID) | Use it for resend and revoke |
-| `status` | `"pending"` or `"expired"` | `expired` invites stay in the list so they can be resent |
+| `invites[].id` | string (UUID) | Use it for resend and revoke |
+| `invites[].status` | `"pending"` or `"expired"` | `expired` invites stay in the list so they can be resent |
 
 The invite token is never returned here. It exists only in the email and in the `POST /workspaces/{id}/invite` response.
 
@@ -1504,7 +1503,7 @@ Status: `200`
 | `401` | Authorization header is missing, expired, invalid, revoked, inactive, or otherwise fails shared auth. |
 | `403` | Credential is a share-link guest, API key, or workspace-scoped JWT instead of an interactive account-scoped access token. |
 | `404` | Invite workspace does not exist or is inactive. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready, or invite acceptance persistence fails unexpectedly. |
+| `500` | Or invite acceptance persistence fails unexpectedly. |
 | `503` | JWT/share-link auth state validation cannot validate current state because required infrastructure is unavailable. |
 
 **Error Response Shapes**
@@ -1915,6 +1914,7 @@ Path parameters:
 | `403` | Credential is not scoped to this workspace, caller is below admin, or caller is a share-link guest. |
 | `404` | Workspace is missing or inactive by locked creation time. |
 | `422` | FastAPI/Pydantic validation failed for `workspace_id`, `label`, `expires_in_days`, or `max_uses`. |
+| `400` | `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ### Error Codes
 
@@ -1997,6 +1997,7 @@ No body and no query parameters.
 | `403` | Credential is not scoped to this workspace, caller is below admin, or caller is a share-link guest. |
 | `404` | Workspace is missing or inactive by locked list time. |
 | `422` | `workspace_id` is not a UUID. |
+| `400` | `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ### Error Codes
 
@@ -2068,6 +2069,7 @@ No body and no query parameters.
 | `403` | Credential is not scoped to this workspace, caller is below admin, or caller is a share-link guest. |
 | `404` | Workspace is missing/inactive, or no share link with `token` exists in this workspace. |
 | `422` | `workspace_id` is not a UUID. |
+| `400` | `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`. |
 
 ### Error Codes
 
@@ -2478,6 +2480,7 @@ Some events close affected sockets instead of only delivering a message:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of the team routes carry a code from one closed set (`TeamErrorCode`), such as `WORKSPACE_NOT_FOUND`, `MEMBER_NOT_FOUND`, `SUBDOMAIN_RESERVED` or `INVITES_UNAVAILABLE`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Role refusals keep their own codes. |
 | 2026-11-23 | Contract | No | `POST /workspaces` accepts an optional `Idempotency-Key`. A retry with the same key and name returns the original workspace instead of creating another and using a second slot; keys expire after 24 hours; a key reused with a different name returns `409` `IDEMPOTENCY_KEY_REUSED`. |
 | 2026-11-22 | Contract | No | Coded `403`s extended to every domain: admin, AI, audit, extensions, monitoring, query, support, users and billing, with the typed `403` declared on every authenticated route. |
 | 2026-11-25 | Contract | No | Added `ACCESS_UNVERIFIED`, `MISSING_GRANT` and `RLS_VIOLATION` to the `ForbiddenCode` enum. See [Connection access](./connections.md#capabilitiesaccess). |

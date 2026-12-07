@@ -9,13 +9,14 @@ import {
 const submitAnswer = (extra: Partial<SqlPreviewResponse> = {}): SqlPreviewResponse => ({
   dry_run: false,
   sql: ["ALTER TABLE public.users DROP COLUMN legacy"],
+  status: "blocked",
+  code: "CONFIRMATION_REQUIRED",
   requires_confirmation: true,
   risk_level: "destructive",
   risk_reasons: ["drops a column"],
-  confirm_token: "top-level-ignored",
   warnings: [
     { code: "RISK_LEVEL", risk_level: "destructive", reasons: [], affected_objects: [] },
-    { code: "CONFIRMATION_CHALLENGE", confirm_token: "cf_warning", expires_in_seconds: 900 },
+    { code: "CONFIRMATION_CHALLENGE", confirm_token: "cf_warning", expires_in_seconds: 600 },
   ],
   ...extra,
 });
@@ -24,10 +25,10 @@ const queryRefusal = (detail: unknown, code = "CONFIRMATION_REQUIRED", status = 
   new ApiError({ status, code, detail });
 
 describe("challengeFromSchemaChange", () => {
-  it("reads the token from the CONFIRMATION_CHALLENGE warning, never the top-level field", () => {
+  it("reads the token and its lifetime from the CONFIRMATION_CHALLENGE warning", () => {
     expect(challengeFromSchemaChange(submitAnswer(), 1000)).toEqual({
       token: "cf_warning",
-      expiresInSeconds: 900,
+      expiresInSeconds: 600,
       receivedAt: 1000,
       message: null,
       riskLevel: "destructive",
@@ -39,8 +40,20 @@ describe("challengeFromSchemaChange", () => {
     expect(challengeFromSchemaChange(submitAnswer({ dry_run: true }))).toBeNull();
   });
 
-  it("asks nothing when confirmation is not required or the warning is missing or malformed", () => {
-    expect(challengeFromSchemaChange(submitAnswer({ requires_confirmation: false }))).toBeNull();
+  it("takes the fresh token that CONFIRMATION_INVALID carries", () => {
+    const refused = submitAnswer({
+      code: "CONFIRMATION_INVALID",
+      warnings: [
+        { code: "CONFIRMATION_CHALLENGE", confirm_token: "fresh", expires_in_seconds: 600 },
+      ],
+    });
+    expect(challengeFromSchemaChange(refused)?.token).toBe("fresh");
+  });
+
+  it("asks nothing when the warning is missing or malformed, as on CONFIRMATION_UNAVAILABLE", () => {
+    expect(
+      challengeFromSchemaChange(submitAnswer({ code: "CONFIRMATION_UNAVAILABLE", warnings: [] }))
+    ).toBeNull();
     expect(challengeFromSchemaChange(submitAnswer({ warnings: [] }))).toBeNull();
     const bad = submitAnswer({
       warnings: [{ code: "CONFIRMATION_CHALLENGE", confirm_token: "", expires_in_seconds: 900 }],

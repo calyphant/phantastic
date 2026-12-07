@@ -1,17 +1,22 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import TablePropertiesIcon from "@lucide/svelte/icons/table-properties";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
-  import { can } from "#lib/domain/access/can.ts";
+  import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
   import TableEditor from "#lib/features/tables/TableEditor.svelte";
+  import StructurePanel from "#lib/features/tables/grid/StructurePanel.svelte";
+  import type { ColumnStructure } from "#lib/features/tables/grid/structure.ts";
   import { createGridState } from "#lib/features/tables/grid/grid-state.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { PageProps } from "./$types";
 
-  // One table's rows (Phase 4 task 24). The document title leads with the table's name through
-  // `titleLead`, which the workspace layout reads.
+  // One table's rows (Phase 4 task 24), with its Structure panel beside the grid (Phase 5 task
+  // 35). The document title leads with the table's name through `titleLead`, which the workspace
+  // layout reads.
 
   let { data }: PageProps = $props();
 
@@ -41,6 +46,30 @@
     },
   }));
 
+  // The panel reads the detail and masked columns under the grid's own keys (task 35), so the
+  // seeds are the same load data and opening it fetches nothing new while that data is fresh.
+  const settledSeed = <T,>(settled: { ok: true; data: T } | { ok: false }) =>
+    settled.ok ? { data: settled.data, loadedAt: data.loadedAt } : null;
+  let structure = $state<StructurePanel | null>(null);
+  // The column menu's Rename, Change type and Add index (task 45) show where the Columns tab shows
+  // its editors: a table no extension owns, for a role that may change schemas, disabled with the
+  // reason when the role or connection may not (D16).
+  const columnStructure = $derived.by((): ColumnStructure | undefined => {
+    const detail = grid.detail;
+    if (!detail || detail.kind !== "table" || detail.owning_extension) return undefined;
+    const access = can("schema.change", {
+      role: data.role,
+      guest: data.access === "guest",
+      impersonating: data.impersonating,
+      connection: connectionAccess(live.current),
+    });
+    if (!access.allowed && access.presentation !== "disabled") return undefined;
+    return {
+      blocked: access.allowed ? null : access.blocker.label,
+      open: (column, action) => structure?.edit(column, action),
+    };
+  });
+
   const canPing = $derived(
     can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
   );
@@ -66,6 +95,32 @@
 
 <GuestPrintGuard guest={data.access === "guest"}>
   {#key `${data.connection.id}:${data.schema}.${data.table}`}
-    <TableEditor {grid} workspaceId={data.workspaceId} {canPing} />
+    <TableEditor {grid} workspaceId={data.workspaceId} {canPing} structure={columnStructure}>
+      {#snippet actions()}
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={structure?.showing() ?? false}
+          onclick={() => structure?.open()}
+          data-testid="structure-open"
+        >
+          <TablePropertiesIcon aria-hidden="true" />{m.structure_panel_open()}
+        </Button>
+      {/snippet}
+    </TableEditor>
+    <StructurePanel
+      bind:this={structure}
+      structure={{
+        workspaceId: data.workspaceId,
+        connection: live.current,
+        role: data.role,
+        guest: data.access === "guest",
+        impersonating: data.impersonating,
+        schema: data.schema,
+        table: data.table,
+        seed: settledSeed(data.detail),
+        sensitiveSeed: settledSeed(data.sensitive),
+      }}
+    />
   {/key}
 </GuestPrintGuard>

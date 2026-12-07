@@ -31,11 +31,17 @@ All diff responses share a common `changes` array. Each change has a `kind` valu
 
 ### Error Codes
 
-Errors in this domain use a plain-string envelope — there is no machine-readable `code`/`field`/`meta` object. Branch on HTTP status; `detail` carries the human-readable reason.
+Errors in this domain use the standard error envelope with a machine-readable `code` from the published schema error set. `detail.code` and `detail.message` repeat the top-level `code` and `error`, and every body carries `request_id`. Branch on `code`; the `message` is for display.
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -49,11 +55,15 @@ Errors in this domain use a plain-string envelope — there is no machine-readab
 | `502` | Database connectivity issue when loading export metadata (`Failed to load export metadata: ...`). |
 | `503` | Redis unavailable at auto-migrate diff time. `POST /snapshot` never 503s — it degrades to `200` with `redis_available: false` and an empty `snapshot_id`. |
 
+Each route's own Error Codes section lists the exact `code` values it can return.
+
 ---
 
 ## POST /{connection_id}/diff
 
 Compare this connection's schema against another live connection using migra. Returns structured changes and the SQL needed to bring the source in line with the target.
+
+**Direction.** This connection is the source. `sql` changes this connection so that it matches `target_connection_id`, so it is the script to register with "Save as migration" on this connection.
 
 ### Frontend intent
 
@@ -142,24 +152,40 @@ Status: `200`
 | `200` | Diff completed successfully. |
 | `403` | No workspace context. |
 | `404` | Source or target connection not found. |
+| `429` | More than 5 diffs per minute. All four diff routes (`POST /schema/diff` and these three) share the limit. Freeze the Compare button instead of retrying. |
 
 ### Error Response Shape
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status. No stable `code` values beyond the status code itself.
+Branch on `code`. A failed diff is not an HTTP error: it is a `200` with a non-null `error` in the body.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The source or the target connection is not in the workspace. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
 ## POST /{connection_id}/diff-against-sql
 
 Compare the live database schema against a raw SQL DDL string. Returns 202 with a job ID for background processing. The frontend must poll for completion.
+
+**Direction.** The live database is the source (`source_label`, default `live`) and the provided SQL is the target (`target_label`, default `provided schema`). `result.sql` changes the live database so that it matches the provided schema, so it is the script to register with "Save as migration" on this connection.
 
 ### Frontend intent
 
@@ -231,24 +257,42 @@ Status: `202`
 | `202` | Job accepted and queued for background processing. |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
+| `429` | More than 5 diffs per minute (shared by all four diff routes). |
+| `400` | `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed. |
 
 ### Error Response Shape
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status for the initial request, and on `status` / `error` fields when polling.
+Branch on `code` for the initial request. Once the job is accepted, a failed diff is not an HTTP error: read `status` and `error` when polling. `GET /schema/diff/{job_id}/status` answers `404` `DIFF_JOB_NOT_FOUND` for a job that is unknown, expired or not in the workspace.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `CONNECTION_URL_REJECTED` | 400 | The stored connection URL was refused: it does not resolve, or it points at a private or internal address. Fix the connection, not the SQL. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
 ## POST /{connection_id}/diff-against-calyph
 
 Compare the live database schema against the DDL embedded in a .calyph.gz backup file. Returns 202 with a job ID for background processing.
+
+**Direction.** The live database is the source (`source_label`, default `live`) and the backup's schema is the target (`target_label`, default `backup schema`). `result.sql` changes the live database so that it matches the backup's schema.
 
 ### Frontend intent
 
@@ -264,7 +308,7 @@ Body: `multipart/form-data`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `backup_file` | file | Yes | Must be a gzip (`.gz`) file, non-empty | The backup file to extract DDL from. |
+| `backup_file` | file | Yes | Must be a gzip (`.gz`) file, non-empty, at most 64 MiB | The backup file to extract DDL from. Only its header and schema block are read; row data is checked against the manifest but never loaded. |
 | `live_label` | string | No | -- | Display label for the live database side. Defaults to `"live"`. |
 | `calyph_label` | string | No | -- | Display label for the backup side. Defaults to `"backup schema"`. |
 | `schema_name` | string | No | -- | PostgreSQL schema to compare. Defaults to `"public"`. |
@@ -301,7 +345,7 @@ Status: `202`
 ### Backend behavior
 
 - Validates the uploaded file has a `.gz` extension and is non-empty.
-- Parses the `.calyph` backup synchronously on the web thread (fast JSON extraction, no heavy AST work).
+- Reads the `.calyph` backup as a stream in a worker thread: only the header and schema block are kept, the rest is hashed as it passes to verify the manifest checksum, so a large backup never sits in memory.
 - Rejects the file with 400 if it contains no schema DDL (only v2 backups include full DDL).
 - Validates connection ownership via SSRF-safe workspace URL resolution.
 - Creates a Redis-backed job state and dispatches the diff to a background worker.
@@ -318,23 +362,41 @@ Status: `202`
 | Code | When |
 | --- | --- |
 | `202` | Job accepted and queued for background processing. |
-| `400` | File is not `.calyph.gz`, is empty, or contains no schema DDL. |
+| `400` | File is not `.calyph.gz`, is empty, is not a valid backup (bad gzip, failed checksum), or contains no schema DDL. |
 | `403` | No workspace context. |
+| `413` | The upload is over 64 MiB (the whole multipart body may be up to 64 MiB plus 256 KiB): `{"detail": "Payload Too Large. Ingress connection severed."}`, sent before the handler runs. Also `413` `BACKUP_FILE_TOO_LARGE` when the decompressed backup is over 2 GiB or its schema block over 64 MiB, with the reason in `message`. The first `413` has no `code` (its body is `{"detail": ...}`); the second does. Branch on the status, then on `code` when there is one. |
 | `404` | Connection not found. |
+| `429` | More than 5 diffs per minute (shared by all four diff routes). |
 
 ### Error Response Shape
 
 ```json
 {
-  "detail": "File must be a .calyph.gz backup file."
+  "error": "File must be a .calyph.gz backup file.",
+  "code": "BACKUP_FILE_INVALID",
+  "detail": {
+    "code": "BACKUP_FILE_INVALID",
+    "message": "File must be a .calyph.gz backup file."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-| Code | When |
-| --- | --- |
-| `400` | Invalid file format or unparseable backup content. |
+| Code | HTTP | When |
+| --- | --- | --- |
+| `BACKUP_FILE_EMPTY` | 400 | The uploaded file has no bytes. |
+| `BACKUP_FILE_INVALID` | 400 | The file is not a `.gz`, is not a readable backup (bad gzip, failed checksum), or has no schema DDL. The `message` says which. |
+| `BACKUP_FILE_TOO_LARGE` | 413 | The decompressed backup is over 2 GiB or its schema block over 64 MiB. |
+| `SCHEMA_NAME_INVALID` | 422 | `schema_name` contains a double quote or a NUL byte. |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `CONNECTION_URL_REJECTED` | 400 | The stored connection URL was refused: it does not resolve, or it points at a private or internal address. Checked after the file, so a bad file is reported first. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `RATE_LIMITED` | 429 | More than 5 diffs per minute, shared by all four diff routes. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
+
+The file is checked before the connection, so the three file codes win over `CONNECTION_NOT_FOUND`. Once the job is accepted, a failed diff is read from `status` and `error` when polling.
 
 ---
 
@@ -436,9 +498,15 @@ Status: `201`
 
 ### Error Codes
 
-| Code | When |
-| --- | --- |
-| `INSUFFICIENT_PRIVILEGES` | User does not have permission to create migrations on this connection. |
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller is below editor, or is a share-link guest. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | The API key does not have `write` scope. |
+| `INSUFFICIENT_PRIVILEGES` | 403 | The database role cannot create migrations on this connection. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `SCHEMA_REQUEST_INVALID` | 400 | The SQL or the label failed validation. The reason is in `message`. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
@@ -525,13 +593,26 @@ CREATE TABLE public.users (
 
 ```json
 {
-  "detail": "Failed to load export metadata: connection refused"
+  "error": "Failed to load export metadata: connection refused",
+  "code": "EXPORT_METADATA_UNAVAILABLE",
+  "detail": {
+    "code": "EXPORT_METADATA_UNAVAILABLE",
+    "message": "Failed to load export metadata: connection refused"
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status only.
+Branch on `code`. A success is a file, so never call `response.json()` on a `200`; on any error status the body is the JSON envelope.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `EXPORT_METADATA_UNAVAILABLE` | 502 | The database could not be reached to read the export metadata. The `message` carries the cause. Retry. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | `schema_name` does not match `^[a-zA-Z0-9_]+$`. |
 
 ---
 
@@ -629,8 +710,8 @@ Status: `200`
 | --- | --- | --- |
 | `table` | string | Table name. |
 | `schema` | string | PostgreSQL schema name. |
-| `kind` | string | `"table"` or `"partitioned_table"`. |
-| `row_count_estimate` | integer or null | Approximate row count from pg_class. |
+| `kind` | string | `"table"`, `"view"` or `"materialized_view"`. For a view, `sql` is `CREATE OR REPLACE VIEW ... AS <definition>`; for a materialized view it is `CREATE MATERIALIZED VIEW IF NOT EXISTS ... AS <definition> WITH NO DATA` plus its indexes (refresh it to populate). When the definition cannot be read, `sql` says so in a comment and creates nothing. A partitioned table is not a separate kind; read `is_partitioned` and `partition_of` from `GET /schema/{connection_id}/tables` (see [schema-editor.md](./schema-editor.md#get-connection_idtables)). |
+| `row_count_estimate` | integer or null | Approximate row count from `pg_class.reltuples`. `null` when PostgreSQL has no estimate (a table never vacuumed or analysed, which PostgreSQL reports as `-1`). Never negative. |
 | `sql` | string | Full DDL text including comments, CREATE TABLE, constraints, and indexes. |
 | `columns` | array | Structured column manifest. Each entry has `name`, `data_type`, `nullable`, `default`, `generated`, `generation_expression`, `is_primary_key`, `is_array`, `element_type`, and `comment`. `default` is `null` for generated columns; their expression is in `generation_expression`, and the `sql` DDL renders them as `GENERATED ALWAYS AS (expr) STORED`, or `... VIRTUAL` for a virtual column (PostgreSQL 18). `generated` is `"stored"`, `"virtual"` or `null`. |
 | `primary_key` | array | List of column names forming the primary key. |
@@ -642,7 +723,7 @@ Status: `200`
 ### Backend behavior
 
 - Resolves the connection URL and introspects the single table.
-- Builds the DDL string from the introspected structure (CREATE TABLE, constraints, indexes).
+- Builds the DDL string from the introspected structure: CREATE TABLE, constraints and indexes for a table; the view definition for a view or materialized view (never CREATE TABLE).
 - Returns both the SQL text and structured manifests in a single JSON response.
 - Raises 404 if the table does not exist in the specified schema.
 
@@ -665,13 +746,26 @@ Status: `200`
 
 ```json
 {
-  "detail": "Table 'public.users' not found."
+  "error": "Table 'public.users' not found.",
+  "code": "TABLE_NOT_FOUND",
+  "detail": {
+    "code": "TABLE_NOT_FOUND",
+    "message": "Table 'public.users' not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status only.
+Branch on `code`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `TABLE_NOT_FOUND` | 404 | The table is not in the requested schema. The `message` names `schema.table`. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | `table_name` or `schema_name` does not match `^[a-zA-Z0-9_]+$`. |
 
 ---
 
@@ -744,13 +838,24 @@ Status: `200`
 
 ```json
 {
-  "detail": "Connection not found."
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
+  "detail": {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status only. Redis unavailability is signaled via `redis_available: false`, not via an error status.
+Branch on `code`. Redis unavailability is not an error: it is a `200` with `redis_available: false`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
 
 ---
 
@@ -865,13 +970,29 @@ When no changes are detected:
 
 ```json
 {
-  "detail": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow."
+  "error": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow.",
+  "code": "SNAPSHOT_ID_REQUIRED",
+  "detail": {
+    "code": "SNAPSHOT_ID_REQUIRED",
+    "message": "snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status. The `detail` string provides context for 400 and 503 errors.
+Branch on `code`. There is no `404` on this route: a connection that is not in the workspace is reported as `SCHEMA_REQUEST_INVALID`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `INSUFFICIENT_ROLE` | 403 | The caller is below editor, or is a share-link guest. |
+| `API_KEY_SCOPE_INSUFFICIENT` | 403 | The API key does not have `write` scope. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `SNAPSHOT_ID_REQUIRED` | 400 | `snapshot_id` is empty. Usual cause: Redis was down when the snapshot was captured (`redis_available: false`). Use the manual migration workflow. |
+| `SCHEMA_REQUEST_INVALID` | 400 | The snapshot is unknown or expired (2-hour TTL), belongs to another connection or workspace, or the connection is not in the workspace. The reason is in `message`. Capture a new snapshot. |
+| `SNAPSHOT_STORE_UNAVAILABLE` | 503 | Redis is unavailable at diff time. Show the degraded-mode notice. |
+| `VALIDATION_ERROR` | 422 | A body field is missing or malformed. |
 
 ---
 
@@ -973,17 +1094,65 @@ Status: `200`
 
 ```json
 {
-  "detail": "scratch_url is required for semantic diff."
+  "error": "scratch_url is required for semantic diff.",
+  "code": "SCRATCH_URL_REQUIRED",
+  "detail": {
+    "code": "SCRATCH_URL_REQUIRED",
+    "message": "scratch_url is required for semantic diff."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
 ### Error Codes
 
-The frontend should branch on HTTP status. The `detail` string provides context for 400 errors.
+Branch on `code`.
+
+| Code | HTTP | When |
+| --- | --- | --- |
+| `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
+| `SCRATCH_URL_REQUIRED` | 400 | `semantic` is true and `scratch_url` is empty. |
+| `SCHEMA_REQUEST_INVALID` | 400 | Structural mode only: a `from_*` or `to_*` version or order index does not exist. The reason is in `message`. |
+| `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
+| `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
 ## Changelog
+
+### 2026-12-07
+
+**Fixed**
+- Seven routes still told the frontend to branch on the HTTP status and said there were no stable codes. Their Error Codes sections now list every code the route can return, taken from the published schema. `diff-against-calyph` and `diff-migration` had incomplete tables and are completed too.
+- `diff-against-calyph`: OpenAPI now declares `SCHEMA_NAME_INVALID` on its `422`, next to request validation (`VALIDATION_ERROR`). It was in the code and the docs only.
+- `diff-against-calyph`: the `413` row said it never has a `code`. Only the ingress limit has none; a backup that decompresses over the limits is `BACKUP_FILE_TOO_LARGE`.
+
+### 2026-12-04
+
+**Fixed**
+- Error examples and the Error Codes intro described a plain-string `detail`. Every refusal in this domain carries a `code` from the published schema error set; the examples now show the real body.
+
+### 2026-11-30
+
+**Fixed**
+- `POST /{connection_id}/diff-against-sql` and `/diff-against-calyph`: `result.sql` changed the provided schema to match the live database, the reverse of what the labels (`source_label: live`) and the docs said. It now changes the live database to match the provided schema, so it can be saved as a migration on the connection. The live database password no longer appears on migra's command line.
+- `GET /{connection_id}/tables/{table_name}/export` of a view or materialized view returned `CREATE TABLE` DDL, which replayed as an empty table. It now returns the view's definition. `kind` is `table`, `view` or `materialized_view`, as the schema always declared.
+- `POST /{connection_id}/diff-against-calyph` accepted only bodies up to 1 MiB, so most backups with rows got `413`. It now takes up to 64 MiB and reads only the schema block, as a stream.
+
+### 2026-11-29
+
+**Fixed**
+- `POST /{connection_id}/diff-against-sql` and `/diff-against-calyph` jobs could not be read: the worker rewrote the job state without its workspace, so `GET /schema/diff/{job_id}/status` returned `404` from the moment the job started. They are readable again.
+- A diff job ends as `TIMEOUT` when it passes the plan's `query_timeout_seconds`; migra is bounded on both databases and in total.
+
+- Live diffs failed in any environment with setuptools 82 or later: migra's `schemainspect` imports `pkg_resources`, which setuptools 82 removed. setuptools is now pinned to 81.
+- A failed diff returns a fixed `error` message instead of migra's or the database's own text, which named hosts, roles and databases. The cause is logged on the server with passwords removed.
+- Database passwords no longer appear on migra's command line, where any process on the worker could read them.
+
+**Changed**
+- The diff routes (`POST /{connection_id}/diff`, `/diff-against-sql`, `/diff-against-calyph`) share the `5/minute` limit of `POST /schema/diff` and answer `429` past it. They had only the 100/minute default.
+- `POST /schema/diff` jobs return the same diff result object as these jobs.
+- The export's `kind` is `table`, `view` or `materialized_view`; there is no `partitioned_table`.
 
 ### 2026-11-22
 

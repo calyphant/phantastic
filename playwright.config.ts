@@ -12,9 +12,10 @@ export default defineConfig({
     baseURL: "http://localhost:4173",
     trace: "retain-on-failure",
     // Pre-installed Chromium in cloud sandboxes; CI downloads its own.
-    launchOptions: process.env.PW_CHROMIUM_PATH
-      ? { executablePath: process.env.PW_CHROMIUM_PATH }
-      : {},
+    launchOptions: {
+      ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
+      ...(process.env.PW_NO_SANDBOX ? { args: ["--no-sandbox", "--disable-dev-shm-usage"] } : {}),
+    },
   },
   // The mocked backend first, then the production build pointed at it (task 79). The build bakes
   // `VITE_API_URL` in, so the app's server code calls the mock from its own process.
@@ -25,7 +26,9 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "VITE_API_URL=http://localhost:4174 pnpm build && pnpm preview",
+      command: process.env.DISABLE_WORKERD
+        ? "VITE_API_URL=http://localhost:4174 pnpm exec vite dev --port 4173"
+        : "VITE_API_URL=http://localhost:4174 pnpm build && pnpm preview",
       port: 4173,
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,

@@ -1,4 +1,5 @@
 import type { Client } from "./client";
+import { isApiError } from "./errors";
 import {
   connectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost,
   createConnectionApiV1ConnectionsPost,
@@ -37,6 +38,7 @@ import type {
   UpdateConnectionRequest,
   WorkspaceSummaryResponse,
 } from "./generated/types.gen";
+import { zConnectionResponse } from "./generated/zod.gen";
 
 export type { PaginatedResponseConnectionResponse as ConnectionPage };
 export type {
@@ -227,23 +229,37 @@ export async function retryBaseline(
   return data;
 }
 
+/** What a re-onboard ended in: the connection either way, as both answers carry it. */
+export type ReonboardOutcome =
+  { ok: true; connection: ConnectionResponse } | { ok: false; connection: ConnectionResponse };
+
 /**
- * `POST /connections/{id}/baseline/reonboard`: destroys the migration history. Its `409` carries a
- * body the schema does not declare, so a caller refetches the connection instead of reading it (D9).
+ * `POST /connections/{id}/baseline/reonboard`: destroys the migration history and takes a fresh
+ * baseline. A failed baseline is the declared `409`, whose body is the connection with
+ * `baseline_state` saying why (D9); it is returned, not thrown. A `409` body that is not a
+ * connection stays an error.
  */
 export async function reonboardBaseline(
   client: Client,
   connectionId: string,
   reason: string
-): Promise<ConnectionResponse> {
-  const { data } =
-    await reonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonboardPost({
-      client,
-      throwOnError: true,
-      path: { connection_id: connectionId },
-      body: { reason },
-    });
-  return data;
+): Promise<ReonboardOutcome> {
+  try {
+    const { data } =
+      await reonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonboardPost({
+        client,
+        throwOnError: true,
+        path: { connection_id: connectionId },
+        body: { reason },
+      });
+    return { ok: true, connection: data };
+  } catch (error) {
+    if (isApiError(error) && error.status === 409) {
+      const parsed = zConnectionResponse.safeParse(error.body);
+      if (parsed.success) return { ok: false, connection: parsed.data as ConnectionResponse };
+    }
+    throw error;
+  }
 }
 
 /** `POST /connections/{id}/ca-bundle` (owner): pins a CA after a handshake with it passes. */

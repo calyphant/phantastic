@@ -14,7 +14,13 @@ import { areaKey, type Area } from "#lib/features/query/keys.ts";
 
 /** An area or one resource of it in the workspace, or the person's own notifications. */
 type Target =
-  Area | readonly [Area, string] | typeof NOTIFICATIONS | typeof CONNECTION | TableTarget;
+  | Area
+  | readonly [Area, string]
+  | typeof NOTIFICATIONS
+  | typeof CONNECTION
+  | TableTarget
+  | typeof SCHEMA_FRAME
+  | typeof TABLE_DETAIL;
 
 /**
  * The notification badge and inbox are account data (task 41): an event that may have put a
@@ -39,6 +45,22 @@ const TABLE_ROWS: TableTarget = { table: "rows" };
 const TABLE_LOCKS: TableTarget = { table: "locks" };
 /** The table's whole row count, which the export menu splits into windows (D22). */
 const TABLE_TOTAL: TableTarget = { table: "total" };
+
+/**
+ * A `schema_changed` frame (Phase 5 D31). An editor frame names its schema (and its table, when
+ * the change is to one): it refreshes that schema's Schema reads, under
+ * `schemaKeys.ofSchema`, and the table reads, and leaves other schemas' Schema reads alone. A
+ * migration frame has `schema_name: null`, since its schemas are per object, so it refreshes the
+ * Schema and table reads of every schema once.
+ */
+const SCHEMA_FRAME = { schemaFrame: true } as const;
+
+/**
+ * `table_schema_epoch_changed` and `policy_metadata_refresh_required` (D31): the detail of each
+ * table the frame's `object_schema_epochs` names, and nothing else. A frame that names no table
+ * refreshes the Schema and table reads once.
+ */
+const TABLE_DETAIL = { tableDetail: true } as const;
 
 const BOARD: Target = ["workspace", "board"];
 const CONNECTION_LIST: Target = ["connections", "list"];
@@ -66,13 +88,13 @@ const MAP = {
     ["workspace", "list"],
   ],
   ui_toast: [NOTIFICATIONS],
-  schema_changed: ["schema", "tables"],
+  schema_changed: [SCHEMA_FRAME],
   migration_applied: MIGRATION_APPLY,
   migration_failed: MIGRATION_APPLY,
   migration_rolled_back: MIGRATION_APPLY,
   migration_apply_started: ["migrations", BOARD],
-  table_schema_epoch_changed: ["schema", "tables"],
-  policy_metadata_refresh_required: ["schema"],
+  table_schema_epoch_changed: [TABLE_DETAIL],
+  policy_metadata_refresh_required: [TABLE_DETAIL],
   connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
   connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
   // The role gained or lost write access (connections.md, "capabilities.access"); it is also a
@@ -127,7 +149,10 @@ const MAP = {
   migration_series_merged: GOVERNANCE,
   migration_series_rebased: GOVERNANCE,
   migration_series_deleted: GOVERNANCE,
-  external_drift_detected: GOVERNANCE,
+  // The live database changed outside the console. Since 2026-11-30 that includes triggers
+  // (`triggers_changed`, with equal schema fingerprints), which the table reads now carry, so the
+  // structure is read again whatever changed.
+  external_drift_detected: [...GOVERNANCE, "schema", "tables"],
   // Three scans in a row failed, so drift is no longer being watched on that connection.
   drift_scan_failing: GOVERNANCE,
   external_drift_captured: [...GOVERNANCE, "schema", "tables"],
@@ -187,6 +212,48 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
       : undefined;
   };
 
+  /** The tables a frame's `object_schema_epochs` names, as `[connection, schema, table]`. */
+  const tablesOf = (payload: WorkspaceEvent | undefined): (readonly string[])[] => {
+    const id = connectionOf(payload);
+    const epochs =
+      payload && "object_schema_epochs" in payload && Array.isArray(payload.object_schema_epochs)
+        ? payload.object_schema_epochs
+        : [];
+    if (!id) return [];
+    const seen = new Set<string>();
+    const out: (readonly string[])[] = [];
+    for (const epoch of epochs) {
+      if (epoch.object_type !== "table" || !epoch.schema_name || !epoch.table_name) continue;
+      const key = JSON.stringify([epoch.schema_name, epoch.table_name]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push([id, epoch.schema_name, epoch.table_name]);
+    }
+    return out;
+  };
+
+  function schemaFrame(payload: WorkspaceEvent | undefined) {
+    const id = connectionOf(payload);
+    const schema =
+      payload && "schema_name" in payload && typeof payload.schema_name === "string"
+        ? payload.schema_name
+        : null;
+    // The table reads hold columns the grid shows, so they refresh on any structural change.
+    schedule(["tables"]);
+    if (id && schema) schedule(["schema", "by-schema"], scope, [id, schema]);
+    else schedule(["schema"]);
+  }
+
+  function tableDetail(payload: WorkspaceEvent | undefined) {
+    const tables = tablesOf(payload);
+    if (tables.length === 0) {
+      schedule(["schema"]);
+      schedule(["tables"]);
+      return;
+    }
+    for (const table of tables) schedule(["tables", "detail"], scope, table);
+  }
+
   return {
     event(name, payload) {
       const targets = MAP[name] as readonly Target[];
@@ -198,6 +265,8 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
         if (typeof target === "string") schedule([target]);
         else if ("account" in target) schedule([target.account], ACCOUNT);
         else if ("table" in target) schedule(["tables", target.table], scope, tableOf(payload));
+        else if ("schemaFrame" in target) schemaFrame(payload);
+        else if ("tableDetail" in target) tableDetail(payload);
         else if ("connection" in target) {
           const id = connectionOf(payload);
           if (id) schedule(["connections", target.connection], scope, id);

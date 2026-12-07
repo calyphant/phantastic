@@ -47,7 +47,7 @@ describe("SchemaChangePanel", () => {
           { code: "EXTENSIONS_REQUIRED", extensions: ["vector"] },
           { code: "PARENT_NOT_APPLIED", message: "The parent migration is not applied." },
         ],
-        next_actions: [{ code: "background", label: "Build it in the background" }],
+        next_actions: [{ code: "preview_sql", label: "Review the SQL before applying" }],
       })
     );
     const screen = await render(Fixture, { send });
@@ -62,14 +62,13 @@ describe("SchemaChangePanel", () => {
       .element(page.getByRole("link", { name: "Enable extensions" }))
       .toHaveAttribute("href", "/extensions");
     await expect.element(page.getByText("The parent migration is not applied.")).toBeVisible();
-    await expect.element(page.getByText("Build it in the background")).toBeVisible();
+    await expect.element(page.getByText("Review the SQL before applying")).toBeVisible();
 
-    // The server named background, so it is the default; the person can still pick another.
-    await expect
-      .element(page.getByRole("radio", { name: "Apply in the background" }))
-      .toBeChecked();
+    // next_actions never names a mode, so "Apply now" stays the default; the person can pick another.
+    await expect.element(page.getByRole("radio", { name: "Apply now" })).toBeChecked();
     expect(page.getByRole("radio").elements()).toHaveLength(3);
     await expectNoAxeViolations(screen.container);
+    await userEvent.click(page.getByRole("radio", { name: "Apply in the background" }));
     await userEvent.click(page.getByRole("radio", { name: "Apply now" }));
     await userEvent.click(button("Apply now"));
     await expect.element(page.getByText("Change applied")).toBeVisible();
@@ -121,7 +120,7 @@ describe("SchemaChangePanel", () => {
     const challenge = {
       code: "CONFIRMATION_CHALLENGE" as const,
       confirm_token: "cf_1",
-      expires_in_seconds: 900,
+      expires_in_seconds: 600,
     };
     const { send, bodies } = sender(
       [

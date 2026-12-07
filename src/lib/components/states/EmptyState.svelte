@@ -6,6 +6,7 @@
     description,
     icon: Icon,
     action,
+    bordered = true,
   }: {
     title: string;
     description?: string;
@@ -13,12 +14,17 @@
     icon?: Component;
     /** The next step, such as a "Create" button, when the viewer can take one. */
     action?: Snippet;
+    /** `false` where a frame already holds it, such as the body of an empty grid. */
+    bordered?: boolean;
   } = $props();
 </script>
 
 <div
   data-slot="empty-state"
-  class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center"
+  class={[
+    "flex flex-col items-center gap-2 px-6 py-10 text-center",
+    bordered && "rounded-lg border border-dashed",
+  ]}
 >
   {#if Icon}
     <Icon class="size-8 text-muted-foreground" aria-hidden="true" />

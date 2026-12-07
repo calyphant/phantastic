@@ -1,0 +1,101 @@
+<script lang="ts">
+  import { invalidateAll } from "$app/navigation";
+  import { toApiError } from "#lib/api/index.ts";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
+  import DownloadIcon from "@lucide/svelte/icons/download";
+  import { buttonVariants } from "#lib/components/ui/button/index.ts";
+  import { can } from "#lib/domain/access/can.ts";
+  import { isIdentifier } from "#lib/domain/tables/identifier.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
+  import { m } from "#paraglide/messages.js";
+  import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
+  import { presentError } from "#lib/features/errors/present.ts";
+  import NewTableButton from "#lib/features/schema/create-table/NewTableButton.svelte";
+  import SchemaList from "#lib/features/schema/list/SchemaList.svelte";
+  import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
+  import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
+  import type { PageProps } from "./$types";
+
+  // One schema's list (Phase 5 task 20). The view is in `?view=` (D5). Export as SQL (task 38)
+  // is a plain navigation to the streaming route: the file arrives as an attachment and the page
+  // stays, and a refused export comes back here with a notice. The route takes identifier names
+  // only, as the export does.
+
+  let { data }: PageProps = $props();
+  const live = useConnection(() => ({
+    workspaceId: data.workspaceId,
+    connection: data.connection,
+    loadedAt: data.connectionLoadedAt,
+  }));
+
+  const asleep = $derived(
+    (!data.schemas.ok && data.schemas.status === 503) ||
+      (!data.tables.ok && data.tables.status === 503)
+  );
+  const exportHref = $derived(
+    isIdentifier(data.schema)
+      ? `${pathOf("/w/[workspaceId]/c/[connectionId]/schema/[schema]", {
+          workspaceId: data.workspaceId,
+          connectionId: data.connection.id,
+          schema: data.schema,
+        })}/export.sql`
+      : null
+  );
+  const canPing = $derived(
+    can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
+  );
+  const failure = $derived(
+    !asleep && !data.schemas.ok
+      ? presentError(
+          toApiError(null, new Response(null, { status: data.schemas.status })),
+          {},
+          {
+            operation: "read",
+          }
+        )
+      : null
+  );
+</script>
+
+{#if asleep}
+  <AsleepBanner
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    {canPing}
+    onwoke={() => void invalidateAll()}
+  />
+{:else if failure}
+  <ErrorState error={failure} onRetry={() => void invalidateAll()} />
+{:else}
+  <GuestPrintGuard guest={data.access === "guest"}>
+    {#key `${data.connection.id}:${data.schema}`}
+      <div class="mb-2 flex flex-wrap justify-end gap-2">
+        {#if exportHref}
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+          <a
+            href={exportHref}
+            data-sveltekit-reload
+            class={buttonVariants({ variant: "outline", size: "sm" })}
+            data-testid="export-schema-sql"
+          >
+            <DownloadIcon aria-hidden="true" />{m.schemas_export_sql()}
+          </a>
+        {/if}
+        <NewTableButton
+          workspaceId={data.workspaceId}
+          connection={live.current}
+          role={data.role}
+          guest={data.access === "guest"}
+          impersonating={data.impersonating}
+          schema={data.schema}
+        />
+      </div>
+      <SchemaList
+        workspaceId={data.workspaceId}
+        connectionId={data.connection.id}
+        schema={data.schema}
+        seed={data.tables.ok ? { data: data.tables.data, loadedAt: data.tablesLoadedAt } : null}
+      />
+    {/key}
+  </GuestPrintGuard>
+{/if}

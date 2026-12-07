@@ -258,6 +258,77 @@ export type AiContextTaskResponse = {
 };
 
 /**
+ * AIErrorDetail
+ *
+ * `detail` of an ai route refusal.
+ */
+export type AiErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "AI_REQUEST_INVALID"
+    | "AI_CONTEXT_SQL_REQUIRED"
+    | "AI_SAFETY_VIOLATION"
+    | "AI_TASK_UNSUPPORTED"
+    | "SCHEMA_CACHE_NOT_READY"
+    | "CONNECTION_NOT_FOUND"
+    | "CHAT_SESSION_NOT_FOUND"
+    | "AI_CONTEXT_TOO_LARGE"
+    | "AI_QUOTA_EXHAUSTED"
+    | "CHAT_SESSION_LIMIT_REACHED"
+    | "CHAT_SESSION_CREATE_FAILED"
+    | "AI_PROVIDER_FAILED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "CHAT_DISABLED"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * AIErrorResponse
+ *
+ * The body of an ai route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type AiErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "AI_REQUEST_INVALID"
+    | "AI_CONTEXT_SQL_REQUIRED"
+    | "AI_SAFETY_VIOLATION"
+    | "AI_TASK_UNSUPPORTED"
+    | "SCHEMA_CACHE_NOT_READY"
+    | "CONNECTION_NOT_FOUND"
+    | "CHAT_SESSION_NOT_FOUND"
+    | "AI_CONTEXT_TOO_LARGE"
+    | "AI_QUOTA_EXHAUSTED"
+    | "CHAT_SESSION_LIMIT_REACHED"
+    | "CHAT_SESSION_CREATE_FAILED"
+    | "AI_PROVIDER_FAILED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "CHAT_DISABLED"
+    | "HTTP_ERROR";
+  detail?: AiErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * AIEvidenceContext
  */
 export type AiEvidenceContext = {
@@ -1634,6 +1705,7 @@ export type AdminAuditLogResponse = {
     | TableExportAuditEntry
     | TableRowAuditEntry
     | QueryExecuteAuditEntry
+    | QueryOutcomeAuditEntry
     | ConnectionCreatedAuditEntry
     | ConnectionDeletedAuditEntry
     | MigrationAppliedAuditEntry
@@ -1879,6 +1951,81 @@ export type AdminDeletedWorkspaceResponse = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * AdminErrorDetail
+ *
+ * `detail` of an admin route refusal.
+ */
+export type AdminErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "ADMIN_REQUEST_INVALID"
+    | "FILTER_CONFLICT"
+    | "FLAG_NAME_INVALID"
+    | "SETTING_KEY_INVALID"
+    | "RESOURCE_NOT_FOUND"
+    | "USER_NOT_FOUND"
+    | "API_KEY_NOT_FOUND"
+    | "WORKSPACE_NOT_FOUND"
+    | "CONNECTION_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "SUBSCRIPTION_NOT_FOUND"
+    | "RATE_LIMIT_OVERRIDE_NOT_FOUND"
+    | "INVOICE_NOT_FOUND"
+    | "PAYMENT_NOT_FOUND"
+    | "SETTING_NOT_FOUND"
+    | "DIAGNOSTIC_CHECK_UNKNOWN"
+    | "DIAGNOSTICS_COOLDOWN"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * AdminErrorResponse
+ *
+ * The body of an admin route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type AdminErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "ADMIN_REQUEST_INVALID"
+    | "FILTER_CONFLICT"
+    | "FLAG_NAME_INVALID"
+    | "SETTING_KEY_INVALID"
+    | "RESOURCE_NOT_FOUND"
+    | "USER_NOT_FOUND"
+    | "API_KEY_NOT_FOUND"
+    | "WORKSPACE_NOT_FOUND"
+    | "CONNECTION_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "SUBSCRIPTION_NOT_FOUND"
+    | "RATE_LIMIT_OVERRIDE_NOT_FOUND"
+    | "INVOICE_NOT_FOUND"
+    | "PAYMENT_NOT_FOUND"
+    | "SETTING_NOT_FOUND"
+    | "DIAGNOSTIC_CHECK_UNKNOWN"
+    | "DIAGNOSTICS_COOLDOWN"
+    | "HTTP_ERROR";
+  detail?: AdminErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -3779,6 +3926,73 @@ export type AiStatusResponse = {
 };
 
 /**
+ * AiStreamChunkEvent
+ *
+ * A piece of the reply. Concatenate `text` in order.
+ */
+export type AiStreamChunkEvent = {
+  /**
+   * Text
+   */
+  text: string;
+  /**
+   * Type
+   */
+  type: "chunk";
+};
+
+/**
+ * AiStreamDoneEvent
+ *
+ * The reply is complete.
+ */
+export type AiStreamDoneEvent = {
+  /**
+   * Type
+   */
+  type: "done";
+};
+
+/**
+ * AiStreamErrorEvent
+ *
+ * The request failed after the stream opened; nothing follows.
+ *
+ * `status` is the HTTP status the failure would have had before the stream opened
+ * (404, 409, 413, 422, 429, 502, 503), when there is one.
+ */
+export type AiStreamErrorEvent = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Status
+   */
+  status?: number | null;
+  /**
+   * Type
+   */
+  type: "error";
+};
+
+/**
+ * AiStreamEvent
+ *
+ * A `data:` line of every AI stream. Discriminated on `type`.
+ */
+export type AiStreamEvent =
+  | ({
+      type: "chunk";
+    } & AiStreamChunkEvent)
+  | ({
+      type: "done";
+    } & AiStreamDoneEvent)
+  | ({
+      type: "error";
+    } & AiStreamErrorEvent);
+
+/**
  * AiStructuredSchemaChangeRequest
  */
 export type AiStructuredSchemaChangeRequest = {
@@ -4060,27 +4274,81 @@ export type AlterSequenceBody = {
   /**
    * Increment
    */
-  increment?: number | null;
+  increment?: number | string | null;
   /**
    * Max Value
    */
-  max_value?: number | null;
+  max_value?: number | string | null;
   /**
    * Min Value
    */
-  min_value?: number | null;
+  min_value?: number | string | null;
   /**
    * Restart
    *
    * RESTART WITH value. Omit to leave unchanged.
    */
-  restart?: number | null;
+  restart?: number | string | null;
   /**
    * Save As Migration
    *
    * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
    */
   save_as_migration?: boolean | null;
+};
+
+/**
+ * AlterTriggerBody
+ */
+export type AlterTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Enable State
+   *
+   * `origin` enables it (fires normally), `disabled` stops it, `replica` fires it only for replication, `always` fires it in every session mode.
+   */
+  enable_state?: "origin" | "disabled" | "replica" | "always" | null;
+  /**
+   * New Name
+   */
+  new_name?: string | null;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
 };
 
 /**
@@ -6367,6 +6635,7 @@ export type AuditListResponse = {
     | TableExportAuditEntry
     | TableRowAuditEntry
     | QueryExecuteAuditEntry
+    | QueryOutcomeAuditEntry
     | ConnectionCreatedAuditEntry
     | ConnectionDeletedAuditEntry
     | MigrationAppliedAuditEntry
@@ -6396,6 +6665,101 @@ export type AuditListResponse = {
    * Offset
    */
   offset: number;
+};
+
+/**
+ * AuthErrorDetail
+ *
+ * `detail` of an authentication refusal.
+ */
+export type AuthErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "VERIFICATION_TOKEN_INVALID"
+    | "ACCOUNT_ALREADY_VERIFIED"
+    | "PASSWORD_UNCHANGED"
+    | "EMAIL_CHANGE_TOKEN_INVALID"
+    | "RESET_TOKEN_INVALID"
+    | "AUTHORIZATION_MISSING"
+    | "INVALID_CREDENTIALS"
+    | "INVALID_CURRENT_PASSWORD"
+    | "API_KEY_INVALID"
+    | "TOKEN_INVALID"
+    | "TOKEN_EXPIRED"
+    | "TOKEN_TYPE_INVALID"
+    | "TOKEN_REVOKED"
+    | "REFRESH_TOKEN_INVALID"
+    | "REFRESH_TOKEN_NOT_ROTATABLE"
+    | "REFRESH_TOKEN_REUSED"
+    | "REFRESH_TOKEN_NOT_REVOCABLE"
+    | "REFRESH_TOKEN_OWNER_MISMATCH"
+    | "SHARE_SESSION_INVALID"
+    | "USER_INACTIVE"
+    | "WORKSPACE_INACTIVE"
+    | "MEMBERSHIP_INACTIVE"
+    | "USER_NOT_FOUND"
+    | "VERIFICATION_IN_PROGRESS"
+    | "RATE_LIMITED"
+    | "AUTH_UNAVAILABLE"
+    | "EMAIL_DISPATCH_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * AuthErrorResponse
+ *
+ * The body of an authentication error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type AuthErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "VERIFICATION_TOKEN_INVALID"
+    | "ACCOUNT_ALREADY_VERIFIED"
+    | "PASSWORD_UNCHANGED"
+    | "EMAIL_CHANGE_TOKEN_INVALID"
+    | "RESET_TOKEN_INVALID"
+    | "AUTHORIZATION_MISSING"
+    | "INVALID_CREDENTIALS"
+    | "INVALID_CURRENT_PASSWORD"
+    | "API_KEY_INVALID"
+    | "TOKEN_INVALID"
+    | "TOKEN_EXPIRED"
+    | "TOKEN_TYPE_INVALID"
+    | "TOKEN_REVOKED"
+    | "REFRESH_TOKEN_INVALID"
+    | "REFRESH_TOKEN_NOT_ROTATABLE"
+    | "REFRESH_TOKEN_REUSED"
+    | "REFRESH_TOKEN_NOT_REVOCABLE"
+    | "REFRESH_TOKEN_OWNER_MISMATCH"
+    | "SHARE_SESSION_INVALID"
+    | "USER_INACTIVE"
+    | "WORKSPACE_INACTIVE"
+    | "MEMBERSHIP_INACTIVE"
+    | "USER_NOT_FOUND"
+    | "VERIFICATION_IN_PROGRESS"
+    | "RATE_LIMITED"
+    | "AUTH_UNAVAILABLE"
+    | "EMAIL_DISPATCH_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: AuthErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -6925,6 +7289,125 @@ export type BackupDrillQueued = {
 };
 
 /**
+ * BackupErrorDetail
+ *
+ * `detail` of a backup route refusal.
+ *
+ * The 409 admission refusals add their sizing figures and deletion suggestions next to `code`
+ * and `message`, so the model is open.
+ */
+export type BackupErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "NO_WORKSPACE"
+    | "BACKUP_FORMAT_INVALID"
+    | "BACKUP_FORMAT_UNSUPPORTED"
+    | "BACKUP_FILE_MISSING"
+    | "BACKUP_PART_INVALID"
+    | "BACKUP_REQUEST_INVALID"
+    | "SCHEDULE_INTERVAL_TOO_SHORT"
+    | "CRON_INVALID"
+    | "STORAGE_LIMIT_REACHED"
+    | "BACKUP_COUNT_LIMIT_REACHED"
+    | "BANDWIDTH_LIMIT_REACHED"
+    | "CONNECTION_NOT_FOUND"
+    | "BACKUP_NOT_FOUND"
+    | "RESTORE_SESSION_NOT_FOUND"
+    | "RESTORE_JOB_NOT_FOUND"
+    | "SCHEDULE_NOT_FOUND"
+    | "STORAGE_NOT_CONFIGURED"
+    | "BACKUP_IN_PROGRESS"
+    | "BACKUP_EXCEEDS_OBJECT_SIZE"
+    | "BACKUP_EXCEEDS_PART_CEILING"
+    | "EXTERNAL_STORAGE_LIMIT_EXCEEDED"
+    | "BACKUP_NOT_COMPLETED"
+    | "DATABASE_LOCKED"
+    | "RESTORE_INITIALIZING"
+    | "RESTORE_SESSION_STATE_INVALID"
+    | "BACKUP_IMPORT_TOO_LARGE"
+    | "BACKUP_IMPORT_INVALID"
+    | "RESTORE_PROPOSAL_INVALID"
+    | "RESTORE_DRILL_UNSUPPORTED"
+    | "SNAPSHOT_ACK_MISMATCH"
+    | "STORAGE_CONFIG_INVALID"
+    | "WORKSPACE_BACKUP_LIMIT_REACHED"
+    | "RESTORE_DRILL_RATE_LIMITED"
+    | "STORAGE_DELETE_FAILED"
+    | "DATABASE_UNREACHABLE"
+    | "LIVE_SCHEMA_UNAVAILABLE"
+    | "PRE_RESTORE_SNAPSHOT_FAILED"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+  [key: string]: unknown;
+};
+
+/**
+ * BackupErrorResponse
+ *
+ * The body of a backup route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type BackupErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "NO_WORKSPACE"
+    | "BACKUP_FORMAT_INVALID"
+    | "BACKUP_FORMAT_UNSUPPORTED"
+    | "BACKUP_FILE_MISSING"
+    | "BACKUP_PART_INVALID"
+    | "BACKUP_REQUEST_INVALID"
+    | "SCHEDULE_INTERVAL_TOO_SHORT"
+    | "CRON_INVALID"
+    | "STORAGE_LIMIT_REACHED"
+    | "BACKUP_COUNT_LIMIT_REACHED"
+    | "BANDWIDTH_LIMIT_REACHED"
+    | "CONNECTION_NOT_FOUND"
+    | "BACKUP_NOT_FOUND"
+    | "RESTORE_SESSION_NOT_FOUND"
+    | "RESTORE_JOB_NOT_FOUND"
+    | "SCHEDULE_NOT_FOUND"
+    | "STORAGE_NOT_CONFIGURED"
+    | "BACKUP_IN_PROGRESS"
+    | "BACKUP_EXCEEDS_OBJECT_SIZE"
+    | "BACKUP_EXCEEDS_PART_CEILING"
+    | "EXTERNAL_STORAGE_LIMIT_EXCEEDED"
+    | "BACKUP_NOT_COMPLETED"
+    | "DATABASE_LOCKED"
+    | "RESTORE_INITIALIZING"
+    | "RESTORE_SESSION_STATE_INVALID"
+    | "BACKUP_IMPORT_TOO_LARGE"
+    | "BACKUP_IMPORT_INVALID"
+    | "RESTORE_PROPOSAL_INVALID"
+    | "RESTORE_DRILL_UNSUPPORTED"
+    | "SNAPSHOT_ACK_MISMATCH"
+    | "STORAGE_CONFIG_INVALID"
+    | "WORKSPACE_BACKUP_LIMIT_REACHED"
+    | "RESTORE_DRILL_RATE_LIMITED"
+    | "STORAGE_DELETE_FAILED"
+    | "DATABASE_UNREACHABLE"
+    | "LIVE_SCHEMA_UNAVAILABLE"
+    | "PRE_RESTORE_SNAPSHOT_FAILED"
+    | "HTTP_ERROR";
+  detail?: BackupErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * BackupHealthResponse
  */
 export type BackupHealthResponse = {
@@ -7402,6 +7885,185 @@ export type BillingAccountUpdateRequest = {
 };
 
 /**
+ * BillingErrorDetail
+ *
+ * `detail` of an billing route refusal.
+ */
+export type BillingErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "WEBHOOK_SIGNATURE_MISSING"
+    | "WEBHOOK_SIGNATURE_INVALID"
+    | "WEBHOOK_REJECTED"
+    | "WEBHOOK_PROCESSING_FAILED"
+    | "ai_refill_product_unsupported"
+    | "billing_account_owner_required"
+    | "billing_profile_incomplete"
+    | "checkout_plan_unsupported"
+    | "checkout_product_type_unsupported"
+    | "downgrade_plan_unsupported"
+    | "idempotency_key_required"
+    | "idempotency_key_too_long"
+    | "inconsistent_rollout_state"
+    | "invalid_idempotency_key"
+    | "invalid_redirect_url"
+    | "invalid_rollout_control"
+    | "not_a_downgrade"
+    | "product_code_required"
+    | "product_unavailable"
+    | "redirect_url_required"
+    | "sales_contact_required"
+    | "target_plan_code_required"
+    | "unsupported_ai_refill_product"
+    | "unsupported_product_type"
+    | "unsupported_workspace_slot_product"
+    | "upgrade_plan_unsupported"
+    | "workspace_id_required"
+    | "workspace_required"
+    | "billing_account_inactive"
+    | "operator_required"
+    | "payment_instrument_access_denied"
+    | "billing_account_not_found"
+    | "checkout_intent_not_found"
+    | "invoice_not_found"
+    | "not_found"
+    | "payment_instrument_not_found"
+    | "payment_not_found"
+    | "purchase_intent_not_found"
+    | "rollout_control_not_found"
+    | "subscription_not_found"
+    | "unsupported_product"
+    | "PRODUCT_NOT_FOUND"
+    | "cancelled_subscription"
+    | "card_fingerprint_owner_conflict"
+    | "card_fingerprint_payload_conflict"
+    | "checkout_authorization_mismatch"
+    | "checkout_in_progress"
+    | "checkout_intent_consumed"
+    | "checkout_intent_not_reusable"
+    | "downgrade_in_progress"
+    | "idempotency_conflict"
+    | "instrument_has_payment_history"
+    | "instrument_in_use"
+    | "intent_not_reusable"
+    | "purchase_intent_invalid"
+    | "rollout_control_exists"
+    | "upgrade_in_progress"
+    | "ai_usage_fetch_failed"
+    | "balance_calculation_invariant_violated"
+    | "invoice_pdf_generation_failed"
+    | "payment_provider_rejected"
+    | "payment_provider_unavailable"
+    | "product_price_unavailable"
+    | "payment_provider_timeout"
+    | "BILLING_NOT_FOUND"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Meta
+   *
+   * Context of the refusal, such as the checkout intent or the provider status. Absent on webhook refusals.
+   */
+  meta?: {
+    [key: string]: JsonValue;
+  } | null;
+};
+
+/**
+ * BillingErrorResponse
+ *
+ * The body of an billing route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type BillingErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "WEBHOOK_SIGNATURE_MISSING"
+    | "WEBHOOK_SIGNATURE_INVALID"
+    | "WEBHOOK_REJECTED"
+    | "WEBHOOK_PROCESSING_FAILED"
+    | "ai_refill_product_unsupported"
+    | "billing_account_owner_required"
+    | "billing_profile_incomplete"
+    | "checkout_plan_unsupported"
+    | "checkout_product_type_unsupported"
+    | "downgrade_plan_unsupported"
+    | "idempotency_key_required"
+    | "idempotency_key_too_long"
+    | "inconsistent_rollout_state"
+    | "invalid_idempotency_key"
+    | "invalid_redirect_url"
+    | "invalid_rollout_control"
+    | "not_a_downgrade"
+    | "product_code_required"
+    | "product_unavailable"
+    | "redirect_url_required"
+    | "sales_contact_required"
+    | "target_plan_code_required"
+    | "unsupported_ai_refill_product"
+    | "unsupported_product_type"
+    | "unsupported_workspace_slot_product"
+    | "upgrade_plan_unsupported"
+    | "workspace_id_required"
+    | "workspace_required"
+    | "billing_account_inactive"
+    | "operator_required"
+    | "payment_instrument_access_denied"
+    | "billing_account_not_found"
+    | "checkout_intent_not_found"
+    | "invoice_not_found"
+    | "not_found"
+    | "payment_instrument_not_found"
+    | "payment_not_found"
+    | "purchase_intent_not_found"
+    | "rollout_control_not_found"
+    | "subscription_not_found"
+    | "unsupported_product"
+    | "PRODUCT_NOT_FOUND"
+    | "cancelled_subscription"
+    | "card_fingerprint_owner_conflict"
+    | "card_fingerprint_payload_conflict"
+    | "checkout_authorization_mismatch"
+    | "checkout_in_progress"
+    | "checkout_intent_consumed"
+    | "checkout_intent_not_reusable"
+    | "downgrade_in_progress"
+    | "idempotency_conflict"
+    | "instrument_has_payment_history"
+    | "instrument_in_use"
+    | "intent_not_reusable"
+    | "purchase_intent_invalid"
+    | "rollout_control_exists"
+    | "upgrade_in_progress"
+    | "ai_usage_fetch_failed"
+    | "balance_calculation_invariant_violated"
+    | "invoice_pdf_generation_failed"
+    | "payment_provider_rejected"
+    | "payment_provider_unavailable"
+    | "product_price_unavailable"
+    | "payment_provider_timeout"
+    | "BILLING_NOT_FOUND"
+    | "HTTP_ERROR";
+  detail?: BillingErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * BillingMeResponse
  */
 export type BillingMeResponse = {
@@ -7600,6 +8262,22 @@ export type BlockedApplyNotification = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * BlockedMessageWarning
+ *
+ * The reason a blocked apply gives. ``code`` is the apply block's own code, an open registry.
+ */
+export type BlockedMessageWarning = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Message
+   */
+  message: string;
 };
 
 /**
@@ -9185,6 +9863,20 @@ export type ColumnTypeEntry = {
 };
 
 /**
+ * CompositeAttributeInfo
+ */
+export type CompositeAttributeInfo = {
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
  * ConfirmationChallengeWarning
  *
  * The one-time token to send back with ``confirmed=true``.
@@ -9225,6 +9917,12 @@ export type ConfirmationDetail = {
    */
   expires_in_seconds: number;
   /**
+   * Governed By
+   *
+   * `migration` when the SQL changes schema: the confirmed resubmission is registered as a migration and the answer carries `migration`.
+   */
+  governed_by: "query" | "migration";
+  /**
    * Message
    */
   message: string;
@@ -9240,6 +9938,12 @@ export type ConfirmationDetail = {
    * Statement Class
    */
   statement_class: "write" | "ddl" | "unknown";
+  /**
+   * Statement Indexes
+   *
+   * Zero-based indexes of the statements that need the confirmation.
+   */
+  statement_indexes: Array<number>;
 };
 
 /**
@@ -10574,6 +11278,7 @@ export type ConnectionCapabilitiesChangedEvent = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -10593,6 +11298,9 @@ export type ConnectionCapabilitiesChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -11296,7 +12004,7 @@ export type CreateIndexBody = {
   /**
    * Concurrently
    *
-   * Overrides index.concurrently.
+   * Build the index with CREATE INDEX CONCURRENTLY. The only flag this route reads: leave `index.concurrently` unset or equal to this.
    */
   concurrently?: boolean;
   /**
@@ -11544,7 +12252,7 @@ export type CreateSequenceBody = {
   /**
    * Data Type
    */
-  data_type?: string;
+  data_type?: "smallint" | "integer" | "bigint";
   /**
    * Dry Run
    *
@@ -11554,15 +12262,15 @@ export type CreateSequenceBody = {
   /**
    * Increment
    */
-  increment?: number;
+  increment?: number | string;
   /**
    * Max Value
    */
-  max_value?: number | null;
+  max_value?: number | string | null;
   /**
    * Min Value
    */
-  min_value?: number | null;
+  min_value?: number | string | null;
   /**
    * Name
    */
@@ -11580,7 +12288,7 @@ export type CreateSequenceBody = {
   /**
    * Start Value
    */
-  start_value?: number;
+  start_value?: number | string;
 };
 
 /**
@@ -11723,6 +12431,80 @@ export type CreateTempUserRequest = {
    * Optional display name
    */
   full_name?: string | null;
+};
+
+/**
+ * CreateTriggerBody
+ */
+export type CreateTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Events
+   */
+  events: Array<"INSERT" | "UPDATE" | "DELETE" | "TRUNCATE">;
+  /**
+   * Function Name
+   */
+  function_name: string;
+  /**
+   * Function Schema
+   */
+  function_schema?: string;
+  /**
+   * Level
+   */
+  level?: "ROW" | "STATEMENT";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+  /**
+   * Timing
+   */
+  timing: "BEFORE" | "AFTER" | "INSTEAD OF";
+  /**
+   * Update Columns
+   *
+   * UPDATE OF these columns; any update when empty.
+   */
+  update_columns?: Array<string>;
 };
 
 /**
@@ -12327,11 +13109,9 @@ export type DiffJobResponse = {
    */
   job_id: string;
   /**
-   * Result
-   *
-   * Set when COMPLETED: a diff result for a diff against SQL or a backup, a list of changes for a diff between connections.
+   * Set when COMPLETED. Every diff job returns the same shape: `diff_source` is `live` between two connections and `schema_only` against SQL or a backup.
    */
-  result: DiffResult | Array<SchemaChangeView> | null;
+  result: DiffResult | null;
   status: DiffJobStatus;
 };
 
@@ -12608,6 +13388,20 @@ export type DisplayNameMeta = {
    * Display Name
    */
   display_name: string;
+};
+
+/**
+ * DomainCheckInfo
+ */
+export type DomainCheckInfo = {
+  /**
+   * Definition Sql
+   */
+  definition_sql: string;
+  /**
+   * Name
+   */
+  name: string;
 };
 
 /**
@@ -13126,6 +13920,52 @@ export type DropEnumBody = {
 };
 
 /**
+ * DropIndexBody
+ *
+ * Options of `DELETE /indexes/{index_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export type DropIndexBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+};
+
+/**
  * DropPolicyBody
  */
 export type DropPolicyBody = {
@@ -13220,12 +14060,112 @@ export type DropSequenceBody = {
 };
 
 /**
+ * DropTableBody
+ *
+ * Options of `DELETE /tables/{table_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export type DropTableBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
+};
+
+/**
  * DropTableTarget
  *
  * ``drop_table``: a table only the backup has.
  */
 export type DropTableTarget = {
   backup: CalyphTable;
+};
+
+/**
+ * DropTriggerBody
+ *
+ * Options of `DELETE .../triggers/{trigger_name}`, in a body so tokens stay out of URLs.
+ */
+export type DropTriggerBody = {
+  /**
+   * Registry apply mode for schema-changing requests. Legacy omission maps through compatibility rules.
+   */
+  apply_mode?: ApplyMode | null;
+  /**
+   * Base Schema Epoch
+   *
+   * Client-observed schema epoch. When supplied, stale epochs block registry registration/apply.
+   */
+  base_schema_epoch?: number | null;
+  /**
+   * Cascade
+   */
+  cascade?: boolean;
+  /**
+   * Confirm Token
+   *
+   * One-time confirmation token returned by the registry for confirmation-required changes.
+   */
+  confirm_token?: string | null;
+  /**
+   * Confirmed
+   *
+   * Set true only when resubmitting with a registry confirmation token.
+   */
+  confirmed?: boolean;
+  /**
+   * Dry Run
+   *
+   * Preview-only mode. dry_run=true must not register or mutate schema.
+   */
+  dry_run?: boolean;
+  /**
+   * Save As Migration
+   *
+   * Legacy compatibility field. Step 1 mappings translate true to pending and false/omitted to apply_mode defaults.
+   */
+  save_as_migration?: boolean | null;
+  /**
+   * Schema Name
+   */
+  schema_name?: string;
 };
 
 /**
@@ -13772,6 +14712,16 @@ export type EventChainVerification = {
  */
 export type ExecuteRequest = {
   /**
+   * How a schema-changing statement is handled once registered as a migration: `now` applies it after confirmation; `queued`, `pending` and `review_required` only register it; `background` applies it in a worker. Ignored for reads and DML.
+   */
+  apply_mode?: ApplyMode;
+  /**
+   * Base Schema Epoch
+   *
+   * Schema epoch the editor last saw. A schema change is refused with STALE_SCHEMA when the connection has moved on. Ignored for reads and DML.
+   */
+  base_schema_epoch?: number | null;
+  /**
    * Confirm Token
    */
   confirm_token?: string | null;
@@ -13808,6 +14758,16 @@ export type ExecuteResponse = {
    */
   error_code?: "RLS_VIOLATION" | "MISSING_GRANT" | "READ_ONLY_SESSION" | null;
   /**
+   * Set when the SQL changed schema: it was registered as a migration, and this is the registry's answer (applied, needs-review, blocked, ...). Rows are empty.
+   */
+  migration?: SchemaChangeResult | null;
+  /**
+   * Results
+   *
+   * Set for a batch of several statements: one entry per statement, in order. The top-level columns and rows are then the last statement's that returned.
+   */
+  results?: Array<StatementResult> | null;
+  /**
    * Row Count
    */
   row_count: number;
@@ -13817,6 +14777,12 @@ export type ExecuteResponse = {
   rows: Array<{
     [key: string]: JsonValue;
   }>;
+  /**
+   * Transaction
+   *
+   * Set for a batch: committed when every statement succeeded, rolled_back otherwise (nothing from the batch persists).
+   */
+  transaction?: "committed" | "rolled_back" | null;
   /**
    * Truncated
    */
@@ -14268,6 +15234,7 @@ export type ExportUserAuditLog = {
     | "table_row.update"
     | "table_row.delete"
     | "query.execute"
+    | "query.outcome"
     | "connection.create"
     | "connection.delete"
     | "migration.applied"
@@ -14411,6 +15378,7 @@ export type ExportWorkspaceAuditLog = {
     | "table_row.update"
     | "table_row.delete"
     | "query.execute"
+    | "query.outcome"
     | "connection.create"
     | "connection.delete"
     | "migration.applied"
@@ -14573,6 +15541,55 @@ export type ExtensionDetail = {
    * Requires Superuser
    */
   requires_superuser?: boolean;
+};
+
+/**
+ * ExtensionErrorDetail
+ *
+ * `detail` of an extension route refusal.
+ */
+export type ExtensionErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "EXTENSION_NOT_FOUND"
+    | "DATABASE_POOL_UNAVAILABLE"
+    | "EXTENSION_CATALOG_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * ExtensionErrorResponse
+ *
+ * The body of an extension route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type ExtensionErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "EXTENSION_NOT_FOUND"
+    | "DATABASE_POOL_UNAVAILABLE"
+    | "EXTENSION_CATALOG_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: ExtensionErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -14823,6 +15840,10 @@ export type ExternalDriftDetectedData = {
    * Schema Fingerprint Before
    */
   schema_fingerprint_before: string | null;
+  /**
+   * Triggers Changed
+   */
+  triggers_changed: boolean;
 };
 
 /**
@@ -14896,6 +15917,10 @@ export type ExternalDriftDetectedPayload = {
    * Schema Fingerprint Before
    */
   schema_fingerprint_before: string | null;
+  /**
+   * Triggers Changed
+   */
+  triggers_changed: boolean;
 };
 
 /**
@@ -16722,7 +17747,15 @@ export type GrantPrivilegeBody = {
    * Privilege
    */
   privilege:
-    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
+    | "SELECT"
+    | "INSERT"
+    | "UPDATE"
+    | "DELETE"
+    | "TRUNCATE"
+    | "REFERENCES"
+    | "TRIGGER"
+    | "MAINTAIN"
+    | "ALL";
   /**
    * Save As Migration
    *
@@ -17921,9 +18954,11 @@ export type InvoiceResponse = {
    */
   pdf_url?: string | null;
   /**
+   * Plan Code
+   *
    * Plan or product code this invoice was billed for, taken from its invoice lines. ``null`` if not applicable or not recorded.
    */
-  plan_code?: PlanCode | null;
+  plan_code?: string | null;
   /**
    * Product Type
    *
@@ -18920,7 +19955,16 @@ export type MigrationAppliedMeta = {
   /**
    * Generated By
    */
-  generated_by: "manual" | "diff" | "ai" | "auto" | "restore" | "promotion" | "baseline" | "rewind";
+  generated_by:
+    | "manual"
+    | "diff"
+    | "ai"
+    | "auto"
+    | "restore"
+    | "promotion"
+    | "baseline"
+    | "rewind"
+    | "query_editor";
   /**
    * Label
    */
@@ -18929,6 +19973,174 @@ export type MigrationAppliedMeta = {
    * Version
    */
   version: string;
+};
+
+/**
+ * MigrationApplyBlockedDetail
+ *
+ * `detail` of a `409` raised by an apply, apply-all or rollback gate.
+ */
+export type MigrationApplyBlockedDetail = {
+  /**
+   * Present on APPLY_LOCK_CONTENTION: who holds the lease now.
+   */
+  apply_lease_state?: ApplyLeaseStateView | null;
+  /**
+   * Client Schema Epoch
+   */
+  client_schema_epoch?: number | null;
+  /**
+   * Code
+   *
+   * The gate that refused: lineage, lease, governance or SQL shape.
+   */
+  code:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED";
+  /**
+   * Conflicts
+   */
+  conflicts?: Array<ConflictDetailView>;
+  /**
+   * Current Schema Epoch
+   */
+  current_schema_epoch?: number | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Next Actions
+   */
+  next_actions?: Array<{
+    [key: string]: string;
+  }>;
+  next_window?: NextApplyWindowView | null;
+  /**
+   * Pending Predecessor Count
+   */
+  pending_predecessor_count?: number;
+  /**
+   * Sql
+   */
+  sql?: Array<string>;
+  /**
+   * Status
+   */
+  status: "blocked";
+  /**
+   * Warnings
+   */
+  warnings?: Array<RiskLevelWarning | MigrationConflictsWarning | BlockedMessageWarning>;
 };
 
 /**
@@ -18976,6 +20188,145 @@ export type MigrationApplyBlockedEvent = {
    * Always the workspace this socket is connected to.
    */
   workspace_id: string;
+};
+
+/**
+ * MigrationApplyConflictResponse
+ *
+ * Error envelope of a `409` from apply, apply-all, rollback or rollback-to.
+ */
+export type MigrationApplyConflictResponse = {
+  /**
+   * Code
+   *
+   * `detail.code` for a gate block or policy refusal. `HTTP_ERROR` marks a drift gate failure, whose `detail` is the external drift failure body (`terminal_state`, `message`, `conflict_report`, ...) documented in migrations.md.
+   */
+  code:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | "ROLLBACK_TO_NOT_ALLOWED"
+    | "HTTP_ERROR";
+  /**
+   * Detail
+   */
+  detail: MigrationApplyBlockedDetail | RollbackToNotAllowedDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -19139,6 +20490,7 @@ export type MigrationApplyStartedEvent = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -19158,6 +20510,9 @@ export type MigrationApplyStartedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -19852,6 +21207,80 @@ export type MigrationConflictResolvedEvent = {
 };
 
 /**
+ * MigrationConflictsWarning
+ *
+ * The conflicts a blocked migration carries, as the full report.
+ */
+export type MigrationConflictsWarning = {
+  /**
+   * Code
+   */
+  code: "MIGRATION_CONFLICTS";
+  /**
+   * Conflicts
+   */
+  conflicts: Array<ConflictDetailView>;
+  /**
+   * Divergent Heads
+   *
+   * Versions of divergent heads. Null when the producer did not check.
+   */
+  divergent_heads: Array<string> | null;
+  /**
+   * Has Conflicts
+   */
+  has_conflicts: boolean;
+  /**
+   * Options
+   */
+  options: Array<
+    | "accept"
+    | "rebase"
+    | "skip"
+    | "squash"
+    | "split"
+    | "convert_to_rename"
+    | "apply_predecessor_first"
+    | "queue_after_predecessor"
+    | "refresh"
+    | "cancel"
+    | "review"
+  >;
+  /**
+   * Projection Details
+   *
+   * Null when the producer did not build a projection, and for version 1 documents: their stored projection details are not mapped.
+   */
+  projection_details:
+    | ({
+        mode: "no_pending_projection";
+      } & NoPendingProjection)
+    | ({
+        mode: "affected_object_fallback";
+      } & FallbackProjection)
+    | ({
+        mode: "projected_schema";
+      } & ProjectedSchemaContext)
+    | null;
+  /**
+   * Schema Version
+   *
+   * 2 for reports the server built after this contract. 1 for a stored document read through the legacy adapter.
+   */
+  schema_version: 1 | 2;
+  /**
+   * Severity
+   *
+   * Highest severity among conflicts. Null when no conflict was classified.
+   */
+  severity: "info" | "ordering" | "review_required" | "hard_block" | null;
+  /**
+   * Summary
+   */
+  summary: string;
+};
+
+/**
  * MigrationEnvironmentCreateRequest
  */
 export type MigrationEnvironmentCreateRequest = {
@@ -19969,6 +21398,77 @@ export type MigrationEnvironmentUpdateRequest = {
    * Requires Backup
    */
   requires_backup?: boolean | null;
+};
+
+/**
+ * MigrationErrorDetail
+ *
+ * `detail` of an migration route refusal.
+ */
+export type MigrationErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REQUEST_INVALID"
+    | "MIGRATION_ALREADY_HEAD"
+    | "CONNECTION_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "SERIES_NOT_FOUND"
+    | "AI_CONTEXT_TOO_LARGE"
+    | "AI_QUOTA_EXHAUSTED"
+    | "MIGRATION_APPLY_FAILED"
+    | "ROLLBACK_FAILED"
+    | "APPLY_RECORD_MISSING"
+    | "AI_PROVIDER_FAILED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "DATABASE_CONNECTION_FAILED"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * MigrationErrorResponse
+ *
+ * The body of an migration route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type MigrationErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REQUEST_INVALID"
+    | "MIGRATION_ALREADY_HEAD"
+    | "CONNECTION_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "SERIES_NOT_FOUND"
+    | "AI_CONTEXT_TOO_LARGE"
+    | "AI_QUOTA_EXHAUSTED"
+    | "MIGRATION_APPLY_FAILED"
+    | "ROLLBACK_FAILED"
+    | "APPLY_RECORD_MISSING"
+    | "AI_PROVIDER_FAILED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "DATABASE_CONNECTION_FAILED"
+    | "HTTP_ERROR";
+  detail?: MigrationErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -20383,6 +21883,7 @@ export type MigrationProjectionItem = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -20402,6 +21903,9 @@ export type MigrationProjectionItem = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -21344,6 +22848,7 @@ export type MigrationResponse = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -21363,6 +22868,9 @@ export type MigrationResponse = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -22391,6 +23899,65 @@ export type MissingApprovalFinding = {
 };
 
 /**
+ * MonitoringErrorDetail
+ *
+ * `detail` of an monitoring route refusal.
+ */
+export type MonitoringErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_CREATE_INVALID"
+    | "CONNECTION_NOT_FOUND"
+    | "FINDING_METRIC_UNKNOWN"
+    | "FINDING_ACTION_UNAVAILABLE"
+    | "ACTION_CONFIRMATION_REQUIRED"
+    | "MIGRATION_CREATE_FAILED"
+    | "ACTION_EXECUTION_FAILED"
+    | "RECOMMENDATION_FAILED"
+    | "TARGET_DATABASE_UNREACHABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * MonitoringErrorResponse
+ *
+ * The body of an monitoring route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type MonitoringErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_CREATE_INVALID"
+    | "CONNECTION_NOT_FOUND"
+    | "FINDING_METRIC_UNKNOWN"
+    | "FINDING_ACTION_UNAVAILABLE"
+    | "ACTION_CONFIRMATION_REQUIRED"
+    | "MIGRATION_CREATE_FAILED"
+    | "ACTION_EXECUTION_FAILED"
+    | "RECOMMENDATION_FAILED"
+    | "TARGET_DATABASE_UNREACHABLE"
+    | "HTTP_ERROR";
+  detail?: MonitoringErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * MonitoringOverview
  *
  * Database summary. A role without pg_monitor gets only the size, version and counts.
@@ -22494,22 +24061,6 @@ export type NewOwnerDiff = {
    * New Owner Id
    */
   new_owner_id: string;
-};
-
-/**
- * NextActionView
- *
- * A suggested follow-up for a blocked, queued or review-needed result.
- */
-export type NextActionView = {
-  /**
-   * Code
-   */
-  code: string;
-  /**
-   * Label
-   */
-  label: string;
 };
 
 /**
@@ -22644,6 +24195,45 @@ export type NotificationDispatchFailureRequest = {
    * Permanently Failed
    */
   permanently_failed?: boolean;
+};
+
+/**
+ * NotificationErrorDetail
+ *
+ * `detail` of an notification route refusal.
+ */
+export type NotificationErrorDetail = {
+  /**
+   * Code
+   */
+  code: "NOTIFICATION_NOT_FOUND" | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * NotificationErrorResponse
+ *
+ * The body of an notification route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type NotificationErrorResponse = {
+  /**
+   * Code
+   */
+  code: "NOTIFICATION_NOT_FOUND" | "HTTP_ERROR";
+  detail?: NotificationErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -23290,6 +24880,45 @@ export type OperationPairView = {
 };
 
 /**
+ * OpsErrorDetail
+ *
+ * `detail` of an ops route refusal.
+ */
+export type OpsErrorDetail = {
+  /**
+   * Code
+   */
+  code: "TASK_PULL_SECRET_INVALID" | "TASK_PULL_UNCONFIGURED" | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * OpsErrorResponse
+ *
+ * The body of an ops route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type OpsErrorResponse = {
+  /**
+   * Code
+   */
+  code: "TASK_PULL_SECRET_INVALID" | "TASK_PULL_UNCONFIGURED" | "HTTP_ERROR";
+  detail?: OpsErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * OptimizeRequest
  */
 export type OptimizeRequest = {
@@ -23412,6 +25041,22 @@ export type ParsedSqlObject = {
     | "table"
     | "trigger"
     | "view";
+};
+
+/**
+ * PartitionParent
+ *
+ * The partitioned table a partition belongs to.
+ */
+export type PartitionParent = {
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
 };
 
 /**
@@ -24011,6 +25656,7 @@ export type PendingSchemaChange = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -24030,6 +25676,9 @@ export type PendingSchemaChange = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -24674,6 +26323,7 @@ export type PolicyMetadataRefreshRequiredEvent = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -24693,6 +26343,9 @@ export type PolicyMetadataRefreshRequiredEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -26216,6 +27869,7 @@ export type ProjectionSource = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -26235,6 +27889,9 @@ export type ProjectionSource = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -27936,6 +29593,69 @@ export type QueryConflictResponse = {
 };
 
 /**
+ * QueryErrorDetail
+ *
+ * `detail` of an query route refusal.
+ */
+export type QueryErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "SAVED_QUERY_NOT_FOUND"
+    | "AI_QUOTA_EXHAUSTED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "AI_PROVIDER_FAILED"
+    | "AI_EXPLANATION_FAILED"
+    | "COLUMN_DESCRIPTION_FAILED"
+    | "QUERY_EXECUTION_FAILED"
+    | "EXPLAIN_FAILED"
+    | "EXPLAIN_REJECTED"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * QueryErrorResponse
+ *
+ * The body of an query route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type QueryErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "CONNECTION_NOT_FOUND"
+    | "SAVED_QUERY_NOT_FOUND"
+    | "AI_QUOTA_EXHAUSTED"
+    | "AI_QUOTA_UNAVAILABLE"
+    | "AI_DISABLED"
+    | "AI_PROVIDER_FAILED"
+    | "AI_EXPLANATION_FAILED"
+    | "COLUMN_DESCRIPTION_FAILED"
+    | "QUERY_EXECUTION_FAILED"
+    | "EXPLAIN_FAILED"
+    | "EXPLAIN_REJECTED"
+    | "HTTP_ERROR";
+  detail?: QueryErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * QueryExecuteAuditEntry
  */
 export type QueryExecuteAuditEntry = {
@@ -27981,6 +29701,12 @@ export type QueryExecuteAuditEntry = {
  * QueryExecuteMeta
  */
 export type QueryExecuteMeta = {
+  /**
+   * Attempt Id
+   *
+   * Shared with the query.outcome row that records what happened. Null on rows written before outcomes were recorded.
+   */
+  attempt_id: string | null;
   /**
    * Auth Method
    */
@@ -28050,6 +29776,168 @@ export type QueryHistoryResponse = {
 };
 
 /**
+ * QueryOutcomeAuditEntry
+ */
+export type QueryOutcomeAuditEntry = {
+  /**
+   * Action
+   */
+  action: "query.outcome";
+  /**
+   * Actor Id
+   */
+  actor_id: string | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  diff: NoPayload;
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Ip Address
+   *
+   * Set only when a platform admin reads the log. Null for workspace readers.
+   */
+  ip_address: string | null;
+  meta: QueryOutcomeMeta;
+  /**
+   * Resource Id
+   */
+  resource_id: string | null;
+  /**
+   * Resource Type
+   */
+  resource_type: "connection";
+  /**
+   * Workspace Id
+   */
+  workspace_id: string | null;
+};
+
+/**
+ * QueryOutcomeMeta
+ *
+ * What a non-read query-editor submission did, appended after the attempt row.
+ */
+export type QueryOutcomeMeta = {
+  /**
+   * Attempt Id
+   *
+   * The attempt_id of the query.execute row this follows.
+   */
+  attempt_id: string;
+  /**
+   * Error Code
+   *
+   * Set when an error has its own fix, as in the execute response.
+   */
+  error_code: "RLS_VIOLATION" | "MISSING_GRANT" | "READ_ONLY_SESSION" | null;
+  /**
+   * Migration Id
+   *
+   * The migration a registered change created.
+   */
+  migration_id: string | null;
+  /**
+   * Migration Status
+   *
+   * The registry's status for a registered change.
+   */
+  migration_status:
+    | "applied"
+    | "pending"
+    | "queued"
+    | "blocked"
+    | "needs-review"
+    | "failed"
+    | "applying"
+    | "refresh-needed"
+    | null;
+  /**
+   * Outcome
+   *
+   * ok: ran and committed. error: the database refused it, nothing committed. rolled_back: ran, then was rolled back (a batch that failed part way, or an EXPLAIN ANALYZE, which never keeps its changes). registered: a schema change was handed to the migration registry (see migration_id and migration_status). refused: the registry refused the schema change before creating a migration (see migration_status).
+   */
+  outcome: "ok" | "error" | "rolled_back" | "registered" | "refused";
+  /**
+   * Statement Classes
+   *
+   * The effect class of each statement, in order.
+   */
+  statement_classes: Array<
+    "read" | "write" | "schema" | "opaque" | "maintenance" | "session" | "transaction_control"
+  >;
+};
+
+/**
+ * QueryRefusalDetail
+ *
+ * `detail` of a `400`: SQL the editor will not run, refused before any confirmation.
+ */
+export type QueryRefusalDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "UNPARSEABLE_SQL"
+    | "MULTI_STATEMENT_NOT_SUPPORTED"
+    | "BATCH_STATEMENT_NOT_ALLOWED"
+    | "BATCH_TOO_LARGE"
+    | "SESSION_STATEMENT_NOT_SUPPORTED"
+    | "TRANSACTION_CONTROL_NOT_SUPPORTED"
+    | "SCHEMA_CHANGE_NOT_EXPLAINABLE"
+    | "STREAM_READ_ONLY";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Statement Count
+   *
+   * How many statements the submission held, for a batch refusal.
+   */
+  statement_count?: number | null;
+  /**
+   * Statement Index
+   *
+   * Zero-based index of the statement that caused the refusal.
+   */
+  statement_index?: number | null;
+};
+
+/**
+ * QueryRefusalResponse
+ *
+ * Error envelope of a `400` refusal.
+ */
+export type QueryRefusalResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "UNPARSEABLE_SQL"
+    | "MULTI_STATEMENT_NOT_SUPPORTED"
+    | "BATCH_STATEMENT_NOT_ALLOWED"
+    | "BATCH_TOO_LARGE"
+    | "SESSION_STATEMENT_NOT_SUPPORTED"
+    | "TRANSACTION_CONTROL_NOT_SUPPORTED"
+    | "SCHEMA_CHANGE_NOT_EXPLAINABLE"
+    | "STREAM_READ_ONLY";
+  detail: QueryRefusalDetail;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * QueryRewrite
  */
 export type QueryRewrite = {
@@ -28065,6 +29953,101 @@ export type QueryRewrite = {
    * Reason
    */
   reason: string;
+};
+
+/**
+ * QueryStreamChunkEvent
+ *
+ * One page of rows. `chunk` counts from 0; `columns` repeats on every page.
+ */
+export type QueryStreamChunkEvent = {
+  /**
+   * Chunk
+   */
+  chunk: number;
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Rows
+   */
+  rows: Array<{
+    [key: string]: JsonValue;
+  }>;
+  /**
+   * Type
+   */
+  type: "chunk";
+};
+
+/**
+ * QueryStreamDoneEvent
+ *
+ * Last event: the stream is complete (after rows, or after an error).
+ */
+export type QueryStreamDoneEvent = {
+  /**
+   * Type
+   */
+  type: "done";
+};
+
+/**
+ * QueryStreamErrorEvent
+ *
+ * The query failed after the stream opened.
+ *
+ * A database error is followed by `done`; a server fault ends the stream without one.
+ */
+export type QueryStreamErrorEvent = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Type
+   */
+  type: "error";
+};
+
+/**
+ * QueryStreamEvent
+ *
+ * A `data:` line of the query stream. Discriminated on `type`.
+ */
+export type QueryStreamEvent =
+  | ({
+      type: "meta";
+    } & QueryStreamMetaEvent)
+  | ({
+      type: "chunk";
+    } & QueryStreamChunkEvent)
+  | ({
+      type: "error";
+    } & QueryStreamErrorEvent)
+  | ({
+      type: "done";
+    } & QueryStreamDoneEvent);
+
+/**
+ * QueryStreamMetaEvent
+ *
+ * First event. `pid` is the Postgres backend running the query, for POST /cancel.
+ */
+export type QueryStreamMetaEvent = {
+  /**
+   * Pid
+   */
+  pid: number;
+  /**
+   * Type
+   */
+  type: "meta";
 };
 
 /**
@@ -30331,7 +32314,15 @@ export type RevokePrivilegeBody = {
    * Privilege
    */
   privilege:
-    "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE" | "REFERENCES" | "TRIGGER" | "ALL";
+    | "SELECT"
+    | "INSERT"
+    | "UPDATE"
+    | "DELETE"
+    | "TRUNCATE"
+    | "REFERENCES"
+    | "TRIGGER"
+    | "MAINTAIN"
+    | "ALL";
   /**
    * Save As Migration
    *
@@ -30591,6 +32582,52 @@ export type RlsInfo = {
 };
 
 /**
+ * RoleInfo
+ *
+ * A database role a grant or policy can name.
+ */
+export type RoleInfo = {
+  /**
+   * Bypasses Rls
+   */
+  bypasses_rls: boolean;
+  /**
+   * Can Login
+   */
+  can_login: boolean;
+  /**
+   * Is Current
+   */
+  is_current: boolean;
+  /**
+   * Is Data Api Role
+   */
+  is_data_api_role: boolean;
+  /**
+   * Is Superuser
+   */
+  is_superuser: boolean;
+  /**
+   * Name
+   */
+  name: string;
+};
+
+/**
+ * RoleListResponse
+ */
+export type RoleListResponse = {
+  /**
+   * Roles
+   */
+  roles: Array<RoleInfo>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
  * RollbackSimulationResponse
  */
 export type RollbackSimulationResponse = {
@@ -30628,6 +32665,22 @@ export type RollbackSimulationResponse = {
    * Target Migration Id
    */
   target_migration_id: string;
+};
+
+/**
+ * RollbackToNotAllowedDetail
+ *
+ * `detail` of the `409` rollback-to returns when the policy keeps history forward-only.
+ */
+export type RollbackToNotAllowedDetail = {
+  /**
+   * Code
+   */
+  code: "ROLLBACK_TO_NOT_ALLOWED";
+  /**
+   * Message
+   */
+  message: string;
 };
 
 /**
@@ -31436,7 +33489,119 @@ export type SchemaChangeApplyResponse = {
   /**
    * Code
    */
-  code?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -31480,7 +33645,7 @@ export type SchemaChangeApplyResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   /**
    * Object Schema Epochs
    */
@@ -31625,6 +33790,39 @@ export type SchemaChangeDryRun = {
 };
 
 /**
+ * SchemaChangeNextActionView
+ *
+ * A suggested follow-up on a schema-change answer, from a closed list of codes.
+ */
+export type SchemaChangeNextActionView = {
+  /**
+   * Code
+   */
+  code:
+    | "refresh_schema"
+    | "confirm_change"
+    | "retry_later"
+    | "review_conflicts"
+    | "resolve_conflicts"
+    | "apply_predecessors"
+    | "apply_parent"
+    | "wait_for_apply"
+    | "install_extensions"
+    | "request_editor_access"
+    | "check_connection"
+    | "fix_request"
+    | "review_blocker"
+    | "request_review"
+    | "monitor_apply_status"
+    | "fix_and_retry"
+    | "preview_sql";
+  /**
+   * Label
+   */
+  label: string;
+};
+
+/**
  * SchemaChangeResponseStatus
  *
  * Frontend-facing schema-change response statuses.
@@ -31660,7 +33858,119 @@ export type SchemaChangeResult = {
   /**
    * Code
    */
-  code?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -31696,7 +34006,7 @@ export type SchemaChangeResult = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   /**
    * Object Schema Epochs
    */
@@ -31854,6 +34164,9 @@ export type SchemaChangedEvent = {
     | "rls_disabled"
     | "rls_forced"
     | "rls_no_force"
+    | "trigger_created"
+    | "trigger_altered"
+    | "trigger_dropped"
     | null;
   /**
    * Connection Id
@@ -31909,6 +34222,12 @@ export type SchemaChangedEvent = {
    */
   schema_epoch: number | null;
   /**
+   * Schema Name
+   *
+   * The schema of the changed object on `schema_editor` frames; null on `migration` frames, whose `affected_objects` carry a schema per object.
+   */
+  schema_name: string | null;
+  /**
    * Source Action
    */
   source_action:
@@ -31945,6 +34264,7 @@ export type SchemaChangedEvent = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -31964,6 +34284,9 @@ export type SchemaChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -32057,6 +34380,56 @@ export type SchemaEpochsResponse = {
 };
 
 /**
+ * SchemaErrorDetail
+ *
+ * `detail` of a schema route refusal that is not a registry result.
+ */
+export type SchemaErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "DIRECT_APPLY_NOT_ALLOWED"
+    | "GRANTEE_ROLE_NOT_FOUND"
+    | "BODY_PATH_MISMATCH"
+    | "OPTIONS_MOVED_TO_BODY"
+    | "PRIVILEGE_NOT_SUPPORTED"
+    | "EXTENSION_OWNED_OBJECT"
+    | "SCHEMA_REQUEST_INVALID"
+    | "NO_COLUMN_CHANGES"
+    | "EXPRESSION_INVALID"
+    | "EXPRESSION_TIMEOUT"
+    | "SNAPSHOT_ID_REQUIRED"
+    | "SCRATCH_URL_REQUIRED"
+    | "BACKUP_FILE_INVALID"
+    | "BACKUP_FILE_EMPTY"
+    | "NO_WORKSPACE"
+    | "CONNECTION_NOT_FOUND"
+    | "TABLE_NOT_FOUND"
+    | "CONSTRAINT_NOT_FOUND"
+    | "SEQUENCE_NOT_FOUND"
+    | "DIFF_JOB_NOT_FOUND"
+    | "BACKUP_FILE_TOO_LARGE"
+    | "SCHEMA_NAME_INVALID"
+    | "CONSTRAINT_INTROSPECTION_FAILED"
+    | "SEQUENCE_INTROSPECTION_FAILED"
+    | "EXPORT_METADATA_UNAVAILABLE"
+    | "SNAPSHOT_STORE_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Status
+   *
+   * Present, as `blocked`, on the 409 refusals.
+   */
+  status?: "blocked" | null;
+};
+
+/**
  * SchemaListResponse
  */
 export type SchemaListResponse = {
@@ -32064,6 +34437,60 @@ export type SchemaListResponse = {
    * Schemas
    */
   schemas: Array<string>;
+};
+
+/**
+ * SchemaRefusalResponse
+ *
+ * The body of a schema route error: the standard error envelope.
+ *
+ * `code` is the `detail.code` of the coded refusal, or `HTTP_ERROR` for a plain message,
+ * where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
+ * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
+ * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
+ */
+export type SchemaRefusalResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "DIRECT_APPLY_NOT_ALLOWED"
+    | "GRANTEE_ROLE_NOT_FOUND"
+    | "BODY_PATH_MISMATCH"
+    | "OPTIONS_MOVED_TO_BODY"
+    | "PRIVILEGE_NOT_SUPPORTED"
+    | "EXTENSION_OWNED_OBJECT"
+    | "SCHEMA_REQUEST_INVALID"
+    | "NO_COLUMN_CHANGES"
+    | "EXPRESSION_INVALID"
+    | "EXPRESSION_TIMEOUT"
+    | "SNAPSHOT_ID_REQUIRED"
+    | "SCRATCH_URL_REQUIRED"
+    | "BACKUP_FILE_INVALID"
+    | "BACKUP_FILE_EMPTY"
+    | "NO_WORKSPACE"
+    | "CONNECTION_NOT_FOUND"
+    | "TABLE_NOT_FOUND"
+    | "CONSTRAINT_NOT_FOUND"
+    | "SEQUENCE_NOT_FOUND"
+    | "DIFF_JOB_NOT_FOUND"
+    | "BACKUP_FILE_TOO_LARGE"
+    | "SCHEMA_NAME_INVALID"
+    | "CONSTRAINT_INTROSPECTION_FAILED"
+    | "SEQUENCE_INTROSPECTION_FAILED"
+    | "EXPORT_METADATA_UNAVAILABLE"
+    | "SNAPSHOT_STORE_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: SchemaErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -32095,7 +34522,7 @@ export type SchemaSnapshotInput = {
   /**
    * Sequences
    */
-  sequences: Array<SequenceInfo>;
+  sequences: Array<SequenceInfoInput>;
   /**
    * Tables
    */
@@ -32135,7 +34562,7 @@ export type SchemaSnapshotOutput = {
   /**
    * Sequences
    */
-  sequences: Array<SequenceInfo>;
+  sequences: Array<SequenceInfoOutput>;
   /**
    * Tables
    */
@@ -32285,7 +34712,7 @@ export type SequenceCounter = {
 /**
  * SequenceInfo
  */
-export type SequenceInfo = {
+export type SequenceInfoInput = {
   /**
    * Cycle
    */
@@ -32321,6 +34748,44 @@ export type SequenceInfo = {
 };
 
 /**
+ * SequenceInfo
+ */
+export type SequenceInfoOutput = {
+  /**
+   * Cycle
+   */
+  cycle: boolean;
+  /**
+   * Data Type
+   */
+  data_type: string;
+  /**
+   * Increment
+   */
+  increment: string;
+  /**
+   * Max Value
+   */
+  max_value: string;
+  /**
+   * Min Value
+   */
+  min_value: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Start
+   */
+  start: string;
+};
+
+/**
  * SequenceListResponse
  */
 export type SequenceListResponse = {
@@ -32349,15 +34814,15 @@ export type SequenceResponse = {
   /**
    * Increment
    */
-  increment: number;
+  increment: string;
   /**
    * Max Value
    */
-  max_value: number;
+  max_value: string;
   /**
    * Min Value
    */
-  min_value: number;
+  min_value: string;
   /**
    * Name
    */
@@ -32369,7 +34834,7 @@ export type SequenceResponse = {
   /**
    * Start
    */
-  start: number;
+  start: string;
 };
 
 /**
@@ -33875,15 +36340,121 @@ export type SqlPreviewResponse = {
   /**
    * Code
    *
-   * Stable schema-change code when status is blocked, queued, failed, or refresh-needed.
+   * Stable schema-change code when status is blocked, queued, failed, or refresh-needed. A closed set.
    */
-  code?: string | null;
-  /**
-   * Confirm Token
-   *
-   * One-time token returned when requires_confirmation=true. Re-submit with confirmed=true and this token to execute.
-   */
-  confirm_token?: string | null;
+  code?:
+    | "ACCESS_UNVERIFIED"
+    | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
+    | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+    | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+    | "AFFECTED_OBJECTS_REQUIRED"
+    | "APPLY_FAILED"
+    | "APPLY_LOCK_CONTENTION"
+    | "APPLY_WINDOW_NOT_FOUND"
+    | "APPROVAL_ALREADY_RESOLVED"
+    | "APPROVAL_NOT_REQUIRED"
+    | "APPROVAL_REQUEST_NOT_FOUND"
+    | "BACKGROUND_APPLY_DEFERRED"
+    | "BACKGROUND_APPLY_ENQUEUE_FAILED"
+    | "BACKUP_REQUIRED"
+    | "BACKUP_TOO_OLD"
+    | "BASELINE_ROLLBACK_FORBIDDEN"
+    | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+    | "CONCURRENT_STATE_TRANSITION_CONFLICT"
+    | "CONFIRMATION_INVALID"
+    | "CONFIRMATION_REQUIRED"
+    | "CONFIRMATION_UNAVAILABLE"
+    | "CONFLICT_BLOCKED"
+    | "CONNECTION_BASELINE_REQUIRED"
+    | "CONNECTION_NOT_FOUND"
+    | "DOWN_SQL_MISSING"
+    | "DUPLICATE_REVIEWER_DECISION"
+    | "EMPTY_SQL"
+    | "ENTITLEMENT_EXCEEDED"
+    | "ENUM_VALUE_DROP_UNSUPPORTED"
+    | "EXPIRED_APPROVAL_REQUEST"
+    | "EXTENSION_DEPENDENCY_MISSING"
+    | "EXTENSION_PREREQUISITE_MISSING"
+    | "EXTERNAL_DRIFT_CONFLICT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE"
+    | "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED"
+    | "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE"
+    | "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH"
+    | "FORCE_APPLY_DISABLED"
+    | "FORCE_AUDIT_NOT_FOUND"
+    | "FORCE_REASON_MISSING"
+    | "GOVERNANCE_POLICY_MALFORMED"
+    | "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH"
+    | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+    | "IDEMPOTENT_REPLAY"
+    | "INSUFFICIENT_APPROVAL_COUNT"
+    | "INSUFFICIENT_PRIVILEGES"
+    | "INSUFFICIENT_ROLE"
+    | "INVALID_EXTENSION_NAME"
+    | "INVALID_MIGRATION_SQL"
+    | "IRREVERSIBLE_CHAIN_MIGRATION"
+    | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+    | "MIGRATION_CREATE_FAILED"
+    | "MIGRATION_EVENT_NOT_FOUND"
+    | "MIGRATION_NOT_FOUND"
+    | "MIGRATION_REGISTRATION_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+    | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+    | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+    | "MIGRATION_SERIES_NOT_FOUND"
+    | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+    | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+    | "NOTIFICATION_NOT_FOUND"
+    | "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH"
+    | "OUTSIDE_APPLY_WINDOW"
+    | "PARENT_NOT_APPLIED"
+    | "PENDING_PREDECESSORS"
+    | "PROJECTED_CHAIN_VALIDATION_FAILED"
+    | "PROMOTION_BUNDLE_EXPIRED"
+    | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+    | "PROMOTION_CANCELLED"
+    | "PROMOTION_EMPTY"
+    | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+    | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+    | "PROMOTION_INACTIVE_SERIES"
+    | "PROMOTION_NOT_READY"
+    | "PROMOTION_PARENT_NOT_APPLIED"
+    | "PROMOTION_PARENT_ORDER_INVALID"
+    | "PROMOTION_RUN_NOT_FOUND"
+    | "PROMOTION_SERIES_MISMATCH"
+    | "PROMOTION_TARGET_MISMATCH"
+    | "PROMOTION_TERMINAL"
+    | "READ_ONLY_CONNECTION"
+    | "REJECTION_COMMENT_REQUIRED"
+    | "REVIEWER_REQUIRED"
+    | "REVIEW_REQUIRED"
+    | "ROLLBACK_ORDER_VIOLATION"
+    | "ROW_PRESENCE_REVIEW_REQUIRED"
+    | "ROW_PRESENCE_UNSAFE_APPLY"
+    | "SCHEMA_CONFLICT_HARD_BLOCK"
+    | "SCHEMA_CONFLICT_REVIEW_REQUIRED"
+    | "SELF_APPROVAL_FORBIDDEN"
+    | "SERIES_HAS_APPLIED_MIGRATIONS"
+    | "SERIES_HAS_CHILD_BRANCHES"
+    | "SERIES_NAME_NOT_UNIQUE"
+    | "SERIES_OPERATION_LOCK_CONTENTION"
+    | "STALE_IDEMPOTENCY_KEY"
+    | "STALE_SCHEMA"
+    | "SYNTAX_VALIDATION_FAILED"
+    | "TARGET_MIGRATION_NOT_FOUND"
+    | "UNRESOLVED_CONFLICTS"
+    | "USER_PERMISSION_DENIED"
+    | "VALIDATION_BLOCKED"
+    | null;
   /**
    * Conflicts
    */
@@ -33923,11 +36494,13 @@ export type SqlPreviewResponse = {
   /**
    * Next Actions
    */
-  next_actions?: Array<NextActionView>;
+  next_actions?: Array<SchemaChangeNextActionView>;
   projected_stale_schema_decision?: ProjectedStaleSchemaDecision | null;
   projection_banner?: ProjectionBanner | null;
   /**
    * Requires Confirmation
+   *
+   * True when the change must be confirmed before it applies. The one-time token is the `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings`; re-submit with confirmed=true and that token.
    */
   requires_confirmation?: boolean;
   risk_level?: RiskLevel | null;
@@ -34205,6 +36778,54 @@ export type StaleRowResponse = {
    * Request Id
    */
   request_id?: string | null;
+};
+
+/**
+ * StatementResult
+ *
+ * One statement of a batch. Rows are only kept when the batch committed.
+ */
+export type StatementResult = {
+  /**
+   * Columns
+   */
+  columns: Array<string>;
+  /**
+   * Duration Ms
+   */
+  duration_ms: number;
+  /**
+   * Error
+   */
+  error?: string | null;
+  /**
+   * Error Code
+   */
+  error_code?: "RLS_VIOLATION" | "MISSING_GRANT" | "READ_ONLY_SESSION" | null;
+  /**
+   * Index
+   */
+  index: number;
+  /**
+   * Row Count
+   */
+  row_count: number;
+  /**
+   * Rows
+   */
+  rows: Array<{
+    [key: string]: JsonValue;
+  }>;
+  /**
+   * Status
+   *
+   * skipped: not run because an earlier statement failed, or the batch did not commit.
+   */
+  status: "ok" | "error" | "skipped";
+  /**
+   * Truncated
+   */
+  truncated: boolean;
 };
 
 /**
@@ -35635,6 +38256,12 @@ export type TableBlueprint = {
    */
   comment?: string | null;
   /**
+   * Is Partitioned
+   *
+   * True for a partitioned table (the parent). Its `kind` is still `table`.
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35642,6 +38269,10 @@ export type TableBlueprint = {
    * Name
    */
   name: string;
+  /**
+   * The partitioned table this table is a partition of, or null. A partition's `kind` is `table`.
+   */
+  partition_of?: PartitionParent | null;
   /**
    * Row Count Estimate
    */
@@ -35706,6 +38337,10 @@ export type TableDetailResponse = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35721,6 +38356,7 @@ export type TableDetailResponse = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Pending Schema Changes
    */
@@ -35753,6 +38389,14 @@ export type TableDetailResponse = {
    */
   schema_epoch: number;
   schema_epochs: SchemaEpochsMetadata;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -35787,6 +38431,105 @@ export type TableEpochRow = {
    * Table Name
    */
   table_name: string;
+};
+
+/**
+ * TableErrorDetail
+ *
+ * `detail` of an table route refusal.
+ */
+export type TableErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "WORKSPACE_REQUIRED"
+    | "TABLE_REQUEST_INVALID"
+    | "QUERY_FAILED"
+    | "INSERT_FAILED"
+    | "UPDATE_FAILED"
+    | "DELETE_FAILED"
+    | "BULK_UPDATE_FAILED"
+    | "BULK_DELETE_FAILED"
+    | "IMPORT_VALUE_INVALID"
+    | "IMPORT_ROW_LIMIT_REACHED"
+    | "IMPORT_CONCURRENCY_LIMIT_REACHED"
+    | "ROW_LOCK_LIMIT_REACHED"
+    | "CONNECTION_NOT_FOUND"
+    | "ROW_NOT_FOUND"
+    | "IMPORT_SESSION_EXPIRED"
+    | "IMPORT_FOREIGN_KEY_VIOLATION"
+    | "IMPORT_INSERT_FAILED"
+    | "DATABASE_UNAVAILABLE"
+    | "IMPORT_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Column
+   */
+  column?: string | null;
+  /**
+   * Constraint
+   */
+  constraint?: string | null;
+  /**
+   * Db Detail
+   */
+  db_detail?: string | null;
+  /**
+   * Message
+   */
+  message: string;
+  /**
+   * Rows In Chunk
+   */
+  rows_in_chunk?: number | null;
+  /**
+   * Table
+   */
+  table?: string | null;
+};
+
+/**
+ * TableErrorResponse
+ *
+ * The body of an table route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type TableErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "WORKSPACE_REQUIRED"
+    | "TABLE_REQUEST_INVALID"
+    | "QUERY_FAILED"
+    | "INSERT_FAILED"
+    | "UPDATE_FAILED"
+    | "DELETE_FAILED"
+    | "BULK_UPDATE_FAILED"
+    | "BULK_DELETE_FAILED"
+    | "IMPORT_VALUE_INVALID"
+    | "IMPORT_ROW_LIMIT_REACHED"
+    | "IMPORT_CONCURRENCY_LIMIT_REACHED"
+    | "ROW_LOCK_LIMIT_REACHED"
+    | "CONNECTION_NOT_FOUND"
+    | "ROW_NOT_FOUND"
+    | "IMPORT_SESSION_EXPIRED"
+    | "IMPORT_FOREIGN_KEY_VIOLATION"
+    | "IMPORT_INSERT_FAILED"
+    | "DATABASE_UNAVAILABLE"
+    | "IMPORT_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: TableErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -35982,6 +38725,10 @@ export type TableInfoInput = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -35993,6 +38740,7 @@ export type TableInfoInput = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Policies
    */
@@ -36014,6 +38762,14 @@ export type TableInfoInput = {
    * Schema
    */
   schema: string;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -36057,6 +38813,10 @@ export type TableInfoOutput = {
    */
   indexes?: Array<IndexInfo>;
   /**
+   * Is Partitioned
+   */
+  is_partitioned?: boolean;
+  /**
    * Kind
    */
   kind: "table" | "view" | "materialized_view";
@@ -36068,6 +38828,7 @@ export type TableInfoOutput = {
    * Owning Extension
    */
   owning_extension?: string | null;
+  partition_of?: PartitionParent | null;
   /**
    * Policies
    */
@@ -36089,6 +38850,14 @@ export type TableInfoOutput = {
    * Schema
    */
   schema: string;
+  /**
+   * Triggers
+   */
+  triggers?: Array<TriggerInfo>;
+  /**
+   * Triggers Known
+   */
+  triggers_known?: boolean;
   /**
    * Unique Constraints
    */
@@ -36292,6 +39061,7 @@ export type TableSchemaEpochChangedEvent = {
     | "import_init_add_missing_columns"
     | "import_init_create_table"
     | "install_extension"
+    | "query_editor_sql"
     | "raw_sql"
     | "recreate_tables_from_backup"
     | "rename_enum_value"
@@ -36311,6 +39081,9 @@ export type TableSchemaEpochChangedEvent = {
     | "ai_structured_create_index"
     | "ai_structured_add_unique_constraint"
     | "ai_structured_create_policy"
+    | "create_trigger"
+    | "alter_trigger"
+    | "drop_trigger"
     | null;
   /**
    * Source Domain
@@ -36404,6 +39177,157 @@ export type TableSizesResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * TableStreamChunkEvent
+ *
+ * One page of rows (sensitive columns already masked). `chunk` counts from 0.
+ */
+export type TableStreamChunkEvent = {
+  /**
+   * Chunk
+   */
+  chunk: number;
+  /**
+   * Count
+   */
+  count: number;
+  /**
+   * Rows
+   */
+  rows: Array<{
+    [key: string]: JsonValue;
+  }>;
+  /**
+   * Type
+   */
+  type: "chunk";
+};
+
+/**
+ * TableStreamDoneEvent
+ *
+ * Last event. `truncated`: the tier's export limit cut the table short.
+ */
+export type TableStreamDoneEvent = {
+  /**
+   * Done
+   */
+  done: true;
+  /**
+   * Truncated
+   */
+  truncated: boolean;
+  /**
+   * Type
+   */
+  type: "done";
+};
+
+/**
+ * TableStreamErrorEvent
+ *
+ * The stream broke after it opened; no `done` follows.
+ */
+export type TableStreamErrorEvent = {
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Type
+   */
+  type: "error";
+};
+
+/**
+ * TableStreamEvent
+ *
+ * A `data:` line of the table stream. Discriminated on `type`.
+ */
+export type TableStreamEvent =
+  | ({
+      type: "chunk";
+    } & TableStreamChunkEvent)
+  | ({
+      type: "done";
+    } & TableStreamDoneEvent)
+  | ({
+      type: "error";
+    } & TableStreamErrorEvent);
+
+/**
+ * TeamErrorDetail
+ *
+ * `detail` of an team route refusal.
+ */
+export type TeamErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "TEAM_REQUEST_INVALID"
+    | "RESOURCE_NOT_FOUND"
+    | "WORKSPACE_NOT_FOUND"
+    | "INVITE_NOT_FOUND"
+    | "MEMBER_NOT_FOUND"
+    | "NOT_A_MEMBER"
+    | "SHARE_LINK_NOT_FOUND"
+    | "SUBDOMAIN_UNAVAILABLE"
+    | "WORKSPACE_RENAME_CONFLICT"
+    | "POLICY_UPDATE_CONFLICT"
+    | "DEFAULT_SCHEMA_UPDATE_CONFLICT"
+    | "SUBDOMAIN_INVALID"
+    | "SUBDOMAIN_RESERVED"
+    | "CA_BUNDLE_REJECTED"
+    | "CA_BUNDLE_REMOVAL_REFUSED"
+    | "INVITES_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * TeamErrorResponse
+ *
+ * The body of an team route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type TeamErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "TEAM_REQUEST_INVALID"
+    | "RESOURCE_NOT_FOUND"
+    | "WORKSPACE_NOT_FOUND"
+    | "INVITE_NOT_FOUND"
+    | "MEMBER_NOT_FOUND"
+    | "NOT_A_MEMBER"
+    | "SHARE_LINK_NOT_FOUND"
+    | "SUBDOMAIN_UNAVAILABLE"
+    | "WORKSPACE_RENAME_CONFLICT"
+    | "POLICY_UPDATE_CONFLICT"
+    | "DEFAULT_SCHEMA_UPDATE_CONFLICT"
+    | "SUBDOMAIN_INVALID"
+    | "SUBDOMAIN_RESERVED"
+    | "CA_BUNDLE_REJECTED"
+    | "CA_BUNDLE_REMOVAL_REFUSED"
+    | "INVITES_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: TeamErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -36562,7 +39486,7 @@ export type TestConnectionResponse = {
   /**
    * Error Code
    */
-  error_code?: "SSL_VERIFY_FULL_FAILED" | null;
+  error_code?: "SSL_VERIFY_FULL_FAILED" | "UNRESOLVABLE_HOST" | "BLOCKED_HOST" | null;
   /**
    * Host
    */
@@ -36686,6 +39610,86 @@ export type TrendPoint = {
    * T
    */
   t: string;
+};
+
+/**
+ * TriggerFunctionInfo
+ *
+ * A function that returns `trigger`, which a trigger can execute.
+ */
+export type TriggerFunctionInfo = {
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Language
+   */
+  language: string;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Schema
+   */
+  schema: string;
+};
+
+/**
+ * TriggerFunctionListResponse
+ */
+export type TriggerFunctionListResponse = {
+  /**
+   * Functions
+   */
+  functions: Array<TriggerFunctionInfo>;
+  /**
+   * Total
+   */
+  total: number;
+};
+
+/**
+ * TriggerInfo
+ */
+export type TriggerInfo = {
+  /**
+   * Enable State
+   */
+  enable_state?: "origin" | "disabled" | "replica" | "always" | null;
+  /**
+   * Events
+   */
+  events?: Array<string>;
+  /**
+   * Function Binding
+   */
+  function_binding?: string | null;
+  /**
+   * Level
+   */
+  level?: "ROW" | "STATEMENT" | null;
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Timing
+   */
+  timing?: string | null;
+  /**
+   * Update Columns
+   */
+  update_columns?: Array<string>;
+  /**
+   * When Expression
+   */
+  when_expression?: string | null;
 };
 
 /**
@@ -36873,7 +39877,7 @@ export type UnreadableEntity = {
   /**
    * Type
    */
-  type: "schema";
+  type: "schema" | "trigger";
 };
 
 /**
@@ -37445,6 +40449,75 @@ export type UserDeletedAuditEntry = {
 };
 
 /**
+ * UserErrorDetail
+ *
+ * `detail` of an user route refusal.
+ */
+export type UserErrorDetail = {
+  /**
+   * Code
+   */
+  code:
+    | "WORKSPACE_REQUIRED"
+    | "PROFILE_UPDATE_EMPTY"
+    | "PLATFORM_AVATAR_UNAVAILABLE"
+    | "AVATAR_REQUIRED"
+    | "AVATAR_IMAGE_INVALID"
+    | "USER_NOT_FOUND"
+    | "API_KEY_NOT_FOUND"
+    | "SOLE_OWNER_BLOCKS_DELETION"
+    | "AVATAR_TOO_LARGE"
+    | "AVATAR_DIMENSIONS_TOO_LARGE"
+    | "AVATAR_TYPE_UNSUPPORTED"
+    | "AVATAR_CATALOG_UNAVAILABLE"
+    | "AVATAR_STORAGE_UNAVAILABLE"
+    | "AVATAR_PROCESSING_UNAVAILABLE"
+    | "HTTP_ERROR";
+  /**
+   * Message
+   */
+  message: string;
+};
+
+/**
+ * UserErrorResponse
+ *
+ * The body of an user route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export type UserErrorResponse = {
+  /**
+   * Code
+   */
+  code:
+    | "WORKSPACE_REQUIRED"
+    | "PROFILE_UPDATE_EMPTY"
+    | "PLATFORM_AVATAR_UNAVAILABLE"
+    | "AVATAR_REQUIRED"
+    | "AVATAR_IMAGE_INVALID"
+    | "USER_NOT_FOUND"
+    | "API_KEY_NOT_FOUND"
+    | "SOLE_OWNER_BLOCKS_DELETION"
+    | "AVATAR_TOO_LARGE"
+    | "AVATAR_DIMENSIONS_TOO_LARGE"
+    | "AVATAR_TYPE_UNSUPPORTED"
+    | "AVATAR_CATALOG_UNAVAILABLE"
+    | "AVATAR_STORAGE_UNAVAILABLE"
+    | "AVATAR_PROCESSING_UNAVAILABLE"
+    | "HTTP_ERROR";
+  detail?: UserErrorDetail | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * UserForceVerifiedAuditEntry
  */
 export type UserForceVerifiedAuditEntry = {
@@ -37581,6 +40654,75 @@ export type UserResponse = {
    * Workspace Slots Total
    */
   workspace_slots_total: number;
+};
+
+/**
+ * UserTypeInfo
+ *
+ * A user-defined type: an enum, a domain or a standalone composite type.
+ *
+ * Fields that do not apply to a kind are null: `values` is for enums, `base_type`,
+ * `not_null`, `default` and `checks` for domains, `attributes` for composites.
+ */
+export type UserTypeInfo = {
+  /**
+   * Attributes
+   */
+  attributes?: Array<CompositeAttributeInfo> | null;
+  /**
+   * Base Type
+   */
+  base_type?: string | null;
+  /**
+   * Checks
+   */
+  checks?: Array<DomainCheckInfo> | null;
+  /**
+   * Comment
+   */
+  comment?: string | null;
+  /**
+   * Default
+   */
+  default?: string | null;
+  /**
+   * Kind
+   */
+  kind: "enum" | "domain" | "composite";
+  /**
+   * Name
+   */
+  name: string;
+  /**
+   * Not Null
+   */
+  not_null?: boolean | null;
+  /**
+   * Owning Extension
+   */
+  owning_extension?: string | null;
+  /**
+   * Schema
+   */
+  schema: string;
+  /**
+   * Values
+   */
+  values?: Array<string> | null;
+};
+
+/**
+ * UserTypeListResponse
+ */
+export type UserTypeListResponse = {
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Types
+   */
+  types: Array<UserTypeInfo>;
 };
 
 /**
@@ -39156,6 +42298,10 @@ export type RootGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
 };
 
 export type RootGetError = RootGetErrors[keyof RootGetErrors];
@@ -39207,9 +42353,13 @@ export type AuditLogApiV1AdminAuditGetData = {
 
 export type AuditLogApiV1AdminAuditGetErrors = {
   /**
+   * Cannot combine exclude_temporary_users and only_temporary_users.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Audit Log Api V1 Admin Audit Get
    *
@@ -39224,6 +42374,14 @@ export type AuditLogApiV1AdminAuditGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AuditLogApiV1AdminAuditGetError =
@@ -39273,7 +42431,7 @@ export type ListConnectionsApiV1AdminConnectionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Connections Api V1 Admin Connections Get
    *
@@ -39288,6 +42446,14 @@ export type ListConnectionsApiV1AdminConnectionsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListConnectionsApiV1AdminConnectionsGetError =
@@ -39317,13 +42483,13 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteData = {
 
 export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Connection Api V1 Admin Connections  Connection Id  Delete
    *
@@ -39333,7 +42499,7 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
   /**
    * Connection not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39342,6 +42508,14 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteError =
@@ -39373,7 +42547,7 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Connection Detail Api V1 Admin Connections  Connection Id  Get
    *
@@ -39383,7 +42557,7 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
   /**
    * Connection not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39392,6 +42566,14 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetError =
@@ -39421,9 +42603,13 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostData
 
 export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErrors = {
   /**
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Force Unlock Connection Api V1 Admin Connections  Connection Id  Unlock Post
    *
@@ -39433,7 +42619,7 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
   /**
    * Connection not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39442,6 +42628,14 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostError =
@@ -39468,7 +42662,7 @@ export type DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diagnostics Overview Api V1 Admin Diagnostics Get
    *
@@ -39478,7 +42672,15 @@ export type DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors = {
   /**
    * Cooldown active
    */
-  429: unknown;
+  429: AdminErrorResponse;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiagnosticsOverviewApiV1AdminDiagnosticsGetError =
@@ -39510,7 +42712,7 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diagnostics Single Api V1 Admin Diagnostics  Check Id  Get
    *
@@ -39520,7 +42722,7 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
   /**
    * Diagnostic check not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39528,7 +42730,15 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
   /**
    * Cooldown active
    */
-  429: unknown;
+  429: AdminErrorResponse;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetError =
@@ -39570,7 +42780,7 @@ export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Recalculate Extension Catalog Api V1 Admin Extensions Recalculate Post
    *
@@ -39585,6 +42795,14 @@ export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostError =
@@ -39615,7 +42833,7 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Feature Flag Api V1 Admin Flags Post
    *
@@ -39630,6 +42848,14 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetFeatureFlagApiV1AdminFlagsPostError =
@@ -39663,9 +42889,13 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteData = {
 
 export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
   /**
+   * Flag name must contain only letters, digits, dots, hyphens, or underscores.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Remove Feature Flag Api V1 Admin Flags  Flag Name   Target User Id  Delete
    *
@@ -39680,6 +42910,14 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteError =
@@ -39715,7 +42953,7 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List All Invoices Api V1 Admin Invoices Get
    *
@@ -39730,6 +42968,14 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListAllInvoicesApiV1AdminInvoicesGetError =
@@ -39761,7 +43007,7 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Invoice Api V1 Admin Invoices  Invoice Id  Get
    *
@@ -39771,7 +43017,7 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
   /**
    * Invoice not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39780,6 +43026,14 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetError =
@@ -39833,7 +43087,7 @@ export type ListMigrationsApiV1AdminMigrationsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migrations Api V1 Admin Migrations Get
    *
@@ -39848,6 +43102,14 @@ export type ListMigrationsApiV1AdminMigrationsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationsApiV1AdminMigrationsGetError =
@@ -39879,7 +43141,7 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Api V1 Admin Migrations  Migration Id  Get
    *
@@ -39889,7 +43151,7 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
   /**
    * Migration not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39898,6 +43160,14 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationApiV1AdminMigrationsMigrationIdGetError =
@@ -39927,13 +43197,13 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostData
 
 export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Force Apply Migration Api V1 Admin Migrations  Migration Id  Force Apply Post
    *
@@ -39943,7 +43213,7 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErro
   /**
    * Migration not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -39952,6 +43222,14 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostError =
@@ -39981,13 +43259,13 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostData = {
 
 export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollback Migration Api V1 Admin Migrations  Migration Id  Rollback Post
    *
@@ -39997,7 +43275,7 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
   /**
    * Migration not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40006,6 +43284,14 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostError =
@@ -40041,7 +43327,7 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List All Payments Api V1 Admin Payments Get
    *
@@ -40056,6 +43342,14 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListAllPaymentsApiV1AdminPaymentsGetError =
@@ -40087,7 +43381,7 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Payment Api V1 Admin Payments  Payment Id  Get
    *
@@ -40097,7 +43391,7 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
   /**
    * Payment not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40106,6 +43400,14 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetPaymentApiV1AdminPaymentsPaymentIdGetError =
@@ -40135,13 +43437,13 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostData = {
 
 export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Refund Payment Api V1 Admin Payments  Payment Id  Refund Post
    *
@@ -40151,7 +43453,7 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
   /**
    * Payment not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40160,6 +43462,14 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostError =
@@ -40186,7 +43496,7 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Platform Stats Api V1 Admin Stats Get
    *
@@ -40197,6 +43507,14 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PlatformStatsApiV1AdminStatsGetError =
@@ -40227,7 +43545,7 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set System Flag Api V1 Admin System Flags Post
    *
@@ -40242,6 +43560,14 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetSystemFlagApiV1AdminSystemFlagsPostError =
@@ -40272,7 +43598,7 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List System Flags Api V1 Admin System Flags List Post
    *
@@ -40287,6 +43613,14 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListSystemFlagsApiV1AdminSystemFlagsListPostError =
@@ -40318,9 +43652,13 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetData = {
 
 export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
   /**
+   * Flag name must contain only letters, digits, dots, hyphens, or underscores.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get System Flag Api V1 Admin System Flags  Flag Name  Get
    *
@@ -40335,6 +43673,14 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetError =
@@ -40364,9 +43710,13 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetData = {
 
 export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
   /**
+   * Setting key must be 1–100 characters: letters, digits, dots, hyphens, underscores only.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get System Setting Api V1 Admin System Settings  Key  Get
    *
@@ -40376,7 +43726,7 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
   /**
    * Setting not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40385,6 +43735,14 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSystemSettingApiV1AdminSystemSettingsKeyGetError =
@@ -40414,13 +43772,13 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostData = {
 
 export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Setting key must be 1–100 characters: letters, digits, dots, hyphens, underscores only.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set System Setting Api V1 Admin System Settings  Key  Post
    *
@@ -40435,6 +43793,14 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetSystemSettingApiV1AdminSystemSettingsKeyPostError =
@@ -40470,7 +43836,7 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Temp Users Api V1 Admin Temp Users Get
    *
@@ -40485,6 +43851,14 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListTempUsersApiV1AdminTempUsersGetError =
@@ -40511,11 +43885,11 @@ export type CreateTempUserApiV1AdminTempUsersPostErrors = {
   /**
    * Invalid tier or expiry
    */
-  400: unknown;
+  400: AdminErrorResponse;
   /**
    * Unauthorized
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Temp User Api V1 Admin Temp Users Post
    *
@@ -40525,11 +43899,19 @@ export type CreateTempUserApiV1AdminTempUsersPostErrors = {
   /**
    * Validation error
    */
-  422: unknown;
+  422: AdminErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateTempUserApiV1AdminTempUsersPostError =
@@ -40559,9 +43941,13 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteData = {
 
 export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
   /**
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Temp User Api V1 Admin Temp Users  Temp User Id  Delete
    *
@@ -40571,7 +43957,7 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
   /**
    * Temp user not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40580,6 +43966,14 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteError =
@@ -40623,7 +44017,7 @@ export type ListUsersApiV1AdminUsersGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Users Api V1 Admin Users Get
    *
@@ -40638,6 +44032,14 @@ export type ListUsersApiV1AdminUsersGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListUsersApiV1AdminUsersGetError =
@@ -40668,7 +44070,7 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Bulk Ban Users Api V1 Admin Users Bulk Ban Post
    *
@@ -40683,6 +44085,14 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type BulkBanUsersApiV1AdminUsersBulkBanPostError =
@@ -40714,11 +44124,11 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
   /**
    * Cannot delete yourself or a superadmin, or the user is the only owner of an active workspace
    */
-  400: unknown;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Hard Delete User Api V1 Admin Users  Target User Id  Delete
    *
@@ -40728,7 +44138,7 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40737,6 +44147,14 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteError =
@@ -40768,7 +44186,7 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get User Detail Api V1 Admin Users  Target User Id  Get
    *
@@ -40778,7 +44196,7 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40787,6 +44205,14 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetUserDetailApiV1AdminUsersTargetUserIdGetError =
@@ -40818,7 +44244,7 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List User Api Keys Api V1 Admin Users  Target User Id  Api Keys Get
    *
@@ -40833,6 +44259,14 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetError =
@@ -40868,7 +44302,7 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke User Api Key Api V1 Admin Users  Target User Id  Api Keys  Key Id  Delete
    *
@@ -40878,7 +44312,7 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
   /**
    * API key not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40887,6 +44321,14 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteError =
@@ -40916,13 +44358,13 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchData = {
 
 export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ban Or Unban User Api V1 Admin Users  Target User Id  Ban Patch
    *
@@ -40932,7 +44374,7 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -40941,6 +44383,14 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchError =
@@ -40972,11 +44422,11 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
   /**
    * Cannot impersonate this user
    */
-  400: unknown;
+  400: AdminErrorResponse;
   /**
    * Unauthorized
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Impersonate User Api V1 Admin Users  Target User Id  Impersonate Post
    *
@@ -40986,15 +44436,23 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation error
    */
-  422: unknown;
+  422: AdminErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostError =
@@ -41026,7 +44484,7 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Verify User Api V1 Admin Users  Target User Id  Verify Patch
    *
@@ -41036,7 +44494,7 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41045,6 +44503,14 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchError =
@@ -41074,9 +44540,13 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetData = {
 
 export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
   /**
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export User Data Api V1 Admin Users  User Id  Export Get
    *
@@ -41086,7 +44556,7 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41095,6 +44565,14 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportUserDataApiV1AdminUsersUserIdExportGetError =
@@ -41130,7 +44608,7 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Rate Limit Override Api V1 Admin Users  User Id  Rate Limits Post
    *
@@ -41145,6 +44623,14 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostError =
@@ -41180,7 +44666,7 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Remove Rate Limit Override Api V1 Admin Users  User Id  Rate Limits  Endpoint Pattern  Delete
    *
@@ -41190,7 +44676,7 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
   /**
    * Rate limit override not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41199,6 +44685,14 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatternDeleteError =
@@ -41250,7 +44744,7 @@ export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspaces Api V1 Admin Workspaces Get
    *
@@ -41265,6 +44759,14 @@ export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspacesApiV1AdminWorkspacesGetError =
@@ -41294,13 +44796,13 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteData = {
 
 export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Force Delete Workspace Api V1 Admin Workspaces  Workspace Id  Delete
    *
@@ -41310,7 +44812,7 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41319,6 +44821,14 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteError =
@@ -41350,7 +44860,7 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Workspace Detail Api V1 Admin Workspaces  Workspace Id  Get
    *
@@ -41360,7 +44870,7 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41369,6 +44879,14 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetError =
@@ -41398,9 +44916,13 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetData
 
 export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErrors = {
   /**
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Workspace Ai Balance Api V1 Admin Workspaces  Workspace Id  Ai Credits Get
    *
@@ -41410,7 +44932,7 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41419,6 +44941,14 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetError =
@@ -41448,13 +44978,13 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostDat
 
 export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Deduct Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Deduct Post
    *
@@ -41464,7 +44994,7 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41473,6 +45003,14 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostError =
@@ -41502,13 +45040,13 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostData 
 
 export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Grant Ai Credits Api V1 Admin Workspaces  Workspace Id  Ai Credits Grant Post
    *
@@ -41518,7 +45056,7 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41527,6 +45065,14 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError =
@@ -41556,9 +45102,13 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetData = {
 
 export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = {
   /**
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: AdminErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Workspace Data Api V1 Admin Workspaces  Workspace Id  Export Get
    *
@@ -41568,7 +45118,7 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41577,6 +45127,14 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetError =
@@ -41608,11 +45166,11 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
   /**
    * Invalid, reserved or already used subdomain
    */
-  400: unknown;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Workspace Subdomain Api V1 Admin Workspaces  Workspace Id  Subdomain Patch
    *
@@ -41622,7 +45180,7 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41631,6 +45189,14 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchError =
@@ -41660,19 +45226,23 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteD
 
 export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Cancel Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `RESOURCE_NOT_FOUND`: The resource does not exist or is not visible to the caller.
+   */
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41681,6 +45251,14 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteError =
@@ -41712,7 +45290,7 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Subscription Api V1 Admin Workspaces  Workspace Id  Subscription Get
    *
@@ -41722,7 +45300,7 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
   /**
    * No subscription found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41731,6 +45309,14 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetError =
@@ -41760,13 +45346,13 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostData = {
 
 export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `ADMIN_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AdminErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Transfer Workspace Api V1 Admin Workspaces  Workspace Id  Transfer Post
    *
@@ -41776,7 +45362,7 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
   /**
    * Workspace or new owner not found
    */
-  404: unknown;
+  404: AdminErrorResponse;
   /**
    * Validation Error
    */
@@ -41785,6 +45371,14 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostError =
@@ -41811,7 +45405,7 @@ export type ListAllChatSessionsApiV1AiChatSessionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List All Chat Sessions Api V1 Ai Chat Sessions Get
    *
@@ -41823,9 +45417,15 @@ export type ListAllChatSessionsApiV1AiChatSessionsGetErrors = {
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 List All Chat Sessions Api V1 Ai Chat Sessions Get
+   *
    * AI chat is disabled for this deployment.
    */
-  503: unknown;
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type ListAllChatSessionsApiV1AiChatSessionsGetError =
@@ -41857,13 +45457,19 @@ export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
+   *
+   * Chat session not found.
+   */
+  404: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -41873,9 +45479,15 @@ export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteErrors = {
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
+   *
    * AI chat is disabled for this deployment.
    */
-  503: unknown;
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteError =
@@ -41907,13 +45519,19 @@ export type GetChatSessionApiV1AiChatSessionsSessionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
+   *
+   * Chat session not found.
+   */
+  404: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -41923,9 +45541,15 @@ export type GetChatSessionApiV1AiChatSessionsSessionIdGetErrors = {
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
+   *
    * AI chat is disabled for this deployment.
    */
-  503: unknown;
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type GetChatSessionApiV1AiChatSessionsSessionIdGetError =
@@ -41961,13 +45585,19 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
+   *
+   * Chat session not found.
+   */
+  404: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -41976,6 +45606,16 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
+   *
+   * `CHAT_DISABLED`: AI chat is disabled for this deployment.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostError =
@@ -41983,7 +45623,7 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostError =
 
 export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+   * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
    */
   200: string;
 };
@@ -42002,7 +45642,7 @@ export type GetQuotaStatusApiV1AiQuotaGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Quota Status Api V1 Ai Quota Get
    *
@@ -42013,6 +45653,14 @@ export type GetQuotaStatusApiV1AiQuotaGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetQuotaStatusApiV1AiQuotaGetError =
@@ -42040,6 +45688,10 @@ export type GetAiStatusApiV1AiStatusGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
 };
 
 export type GetAiStatusApiV1AiStatusGetError =
@@ -42071,7 +45723,7 @@ export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Chat Sessions For Connection Api V1 Ai  Connection Id  Chat Sessions Get
    *
@@ -42087,9 +45739,15 @@ export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 List Chat Sessions For Connection Api V1 Ai  Connection Id  Chat Sessions Get
+   *
    * AI chat is disabled for this deployment.
    */
-  503: unknown;
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError =
@@ -42125,13 +45783,19 @@ export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostErrors =
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 413 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
+   * AI context payload exceeds allowed size.
+   */
+  413: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42141,9 +45805,17 @@ export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostErrors =
    */
   429: HttpValidationError;
   /**
+   * Response 500 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
+   * Failed to create chat session.
+   */
+  500: AiErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
    * AI chat is disabled for this deployment.
    */
-  503: unknown;
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostError =
@@ -42173,19 +45845,27 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostData = {
 
 export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * Schema cache is not ready. Please sync the database connection first.
    */
-  400: HttpValidationError;
+  400: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Explain Sql Api V1 Ai  Connection Id  Explain Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 413 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * AI context payload exceeds allowed size.
+   */
+  413: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42194,6 +45874,22 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * `AI_PROVIDER_FAILED`: The AI provider failed to answer.
+   */
+  502: AiErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Explain Sql Api V1 Ai  Connection Id  Explain Post
+   *
+   * AI task router is disabled; AI features are currently disabled.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type ExplainSqlApiV1AiConnectionIdExplainPostError =
@@ -42201,7 +45897,7 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostError =
 
 export type ExplainSqlApiV1AiConnectionIdExplainPostResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+   * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
    */
   200: string;
 };
@@ -42223,19 +45919,27 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostData = {
 
 export type OptimizeQueryApiV1AiConnectionIdOptimizePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * Schema cache is not ready. Please sync the database connection first.
    */
-  400: HttpValidationError;
+  400: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Optimize Query Api V1 Ai  Connection Id  Optimize Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 413 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * AI context payload exceeds allowed size.
+   */
+  413: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42244,6 +45948,22 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * `AI_PROVIDER_FAILED`: The AI provider failed to answer.
+   */
+  502: AiErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * AI task router is disabled; AI features are currently disabled.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type OptimizeQueryApiV1AiConnectionIdOptimizePostError =
@@ -42279,7 +45999,7 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Register Ai Structured Schema Change Api V1 Ai  Connection Id  Schema Change Post
    *
@@ -42294,6 +46014,14 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostError =
@@ -42325,13 +46053,15 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostData = {
 
 export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
+   *
+   * Schema cache is not ready. Please sync the database connection first.
    */
-  400: HttpValidationError;
+  400: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
    *
@@ -42346,6 +46076,16 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
+   *
+   * AI features are currently disabled; Quota service temporarily unavailable. Please retry.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostError =
@@ -42353,7 +46093,7 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostError =
 
 export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+   * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
    */
   200: string;
 };
@@ -42375,19 +46115,27 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostData = {
 
 export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Register Ai Sql Migration Api V1 Ai  Connection Id  Sql Migration Post
+   *
+   * `AI_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Register Ai Sql Migration Api V1 Ai  Connection Id  Sql Migration Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Register Ai Sql Migration Api V1 Ai  Connection Id  Sql Migration Post
+   *
+   * Connection not found.
+   */
+  404: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42396,6 +46144,14 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostError =
@@ -42425,19 +46181,27 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostData = {
 
 export type RunAiTaskApiV1AiConnectionIdTaskPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * Schema cache is not ready. Please sync the database connection first.
    */
-  400: HttpValidationError;
+  400: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Run Ai Task Api V1 Ai  Connection Id  Task Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 413 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * AI context payload exceeds allowed size.
+   */
+  413: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42446,6 +46210,22 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * `AI_PROVIDER_FAILED`: The AI provider failed to answer.
+   */
+  502: AiErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * AI task router is disabled; AI features are currently disabled.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type RunAiTaskApiV1AiConnectionIdTaskPostError =
@@ -42481,13 +46261,19 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 413 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
+   *
+   * AI context payload exceeds allowed size.
+   */
+  413: AiErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -42496,6 +46282,16 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
+   *
+   * AI task router is disabled; AI features are currently disabled.
+   */
+  503: AiErrorResponse | ConnectionErrorResponse;
 };
 
 export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostError =
@@ -42503,7 +46299,7 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostError =
 
 export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+   * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
    */
   200: string;
 };
@@ -42549,7 +46345,7 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspace Audit Api V1 Audit Get
    *
@@ -42564,6 +46360,14 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspaceAuditApiV1AuditGetError =
@@ -42590,7 +46394,7 @@ export type ConfirmEmailChangeApiV1AuthChangeEmailConfirmPostErrors = {
   /**
    * Invalid or expired email change token
    */
-  400: unknown;
+  400: AuthErrorResponse;
   /**
    * Validation Error
    */
@@ -42598,11 +46402,15 @@ export type ConfirmEmailChangeApiV1AuthChangeEmailConfirmPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type ConfirmEmailChangeApiV1AuthChangeEmailConfirmPostError =
@@ -42633,7 +46441,7 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Request Email Change Api V1 Auth Change Email Request Post
    *
@@ -42647,11 +46455,15 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type RequestEmailChangeApiV1AuthChangeEmailRequestPostError =
@@ -42676,13 +46488,13 @@ export type ChangePasswordApiV1AuthChangePasswordPostData = {
 
 export type ChangePasswordApiV1AuthChangePasswordPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * New password must be different from the current password.
    */
-  400: HttpValidationError;
+  400: AuthErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Change Password Api V1 Auth Change Password Post
    *
@@ -42696,11 +46508,15 @@ export type ChangePasswordApiV1AuthChangePasswordPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type ChangePasswordApiV1AuthChangePasswordPostError =
@@ -42735,11 +46551,15 @@ export type ForgotPasswordApiV1AuthForgotPasswordPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type ForgotPasswordApiV1AuthForgotPasswordPostError =
@@ -42770,7 +46590,7 @@ export type LoginApiV1AuthLoginPostErrors = {
   /**
    * Invalid email or password
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Login Api V1 Auth Login Post
    *
@@ -42784,11 +46604,15 @@ export type LoginApiV1AuthLoginPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type LoginApiV1AuthLoginPostError =
@@ -42819,7 +46643,7 @@ export type LogoutApiV1AuthLogoutPostErrors = {
   /**
    * Authentication required or invalid refresh token
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Logout Api V1 Auth Logout Post
    *
@@ -42834,6 +46658,14 @@ export type LogoutApiV1AuthLogoutPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LogoutApiV1AuthLogoutPostError =
@@ -42860,7 +46692,7 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Logout All Api V1 Auth Logout All Post
    *
@@ -42871,6 +46703,14 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LogoutAllApiV1AuthLogoutAllPostError =
@@ -42895,13 +46735,13 @@ export type RefreshTokensApiV1AuthRefreshPostData = {
 
 export type RefreshTokensApiV1AuthRefreshPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Invalid token type.
    */
-  400: HttpValidationError;
+  400: AuthErrorResponse;
   /**
    * Invalid token
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Refresh Tokens Api V1 Auth Refresh Post
    *
@@ -42916,6 +46756,14 @@ export type RefreshTokensApiV1AuthRefreshPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RefreshTokensApiV1AuthRefreshPostError =
@@ -42950,11 +46798,15 @@ export type RegisterApiV1AuthRegisterPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type RegisterApiV1AuthRegisterPostError =
@@ -42989,11 +46841,15 @@ export type ResendVerificationApiV1AuthResendVerificationPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type ResendVerificationApiV1AuthResendVerificationPostError =
@@ -43020,7 +46876,11 @@ export type ResetPasswordApiV1AuthResetPasswordPostErrors = {
   /**
    * Invalid or expired reset token
    */
-  400: unknown;
+  400: AuthErrorResponse;
+  /**
+   * User not found.
+   */
+  404: AuthErrorResponse;
   /**
    * Validation Error
    */
@@ -43028,11 +46888,15 @@ export type ResetPasswordApiV1AuthResetPasswordPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type ResetPasswordApiV1AuthResetPasswordPostError =
@@ -43059,11 +46923,11 @@ export type VerifyEmailApiV1AuthVerifyEmailPostErrors = {
   /**
    * Invalid or expired verification token
    */
-  400: unknown;
+  400: AuthErrorResponse;
   /**
    * Verification already in progress
    */
-  409: unknown;
+  409: AuthErrorResponse;
   /**
    * Validation Error
    */
@@ -43071,11 +46935,15 @@ export type VerifyEmailApiV1AuthVerifyEmailPostErrors = {
   /**
    * Too many requests
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Authentication temporarily unavailable
    */
-  503: unknown;
+  503: AuthErrorResponse;
 };
 
 export type VerifyEmailApiV1AuthVerifyEmailPostError =
@@ -43100,19 +46968,33 @@ export type ImportSignedBackupApiV1BackupsImportPostData = {
 
 export type ImportSignedBackupApiV1BackupsImportPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Import Signed Backup Api V1 Backups Import Post
+   *
+   * User has no workspace.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Import Signed Backup Api V1 Backups Import Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Import Signed Backup Api V1 Backups Import Post
+   *
+   * Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 413 Import Signed Backup Api V1 Backups Import Post
+   *
+   * Use multipart import for backups larger than 5 MiB.
+   */
+  413: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43121,6 +47003,14 @@ export type ImportSignedBackupApiV1BackupsImportPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ImportSignedBackupApiV1BackupsImportPostError =
@@ -43150,9 +47040,15 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
 
 export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetErrors = {
   /**
+   * Response 400 Get Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Get
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Get
    *
@@ -43160,9 +47056,11 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Get Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Get
+   *
    * Restore session not found in this workspace
    */
-  404: unknown;
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43171,6 +47069,14 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGetError =
@@ -43201,15 +47107,27 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
 export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdAbortPostErrors =
   {
     /**
+     * Response 400 Abort Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Abort Post
+     *
+     * User has no workspace.
+     */
+    400: BackupErrorResponse | ConnectionErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Abort Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Abort Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 409 Abort Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Abort Post
+     *
+     * `RESTORE_SESSION_TRANSITION_INVALID`: The restore session is not in a state that allows this step.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43218,6 +47136,14 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdAbortPostError =
@@ -43250,15 +47176,33 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostErrors =
   {
     /**
+     * Response 400 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * User has no workspace.
+     */
+    400: BackupErrorResponse | ConnectionErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * Restore session not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43267,6 +47211,16 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 503 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
+     *
+     * RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.
+     */
+    503: BackupErrorResponse | ConnectionErrorResponse;
   };
 
 export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdPreflightPostError =
@@ -43299,15 +47253,33 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
 export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostErrors =
   {
     /**
+     * Response 400 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
+     *
+     * User has no workspace.
+     */
+    400: BackupErrorResponse | ConnectionErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
+     *
+     * Restore session not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Simulate Rewind Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Simulate Rewind Post
+     *
+     * Stage a pre-rewind snapshot before requesting simulation; The rewind anchor or sealed pre-rewind snapshot is unavailable.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43316,6 +47288,14 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSimulateRewindPostError =
@@ -43348,15 +47328,33 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
 export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotPostErrors =
   {
     /**
+     * Response 400 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * User has no workspace.
+     */
+    400: BackupErrorResponse | ConnectionErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * Restore session not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * Only preflighted sessions can stage a snapshot.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43365,6 +47363,16 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 503 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
+     *
+     * Pre-restore snapshot failed.
+     */
+    503: BackupErrorResponse | ConnectionErrorResponse;
   };
 
 export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotPostError =
@@ -43397,19 +47405,33 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
 export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotAckPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
+     *
+     * User has no workspace.
      */
-    400: HttpValidationError;
+    400: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
+     *
+     * Restore session not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Acknowledge Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Ack Post
+     *
+     * Snapshot is not available for acknowledgement.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43418,6 +47440,14 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotAckPostError =
@@ -43449,19 +47479,33 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * User has no workspace.
      */
-    400: HttpValidationError;
+    400: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * Backup not found; Connection not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * RESTORE_LOCK_CONTENTION: another restore or a migration apply holds the connection's lock, or RESTORE_SESSION_TRANSITION_INVALID.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -43470,6 +47514,16 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 503 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
+     *
+     * RESTORE_LEASE_UNAVAILABLE: the lock service could not be reached, so nothing was queued. Retry later; no other restore is implied.
+     */
+    503: BackupErrorResponse | ConnectionErrorResponse;
   };
 
 export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdStartPostError =
@@ -43502,7 +47556,7 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Restore Job Status Api V1 Backups Restore  Job Id  Status Get
    *
@@ -43510,9 +47564,11 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Get Restore Job Status Api V1 Backups Restore  Job Id  Status Get
+   *
    * Restore job not found or expired
    */
-  404: unknown;
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43521,6 +47577,14 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetError =
@@ -43545,9 +47609,15 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteData = {
 
 export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
   /**
+   * Response 400 Disable Storage Config Api V1 Backups Storage Delete
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Disable Storage Config Api V1 Backups Storage Delete
    *
@@ -43558,6 +47628,14 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DisableStorageConfigApiV1BackupsStorageDeleteError =
@@ -43582,9 +47660,15 @@ export type GetStorageConfigApiV1BackupsStorageGetData = {
 
 export type GetStorageConfigApiV1BackupsStorageGetErrors = {
   /**
+   * Response 400 Get Storage Config Api V1 Backups Storage Get
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Storage Config Api V1 Backups Storage Get
    *
@@ -43595,6 +47679,14 @@ export type GetStorageConfigApiV1BackupsStorageGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetStorageConfigApiV1BackupsStorageGetError =
@@ -43619,13 +47711,15 @@ export type SetStorageConfigApiV1BackupsStoragePutData = {
 
 export type SetStorageConfigApiV1BackupsStoragePutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Set Storage Config Api V1 Backups Storage Put
+   *
+   * User has no workspace.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Storage Config Api V1 Backups Storage Put
    *
@@ -43640,6 +47734,14 @@ export type SetStorageConfigApiV1BackupsStoragePutErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetStorageConfigApiV1BackupsStoragePutError =
@@ -43664,19 +47766,27 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchData = {
 
 export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Rotate Storage Credentials Api V1 Backups Storage Credentials Patch
+   *
+   * User has no workspace.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rotate Storage Credentials Api V1 Backups Storage Credentials Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rotate Storage Credentials Api V1 Backups Storage Credentials Patch
+   *
+   * No BYO-S3 storage is configured for this workspace.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43685,6 +47795,14 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchError =
@@ -43709,13 +47827,15 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchData = {
 
 export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Set Storage Limit Api V1 Backups Storage Limit Patch
+   *
+   * User has no workspace.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Storage Limit Api V1 Backups Storage Limit Patch
    *
@@ -43730,6 +47850,14 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetStorageLimitApiV1BackupsStorageLimitPatchError =
@@ -43754,9 +47882,15 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetData = {
 
 export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
   /**
+   * Response 400 Get Storage Summary Api V1 Backups Storage Summary Get
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Storage Summary Api V1 Backups Storage Summary Get
    *
@@ -43767,6 +47901,14 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetStorageSummaryApiV1BackupsStorageSummaryGetError =
@@ -43807,13 +47949,19 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Backups Api V1 Backups  Connection Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Backups Api V1 Backups  Connection Id  Get
+   *
+   * Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43822,6 +47970,14 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListBackupsApiV1BackupsConnectionIdGetError =
@@ -43851,19 +48007,39 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostData = {
 
 export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * User has no workspace; format must be 'calyph' or 'sql'.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
+  /**
+   * Response 402 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * `BACKUP_COUNT_LIMIT_REACHED`: The backup count limit of the plan is reached. `STORAGE_LIMIT_REACHED`: The storage limit of the plan is reached.
+   */
+  402: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Response 403 Create Backup Endpoint Api V1 Backups  Connection Id  Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * A backup is already in progress for this connection. Wait for it to complete.
+   */
+  409: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43872,6 +48048,16 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Backup Endpoint Api V1 Backups  Connection Id  Post
+   *
+   * `DATABASE_UNREACHABLE`: The database could not be reached.
+   */
+  503: BackupErrorResponse | ConnectionErrorResponse;
 };
 
 export type CreateBackupEndpointApiV1BackupsConnectionIdPostError =
@@ -43901,13 +48087,15 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostData = {
 
 export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Diff Backups Endpoint Api V1 Backups  Connection Id  Diff Post
+   *
+   * `BACKUP_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diff Backups Endpoint Api V1 Backups  Connection Id  Diff Post
    *
@@ -43922,6 +48110,14 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostError =
@@ -43962,9 +48158,15 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
 
 export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetErrors = {
   /**
+   * Response 400 List Restore Sessions Endpoint Api V1 Backups  Connection Id  Restore Sessions Get
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Restore Sessions Endpoint Api V1 Backups  Connection Id  Restore Sessions Get
    *
@@ -43972,9 +48174,11 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 List Restore Sessions Endpoint Api V1 Backups  Connection Id  Restore Sessions Get
+   *
    * Connection not found in this workspace
    */
-  404: unknown;
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -43983,6 +48187,14 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGetError =
@@ -44014,13 +48226,19 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Schedule Api V1 Backups  Connection Id  Schedule Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Schedule Api V1 Backups  Connection Id  Schedule Delete
+   *
+   * No schedule for this connection.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44029,6 +48247,14 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteError =
@@ -44060,13 +48286,19 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Schedule Api V1 Backups  Connection Id  Schedule Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Schedule Api V1 Backups  Connection Id  Schedule Get
+   *
+   * No schedule for this connection.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44075,6 +48307,14 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetScheduleApiV1BackupsConnectionIdScheduleGetError =
@@ -44104,19 +48344,27 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostData = {
 
 export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Create Or Update Schedule Api V1 Backups  Connection Id  Schedule Post
+   *
+   * `CRON_INVALID`: The cron expression is invalid. `SCHEDULE_INTERVAL_TOO_SHORT`: The interval is below the minimum the plan allows.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Or Update Schedule Api V1 Backups  Connection Id  Schedule Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Or Update Schedule Api V1 Backups  Connection Id  Schedule Post
+   *
+   * Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44125,6 +48373,14 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostError =
@@ -44160,13 +48416,19 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
+   *
+   * Backup not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44175,6 +48437,20 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
+   *
+   * `STORAGE_DELETE_FAILED`: Some storage objects could not be deleted, so the backup record was kept.
+   */
+  502: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteError =
@@ -44210,13 +48486,19 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Backup Api V1 Backups  Connection Id   Backup Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Backup Api V1 Backups  Connection Id   Backup Id  Get
+   *
+   * Backup not found; Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44225,6 +48507,14 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetBackupApiV1BackupsConnectionIdBackupIdGetError =
@@ -44265,15 +48555,33 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetData = {
 
 export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
   /**
+   * Response 400 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
+   *
+   * Backup has no stored file.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
+  /**
+   * Response 402 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
+   *
+   * `BANDWIDTH_LIMIT_REACHED`: The monthly bandwidth limit of the plan is reached.
+   */
+  402: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Response 403 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Download Backup Api V1 Backups  Connection Id   Backup Id  Download Get
+   *
+   * Backup not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44282,6 +48590,14 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetError =
@@ -44317,13 +48633,19 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Backup Health Api V1 Backups  Connection Id   Backup Id  Health Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Backup Health Api V1 Backups  Connection Id   Backup Id  Health Get
+   *
+   * Backup not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44332,6 +48654,14 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetError =
@@ -44367,13 +48697,25 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Trigger Full Restore Drill Api V1 Backups  Connection Id   Backup Id  Health Drill Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Trigger Full Restore Drill Api V1 Backups  Connection Id   Backup Id  Health Drill Post
+   *
+   * Backup not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Trigger Full Restore Drill Api V1 Backups  Connection Id   Backup Id  Health Drill Post
+   *
+   * Only a completed backup can be drilled.
+   */
+  409: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44382,6 +48724,14 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPostError =
@@ -44417,19 +48767,27 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
 export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
+     *
+     * User has no workspace; Only .calyph backups carry the schema needed to recreate tables.
      */
-    400: HttpValidationError;
+    400: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
+     *
+     * Backup not found; Connection not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -44438,6 +48796,16 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 503 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
+     *
+     * `DATABASE_UNREACHABLE`: The database could not be reached.
+     */
+    503: BackupErrorResponse | ConnectionErrorResponse;
   };
 
 export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecreateTablesPostError =
@@ -44472,19 +48840,33 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostData
 
 export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
    */
-  400: HttpValidationError;
+  400: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * Backup not found; Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * A restore operation is already initializing. Please wait; Live schema differs from the sealed backup; restore was not started.
+   */
+  409: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44493,6 +48875,16 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
+   *
+   * Live schema inspection is unavailable; restore was not started.
+   */
+  503: BackupErrorResponse | ConnectionErrorResponse;
 };
 
 export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostError =
@@ -44531,15 +48923,33 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
 
 export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestoreProposalPostErrors = {
   /**
+   * Response 400 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * User has no workspace.
+   */
+  400: BackupErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * Backup not found; Connection not found.
+   */
+  404: BackupErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * Restore proposals require a completed backup.
+   */
+  409: BackupErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -44548,6 +48958,16 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
+   *
+   * Live schema inspection is unavailable; retry the restore proposal.
+   */
+  503: BackupErrorResponse | ConnectionErrorResponse;
 };
 
 export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestoreProposalPostError =
@@ -44582,19 +49002,33 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
 export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreSessionsPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
+     *
+     * User has no workspace.
      */
-    400: HttpValidationError;
+    400: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
+     *
+     * Backup not found; Connection not found.
+     */
+    404: BackupErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Create Restore Session Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Sessions Post
+     *
+     * The live schema changed; request a new restore proposal; The idempotency key belongs to a different restore request.
+     */
+    409: BackupErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -44603,6 +49037,14 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreSessionsPostError =
@@ -44630,7 +49072,7 @@ export type PersonalBillingAccountApiV1BillingBillingAccountGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Personal Billing Account Api V1 Billing Billing Account Get
    *
@@ -44638,9 +49080,21 @@ export type PersonalBillingAccountApiV1BillingBillingAccountGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * No personal billing account exists yet for the caller.
+   */
+  404: BillingErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PersonalBillingAccountApiV1BillingBillingAccountGetError =
@@ -44665,13 +49119,13 @@ export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchData = {
 
 export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Only the account owner can change the billing account.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Personal Billing Account Update Api V1 Billing Billing Account Patch
    *
@@ -44686,6 +49140,14 @@ export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchError =
@@ -44712,17 +49174,25 @@ export type CheckoutApiV1BillingCheckoutPostErrors = {
   /**
    * Malformed request body
    */
-  400: unknown;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Checkout Api V1 Billing Checkout Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
+  /**
+   * Idempotency conflict, closed intent reuse, consumed checkout reuse, duplicate checkout attempt in progress, or terminal checkout reuse.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -44731,6 +49201,22 @@ export type CheckoutApiV1BillingCheckoutPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
+   */
+  502: BillingErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+  /**
+   * Provider timeout.
+   */
+  504: BillingErrorResponse;
 };
 
 export type CheckoutApiV1BillingCheckoutPostError =
@@ -44766,7 +49252,7 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Checkout Authorize Api V1 Billing Checkout  Checkout Intent Id  Authorize Post
    *
@@ -44774,9 +49260,13 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Checkout not found, or not owned by the caller.
+   */
+  404: BillingErrorResponse;
+  /**
    * Checkout is not awaiting this authorization kind
    */
-  409: unknown;
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -44785,6 +49275,22 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Provider rejected the request (Flutterwave 4xx). Not retryable.
+   */
+  502: BillingErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+  /**
+   * Provider timeout.
+   */
+  504: BillingErrorResponse;
 };
 
 export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostError =
@@ -44820,7 +49326,7 @@ export type UserInvoicesApiV1BillingInvoicesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 User Invoices Api V1 Billing Invoices Get
    *
@@ -44835,6 +49341,14 @@ export type UserInvoicesApiV1BillingInvoicesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UserInvoicesApiV1BillingInvoicesGetError =
@@ -44868,13 +49382,17 @@ export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 User Invoice Api V1 Billing Invoices  Invoice Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Invoice not found, or not owned by the caller.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -44883,6 +49401,14 @@ export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetError =
@@ -44912,15 +49438,23 @@ export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetData = {
 
 export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetErrors = {
   /**
+   * `billing_profile_incomplete` — personal billing profile is missing required fields.
+   */
+  400: BillingErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 User Invoice Pdf Api V1 Billing Invoices  Invoice Id  Pdf Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Invoice not found, or not owned by the caller.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -44929,6 +49463,14 @@ export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetError =
@@ -44960,13 +49502,17 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Limits Api V1 Billing Limits  Workspace Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Not found.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -44975,6 +49521,14 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LimitsApiV1BillingLimitsWorkspaceIdGetError =
@@ -45006,13 +49560,17 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Billing Me Api V1 Billing Me  Workspace Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Not found.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45021,6 +49579,14 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type BillingMeApiV1BillingMeWorkspaceIdGetError =
@@ -45056,7 +49622,7 @@ export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payment Instrument List Api V1 Billing Payment Instruments Get
    *
@@ -45071,6 +49637,14 @@ export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetError =
@@ -45099,11 +49673,11 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
   /**
    * Invalid or unsafe payment instrument payload.
    */
-  400: unknown;
+  400: BillingErrorResponse;
   /**
    * Missing or invalid bearer token.
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payment Instrument Create Api V1 Billing Payment Instruments Post
    *
@@ -45113,19 +49687,23 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
   /**
    * Provider fingerprint belongs to another user, or idempotency key conflicts.
    */
-  409: unknown;
+  409: BillingErrorResponse;
   /**
    * Validation error.
    */
-  422: unknown;
+  422: HttpValidationError;
   /**
    * Rate limit exceeded.
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Provider unavailable.
    */
-  503: unknown;
+  503: BillingErrorResponse;
 };
 
 export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostError =
@@ -45157,13 +49735,21 @@ export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDel
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payment Instrument Delete Api V1 Billing Payment Instruments  Instrument Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Instrument not found or not owned by caller.
+   */
+  404: BillingErrorResponse;
+  /**
+   * Instrument has payment history or is attached to an active subscription.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45172,6 +49758,14 @@ export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDel
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDeleteError =
@@ -45203,13 +49797,17 @@ export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payment Instrument Get Api V1 Billing Payment Instruments  Instrument Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Instrument not found or not owned by caller.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45218,6 +49816,14 @@ export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetError =
@@ -45244,11 +49850,19 @@ export type PlansApiV1BillingPlansGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PlansApiV1BillingPlansGetError =
@@ -45277,11 +49891,19 @@ export type ProductsApiV1BillingProductsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ProductsApiV1BillingProductsGetError =
@@ -45319,11 +49941,11 @@ export type ProductApiV1BillingProductsProductTypeProductCodeGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Product not found
    */
-  404: unknown;
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45332,6 +49954,14 @@ export type ProductApiV1BillingProductsProductTypeProductCodeGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ProductApiV1BillingProductsProductTypeProductCodeGetError =
@@ -45356,19 +49986,27 @@ export type CreateIntentApiV1BillingPurchaseIntentsPostData = {
 
 export type CreateIntentApiV1BillingPurchaseIntentsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The idempotency key is missing, too long or invalid, or the caller does not own the billing account.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Intent Api V1 Billing Purchase Intents Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found, caller is not an owner/admin, or unsupported product code.
+   */
+  404: BillingErrorResponse;
+  /**
+   * Idempotency conflict or closed intent reuse.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45377,6 +50015,14 @@ export type CreateIntentApiV1BillingPurchaseIntentsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateIntentApiV1BillingPurchaseIntentsPostError =
@@ -45408,7 +50054,7 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Read Intent Api V1 Billing Purchase Intents  Intent Id  Get
    *
@@ -45418,7 +50064,7 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
   /**
    * Purchase intent not found or not visible to caller
    */
-  404: unknown;
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45427,6 +50073,14 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetError =
@@ -45462,7 +50116,7 @@ export type RolloutControlsApiV1BillingRolloutControlsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollout Controls Api V1 Billing Rollout Controls Get
    *
@@ -45477,6 +50131,14 @@ export type RolloutControlsApiV1BillingRolloutControlsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RolloutControlsApiV1BillingRolloutControlsGetError =
@@ -45501,13 +50163,13 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostData = {
 
 export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The rollout control is invalid or its state is inconsistent.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollout Control Create Api V1 Billing Rollout Controls Post
    *
@@ -45517,7 +50179,7 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
   /**
    * Rollout control with this key and scope already exists
    */
-  409: unknown;
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45526,12 +50188,24 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RolloutControlCreateApiV1BillingRolloutControlsPostError =
   RolloutControlCreateApiV1BillingRolloutControlsPostErrors[keyof RolloutControlCreateApiV1BillingRolloutControlsPostErrors];
 
 export type RolloutControlCreateApiV1BillingRolloutControlsPostResponses = {
+  /**
+   * A control with this key and scope already existed and is returned as it was.
+   */
+  200: RolloutControlResponse;
   /**
    * Successful Response
    */
@@ -45566,13 +50240,17 @@ export type RolloutControlApiV1BillingRolloutControlsKeyGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollout Control Api V1 Billing Rollout Controls  Key  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * No rollout control exists for this key and scope.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45581,6 +50259,14 @@ export type RolloutControlApiV1BillingRolloutControlsKeyGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RolloutControlApiV1BillingRolloutControlsKeyGetError =
@@ -45619,19 +50305,23 @@ export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchData = {
 
 export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The change would leave the rollout control in an inconsistent state.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollout Control Update Api V1 Billing Rollout Controls  Key  Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * No rollout control exists for this key and scope.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45640,6 +50330,14 @@ export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchError =
@@ -45688,7 +50386,7 @@ export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollout Control Audit Api V1 Billing Rollout Controls  Key  Audit Get
    *
@@ -45703,6 +50401,14 @@ export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetError =
@@ -45733,9 +50439,17 @@ export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostData = {
 
 export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostErrors = {
   /**
+   * Webhook rejected.
+   */
+  400: BillingErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: BillingErrorResponse;
+  /**
+   * The webhook refers to a purchase intent that is no longer valid.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45744,6 +50458,14 @@ export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Webhook processing failed.
+   */
+  500: BillingErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type FlutterwaveWebhookApiV1BillingWebhooksFlutterwavePostError =
@@ -45774,7 +50496,7 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Workspace Slots Api V1 Billing Workspace Slots Get
    *
@@ -45785,6 +50507,14 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetError =
@@ -45811,17 +50541,25 @@ export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostErrors = 
   /**
    * Invalid checkout parameters
    */
-  400: unknown;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Workspace Slot Checkout Api V1 Billing Workspace Slots Checkout Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * The workspace slot product does not exist or is not supported.
+   */
+  404: BillingErrorResponse;
+  /**
+   * A checkout for this key is already in progress, consumed or not reusable.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45830,6 +50568,22 @@ export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
+   */
+  502: BillingErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+  /**
+   * Provider timeout.
+   */
+  504: BillingErrorResponse;
 };
 
 export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostError =
@@ -45856,7 +50610,7 @@ export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Workspace Slot Ledger Api V1 Billing Workspace Slots Ledger Get
    *
@@ -45867,6 +50621,14 @@ export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetError =
@@ -45900,7 +50662,7 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ai Credits Api V1 Billing Workspace  Workspace Id  Ai Credits Get
    *
@@ -45910,7 +50672,7 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
   /**
    * `not_found` in three cases with the same body: (1) the workspace does not exist; (2) it exists but is inactive; (3) it is active but the caller is not a member. The answers are identical so a caller outside the workspace cannot learn whether it exists. A member below admin gets 403 instead.
    */
-  404: unknown;
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45919,6 +50681,14 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetError =
@@ -45959,13 +50729,17 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ai Credit Grants Api V1 Billing Workspace  Workspace Id  Ai Credits Grants Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -45974,6 +50748,14 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetError =
@@ -46003,19 +50785,27 @@ export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChec
 
 export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsCheckoutPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The idempotency key is missing, too long or invalid, the product type does not match, or the caller does not own the billing account.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ai Refill Checkout Api V1 Billing Workspace  Workspace Id  Ai Credits Refills Checkout Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
+  /**
+   * A checkout for this key is already in progress, consumed or not reusable.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46024,6 +50814,22 @@ export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChec
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
+   */
+  502: BillingErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+  /**
+   * Provider timeout.
+   */
+  504: BillingErrorResponse;
 };
 
 export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsCheckoutPostError =
@@ -46069,13 +50875,17 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ai Credit Usage Api V1 Billing Workspace  Workspace Id  Ai Credits Usage Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * The workspace was not found.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46084,6 +50894,14 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetError =
@@ -46115,13 +50933,17 @@ export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccoun
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Workspace Billing Account Api V1 Billing Workspace  Workspace Id  Billing Account Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found, caller is not an owner/admin, or no billing account exists yet for this workspace.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46130,6 +50952,14 @@ export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccoun
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccountGetError =
@@ -46160,19 +50990,23 @@ export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBilling
 export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBillingAccountPatchErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Only the account owner can change the billing account.
      */
-    400: HttpValidationError;
+    400: BillingErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Workspace Billing Account Update Api V1 Billing Workspace  Workspace Id  Billing Account Patch
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Workspace not found or caller is not an owner/admin.
+     */
+    404: BillingErrorResponse;
     /**
      * Validation Error
      */
@@ -46181,6 +51015,14 @@ export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBilling
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBillingAccountPatchError =
@@ -46222,13 +51064,17 @@ export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Invoices Api V1 Billing Workspace  Workspace Id  Invoices Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46237,6 +51083,14 @@ export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetError =
@@ -46274,13 +51128,17 @@ export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetErrors = 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Invoice Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46289,6 +51147,14 @@ export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetError =
@@ -46322,15 +51188,23 @@ export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetDat
 
 export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetErrors = {
   /**
+   * `billing_profile_incomplete` — workspace billing profile is missing required fields.
+   */
+  400: BillingErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Invoice Pdf Api V1 Billing Workspace  Workspace Id  Invoices  Invoice Id  Pdf Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found, caller is not an owner/admin, or invoice not found.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46339,6 +51213,14 @@ export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetError =
@@ -46379,13 +51261,17 @@ export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payments Api V1 Billing Workspace  Workspace Id  Payments Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46394,6 +51280,14 @@ export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetError =
@@ -46431,13 +51325,17 @@ export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetErrors = 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Payment Api V1 Billing Workspace  Workspace Id  Payments  Payment Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46446,6 +51344,14 @@ export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetError =
@@ -46480,9 +51386,13 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetDa
 
 export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetErrors = {
   /**
+   * A workspace id is required.
+   */
+  400: BillingErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Workspace Intents Api V1 Billing Workspace  Workspace Id  Purchase Intents Get
    *
@@ -46492,7 +51402,7 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetEr
   /**
    * Workspace not found or caller is not an owner/admin
    */
-  404: unknown;
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46501,6 +51411,14 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetError =
@@ -46534,13 +51452,17 @@ export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetErrors = 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Subscription Api V1 Billing Workspace  Workspace Id  Subscription Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46549,6 +51471,14 @@ export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetError =
@@ -46584,13 +51514,17 @@ export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancel
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Subscription Cancel Api V1 Billing Workspace  Workspace Id  Subscription Cancel Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46599,6 +51533,14 @@ export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancel
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancelPostError =
@@ -46628,19 +51570,27 @@ export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDow
 
 export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDowngradePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The target plan is missing, unsupported, or not a downgrade.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Subscription Downgrade Api V1 Billing Workspace  Workspace Id  Subscription Downgrade Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
+  /**
+   * A different plan change is already scheduled, or subscription is cancelled.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46649,6 +51599,14 @@ export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDow
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDowngradePostError =
@@ -46688,13 +51646,21 @@ export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResume
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Subscription Resume Api V1 Billing Workspace  Workspace Id  Subscription Resume Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
+  /**
+   * Subscription is already cancelled and cannot be resumed.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46703,6 +51669,14 @@ export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResume
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResumePostError =
@@ -46732,19 +51706,27 @@ export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgra
 
 export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgradePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * The target plan is missing or unsupported, or not an upgrade.
    */
-  400: HttpValidationError;
+  400: BillingErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Subscription Upgrade Api V1 Billing Workspace  Workspace Id  Subscription Upgrade Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found or caller is not an owner/admin.
+   */
+  404: BillingErrorResponse;
+  /**
+   * A conflicting plan change is already scheduled (upgrade-in-progress or downgrade-in-progress), or subscription is cancelled.
+   */
+  409: BillingErrorResponse;
   /**
    * Validation Error
    */
@@ -46753,6 +51735,14 @@ export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgra
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgradePostError =
@@ -46788,7 +51778,7 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Connections Api V1 Connections Get
    *
@@ -46803,6 +51793,14 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListConnectionsApiV1ConnectionsGetError =
@@ -46833,7 +51831,7 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Connection Api V1 Connections Post
    *
@@ -46862,6 +51860,14 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateConnectionApiV1ConnectionsPostError =
@@ -46888,7 +51894,7 @@ export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Workspace Summary Api V1 Connections Summary Get
    *
@@ -46899,6 +51905,14 @@ export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetError =
@@ -46929,7 +51943,7 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Test Connection Api V1 Connections Test Post
    *
@@ -46952,6 +51966,14 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type TestConnectionApiV1ConnectionsTestPostError =
@@ -46983,7 +52005,7 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Connection Api V1 Connections  Connection Id  Delete
    *
@@ -47004,6 +52026,14 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteError =
@@ -47035,7 +52065,7 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Connection Api V1 Connections  Connection Id  Get
    *
@@ -47056,6 +52086,14 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetConnectionApiV1ConnectionsConnectionIdGetError =
@@ -47091,7 +52129,7 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Connection Api V1 Connections  Connection Id  Patch
    *
@@ -47120,6 +52158,14 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateConnectionApiV1ConnectionsConnectionIdPatchError =
@@ -47155,7 +52201,7 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Reonboard Connection Baseline Api V1 Connections  Connection Id  Baseline Reonboard Post
    *
@@ -47169,6 +52215,10 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    */
   404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
+   * The re-onboard failed (baseline introspection or initialisation). The body is the connection, as on 200; `baseline_state` and the latest baseline attempt say why. The previous lineage is left as it was.
+   */
+  409: ConnectionResponse;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -47176,6 +52226,14 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonboardPostError =
@@ -47208,7 +52266,7 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Retry Connection Baseline Api V1 Connections  Connection Id  Baseline Retry Post
    *
@@ -47229,6 +52287,14 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPostError =
@@ -47260,7 +52326,7 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Remove Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Delete
    *
@@ -47283,6 +52349,14 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteError =
@@ -47318,7 +52392,7 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Upload Connection Ca Bundle Api V1 Connections  Connection Id  Ca Bundle Post
    *
@@ -47347,6 +52421,14 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostError =
@@ -47378,7 +52460,7 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Connection Presence Heartbeat Api V1 Connections  Connection Id  Heartbeat Post
    *
@@ -47399,6 +52481,14 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPostError =
@@ -47430,7 +52520,7 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Ping Connection Api V1 Connections  Connection Id  Ping Post
    *
@@ -47451,6 +52541,14 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PingConnectionApiV1ConnectionsConnectionIdPingPostError =
@@ -47482,7 +52580,7 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Refresh Connection Api V1 Connections  Connection Id  Refresh Post
    *
@@ -47496,6 +52594,10 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    */
   404: ConnectionErrorResponse | ConnectionErrorEnvelope;
   /**
+   * The request body exceeds the size limit.
+   */
+  413: HttpValidationError;
+  /**
    * Validation Error
    */
   422: HttpValidationError;
@@ -47503,6 +52605,14 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostError =
@@ -47538,7 +52648,7 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Switch Connection Ssl Mode Api V1 Connections  Connection Id  Ssl Mode Post
    *
@@ -47567,6 +52677,10 @@ export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostErrors
    * CONNECTION_URL_IDENTITY_MISMATCH (ConnectionErrorResponse): a bug, not a user error.
    */
   500: ConnectionErrorResponse | ConnectionErrorEnvelope;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SwitchConnectionSslModeApiV1ConnectionsConnectionIdSslModePostError =
@@ -47598,13 +52712,17 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List All Extensions Api V1 Extensions  Connection Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: ExtensionErrorResponse;
   /**
    * Validation Error
    */
@@ -47613,6 +52731,14 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
+   */
+  503: ExtensionErrorResponse;
 };
 
 export type ListAllExtensionsApiV1ExtensionsConnectionIdGetError =
@@ -47648,7 +52774,7 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Enable Api V1 Extensions  Connection Id  Enable Post
    *
@@ -47663,6 +52789,14 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type EnableApiV1ExtensionsConnectionIdEnablePostError =
@@ -47694,13 +52828,17 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Installed Api V1 Extensions  Connection Id  Installed Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: ExtensionErrorResponse;
   /**
    * Validation Error
    */
@@ -47709,6 +52847,14 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
+   */
+  503: ExtensionErrorResponse;
 };
 
 export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetError =
@@ -47760,7 +52906,7 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Disable Api V1 Extensions  Connection Id   Extension Name  Delete
    *
@@ -47775,6 +52921,14 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteError =
@@ -47812,13 +52966,17 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Extension Api V1 Extensions  Connection Id   Extension Name  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND` or `EXTENSION_NOT_FOUND`: No such connection in this workspace, or the extension is not in the catalog.
+   */
+  404: ExtensionErrorResponse;
   /**
    * Validation Error
    */
@@ -47827,6 +52985,14 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
+   */
+  503: ExtensionErrorResponse;
 };
 
 export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetError =
@@ -47857,7 +53023,7 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Promotion Environments Api V1 Migrations Environments Get
    *
@@ -47876,6 +53042,14 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetError =
@@ -47906,7 +53080,7 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Promotion Environment Api V1 Migrations Environments Post
    *
@@ -47929,6 +53103,14 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostError =
@@ -47964,7 +53146,7 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Promotion Environment Api V1 Migrations Environments  Environment Id  Delete
    *
@@ -47987,6 +53169,14 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDeleteError =
@@ -48022,7 +53212,7 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Promotion Environment Api V1 Migrations Environments  Environment Id  Patch
    *
@@ -48045,6 +53235,14 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPatchError =
@@ -48080,7 +53278,7 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Get
    *
@@ -48103,6 +53301,14 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetError =
@@ -48138,7 +53344,7 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Apply Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Apply Post
    *
@@ -48161,6 +53367,16 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Apply Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Apply Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPostError =
@@ -48196,7 +53412,7 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Promotion Bundle Api V1 Migrations Promotion Runs  Promotion Run Id  Bundle Get
    *
@@ -48219,6 +53435,14 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGetError =
@@ -48254,7 +53478,7 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Cancel Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Cancel Post
    *
@@ -48277,6 +53501,14 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPostError =
@@ -48312,7 +53544,7 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Check Promotion Drift Api V1 Migrations Promotion Runs  Promotion Run Id  Drift Check Post
    *
@@ -48335,6 +53567,14 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCheckPostError =
@@ -48370,7 +53610,7 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Import Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Import Post
    *
@@ -48393,6 +53633,14 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPostError =
@@ -48443,13 +53691,19 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migrations Api V1 Migrations  Connection Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Migrations Api V1 Migrations  Connection Id  Get
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -48458,6 +53712,14 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationsApiV1MigrationsConnectionIdGetError =
@@ -48489,19 +53751,27 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostData = {
 
 export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Create Migration Api V1 Migrations  Connection Id  Post
+   *
+   * HTTP-created manual, diff, and AI SQL migrations must run validation and conflict detection through the migration domain; HTTP migration creation only supports .
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Migration Api V1 Migrations  Connection Id  Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Migration Api V1 Migrations  Connection Id  Post
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -48510,6 +53780,14 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateMigrationApiV1MigrationsConnectionIdPostError =
@@ -48545,7 +53823,7 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Rollout Diagnostics Api V1 Migrations  Connection Id  Admin Diagnostics Get
    *
@@ -48568,6 +53846,14 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagnosticsGetError =
@@ -48605,19 +53891,31 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData = {
 
 export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
   /**
    * Validation Error
    */
@@ -48626,6 +53924,18 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * Migration batch apply failed. Check server logs for details; Drift-gated apply reported success without an applied record.
+   */
+  500: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Apply All Pending Api V1 Migrations  Connection Id  Apply All Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostError =
@@ -48663,13 +53973,19 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Apply Status Api V1 Migrations  Connection Id  Apply Status Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Apply Status Api V1 Migrations  Connection Id  Apply Status Get
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -48678,6 +53994,14 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetError =
@@ -48736,7 +54060,7 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Apply Windows Api V1 Migrations  Connection Id  Apply Windows Get
    *
@@ -48759,6 +54083,14 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetError =
@@ -48794,7 +54126,7 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows Post
    *
@@ -48817,6 +54149,14 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPostError =
@@ -48857,7 +54197,7 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Delete Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Delete
      *
@@ -48880,6 +54220,14 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDeleteError =
@@ -48920,7 +54268,7 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Migration Apply Window Api V1 Migrations  Connection Id  Apply Windows  Window Id  Patch
    *
@@ -48943,6 +54291,14 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdPatchError =
@@ -49014,7 +54370,7 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Approval Requests Api V1 Migrations  Connection Id  Approval Requests Get
    *
@@ -49037,6 +54393,14 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequestsGetError =
@@ -49068,13 +54432,19 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Pending Conflicts Api V1 Migrations  Connection Id  Conflicts Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Pending Conflicts Api V1 Migrations  Connection Id  Conflicts Get
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -49083,6 +54453,14 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetError =
@@ -49118,13 +54496,25 @@ export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Adopt Live Drift Api V1 Migrations  Connection Id  Drift Adopt Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Adopt Live Drift Api V1 Migrations  Connection Id  Drift Adopt Post
+   *
+   * Connection not found; Active series not found for connection.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Adopt Live Drift Api V1 Migrations  Connection Id  Drift Adopt Post
+   *
+   * Another schema migration or drift operation is already in progress for this connection.
+   */
+  409: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -49133,6 +54523,14 @@ export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostError =
@@ -49199,7 +54597,7 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Governance Events Api V1 Migrations  Connection Id  Events Get
    *
@@ -49222,6 +54620,14 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetError =
@@ -49257,7 +54663,7 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Verify Migration Governance Events Api V1 Migrations  Connection Id  Events Verify Get
    *
@@ -49280,6 +54686,14 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGetError =
@@ -49321,7 +54735,7 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Update Migration Event Retention Api V1 Migrations  Connection Id  Events  Event Id  Retention Patch
      *
@@ -49344,6 +54758,14 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatchError =
@@ -49411,7 +54833,7 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Force Audits Api V1 Migrations  Connection Id  Force Audits Get
    *
@@ -49434,6 +54856,14 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetError =
@@ -49475,7 +54905,7 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Update Force Audit Retention Api V1 Migrations  Connection Id  Force Audits  Audit Id  Retention Patch
      *
@@ -49498,6 +54928,14 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAuditIdRetentionPatchError =
@@ -49543,7 +54981,7 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Get
    *
@@ -49566,6 +55004,14 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyGetError =
@@ -49606,7 +55052,7 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Put Migration Governance Policy Api V1 Migrations  Connection Id  Governance Policy Put
    *
@@ -49629,6 +55075,14 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPutError =
@@ -49695,7 +55149,7 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Notifications Api V1 Migrations  Connection Id  Notifications Get
    *
@@ -49718,6 +55172,14 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGetError =
@@ -49753,7 +55215,7 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Claim Migration Notifications Api V1 Migrations  Connection Id  Notifications Claim Post
    *
@@ -49776,6 +55238,14 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsClaimPostError =
@@ -49814,7 +55284,7 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Dispatch Migration Notifications Api V1 Migrations  Connection Id  Notifications Dispatch Post
      *
@@ -49837,6 +55307,14 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificationsDispatchPostError =
@@ -49879,7 +55357,7 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Cancel Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Cancel Post
      *
@@ -49902,6 +55380,14 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPostError =
@@ -49985,7 +55471,7 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Dead Letter Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Dead Letter Post
      *
@@ -50008,6 +55494,14 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPostError =
@@ -50091,7 +55585,7 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Mark Migration Notification Failed Api V1 Migrations  Connection Id  Notifications  Notification Id  Failed Post
      *
@@ -50114,6 +55608,14 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificationsNotificationIdFailedPostError =
@@ -50197,7 +55699,7 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Retry Migration Notification Api V1 Migrations  Connection Id  Notifications  Notification Id  Retry Post
      *
@@ -50220,6 +55722,14 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostError =
@@ -50303,7 +55813,7 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Mark Migration Notification Sent Api V1 Migrations  Connection Id  Notifications  Notification Id  Sent Post
      *
@@ -50326,6 +55836,14 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotificationsNotificationIdSentPostError =
@@ -50397,19 +55915,33 @@ export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostDat
 
 export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Target migration is already the active applied head. No compensating rewind required.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Migration not found; Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.
+   */
+  409: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -50418,6 +55950,18 @@ export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Migration apply finished without a migration record; Migration apply failed. Check server logs for details.
+   */
+  500: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostError =
@@ -50453,13 +55997,25 @@ export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Plan Compensating Rewind Api V1 Migrations  Connection Id  Rewind Plan Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Plan Compensating Rewind Api V1 Migrations  Connection Id  Rewind Plan Post
+   *
+   * Active series not found for connection.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Plan Compensating Rewind Api V1 Migrations  Connection Id  Rewind Plan Post
+   *
+   * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.
+   */
+  409: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -50468,6 +56024,14 @@ export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError =
@@ -50503,13 +56067,25 @@ export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Simulate Rewind Plan Api V1 Migrations  Connection Id  Rewind Plan Simulate Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Simulate Rewind Plan Api V1 Migrations  Connection Id  Rewind Plan Simulate Post
+   *
+   * Active series not found for connection.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Simulate Rewind Plan Api V1 Migrations  Connection Id  Rewind Plan Simulate Post
+   *
+   * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.
+   */
+  409: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -50518,6 +56094,14 @@ export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostError =
@@ -50551,19 +56135,31 @@ export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrat
 
 export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * Target migration not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
   /**
    * Validation Error
    */
@@ -50572,6 +56168,18 @@ export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrat
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * Multi-step rollback failed. Check server logs for details.
+   */
+  500: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Rollback To Migration Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type RollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPostError =
@@ -50612,13 +56220,25 @@ export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrati
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Simulate Rollback To Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Simulate Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Simulate Rollback To Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Simulate Post
+     *
+     * Active series not found for connection.
+     */
+    404: MigrationErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 409 Simulate Rollback To Api V1 Migrations  Connection Id  Rollback To  Target Migration Id  Simulate Post
+     *
+     * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.
+     */
+    409: MigrationErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -50627,6 +56247,14 @@ export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrati
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePostError =
@@ -50680,15 +56308,27 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetData = {
 
 export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
   /**
+   * Bad Request
+   */
+  400: MigrationGovernanceErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Migration Series Api V1 Migrations  Connection Id  Series Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Not Found
+   */
+  404: MigrationGovernanceErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
   /**
    * Validation Error
    */
@@ -50697,6 +56337,14 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetError =
@@ -50732,7 +56380,7 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Migration Series Api V1 Migrations  Connection Id  Series Post
    *
@@ -50755,6 +56403,14 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostError =
@@ -50807,15 +56463,27 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetData =
 
 export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors = {
   /**
+   * Bad Request
+   */
+  400: MigrationGovernanceErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Series Tree Api V1 Migrations  Connection Id  Series Tree Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Not Found
+   */
+  404: MigrationGovernanceErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
   /**
    * Validation Error
    */
@@ -50824,6 +56492,14 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetError =
@@ -50863,7 +56539,7 @@ export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Delete
    *
@@ -50886,6 +56562,14 @@ export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDeleteError =
@@ -50919,15 +56603,27 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetData =
 
 export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors = {
   /**
+   * Bad Request
+   */
+  400: MigrationGovernanceErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Not Found
+   */
+  404: MigrationGovernanceErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
   /**
    * Validation Error
    */
@@ -50936,6 +56632,14 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetError =
@@ -50975,7 +56679,7 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Patch
    *
@@ -50998,6 +56702,14 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchError =
@@ -51042,7 +56754,7 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Activate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Activate Post
    *
@@ -51065,6 +56777,14 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActivatePostError =
@@ -51108,7 +56828,7 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Archive Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Archive Post
    *
@@ -51131,6 +56851,14 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePostError =
@@ -51173,7 +56901,7 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Restore Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Restore Post
    *
@@ -51196,6 +56924,14 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdRestorePostError =
@@ -51235,13 +56971,19 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Simulate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Simulate Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Simulate Migration Series Api V1 Migrations  Connection Id  Series  Series Id  Simulate Post
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -51250,6 +56992,14 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePostError =
@@ -51290,15 +57040,27 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
 export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetErrors =
   {
     /**
+     * Bad Request
+     */
+    400: MigrationGovernanceErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Compare Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Compare  Target Series Id  Get
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Not Found
+     */
+    404: MigrationGovernanceErrorResponse;
+    /**
+     * Conflict
+     */
+    409: MigrationGovernanceErrorResponse;
     /**
      * Validation Error
      */
@@ -51307,6 +57069,14 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGetError =
@@ -51347,7 +57117,7 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Merge Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Post
    *
@@ -51370,6 +57140,14 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePostError =
@@ -51416,7 +57194,7 @@ export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeries
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Get Series Merge Conflicts Api V1 Migrations  Connection Id  Series  Source Series Id  Merge Conflicts  Target Series Id  Get
      *
@@ -51439,6 +57217,14 @@ export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeries
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGetError =
@@ -51479,7 +57265,7 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rebase Migration Series Api V1 Migrations  Connection Id  Series  Source Series Id  Rebase Post
    *
@@ -51502,6 +57288,14 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePostError =
@@ -51538,13 +57332,19 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Validate Migration Api V1 Migrations  Connection Id  Validate Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Validate Migration Api V1 Migrations  Connection Id  Validate Post
+   *
+   * Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -51553,6 +57353,14 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostError =
@@ -51586,15 +57394,27 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteData = {
 
 export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = {
   /**
+   * Response 400 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
+   *
+   * Migration not found; Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -51603,6 +57423,14 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteError =
@@ -51638,13 +57466,19 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Api V1 Migrations  Connection Id   Migration Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Migration Api V1 Migrations  Connection Id   Migration Id  Get
+   *
+   * Migration not found; Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -51653,6 +57487,14 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetError =
@@ -51693,19 +57535,31 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData = 
 
 export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * Migration not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
   /**
    * Validation Error
    */
@@ -51714,6 +57568,18 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * Migration apply finished without a migration record; Migration apply failed. Check server logs for details.
+   */
+  500: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Apply Migration Api V1 Migrations  Connection Id   Migration Id  Apply Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostError =
@@ -51761,7 +57627,7 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Cancel Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Cancel Post
      *
@@ -51784,6 +57650,14 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPostError =
@@ -51845,7 +57719,7 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 List Migration Approval Comments Api V1 Migrations  Connection Id   Migration Id  Approval Comments Get
      *
@@ -51868,6 +57742,14 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdApprovalCommentsGetError =
@@ -51910,7 +57792,7 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Create Migration Approval Comment Api V1 Migrations  Connection Id   Migration Id  Approval Comments Post
      *
@@ -51933,6 +57815,14 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationIdApprovalCommentsPostError =
@@ -51975,7 +57865,7 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Create Migration Approval Request Api V1 Migrations  Connection Id   Migration Id  Approval Requests Post
      *
@@ -51998,6 +57888,14 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalRequestsPostError =
@@ -52040,7 +57938,7 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Create Migration Approval Review Api V1 Migrations  Connection Id   Migration Id  Approval Reviews Post
      *
@@ -52063,6 +57961,14 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdApprovalReviewsPostError =
@@ -52105,7 +58011,7 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Get Migration Approval Status Api V1 Migrations  Connection Id   Migration Id  Approval Status Get
      *
@@ -52128,6 +58034,14 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdApprovalStatusGetError =
@@ -52173,7 +58087,7 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Migration Conflict Diff Api V1 Migrations  Connection Id   Migration Id  Conflict Diff Get
    *
@@ -52196,6 +58110,14 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGetError =
@@ -52238,7 +58160,7 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
      *
@@ -52254,6 +58176,12 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
      */
     409: MigrationGovernanceErrorResponse;
     /**
+     * Response 413 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
+     *
+     * AI context payload exceeds allowed size.
+     */
+    413: MigrationErrorResponse | ConnectionErrorResponse;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -52261,6 +58189,22 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 502 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
+     *
+     * `AI_PROVIDER_FAILED`: The AI provider failed to answer.
+     */
+    502: MigrationErrorResponse | ConnectionErrorResponse;
+    /**
+     * Response 503 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
+     *
+     * AI features are currently disabled; Quota service temporarily unavailable.
+     */
+    503: MigrationErrorResponse | ConnectionErrorResponse;
   };
 
 export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExplainConflictsPostError =
@@ -52297,13 +58241,19 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Migration Api V1 Migrations  Connection Id   Migration Id  Export Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Export Migration Api V1 Migrations  Connection Id   Migration Id  Export Get
+   *
+   * Migration not found; Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -52312,6 +58262,14 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetError =
@@ -52345,19 +58303,31 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostData
 
 export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Resolve Conflict Api V1 Migrations  Connection Id   Migration Id  Resolve Post
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Resolve Conflict Api V1 Migrations  Connection Id   Migration Id  Resolve Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Resolve Conflict Api V1 Migrations  Connection Id   Migration Id  Resolve Post
+   *
+   * Migration not found; Connection not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Conflict
+   */
+  409: MigrationGovernanceErrorResponse;
   /**
    * Validation Error
    */
@@ -52366,6 +58336,14 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostError =
@@ -52401,19 +58379,31 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostD
 
 export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * Migration not found.
+   */
+  404: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Blocked before or during apply. `detail.code` names the gate.
+   */
+  409: MigrationApplyConflictResponse;
   /**
    * Validation Error
    */
@@ -52422,6 +58412,18 @@ export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * Rollback failed. Check server logs for details.
+   */
+  500: MigrationErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Rollback Migration Api V1 Migrations  Connection Id   Migration Id  Rollback Post
+   *
+   * Database connection failed. Verify connection settings.
+   */
+  503: MigrationErrorResponse | ConnectionErrorResponse;
 };
 
 export type RollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPostError =
@@ -52461,7 +58463,7 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Split Migration Api V1 Migrations  Connection Id   Migration Id  Split Post
    *
@@ -52484,6 +58486,14 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostError =
@@ -52525,7 +58535,7 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Suggest Rename Resolution Api V1 Migrations  Connection Id   Migration Id  Suggest Rename Resolution Post
      *
@@ -52548,6 +58558,14 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggestRenameResolutionPostError =
@@ -52590,7 +58608,7 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Create Promotion Run Api V1 Migrations  Source Connection Id  Series  Series Id  Promotion Runs Post
      *
@@ -52613,6 +58631,14 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPromotionRunsPostError =
@@ -52650,13 +58676,17 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Bloat Estimates Api V1 Monitoring  Connection Id  Bloat Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -52665,6 +58695,14 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetError =
@@ -52696,13 +58734,17 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Cache Stats Api V1 Monitoring  Connection Id  Cache Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -52711,6 +58753,14 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type CacheStatsApiV1MonitoringConnectionIdCacheGetError =
@@ -52742,13 +58792,17 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Checkpoint Stats Api V1 Monitoring  Connection Id  Checkpoints Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -52757,6 +58811,14 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetError =
@@ -52788,13 +58850,17 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Connection Stats Api V1 Monitoring  Connection Id  Connections Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -52803,6 +58869,14 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetError =
@@ -52848,7 +58922,7 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Execute Finding Action Api V1 Monitoring  Connection Id  Findings  Metric  Actions Execute Post
      *
@@ -52858,11 +58932,11 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
     /**
      * Connection, metric or action not found
      */
-    404: unknown;
+    404: MonitoringErrorResponse;
     /**
      * Action requires confirm=true
      */
-    409: unknown;
+    409: MonitoringErrorResponse;
     /**
      * Validation Error
      */
@@ -52871,6 +58945,14 @@ export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActions
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * Action execution failed. Try again later.
+     */
+    500: MonitoringErrorResponse;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type ExecuteFindingActionApiV1MonitoringConnectionIdFindingsMetricActionsExecutePostError =
@@ -52913,13 +58995,17 @@ export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricAction
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Preview Finding Actions Api V1 Monitoring  Connection Id  Findings  Metric  Actions Preview Get
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * `FINDING_METRIC_UNKNOWN`: The finding metric is not one the monitor produces.
+     */
+    404: MonitoringErrorResponse;
     /**
      * Validation Error
      */
@@ -52928,6 +59014,14 @@ export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricAction
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricActionsPreviewGetError =
@@ -52965,13 +59059,17 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Health Report Api V1 Monitoring  Connection Id  Health Report Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -52980,6 +59078,14 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type HealthReportApiV1MonitoringConnectionIdHealthReportGetError =
@@ -53016,7 +59122,7 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Snapshot History Api V1 Monitoring  Connection Id  History Get
    *
@@ -53031,6 +59137,14 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetError =
@@ -53067,13 +59181,17 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Index Stats Api V1 Monitoring  Connection Id  Indexes Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53082,6 +59200,14 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type IndexStatsApiV1MonitoringConnectionIdIndexesGetError =
@@ -53113,13 +59239,17 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Active Locks Api V1 Monitoring  Connection Id  Locks Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53128,6 +59258,14 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type ActiveLocksApiV1MonitoringConnectionIdLocksGetError =
@@ -53159,13 +59297,17 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Overview Api V1 Monitoring  Connection Id  Overview Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53174,6 +59316,14 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type OverviewApiV1MonitoringConnectionIdOverviewGetError =
@@ -53214,13 +59364,17 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Slow Queries Api V1 Monitoring  Connection Id  Queries Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53229,6 +59383,14 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetError =
@@ -53269,13 +59431,17 @@ export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPos
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Index Recommendations Api V1 Monitoring  Connection Id  Recommendations Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53284,6 +59450,14 @@ export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPos
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `RECOMMENDATION_FAILED`: Recommendation generation failed. Try again later.
+   */
+  500: MonitoringErrorResponse;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type GetIndexRecommendationsApiV1MonitoringConnectionIdRecommendationsPostError =
@@ -53313,19 +59487,27 @@ export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPo
 
 export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Failed to create migration. Check the SQL syntax.
    */
-  400: HttpValidationError;
+  400: MonitoringErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Apply Recommendation Api V1 Monitoring  Connection Id  Recommendations Apply Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Connection not found.
+   */
+  404: MonitoringErrorResponse;
+  /**
+   * The migration is blocked by governance; `code` and `message` name the block.
+   */
+  409: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53334,6 +59516,14 @@ export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Failed to create migration due to an internal error. Try again later.
+   */
+  500: MonitoringErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ApplyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPostError =
@@ -53365,13 +59555,17 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Replication Lag Api V1 Monitoring  Connection Id  Replication Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53380,6 +59574,14 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetError =
@@ -53416,13 +59618,17 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Seq Scan Stats Api V1 Monitoring  Connection Id  Seq Scans Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53431,6 +59637,14 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetError =
@@ -53467,13 +59681,17 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Table Sizes Api V1 Monitoring  Connection Id  Tables Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53482,6 +59700,14 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type TableSizesApiV1MonitoringConnectionIdTablesGetError =
@@ -53513,13 +59739,17 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Temp File Usage Api V1 Monitoring  Connection Id  Temp Files Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53528,6 +59758,14 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetError =
@@ -53559,13 +59797,17 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Long Running Txns Api V1 Monitoring  Connection Id  Transactions Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53574,6 +59816,14 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetError =
@@ -53610,13 +59860,17 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Vacuum Health Api V1 Monitoring  Connection Id  Vacuum Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53625,6 +59879,14 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetError =
@@ -53656,13 +59918,17 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Xid Wraparound Api V1 Monitoring  Connection Id  Xid Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `CONNECTION_NOT_FOUND`: No such connection in this workspace.
+   */
+  404: MonitoringErrorResponse;
   /**
    * Validation Error
    */
@@ -53671,6 +59937,14 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
+   */
+  503: MonitoringErrorResponse;
 };
 
 export type XidWraparoundApiV1MonitoringConnectionIdXidGetError =
@@ -53742,7 +60016,7 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List User Notifications Api V1 Notifications Get
    *
@@ -53757,6 +60031,14 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListUserNotificationsApiV1NotificationsGetError =
@@ -53790,7 +60072,7 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Mark All Notifications Read Api V1 Notifications Read All Patch
    *
@@ -53805,6 +60087,14 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchError =
@@ -53831,7 +60121,7 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Empty Notification Trash Api V1 Notifications Trash Delete
    *
@@ -53842,6 +60132,14 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type EmptyNotificationTrashApiV1NotificationsTrashDeleteError =
@@ -53868,7 +60166,7 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Unread Count Api V1 Notifications Unread Count Get
    *
@@ -53879,6 +60177,14 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetUnreadCountApiV1NotificationsUnreadCountGetError =
@@ -53910,7 +60216,7 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Soft Delete User Notification Api V1 Notifications  Notification Id  Delete
    *
@@ -53920,7 +60226,7 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
   /**
    * Notification not found
    */
-  404: unknown;
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -53929,6 +60235,14 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteError =
@@ -53960,13 +60274,17 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Hard Delete User Notification Api V1 Notifications  Notification Id  Hard Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Notification not found.
+   */
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -53975,6 +60293,14 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDeleteError =
@@ -54010,13 +60336,17 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Toggle Notification Pin Api V1 Notifications  Notification Id  Pin Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Notification not found.
+   */
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -54025,6 +60355,14 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchError =
@@ -54056,13 +60394,17 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Mark Notification Read Api V1 Notifications  Notification Id  Read Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Notification not found.
+   */
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -54071,6 +60413,14 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchError =
@@ -54102,13 +60452,17 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Restore User Notification Api V1 Notifications  Notification Id  Restore Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Notification not found.
+   */
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -54117,6 +60471,14 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchError =
@@ -54148,13 +60510,17 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Mark Notification Unread Api V1 Notifications  Notification Id  Unread Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Notification not found.
+   */
+  404: NotificationErrorResponse;
   /**
    * Validation Error
    */
@@ -54163,6 +60529,14 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchError =
@@ -54198,13 +60572,19 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Cancel Query Api V1 Query  Connection Id  Cancel Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Cancel Query Api V1 Query  Connection Id  Cancel Post
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54213,6 +60593,14 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CancelQueryApiV1QueryConnectionIdCancelPostError =
@@ -54248,13 +60636,19 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Describe Result Columns Api V1 Query  Connection Id  Describe Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Describe Result Columns Api V1 Query  Connection Id  Describe Post
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54263,6 +60657,16 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Describe Result Columns Api V1 Query  Connection Id  Describe Post
+   *
+   * Column description failed.
+   */
+  503: QueryErrorResponse | ConnectionErrorResponse;
 };
 
 export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostError =
@@ -54292,13 +60696,13 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostData = {
 
 export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
    */
-  400: HttpValidationError;
+  400: QueryRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Execute Query Api V1 Query  Connection Id  Execute Post
    *
@@ -54306,11 +60710,13 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Execute Query Api V1 Query  Connection Id  Execute Post
+   *
    * Connection not found in this workspace.
    */
-  404: unknown;
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
-   * Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION).
+   * Confirmation needed for any non-read statement (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID), or maintenance and schema changes paused while a migration applies (APPLY_LOCK_CONTENTION).
    */
   409: QueryConflictResponse;
   /**
@@ -54322,9 +60728,15 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
    */
   429: HttpValidationError;
   /**
-   * CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute.
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  503: unknown;
+  500: HttpValidationError;
+  /**
+   * Response 503 Execute Query Api V1 Query  Connection Id  Execute Post
+   *
+   * CONFIRMATION_UNAVAILABLE (Redis down, so every non-read statement fails closed) or the database could not execute.
+   */
+  503: QueryErrorResponse | ConnectionErrorResponse;
 };
 
 export type ExecuteQueryApiV1QueryConnectionIdExecutePostError =
@@ -54354,13 +60766,13 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostData = {
 
 export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
    */
-  400: HttpValidationError;
+  400: QueryRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Explain Query Api V1 Query  Connection Id  Explain Post
    *
@@ -54368,11 +60780,13 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Explain Query Api V1 Query  Connection Id  Explain Post
+   *
    * Connection not found in this workspace.
    */
-  404: unknown;
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
-   * Confirmation needed (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID) or DDL paused (APPLY_LOCK_CONTENTION).
+   * Confirmation needed for any non-read statement (CONFIRMATION_REQUIRED, CONFIRMATION_INVALID), or maintenance and schema changes paused while a migration applies (APPLY_LOCK_CONTENTION).
    */
   409: QueryConflictResponse;
   /**
@@ -54384,9 +60798,15 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
    */
   429: HttpValidationError;
   /**
-   * CONFIRMATION_UNAVAILABLE (Redis down, risky SQL fails closed) or the database could not execute.
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  503: unknown;
+  500: HttpValidationError;
+  /**
+   * Response 503 Explain Query Api V1 Query  Connection Id  Explain Post
+   *
+   * CONFIRMATION_UNAVAILABLE (Redis down, so every non-read statement fails closed) or the database could not execute.
+   */
+  503: QueryErrorResponse | ConnectionErrorResponse;
 };
 
 export type ExplainQueryApiV1QueryConnectionIdExplainPostError =
@@ -54422,13 +60842,19 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54437,6 +60863,22 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * `AI_PROVIDER_FAILED`: The AI provider failed to answer.
+   */
+  502: QueryErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * AI explanation failed; AI features are currently disabled.
+   */
+  503: QueryErrorResponse | ConnectionErrorResponse;
 };
 
 export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostError =
@@ -54468,7 +60910,7 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Clear History Api V1 Query  Connection Id  History Delete
    *
@@ -54483,6 +60925,14 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteError =
@@ -54523,7 +60973,7 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get History Api V1 Query  Connection Id  History Get
    *
@@ -54538,6 +60988,14 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetHistoryApiV1QueryConnectionIdHistoryGetError =
@@ -54569,13 +61027,19 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Saved Api V1 Query  Connection Id  Saved Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Saved Api V1 Query  Connection Id  Saved Get
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54584,6 +61048,14 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListSavedApiV1QueryConnectionIdSavedGetError =
@@ -54619,13 +61091,19 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Save Query Api V1 Query  Connection Id  Saved Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Save Query Api V1 Query  Connection Id  Saved Post
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54634,6 +61112,14 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SaveQueryApiV1QueryConnectionIdSavedPostError =
@@ -54669,13 +61155,19 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Saved Query Api V1 Query  Connection Id  Saved  Query Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Saved Query Api V1 Query  Connection Id  Saved  Query Id  Delete
+   *
+   * Connection not found; Saved query not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54684,6 +61176,14 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteError =
@@ -54713,19 +61213,25 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostData = {
 
 export type StreamQueryApiV1QueryConnectionIdStreamPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A stream runs a single read: MULTI_STATEMENT_NOT_SUPPORTED, STREAM_READ_ONLY (a write, or a read calling a function such as pg_terminate_backend), UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED or TRANSACTION_CONTROL_NOT_SUPPORTED.
    */
-  400: HttpValidationError;
+  400: QueryRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Stream Query Api V1 Query  Connection Id  Stream Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Stream Query Api V1 Query  Connection Id  Stream Post
+   *
+   * Connection not found.
+   */
+  404: QueryErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54734,6 +61240,14 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type StreamQueryApiV1QueryConnectionIdStreamPostError =
@@ -54741,7 +61255,7 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostError =
 
 export type StreamQueryApiV1QueryConnectionIdStreamPostResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON with a `type` of meta (carries the backend pid), rows, done or error; `: heartbeat` comment lines keep the connection open.
+   * Server-Sent Events. Each `data:` line is a QueryStreamEvent: `meta` (the backend pid, for cancel), `chunk` pages of rows, `error`, then `done`. `: heartbeat` comment lines keep the connection open.
    */
   200: string;
 };
@@ -54760,11 +61274,19 @@ export type ListColumnTypesApiV1SchemaColumnTypesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListColumnTypesApiV1SchemaColumnTypesGetError =
@@ -54789,19 +61311,27 @@ export type RequestSchemaDiffApiV1SchemaDiffPostData = {
 
 export type RequestSchemaDiffApiV1SchemaDiffPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Request Schema Diff Api V1 Schema Diff Post
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Request Schema Diff Api V1 Schema Diff Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Request Schema Diff Api V1 Schema Diff Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54810,6 +61340,14 @@ export type RequestSchemaDiffApiV1SchemaDiffPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RequestSchemaDiffApiV1SchemaDiffPostError =
@@ -54841,7 +61379,7 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Diff Status Api V1 Schema Diff  Job Id  Status Get
    *
@@ -54849,9 +61387,11 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Get Diff Status Api V1 Schema Diff  Job Id  Status Get
+   *
    * Job not found or expired
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54860,6 +61400,14 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetError =
@@ -54886,11 +61434,19 @@ export type ListIndexMethodsApiV1SchemaIndexMethodsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListIndexMethodsApiV1SchemaIndexMethodsGetError =
@@ -54917,11 +61473,19 @@ export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetError =
@@ -54956,15 +61520,27 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetData = {
 
 export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
   /**
+   * Response 400 Get Full Snapshot Api V1 Schema  Connection Id  Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Full Snapshot Api V1 Schema  Connection Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Full Snapshot Api V1 Schema  Connection Id  Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -54973,6 +61549,14 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetFullSnapshotApiV1SchemaConnectionIdGetError =
@@ -55007,15 +61591,27 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetData = {
 
 export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
   /**
+   * Response 400 Get Access Matrix Api V1 Schema  Connection Id  Access Matrix Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Access Matrix Api V1 Schema  Connection Id  Access Matrix Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Access Matrix Api V1 Schema  Connection Id  Access Matrix Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55024,6 +61620,14 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetError =
@@ -55053,13 +61657,15 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostData = 
 
 export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
+   *
+   * `SCHEMA_REQUEST_INVALID`: The request failed validation; the reason is in `message`. `SNAPSHOT_ID_REQUIRED`: snapshot_id is required. If Redis was unavailable when the snapshot was captured (redis_available=False), use the manual migration workflow.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
    *
@@ -55074,6 +61680,16 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
+   *
+   * `SNAPSHOT_STORE_UNAVAILABLE`: The snapshot store is unavailable.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostError =
@@ -55103,19 +61719,29 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteData = {
 
 export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Column Api V1 Schema  Connection Id  Columns Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Column Api V1 Schema  Connection Id  Columns Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55124,6 +61750,16 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Column Api V1 Schema  Connection Id  Columns Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropColumnApiV1SchemaConnectionIdColumnsDeleteError =
@@ -55153,19 +61789,29 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchData = {
 
 export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Alter Column Api V1 Schema  Connection Id  Columns Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Alter Column Api V1 Schema  Connection Id  Columns Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55174,6 +61820,16 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Column Api V1 Schema  Connection Id  Columns Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AlterColumnApiV1SchemaConnectionIdColumnsPatchError =
@@ -55203,19 +61859,29 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostData = {
 
 export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Column Api V1 Schema  Connection Id  Columns Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Column Api V1 Schema  Connection Id  Columns Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55224,6 +61890,16 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Column Api V1 Schema  Connection Id  Columns Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddColumnApiV1SchemaConnectionIdColumnsPostError =
@@ -55262,15 +61938,27 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetData = {
 
 export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors = {
   /**
+   * Response 400 List Constraints Api V1 Schema  Connection Id  Constraints Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Constraints Api V1 Schema  Connection Id  Constraints Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Constraints Api V1 Schema  Connection Id  Constraints Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55279,6 +61967,16 @@ export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 List Constraints Api V1 Schema  Connection Id  Constraints Get
+   *
+   * `CONSTRAINT_INTROSPECTION_FAILED`: Reading the constraints from the database failed.
+   */
+  500: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListConstraintsApiV1SchemaConnectionIdConstraintsGetError =
@@ -55308,19 +62006,29 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostData = 
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55329,6 +62037,16 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostError =
@@ -55358,19 +62076,29 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostData = {
 
 export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55379,6 +62107,16 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostError =
@@ -55412,19 +62150,29 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
 
 export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55433,6 +62181,16 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePutError =
@@ -55466,19 +62224,29 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
 
 export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55487,6 +62255,16 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRenamePatchError =
@@ -55517,19 +62295,29 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostData = {
 
 export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55538,6 +62326,16 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostError =
@@ -55567,19 +62365,29 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostData 
 
 export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55588,6 +62396,16 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError =
@@ -55621,19 +62439,29 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
 
 export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -55642,6 +62470,16 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDeleteError =
@@ -55684,15 +62522,27 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetData
 
 export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetErrors = {
   /**
+   * Response 400 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
+   *
+   * `CONNECTION_NOT_FOUND`: No such connection in the workspace. `CONSTRAINT_NOT_FOUND`: The constraint does not exist in the schema.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55701,6 +62551,16 @@ export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Get Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Get
+   *
+   * `CONSTRAINT_INTROSPECTION_FAILED`: Reading the constraints from the database failed.
+   */
+  500: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetConstraintApiV1SchemaConnectionIdConstraintsConstraintNameGetError =
@@ -55736,13 +62596,19 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diff Live Schemas Api V1 Schema  Connection Id  Diff Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Diff Live Schemas Api V1 Schema  Connection Id  Diff Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55751,6 +62617,14 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostError =
@@ -55780,13 +62654,15 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostDat
 
 export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * `BACKUP_FILE_EMPTY`: Uploaded file is empty. `BACKUP_FILE_INVALID`: File must be a .calyph.gz backup file. `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
    *
@@ -55794,13 +62670,35 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Validation Error
+   * Response 404 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * Connection not found.
    */
-  422: HttpValidationError;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Response 413 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * `BACKUP_FILE_TOO_LARGE`: The backup file exceeds the size limit.
+   */
+  413: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Response 422 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * `SCHEMA_NAME_INVALID`: schema_name contains a double quote or a NUL byte. Otherwise request validation (`VALIDATION_ERROR`).
+   */
+  422: SchemaRefusalResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostError =
@@ -55830,19 +62728,27 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostData = {
 
 export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Diff Live Against Sql Api V1 Schema  Connection Id  Diff Against Sql Post
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Diff Live Against Sql Api V1 Schema  Connection Id  Diff Against Sql Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Diff Live Against Sql Api V1 Schema  Connection Id  Diff Against Sql Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55851,6 +62757,14 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostError =
@@ -55880,19 +62794,27 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostData = {
 
 export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Create Diff Migration Api V1 Schema  Connection Id  Diff Migration Post
+   *
+   * `SCHEMA_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Diff Migration Api V1 Schema  Connection Id  Diff Migration Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Diff Migration Api V1 Schema  Connection Id  Diff Migration Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55901,6 +62823,14 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostError =
@@ -55935,15 +62865,27 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetData = {
 
 export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
   /**
+   * Response 400 List Enums Api V1 Schema  Connection Id  Enums Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Enums Api V1 Schema  Connection Id  Enums Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Enums Api V1 Schema  Connection Id  Enums Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -55952,6 +62894,14 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListEnumsApiV1SchemaConnectionIdEnumsGetError =
@@ -55981,19 +62931,29 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostData = {
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Enum Api V1 Schema  Connection Id  Enums Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Enum Api V1 Schema  Connection Id  Enums Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56002,6 +62962,16 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Enum Api V1 Schema  Connection Id  Enums Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type CreateEnumApiV1SchemaConnectionIdEnumsPostError =
@@ -56035,19 +63005,29 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteData = {
 
 export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56056,6 +63036,16 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteError =
@@ -56089,19 +63079,29 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchData =
 
 export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56110,6 +63110,16 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchError =
@@ -56143,19 +63153,29 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostData = {
 
 export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56164,6 +63184,16 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostError =
@@ -56206,15 +63236,27 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteDa
 
 export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteErrors = {
   /**
+   * Response 400 Drop Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values  Value  Delete
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values  Value  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values  Value  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56223,6 +63265,14 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteError =
@@ -56259,13 +63309,19 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Schema Sql Api V1 Schema  Connection Id  Export Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Export Schema Sql Api V1 Schema  Connection Id  Export Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56274,6 +63330,20 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 502 Export Schema Sql Api V1 Schema  Connection Id  Export Get
+   *
+   * `EXPORT_METADATA_UNAVAILABLE`: The export metadata could not be loaded.
+   */
+  502: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetError =
@@ -56303,19 +63373,29 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData = {
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56324,6 +63404,16 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteError =
@@ -56353,19 +63443,29 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostData = {
 
 export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Grant Privilege Api V1 Schema  Connection Id  Grants Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Grant Privilege Api V1 Schema  Connection Id  Grants Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56374,6 +63474,16 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Grant Privilege Api V1 Schema  Connection Id  Grants Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostError =
@@ -56403,19 +63513,27 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostData = {
 
 export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Migration History Diff Api V1 Schema  Connection Id  History Diff Post
+   *
+   * `SCHEMA_REQUEST_INVALID`: The request failed validation; the reason is in `message`. `SCRATCH_URL_REQUIRED`: scratch_url is required for semantic diff.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Migration History Diff Api V1 Schema  Connection Id  History Diff Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Migration History Diff Api V1 Schema  Connection Id  History Diff Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56424,6 +63542,14 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostError =
@@ -56453,19 +63579,29 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostData = {
 
 export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Index Api V1 Schema  Connection Id  Indexes Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Index Api V1 Schema  Connection Id  Indexes Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56474,6 +63610,16 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Index Api V1 Schema  Connection Id  Indexes Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type CreateIndexApiV1SchemaConnectionIdIndexesPostError =
@@ -56490,7 +63636,10 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostResponse =
   CreateIndexApiV1SchemaConnectionIdIndexesPostResponses[keyof CreateIndexApiV1SchemaConnectionIdIndexesPostResponses];
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteData = {
-  body?: never;
+  /**
+   * Body
+   */
+  body?: DropIndexBody | null;
   path: {
     /**
      * Connection Id
@@ -56501,48 +63650,35 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteData = {
      */
     index_name: string;
   };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-    /**
-     * Dry Run
-     */
-    dry_run?: boolean;
-    /**
-     * Apply Mode
-     */
-    apply_mode?: ApplyMode | null;
-    /**
-     * Base Schema Epoch
-     */
-    base_schema_epoch?: number | null;
-    /**
-     * Confirmed
-     */
-    confirmed?: boolean;
-    /**
-     * Confirm Token
-     *
-     * Token from a previous confirmed=false call.
-     */
-    confirm_token?: string | null;
-  };
+  query?: never;
   url: "/api/v1/schema/{connection_id}/indexes/{index_name}";
 };
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
   /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56551,6 +63687,16 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteError =
@@ -56584,19 +63730,29 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchData = 
 
 export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56605,6 +63761,16 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchError =
@@ -56665,15 +63831,27 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetD
 
 export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetErrors = {
   /**
+   * Response 400 List Pending Changes For Object Api V1 Schema  Connection Id  Pending Changes Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Pending Changes For Object Api V1 Schema  Connection Id  Pending Changes Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Pending Changes For Object Api V1 Schema  Connection Id  Pending Changes Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56682,6 +63860,14 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetError =
@@ -56720,15 +63906,27 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetData = {
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
   /**
+   * Response 400 Get Projected Schema Api V1 Schema  Connection Id  Projected Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Projected Schema Api V1 Schema  Connection Id  Projected Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Projected Schema Api V1 Schema  Connection Id  Projected Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56737,6 +63935,14 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetError =
@@ -56751,6 +63957,72 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses = {
 
 export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponse =
   GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses[keyof GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponses];
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/roles";
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetErrors = {
+  /**
+   * Response 400 List Roles Api V1 Schema  Connection Id  Roles Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 List Roles Api V1 Schema  Connection Id  Roles Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Roles Api V1 Schema  Connection Id  Roles Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetError =
+  ListRolesApiV1SchemaConnectionIdRolesGetErrors[keyof ListRolesApiV1SchemaConnectionIdRolesGetErrors];
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: RoleListResponse;
+};
+
+export type ListRolesApiV1SchemaConnectionIdRolesGetResponse =
+  ListRolesApiV1SchemaConnectionIdRolesGetResponses[keyof ListRolesApiV1SchemaConnectionIdRolesGetResponses];
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetData = {
   body?: never;
@@ -56783,15 +64055,27 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetData = {
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
   /**
+   * Response 400 Get Schema Epochs Api V1 Schema  Connection Id  Schema Epochs Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Schema Epochs Api V1 Schema  Connection Id  Schema Epochs Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Schema Epochs Api V1 Schema  Connection Id  Schema Epochs Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56800,6 +64084,14 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetError =
@@ -56829,15 +64121,27 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetData = {
 
 export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
   /**
+   * Response 400 List Schemas Api V1 Schema  Connection Id  Schemas Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Schemas Api V1 Schema  Connection Id  Schemas Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Schemas Api V1 Schema  Connection Id  Schemas Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56846,6 +64150,14 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListSchemasApiV1SchemaConnectionIdSchemasGetError =
@@ -56880,15 +64192,27 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetData = {
 
 export type ListSequencesApiV1SchemaConnectionIdSequencesGetErrors = {
   /**
+   * Response 400 List Sequences Api V1 Schema  Connection Id  Sequences Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Sequences Api V1 Schema  Connection Id  Sequences Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Sequences Api V1 Schema  Connection Id  Sequences Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -56897,6 +64221,16 @@ export type ListSequencesApiV1SchemaConnectionIdSequencesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 List Sequences Api V1 Schema  Connection Id  Sequences Get
+   *
+   * `SEQUENCE_INTROSPECTION_FAILED`: Reading the sequences from the database failed.
+   */
+  500: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListSequencesApiV1SchemaConnectionIdSequencesGetError =
@@ -56926,19 +64260,29 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostData = {
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Sequence Api V1 Schema  Connection Id  Sequences Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Sequence Api V1 Schema  Connection Id  Sequences Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -56947,6 +64291,16 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Sequence Api V1 Schema  Connection Id  Sequences Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type CreateSequenceApiV1SchemaConnectionIdSequencesPostError =
@@ -56980,19 +64334,29 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteData =
 
 export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57001,6 +64365,16 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteError =
@@ -57039,15 +64413,27 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetData = {
 
 export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors = {
   /**
+   * Response 400 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
+   *
+   * `CONNECTION_NOT_FOUND`: No such connection in the workspace. `SEQUENCE_NOT_FOUND`: The sequence does not exist in the schema.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57056,6 +64442,16 @@ export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Get Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Get
+   *
+   * `SEQUENCE_INTROSPECTION_FAILED`: Reading the sequences from the database failed.
+   */
+  500: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSequenceApiV1SchemaConnectionIdSequencesSequenceNameGetError =
@@ -57094,19 +64490,29 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchData =
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57115,6 +64521,16 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchError =
@@ -57151,13 +64567,19 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Capture Pre Edit Snapshot Api V1 Schema  Connection Id  Snapshot Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Capture Pre Edit Snapshot Api V1 Schema  Connection Id  Snapshot Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57166,6 +64588,14 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostError =
@@ -57200,15 +64630,27 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetData = {
 
 export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
   /**
+   * Response 400 List Tables Api V1 Schema  Connection Id  Tables Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Tables Api V1 Schema  Connection Id  Tables Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Tables Api V1 Schema  Connection Id  Tables Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57217,6 +64659,14 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListTablesApiV1SchemaConnectionIdTablesGetError =
@@ -57246,13 +64696,13 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostData = {
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Table Api V1 Schema  Connection Id  Tables Post
    *
@@ -57260,9 +64710,15 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Create Table Api V1 Schema  Connection Id  Tables Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57271,6 +64727,16 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Table Api V1 Schema  Connection Id  Tables Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type CreateTableApiV1SchemaConnectionIdTablesPostError =
@@ -57287,7 +64753,10 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostResponse =
   CreateTableApiV1SchemaConnectionIdTablesPostResponses[keyof CreateTableApiV1SchemaConnectionIdTablesPostResponses];
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData = {
-  body?: never;
+  /**
+   * Body
+   */
+  body?: DropTableBody | null;
   path: {
     /**
      * Connection Id
@@ -57298,52 +64767,35 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteData = {
      */
     table_name: string;
   };
-  query?: {
-    /**
-     * Schema Name
-     */
-    schema_name?: string;
-    /**
-     * Cascade
-     */
-    cascade?: boolean;
-    /**
-     * Dry Run
-     */
-    dry_run?: boolean;
-    /**
-     * Apply Mode
-     */
-    apply_mode?: ApplyMode | null;
-    /**
-     * Base Schema Epoch
-     */
-    base_schema_epoch?: number | null;
-    /**
-     * Confirmed
-     */
-    confirmed?: boolean;
-    /**
-     * Confirm Token
-     *
-     * Token from a previous confirmed=false call.
-     */
-    confirm_token?: string | null;
-  };
+  query?: never;
   url: "/api/v1/schema/{connection_id}/tables/{table_name}";
 };
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
   /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57352,6 +64804,16 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteError =
@@ -57390,15 +64852,27 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetData = {
 
 export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
   /**
+   * Response 400 Get Table Api V1 Schema  Connection Id  Tables  Table Name  Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Table Api V1 Schema  Connection Id  Tables  Table Name  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Table Api V1 Schema  Connection Id  Tables  Table Name  Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57407,6 +64881,14 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetTableApiV1SchemaConnectionIdTablesTableNameGetError =
@@ -57444,19 +64926,29 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57465,6 +64957,16 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumnNamePutError =
@@ -57504,19 +65006,29 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
 export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
      */
-    400: HttpValidationError;
+    400: SchemaRefusalResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
+     *
+     * Connection not found.
+     */
+    404: SchemaRefusalResponse | ConnectionErrorResponse;
+    /**
+     * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+     */
+    409: SchemaRefusalResponse;
     /**
      * Validation Error
      */
@@ -57525,6 +65037,16 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * Response 503 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
+     *
+     * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+     */
+    503: SchemaRefusalResponse | ConnectionErrorResponse;
   };
 
 export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnNameCommentPutError =
@@ -57559,19 +65081,29 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutData 
 
 export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57580,6 +65112,16 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError =
@@ -57634,13 +65176,19 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Table Structure Api V1 Schema  Connection Id  Tables  Table Name  Export Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Export Table Structure Api V1 Schema  Connection Id  Tables  Table Name  Export Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57649,6 +65197,14 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetError =
@@ -57687,15 +65243,27 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetData =
 
 export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors = {
   /**
+   * Response 400 List Table Grants Api V1 Schema  Connection Id  Tables  Table Name  Grants Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Table Grants Api V1 Schema  Connection Id  Tables  Table Name  Grants Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Table Grants Api V1 Schema  Connection Id  Tables  Table Name  Grants Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57704,6 +65272,14 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetError =
@@ -57742,15 +65318,27 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetDa
 
 export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetErrors = {
   /**
+   * Response 400 List Table Policies Api V1 Schema  Connection Id  Tables  Table Name  Policies Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Table Policies Api V1 Schema  Connection Id  Tables  Table Name  Policies Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Table Policies Api V1 Schema  Connection Id  Tables  Table Name  Policies Get
+   *
+   * `CONNECTION_NOT_FOUND`: No such connection in the workspace. `TABLE_NOT_FOUND`: The table does not exist in the schema.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -57759,6 +65347,14 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetError =
@@ -57792,13 +65388,13 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostData =
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
    *
@@ -57806,9 +65402,15 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57817,6 +65419,16 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostError =
@@ -57854,13 +65466,13 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
 
 export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
    *
@@ -57868,9 +65480,15 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57879,6 +65497,16 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDeleteError =
@@ -57916,13 +65544,13 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
 
 export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
    *
@@ -57930,9 +65558,15 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -57941,6 +65575,16 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNamePatchError =
@@ -57983,15 +65627,27 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetD
 
 export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetErrors = {
   /**
+   * Response 400 Get Projected Table Api V1 Schema  Connection Id  Tables  Table Name  Projected Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Projected Table Api V1 Schema  Connection Id  Tables  Table Name  Projected Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Projected Table Api V1 Schema  Connection Id  Tables  Table Name  Projected Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -58000,6 +65656,14 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetError =
@@ -58040,15 +65704,27 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
 export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetErrors =
   {
     /**
+     * Response 400 List Referencing Foreign Keys Api V1 Schema  Connection Id  Tables  Table Name  Referencing Foreign Keys Get
+     *
+     * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+     */
+    400: SchemaRefusalResponse | ConnectionErrorResponse;
+    /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 List Referencing Foreign Keys Api V1 Schema  Connection Id  Tables  Table Name  Referencing Foreign Keys Get
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 List Referencing Foreign Keys Api V1 Schema  Connection Id  Tables  Table Name  Referencing Foreign Keys Get
+     *
+     * Connection not found.
+     */
+    404: SchemaRefusalResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -58057,6 +65733,14 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameReferencingForeignKeysGetError =
@@ -58091,19 +65775,29 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchData = {
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58112,6 +65806,16 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchError =
@@ -58145,13 +65849,13 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostData =
 
 export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
    *
@@ -58159,9 +65863,15 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58170,6 +65880,16 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostError =
@@ -58203,13 +65923,13 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostData = {
 
 export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
    *
@@ -58217,9 +65937,15 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58228,6 +65954,16 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostError =
@@ -58261,13 +65997,13 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostData = {
 
 export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
    *
@@ -58275,9 +66011,15 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58286,6 +66028,16 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostError =
@@ -58319,13 +66071,13 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostData =
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
    */
-  400: HttpValidationError;
+  400: SchemaRefusalResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
    *
@@ -58333,9 +66085,15 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * Response 404 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
+   *
    * Connection not found
    */
-  404: unknown;
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
   /**
    * Validation Error
    */
@@ -58344,6 +66102,16 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
 };
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostError =
@@ -58358,6 +66126,389 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostRespon
 
 export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses[keyof NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponses];
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostData = {
+  body: CreateTriggerBody;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers";
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostError =
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors[keyof CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostErrors];
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponse =
+  CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses[keyof CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponses];
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteData = {
+  /**
+   * Body
+   */
+  body?: DropTriggerBody | null;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+    /**
+     * Trigger Name
+     */
+    trigger_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}";
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteError =
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors[keyof DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteErrors];
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponse =
+  DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses[keyof DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponses];
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchData = {
+  body: AlterTriggerBody;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+    /**
+     * Table Name
+     */
+    table_name: string;
+    /**
+     * Trigger Name
+     */
+    trigger_name: string;
+  };
+  query?: never;
+  url: "/api/v1/schema/{connection_id}/tables/{table_name}/triggers/{trigger_name}";
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors = {
+  /**
+   * A refusal of the request: `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `PRIVILEGE_NOT_SUPPORTED`, or `HTTP_ERROR` with the reason in `error`.
+   */
+  400: SchemaRefusalResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * `MIGRATION_REGISTRATION_REQUIRED` or `DIRECT_APPLY_NOT_ALLOWED`: the change must go through the migration registry. `EXTENSION_OWNED_OBJECT`: the table belongs to an extension, so structural changes are refused. Stale schema and confirmation refusals are `200` with `status: blocked`, not `409`.
+   */
+  409: SchemaRefusalResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch
+   *
+   * `CONNECTION_UNREACHABLE`: The target database could not be reached.
+   */
+  503: SchemaRefusalResponse | ConnectionErrorResponse;
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchError =
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors[keyof AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchErrors];
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses = {
+  /**
+   * Successful Response
+   */
+  200: SqlPreviewResponse;
+};
+
+export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponse =
+  AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses[keyof AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponses];
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     *
+     * Only this schema; all when omitted.
+     */
+    schema_name?: string | null;
+  };
+  url: "/api/v1/schema/{connection_id}/trigger-functions";
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors = {
+  /**
+   * Response 400 List Trigger Functions Api V1 Schema  Connection Id  Trigger Functions Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 List Trigger Functions Api V1 Schema  Connection Id  Trigger Functions Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Trigger Functions Api V1 Schema  Connection Id  Trigger Functions Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetError =
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors[keyof ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors];
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: TriggerFunctionListResponse;
+};
+
+export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponse =
+  ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses[keyof ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponses];
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetData = {
+  body?: never;
+  path: {
+    /**
+     * Connection Id
+     */
+    connection_id: string;
+  };
+  query?: {
+    /**
+     * Schema Name
+     */
+    schema_name?: string;
+    /**
+     * Kind
+     *
+     * Only this kind of type; all three when omitted.
+     */
+    kind?: "enum" | "domain" | "composite" | null;
+  };
+  url: "/api/v1/schema/{connection_id}/types";
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetErrors = {
+  /**
+   * Response 400 List Types Api V1 Schema  Connection Id  Types Get
+   *
+   * `CONNECTION_URL_REJECTED`: The stored connection URL was rejected as unsafe or malformed.
+   */
+  400: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 List Types Api V1 Schema  Connection Id  Types Get
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Types Api V1 Schema  Connection Id  Types Get
+   *
+   * Connection not found.
+   */
+  404: SchemaRefusalResponse | ConnectionErrorResponse;
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetError =
+  ListTypesApiV1SchemaConnectionIdTypesGetErrors[keyof ListTypesApiV1SchemaConnectionIdTypesGetErrors];
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetResponses = {
+  /**
+   * Successful Response
+   */
+  200: UserTypeListResponse;
+};
+
+export type ListTypesApiV1SchemaConnectionIdTypesGetResponse =
+  ListTypesApiV1SchemaConnectionIdTypesGetResponses[keyof ListTypesApiV1SchemaConnectionIdTypesGetResponses];
 
 export type ListAccessRequestsApiV1SupportAccessRequestsGetData = {
   body?: never;
@@ -58383,7 +66534,7 @@ export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Access Requests Api V1 Support Access Requests Get
    *
@@ -58398,6 +66549,14 @@ export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListAccessRequestsApiV1SupportAccessRequestsGetError =
@@ -58428,7 +66587,7 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Request Access Api V1 Support Access Requests Post
    *
@@ -58438,11 +66597,11 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * No active owner or admin can approve, or a session is already active
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58451,6 +66610,14 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Too many access requests for this workspace. Try again later.
+   */
+  503: HttpValidationError;
 };
 
 export type RequestAccessApiV1SupportAccessRequestsPostError =
@@ -58482,7 +66649,7 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Read Access Request Api V1 Support Access Requests  Grant Id  Get
    *
@@ -58492,7 +66659,7 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
   /**
    * Request not found, or not yours
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58501,6 +66668,14 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetError =
@@ -58536,7 +66711,7 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Verify Access Code Api V1 Support Access Requests  Grant Id  Verify Post
    *
@@ -58546,15 +66721,15 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
   /**
    * Request not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Request is no longer awaiting a code
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * The code has expired
    */
-  410: unknown;
+  410: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58562,7 +66737,15 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
   /**
    * Too many wrong codes
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostError =
@@ -58612,7 +66795,7 @@ export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Cases Api V1 Support Account Recovery Cases Get
    *
@@ -58627,6 +66810,14 @@ export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListCasesApiV1SupportAccountRecoveryCasesGetError =
@@ -58657,7 +66848,7 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Open Case Api V1 Support Account Recovery Cases Post
    *
@@ -58667,7 +66858,7 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58676,6 +66867,14 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type OpenCaseApiV1SupportAccountRecoveryCasesPostError =
@@ -58707,7 +66906,7 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Case Api V1 Support Account Recovery Cases  Case Id  Get
    *
@@ -58717,7 +66916,7 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58726,6 +66925,14 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetError =
@@ -58757,7 +66964,7 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Close Case Api V1 Support Account Recovery Cases  Case Id  Close Post
    *
@@ -58767,7 +66974,7 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58776,6 +66983,14 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostError =
@@ -58807,7 +67022,7 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Email Changes Api V1 Support Account Recovery Cases  Case Id  Email Changes Get
    *
@@ -58817,7 +67032,7 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58826,6 +67041,14 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGetError =
@@ -58861,7 +67084,7 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Request Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes Post
    *
@@ -58871,19 +67094,27 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Identity not verified or verification expired, or case closed
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Invalid email
    */
-  422: unknown;
+  422: HttpValidationError;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesPostError =
@@ -58919,7 +67150,7 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Read Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Get
    *
@@ -58929,7 +67160,7 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
   /**
    * Case or email change not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -58938,6 +67169,14 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdGetError =
@@ -58976,7 +67215,7 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Approve Email Change Api V1 Support Account Recovery Cases  Case Id  Email Changes  Change Id  Approve Post
      *
@@ -58986,11 +67225,11 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
     /**
      * Case not found
      */
-    404: unknown;
+    404: HttpValidationError;
     /**
      * Identity not verified or verification expired, or case closed
      */
-    409: unknown;
+    409: HttpValidationError;
     /**
      * Validation Error
      */
@@ -59000,9 +67239,13 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
      */
     429: HttpValidationError;
     /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
      * The owner could not be notified
      */
-    503: unknown;
+    503: HttpValidationError;
   };
 
 export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesChangeIdApprovePostError =
@@ -59035,7 +67278,7 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Send Password Reset Api V1 Support Account Recovery Cases  Case Id  Password Reset Post
    *
@@ -59045,11 +67288,11 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Identity not verified or verification expired, or case closed
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Validation Error
    */
@@ -59059,9 +67302,13 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
    * The reset link could not be sent
    */
-  503: unknown;
+  503: HttpValidationError;
 };
 
 export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordResetPostError =
@@ -59093,7 +67340,7 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke Sessions Api V1 Support Account Recovery Cases  Case Id  Revoke Sessions Post
    *
@@ -59103,11 +67350,11 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Identity not verified or verification expired, or case closed
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Validation Error
    */
@@ -59116,6 +67363,14 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPostError =
@@ -59151,7 +67406,7 @@ export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerification
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Record Verification Api V1 Support Account Recovery Cases  Case Id  Verification Post
    *
@@ -59161,19 +67416,27 @@ export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerification
   /**
    * Case not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Identity not verified or verification expired, or case closed
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Invalid body
    */
-  422: unknown;
+  422: HttpValidationError;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerificationPostError =
@@ -59200,7 +67463,7 @@ export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPo
   /**
    * Invalid, expired or already used link
    */
-  400: unknown;
+  400: HttpValidationError;
   /**
    * Validation Error
    */
@@ -59208,11 +67471,15 @@ export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPo
   /**
    * Too many attempts
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Temporarily unavailable
    */
-  503: unknown;
+  503: HttpValidationError;
 };
 
 export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPostError =
@@ -59239,7 +67506,7 @@ export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostEr
   /**
    * Invalid, expired or already used link
    */
-  400: unknown;
+  400: HttpValidationError;
   /**
    * Validation Error
    */
@@ -59247,11 +67514,15 @@ export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostEr
   /**
    * Too many attempts
    */
-  429: unknown;
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Temporarily unavailable
    */
-  503: unknown;
+  503: HttpValidationError;
 };
 
 export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostError =
@@ -59278,11 +67549,19 @@ export type GetSessionApiV1SupportSessionGetErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSessionApiV1SupportSessionGetError =
@@ -59309,11 +67588,19 @@ export type ListBackupsApiV1SupportSessionBackupsGetErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListBackupsApiV1SupportSessionBackupsGetError =
@@ -59340,11 +67627,19 @@ export type ListConnectionsApiV1SupportSessionConnectionsGetErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListConnectionsApiV1SupportSessionConnectionsGetError =
@@ -59376,15 +67671,15 @@ export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportS
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Connection not found in this session's workspace
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * The lease is held by a running migration, or every import slot is live
    */
-  409: unknown;
+  409: HttpValidationError;
   /**
    * Validation Error
    */
@@ -59394,9 +67689,13 @@ export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportS
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
    * The lease store could not be reached
    */
-  503: unknown;
+  503: HttpValidationError;
 };
 
 export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportSlotsPostError =
@@ -59430,15 +67729,15 @@ export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseAp
     /**
      * Support session missing, invalid or ended
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Connection not found in this session's workspace
      */
-    404: unknown;
+    404: HttpValidationError;
     /**
      * The lease is held by a running migration, or every import slot is live
      */
-    409: unknown;
+    409: HttpValidationError;
     /**
      * Validation Error
      */
@@ -59448,9 +67747,13 @@ export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseAp
      */
     429: HttpValidationError;
     /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
      * The lease store could not be reached
      */
-    503: unknown;
+    503: HttpValidationError;
   };
 
 export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseApplyLeasePostError =
@@ -59478,11 +67781,19 @@ export type EndSessionApiV1SupportSessionEndPostErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type EndSessionApiV1SupportSessionEndPostError =
@@ -59509,11 +67820,19 @@ export type ListMigrationsApiV1SupportSessionMigrationsGetErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListMigrationsApiV1SupportSessionMigrationsGetError =
@@ -59540,11 +67859,19 @@ export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors = {
   /**
    * Support session missing, invalid or ended
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetError =
@@ -59579,15 +67906,27 @@ export type ListTablesApiV1TablesConnectionIdGetData = {
 
 export type ListTablesApiV1TablesConnectionIdGetErrors = {
   /**
+   * Response 400 List Tables Api V1 Tables  Connection Id  Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Tables Api V1 Tables  Connection Id  Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Tables Api V1 Tables  Connection Id  Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -59596,6 +67935,16 @@ export type ListTablesApiV1TablesConnectionIdGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 List Tables Api V1 Tables  Connection Id  Get
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ListTablesApiV1TablesConnectionIdGetError =
@@ -59625,9 +67974,15 @@ export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetDat
 
 export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErrors = {
   /**
+   * Response 400 Get Display Columns Endpoint Api V1 Tables  Connection Id  Display Columns Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Display Columns Endpoint Api V1 Tables  Connection Id  Display Columns Get
    *
@@ -59642,6 +67997,14 @@ export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetError =
@@ -59671,19 +68034,27 @@ export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutData = {
 
 export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -59692,6 +68063,16 @@ export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutError =
@@ -59721,19 +68102,39 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostData = {
 
 export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
+  /**
+   * Response 402 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * `IMPORT_ROW_LIMIT_REACHED`: the plan's hourly import row cap for this table is spent. Stop sending chunks.
+   */
+  402: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 403 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Connection not found; Import session expired or invalid. Please re-initialize.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Required import schema migrations must be applied before chunks can be imported.
+   */
+  409: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -59742,6 +68143,18 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * Response 500 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Database insertion failed. Check your data types and constraints.
+   */
+  500: TableErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 503 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostError =
@@ -59778,9 +68191,15 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostData =
 
 export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostErrors = {
   /**
+   * Response 400 Complete Chunked Import Api V1 Tables  Connection Id  Import Complete Post
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Complete Chunked Import Api V1 Tables  Connection Id  Import Complete Post
    *
@@ -59795,6 +68214,14 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostError =
@@ -59824,19 +68251,33 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostData = {
 
 export type InitChunkedImportApiV1TablesConnectionIdImportInitPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
+  /**
+   * Response 409 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Registered schema migration reported applied, but required import columns are still missing.
+   */
+  409: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -59845,6 +68286,16 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type InitChunkedImportApiV1TablesConnectionIdImportInitPostError =
@@ -59875,19 +68326,27 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
 export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
+     *
+     * Workspace ID is required.
      */
-    400: HttpValidationError;
+    400: TableErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Import Add Missing Columns Api V1 Tables  Connection Id  Import Schema Add Missing Columns Post
+     *
+     * Connection not found.
+     */
+    404: TableErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -59896,6 +68355,14 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissingColumnsPostError =
@@ -59930,19 +68397,27 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
 export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostErrors =
   {
     /**
-     * Malformed request body (not valid JSON)
+     * Response 400 Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
+     *
+     * Workspace ID is required.
      */
-    400: HttpValidationError;
+    400: TableErrorResponse | ConnectionErrorResponse;
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Response 404 Import Add Post Import Indexes Api V1 Tables  Connection Id  Import Schema Add Post Import Indexes Post
+     *
+     * Connection not found.
+     */
+    404: TableErrorResponse | ConnectionErrorResponse;
     /**
      * Validation Error
      */
@@ -59951,6 +68426,14 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostError =
@@ -59983,19 +68466,27 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
 
 export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Import Create New Table Api V1 Tables  Connection Id  Import Schema Create Table Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60004,6 +68495,14 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePostError =
@@ -60035,9 +68534,15 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
 
 export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetErrors = {
   /**
+   * Response 400 Get Sensitive Columns Endpoint Api V1 Tables  Connection Id  Sensitive Columns Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Sensitive Columns Endpoint Api V1 Tables  Connection Id  Sensitive Columns Get
    *
@@ -60052,6 +68557,14 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGetError =
@@ -60081,19 +68594,27 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutData = 
 
 export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Set Sensitive Columns Api V1 Tables  Connection Id  Sensitive Columns Put
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Set Sensitive Columns Api V1 Tables  Connection Id  Sensitive Columns Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Set Sensitive Columns Api V1 Tables  Connection Id  Sensitive Columns Put
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60102,6 +68623,14 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutError =
@@ -60148,15 +68677,27 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetData = {
 
 export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetErrors = {
   /**
+   * Response 400 Export Table Csv Api V1 Tables  Connection Id   Table Name  Export Csv Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Table Csv Api V1 Tables  Connection Id   Table Name  Export Csv Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Export Table Csv Api V1 Tables  Connection Id   Table Name  Export Csv Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60165,6 +68706,14 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetError =
@@ -60211,15 +68760,27 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetData = {
 
 export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetErrors = {
   /**
+   * Response 400 Export Table Json Api V1 Tables  Connection Id   Table Name  Export Json Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Export Table Json Api V1 Tables  Connection Id   Table Name  Export Json Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Export Table Json Api V1 Tables  Connection Id   Table Name  Export Json Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60228,6 +68789,14 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetError =
@@ -60268,15 +68837,27 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetData = {
 
 export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors = {
   /**
+   * Response 400 List Row Locks Endpoint Api V1 Tables  Connection Id   Table Name  Locks Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Row Locks Endpoint Api V1 Tables  Connection Id   Table Name  Locks Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 List Row Locks Endpoint Api V1 Tables  Connection Id   Table Name  Locks Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60285,6 +68866,14 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetError =
@@ -60323,15 +68912,27 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetData = {
 
 export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetErrors = {
   /**
+   * Response 400 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60340,6 +68941,16 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetError =
@@ -60386,13 +68997,19 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * Row not found; Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
    *
@@ -60414,6 +69031,16 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError =
@@ -60464,13 +69091,19 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
    *
@@ -60492,6 +69125,16 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostError =
@@ -60542,13 +69185,19 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
    *
@@ -60570,6 +69219,16 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePostError =
@@ -60616,13 +69275,19 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
    *
@@ -60644,6 +69309,16 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePostError =
@@ -60690,13 +69365,19 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
    *
@@ -60718,6 +69399,16 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePostError =
@@ -60756,19 +69447,27 @@ export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockD
 
 export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60778,9 +69477,15 @@ export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockD
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
+   *
    * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
    */
-  503: unknown;
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockDeleteError =
@@ -60819,19 +69524,27 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
 
 export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Another member holds the row. `detail.holder` says who and `detail.ttl` how long.
    */
@@ -60844,6 +69557,16 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPostError =
@@ -60882,19 +69605,27 @@ export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut
 
 export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
+   *
+   * Workspace ID is required.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60904,9 +69635,15 @@ export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
+   *
    * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
    */
-  503: unknown;
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPutError =
@@ -60945,19 +69682,27 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostData =
 
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Response 400 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
+   *
+   * Workspace ID is required; Query failed. Check your filters, sort, and column names.
    */
-  400: HttpValidationError;
+  400: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -60966,6 +69711,16 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostError =
@@ -61044,13 +69799,19 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
    *
@@ -61072,6 +69833,16 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteError =
@@ -61126,13 +69897,19 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * Row not found; Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Response 409 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
    *
@@ -61154,6 +69931,16 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchError =
@@ -61204,15 +69991,27 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
 
 export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteErrors = {
   /**
+   * Response 400 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -61222,9 +70021,15 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
+   *
    * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
    */
-  503: unknown;
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockDeleteError =
@@ -61271,15 +70076,27 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
 
 export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostErrors = {
   /**
+   * Response 400 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Another member holds the row. `detail.holder` says who and `detail.ttl` how long.
    */
@@ -61292,6 +70109,16 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
+   *
+   * Database service unavailable.
+   */
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPostError =
@@ -61338,15 +70165,27 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
 
 export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutErrors = {
   /**
+   * Response 400 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -61356,9 +70195,15 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
    */
   429: HttpValidationError;
   /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Response 503 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
+   *
    * The key needed resolving from the customer database and it is unreachable. The lock is untouched.
    */
-  503: unknown;
+  503: TableErrorResponse | ConnectionErrorResponse;
 };
 
 export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockPutError =
@@ -61397,15 +70242,27 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetData = {
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetErrors = {
   /**
+   * Response 400 Stream Table Endpoint Api V1 Tables  Connection Id   Table Name  Stream Get
+   *
+   * Workspace ID is required.
+   */
+  400: TableErrorResponse | ConnectionErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Stream Table Endpoint Api V1 Tables  Connection Id   Table Name  Stream Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Response 404 Stream Table Endpoint Api V1 Tables  Connection Id   Table Name  Stream Get
+   *
+   * Connection not found.
+   */
+  404: TableErrorResponse | ConnectionErrorResponse;
   /**
    * Validation Error
    */
@@ -61414,6 +70271,14 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetError =
@@ -61421,7 +70286,7 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetError =
 
 export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponses = {
   /**
-   * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.
+   * Server-Sent Events. Each `data:` line is a TableStreamEvent: `chunk` pages of rows, then `done` (with `truncated`), or `error` if the stream broke.
    */
   200: string;
 };
@@ -61443,15 +70308,23 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostData = {
 
 export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
   /**
+   * `TEAM_REQUEST_INVALID`: the invite cannot be accepted; `message` gives the reason.
+   */
+  400: TeamErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Accept Workspace Invite Api V1 Teams Invites  Token  Accept Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `WORKSPACE_NOT_FOUND`: the invite's workspace does not exist.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61460,6 +70333,14 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostError =
@@ -61504,11 +70385,11 @@ export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Share link not found or exhausted
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61517,6 +70398,14 @@ export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostError =
@@ -61543,7 +70432,7 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspaces Api V1 Teams Workspaces Get
    *
@@ -61554,6 +70443,14 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspacesApiV1TeamsWorkspacesGetError =
@@ -61590,7 +70487,7 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Workspace Endpoint Api V1 Teams Workspaces Post
    *
@@ -61600,7 +70497,7 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
   /**
    * `code` is `IDEMPOTENCY_KEY_REUSED` when the `Idempotency-Key` already created a workspace with a different name.
    */
-  409: unknown;
+  409: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61609,6 +70506,14 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostError =
@@ -61640,7 +70545,7 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Lookup Workspace By Slug Api V1 Teams Workspaces By Slug  Slug  Get
    *
@@ -61650,7 +70555,7 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
   /**
    * No workspace with this key that the caller belongs to
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61659,6 +70564,14 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetError =
@@ -61690,7 +70603,7 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Lookup Workspace By Subdomain Api V1 Teams Workspaces By Subdomain  Label  Get
    *
@@ -61700,7 +70613,7 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
   /**
    * No workspace with this subdomain that the caller belongs to
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61709,6 +70622,14 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetError =
@@ -61740,13 +70661,17 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61755,6 +70680,14 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteError =
@@ -61790,7 +70723,7 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Rename Workspace Api V1 Teams Workspaces  Workspace Id  Patch
    *
@@ -61800,11 +70733,11 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
   /**
    * Workspace not found
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Slug conflict, retry
    */
-  409: unknown;
+  409: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61813,6 +70746,14 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchError =
@@ -61844,13 +70785,17 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Remove Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61859,6 +70804,14 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBundleDeleteError =
@@ -61895,13 +70848,21 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Upload Workspace Ca Bundle Endpoint Api V1 Teams Workspaces  Workspace Id  Ca Bundle Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
+  /**
+   * `CA_BUNDLE_TOO_LARGE`: The CA bundle exceeds the size limit.
+   */
+  413: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61910,6 +70871,14 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBundlePostError =
@@ -61941,13 +70910,17 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -61956,6 +70929,14 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchemaGetError =
@@ -61991,13 +70972,21 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Workspace Default Schema Api V1 Teams Workspaces  Workspace Id  Default Schema Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
+  /**
+   * Could not update workspace default schema.
+   */
+  409: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62006,6 +70995,14 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchemaPatchError =
@@ -62042,13 +71039,17 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Invite Member Api V1 Teams Workspaces  Workspace Id  Invite Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62057,6 +71058,14 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Workspace invites are temporarily unavailable. Please try again shortly.
+   */
+  503: TeamErrorResponse;
 };
 
 export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostError =
@@ -62088,7 +71097,7 @@ export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspace Invites Api V1 Teams Workspaces  Workspace Id  Invites Get
    *
@@ -62103,6 +71112,14 @@ export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetError =
@@ -62138,7 +71155,7 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Delete
    *
@@ -62148,7 +71165,7 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
   /**
    * Invite not found, already accepted or already revoked
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62157,6 +71174,14 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdDeleteError =
@@ -62192,7 +71217,7 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Resend Workspace Invite Api V1 Teams Workspaces  Workspace Id  Invites  Invite Id  Resend Post
    *
@@ -62202,7 +71227,7 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
   /**
    * Invite not found, already accepted or revoked
    */
-  404: unknown;
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62210,11 +71235,15 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
   /**
    * Invite rate limit reached
    */
-  429: unknown;
+  429: TeamErrorResponse;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * Rate limiter unavailable
    */
-  503: unknown;
+  503: TeamErrorResponse;
 };
 
 export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdResendPostError =
@@ -62245,15 +71274,23 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteData
 
 export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErrors = {
   /**
+   * `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: TeamErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Leave Workspace Endpoint Api V1 Teams Workspaces  Workspace Id  Leave Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * You are not a member of this workspace.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62262,6 +71299,14 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErro
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteError =
@@ -62293,13 +71338,17 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspace Members Api V1 Teams Workspaces  Workspace Id  Members Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62308,6 +71357,14 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetError =
@@ -62343,13 +71400,17 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Remove Workspace Member Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Member not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62358,6 +71419,14 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdDeleteError =
@@ -62398,13 +71467,17 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Member Role Api V1 Teams Workspaces  Workspace Id  Members  Target User Id  Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Member not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62413,6 +71486,14 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPatchError =
@@ -62444,13 +71525,17 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Resolve Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Resolve Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62459,6 +71544,14 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetError =
@@ -62490,13 +71583,17 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62505,6 +71602,14 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyGetError =
@@ -62541,13 +71646,21 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Response 403 Update Workspace Security Policy Api V1 Teams Workspaces  Workspace Id  Security Policy Patch
      *
      * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
      */
     403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+    /**
+     * Workspace not found.
+     */
+    404: TeamErrorResponse;
+    /**
+     * `POLICY_UPDATE_CONFLICT`: The security policy could not be updated; retry.
+     */
+    409: TeamErrorResponse;
     /**
      * Validation Error
      */
@@ -62556,6 +71669,14 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPolicyPatchError =
@@ -62586,15 +71707,23 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetD
 
 export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetErrors = {
   /**
+   * `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: TeamErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Workspace Share Links Api V1 Teams Workspaces  Workspace Id  Share Links Get
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `RESOURCE_NOT_FOUND`: The resource does not exist or is not visible to the caller.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62603,6 +71732,14 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetE
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetError =
@@ -62632,19 +71769,23 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
 
 export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: TeamErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `RESOURCE_NOT_FOUND`: The resource does not exist or is not visible to the caller.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62653,6 +71794,14 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPostError =
@@ -62686,15 +71835,23 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
 
 export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenDeleteErrors = {
   /**
+   * `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   */
+  400: TeamErrorResponse;
+  /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke Workspace Share Link Api V1 Teams Workspaces  Workspace Id  Share Links  Token  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Share link not found.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62703,6 +71860,14 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenDeleteError =
@@ -62746,11 +71911,11 @@ export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
     /**
      * Authentication required
      */
-    401: unknown;
+    401: AuthErrorResponse;
     /**
      * Share link not found or exhausted
      */
-    404: unknown;
+    404: TeamErrorResponse;
     /**
      * Validation Error
      */
@@ -62759,6 +71924,14 @@ export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
      * Rate limit exceeded
      */
     429: HttpValidationError;
+    /**
+     * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+     */
+    500: HttpValidationError;
+    /**
+     * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+     */
+    503: AuthErrorResponse;
   };
 
 export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTokenRedeemPostError =
@@ -62795,13 +71968,21 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update Workspace Subdomain Api V1 Teams Workspaces  Workspace Id  Subdomain Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Workspace not found.
+   */
+  404: TeamErrorResponse;
+  /**
+   * `SUBDOMAIN_UNAVAILABLE`: The subdomain is taken or could not be saved.
+   */
+  409: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62810,6 +71991,14 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatchError =
@@ -62839,19 +72028,23 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
 
 export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * `TEAM_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
    */
-  400: HttpValidationError;
+  400: TeamErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Transfer Workspace Owner Api V1 Teams Workspaces  Workspace Id  Transfer Ownership Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * `RESOURCE_NOT_FOUND`: The resource does not exist or is not visible to the caller.
+   */
+  404: TeamErrorResponse;
   /**
    * Validation Error
    */
@@ -62860,6 +72053,14 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnershipPostError =
@@ -62886,7 +72087,7 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Avatar Options Api V1 Users Avatar Options Get
    *
@@ -62897,6 +72098,14 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetAvatarOptionsApiV1UsersAvatarOptionsGetError =
@@ -62923,7 +72132,7 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Account Api V1 Users Me Delete
    *
@@ -62931,9 +72140,21 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * You are the only owner of one or more workspaces. Transfer ownership to another member or delete the workspace before deleting your account.
+   */
+  409: UserErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * A required dependency is unavailable.
+   */
+  503: UserErrorResponse;
 };
 
 export type DeleteAccountApiV1UsersMeDeleteError =
@@ -62960,7 +72181,7 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get Current User Profile Api V1 Users Me Get
    *
@@ -62968,9 +72189,21 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * User not found.
+   */
+  404: UserErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetCurrentUserProfileApiV1UsersMeGetError =
@@ -63001,13 +72234,17 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update User Profile Api V1 Users Me Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * User not found.
+   */
+  404: UserErrorResponse;
   /**
    * Validation Error
    */
@@ -63016,6 +72253,14 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateUserProfileApiV1UsersMePatchError =
@@ -63042,7 +72287,7 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List User Api Keys Api V1 Users Me Api Keys Get
    *
@@ -63053,6 +72298,14 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListUserApiKeysApiV1UsersMeApiKeysGetError =
@@ -63077,13 +72330,13 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostData = {
 
 export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
   /**
-   * Malformed request body (not valid JSON)
+   * Workspace context is required.
    */
-  400: HttpValidationError;
+  400: UserErrorResponse;
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Create User Api Key Api V1 Users Me Api Keys Post
    *
@@ -63098,6 +72351,14 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CreateUserApiKeyApiV1UsersMeApiKeysPostError =
@@ -63129,13 +72390,17 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke User Api Key Api V1 Users Me Api Keys  Key Id  Delete
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * API key not found.
+   */
+  404: UserErrorResponse;
   /**
    * Validation Error
    */
@@ -63144,6 +72409,14 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteError =
@@ -63170,7 +72443,7 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Delete Custom Avatar Api V1 Users Me Avatar Delete
    *
@@ -63178,9 +72451,21 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * User not found.
+   */
+  404: UserErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * A required dependency is unavailable.
+   */
+  503: UserErrorResponse;
 };
 
 export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteError =
@@ -63211,13 +72496,25 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Upload Custom Avatar Api V1 Users Me Avatar Post
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * User not found.
+   */
+  404: UserErrorResponse;
+  /**
+   * Avatar image exceeds 5MB.
+   */
+  413: UserErrorResponse;
+  /**
+   * Avatar must be a JPEG, PNG, or WebP image.
+   */
+  415: HttpValidationError;
   /**
    * Validation Error
    */
@@ -63226,6 +72523,14 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * Avatar storage is not available; Avatar storage public URL is not configured.
+   */
+  503: UserErrorResponse;
 };
 
 export type UploadCustomAvatarApiV1UsersMeAvatarPostError =
@@ -63252,7 +72557,7 @@ export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get My Onboarding Api V1 Users Me Onboarding Get
    *
@@ -63260,9 +72565,21 @@ export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * User not found.
+   */
+  404: UserErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetMyOnboardingApiV1UsersMeOnboardingGetError =
@@ -63289,7 +72606,7 @@ export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Complete My Onboarding Api V1 Users Me Onboarding Complete Post
    *
@@ -63299,15 +72616,23 @@ export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
   /**
    * User not found
    */
-  404: unknown;
+  404: UserErrorResponse;
   /**
    * A required step is not done; detail.code is ONBOARDING_INCOMPLETE
    */
-  409: unknown;
+  409: UserErrorResponse;
   /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostError =
@@ -63334,7 +72659,7 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Get User Preferences Api V1 Users Me Preferences Get
    *
@@ -63342,9 +72667,21 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
+   * User not found.
+   */
+  404: UserErrorResponse;
+  /**
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type GetUserPreferencesApiV1UsersMePreferencesGetError =
@@ -63375,13 +72712,17 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Update User Preferences Api V1 Users Me Preferences Patch
    *
    * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * User not found.
+   */
+  404: UserErrorResponse;
   /**
    * Validation Error
    */
@@ -63390,6 +72731,14 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type UpdateUserPreferencesApiV1UsersMePreferencesPatchError =
@@ -63421,7 +72770,7 @@ export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = 
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 List Support Access Api V1 Workspaces  Workspace Id  Support Access Get
    *
@@ -63436,6 +72785,14 @@ export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = 
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetError =
@@ -63471,7 +72828,7 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
   /**
    * Authentication required
    */
-  401: unknown;
+  401: AuthErrorResponse;
   /**
    * Response 403 Revoke Support Access Api V1 Workspaces  Workspace Id  Support Access  Grant Id  Revoke Post
    *
@@ -63481,7 +72838,7 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
   /**
    * Request not found
    */
-  404: unknown;
+  404: HttpValidationError;
   /**
    * Validation Error
    */
@@ -63490,6 +72847,14 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
 };
 
 export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRevokePostError =
@@ -63517,6 +72882,10 @@ export type HealthCheckHealthGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
 };
 
 export type HealthCheckHealthGetError =
@@ -63544,6 +72913,10 @@ export type ReadinessCheckHealthReadyGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * A dependency check failed.
    */
@@ -63575,6 +72948,10 @@ export type ReadinessCheckReadyGetErrors = {
    * Rate limit exceeded
    */
   429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
   /**
    * A dependency check failed.
    */

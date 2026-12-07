@@ -58,12 +58,30 @@ Validation errors (422) include structured detail:
 | Code | HTTP | When |
 | --- | --- | --- |
 | `HTTP_ERROR` | 403 | Caller has no active workspace context. Message: `"Workspace context is required."` |
-| `HTTP_ERROR` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
-| `HTTP_ERROR` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
-| `HTTP_ERROR` | 503 | Extension catalog read failed on the target database. Message: `"Extension catalog unavailable: {reason}"` or `"Database pool unavailable for extensions."` — `GET /{connection_id}`, `GET /{connection_id}/installed`, `GET /{connection_id}/{extension_name}` now map `pg_available_extensions` failures to 503 instead of 500. |
+| `CONNECTION_NOT_FOUND` | 404 | Connection ID does not exist or caller does not have access. Message: `"Connection not found."` |
+| `EXTENSION_NOT_FOUND` | 404 | `GET /{connection_id}/{extension_name}`: the extension is not in `pg_available_extensions` on this server. |
+| `DATABASE_POOL_UNAVAILABLE` | 503 | Could not establish a connection pool to the target database. Message: `"Database pool unreachable: {reason}"` |
+| `EXTENSION_CATALOG_UNAVAILABLE` | 503 | Reading `pg_available_extensions` failed on the target database. Message: `"Extension catalog unavailable: {reason}"` or `"Database pool unavailable for extensions."` |
 | `UNAUTHENTICATED` | 401 | Missing, expired, or invalid bearer token. |
 | `VALIDATION_ERROR` | 422 | Pydantic validation failure on request body or path parameter. `detail` contains per-field errors. DELETE with no body no longer 422 — body is optional. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error. |
+
+---
+
+### Access rules (install and remove)
+
+`POST /{connection_id}/enable` and `DELETE /{connection_id}/{extension_name}` use the same actor check as the schema editor's [Permission Guard](./schema-editor.md#permission-guard), applied before anything else and **on dry runs too**:
+
+- Share-link guests are refused with `403 INSUFFICIENT_ROLE`.
+- An API key needs `write` scope, or the answer is `403 API_KEY_SCOPE_INSUFFICIENT`.
+- The member needs workspace role `owner`, `admin` or `editor`, or the answer is `403 INSUFFICIENT_ROLE` (`InsufficientRoleErrorResponse`).
+
+Connection access is checked differently from the schema editor, because the two modes send different things to the database:
+
+- **Dry run.** Nothing is sent to the database: the server returns the statement it would run. Verified connection access is not needed.
+- **Real apply.** The migration registry checks the connection when `apply_mode` is `now` or `background` (the default). A connection that cannot create objects answers `200` with `status: "blocked"` and `code` `READ_ONLY_CONNECTION`; one whose access is not verified yet answers `ACCESS_UNVERIFIED`. `pending`, `queued` and `review_required` only record the migration, so they are not checked here; the check runs when the migration is applied.
+
+**`requires_superuser`** is advisory and is not checked before the call. It comes from the extension catalog, and managed providers (Aiven, Neon) let ordinary roles install extensions their catalogs mark as superuser-only, so refusing up front would block installs that work. To predict the outcome, read the connection's `capabilities.privileges.can_manage_extensions` ([Connections](./connections.md)): `false` means PostgreSQL refused a test install. When the database refuses the real install, the answer is `200` with `status: "blocked"` and `code: "INSUFFICIENT_PRIVILEGES"`; the migration stays recorded and can be applied later from a role that may install it.
 
 ---
 
@@ -282,7 +300,16 @@ Status: `200`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| Same fields as each item in the list endpoint response. | | |
+| `name` | string | Canonical PostgreSQL extension name (slug). |
+| `default_version` | string or null | Default version available on the server. |
+| `installed_version` | string or null | Currently installed version; `null` if not installed. |
+| `installed` | boolean | `true` if `installed_version` is not null. |
+| `display_name` | string | Human-friendly name for UI display. |
+| `description` | string | Short description; empty string if unknown. |
+| `category` | string | One of: `ai`, `data_types`, `geospatial`, `language`, `monitoring`, `performance`, `search`, `security`, `time_series`, `utility`, `other`. |
+| `requires_superuser` | boolean | Whether the extension requires superuser privileges to install. |
+| `docs_url` | string or null | Link to external documentation; `null` if unknown. |
+| `is_curated` | boolean | `true` if metadata comes from the platform catalog or seed data. `false` for unknown extensions. |
 
 ### Backend behavior
 
@@ -328,7 +355,7 @@ Call this route when the user confirms they want to install an extension. Suppor
 
 ### Authentication
 
-Bearer token required. Caller must have workspace context. User identity is recorded for audit.
+Bearer token required. Caller must have workspace context, workspace role `owner`, `admin` or `editor`, and (for an API key) `write` scope, dry runs included. See [Access rules](#access-rules-install-and-remove). User identity is recorded for audit.
 
 ### Request
 
@@ -342,8 +369,8 @@ Body: `application/json`
 | `dry_run` | boolean | No | Default `false` | Preview SQL and risk without executing. |
 | `apply_mode` | string or null | No | One of: `now`, `pending`, `review_required`, `background`, `queued`. Default `null` (backend defaults to `now`). | Schema-change apply mode. |
 | `base_schema_epoch` | integer or null | No | `>= 0` | Stale-state detection epoch. |
-| `confirmed` | boolean | No | Default `false` | Explicit confirmation for high-risk operations. |
-| `confirm_token` | string or null | No | — | Confirmation token from a prior dry-run response. |
+| `confirmed` | boolean | No | Default `false` | Set `true` only when resubmitting with `confirm_token`. `confirmed: true` without a valid token is refused. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings` from the previous non-dry-run response. A dry run never issues a token. |
 
 ```json
 {
@@ -395,13 +422,13 @@ When `dry_run: false`, the response is the schema-change result from the governa
 | `sql` | string[] | The SQL statement(s) executed or planned. |
 | `dry_run` | boolean | `true` for preview, `false` for applied. |
 | `status` | string | One of: `applied`, `pending`, `queued`, `blocked`, `needs-review`, `failed`, `applying`, `refresh-needed`. |
-| `code` | string or null | Machine-readable code when blocked, e.g. `STALE_SCHEMA`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `INSUFFICIENT_PRIVILEGES`. `null` on success. |
+| `code` | string or null | Machine-readable code when blocked, e.g. `STALE_SCHEMA`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE`, `INSUFFICIENT_PRIVILEGES`. `null` on success. Refusals are HTTP `200`; see [Registry refusals](./schema-editor.md#registry-refusals-http-200). |
 | `message` | string or null | Human-readable explanation when blocked or failed. |
 | `affected_objects` | array | Objects affected by this change. |
 | `risk_level` | string | Always `security_sensitive` for extension operations. |
 | `risk_reasons` | string[] | Human-readable reasons for the risk level. |
 | `conflicts` | array | Conflict details when schema conflicts exist. Empty array otherwise. |
-| `warnings` | array | Warning details. Empty array otherwise. |
+| `warnings` | array | Warning details. Holds the `CONFIRMATION_CHALLENGE` entry with the one-time `confirm_token` when `code` is `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID`. |
 | `next_actions` | array | Suggested next steps when blocked. Each entry has `code` and `label`. |
 | `requires_confirmation` | boolean | `true` if the operation needs explicit confirmation before applying. |
 | `extensions_required` | string[] | Dependencies declared by the caller. |
@@ -427,21 +454,21 @@ When `dry_run: false`, the response is the schema-change result from the governa
 
 ### Frontend behavior
 
-- Default flow: call with `dry_run: true` first, display the risk assessment and SQL preview, then call again with `dry_run: false, confirmed: true` if the user approves.
-- If `requires_confirmation` is `true`, the frontend must collect explicit user confirmation before the non-dry-run call.
+- Default flow, always three calls because every extension change needs confirmation:
+  1. `dry_run: true`: display the risk assessment and SQL preview. It returns `requires_confirmation: true` and **no token**.
+  2. `dry_run: false` with no `confirmed`: the answer is `status: "blocked"`, `code: "CONFIRMATION_REQUIRED"`, and a `warnings` entry `{ "code": "CONFIRMATION_CHALLENGE", "confirm_token": "…", "expires_in_seconds": 600 }`. Nothing is applied yet.
+  3. After the user approves, repeat step 2 with `confirmed: true` and `confirm_token` set to that token.
+- A token is single use, lasts 10 minutes and is tied to this user and this exact change. A refused token answers `CONFIRMATION_INVALID` with a fresh `CONFIRMATION_CHALLENGE`; `CONFIRMATION_UNAVAILABLE` (no warning) means no token could be issued, so retry. See [Confirmation tokens](./schema-editor.md#migration-registration-and-confirmation).
 - Store `migration_id` for tracking the schema change in the migrations view.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `201` | Extension install registered and applied (or pending). |
-| `200` | Dry-run preview returned. |
+| `201` | Extension install registered and applied (or pending), or the dry-run preview returned. |
 | `401` | Missing, expired, or invalid bearer token. |
-| `403` | No workspace context. |
-| `404` | Connection not found. |
+| `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
 | `422` | Request body validation failure (invalid extension name, schema name, etc.). |
-| `503` | Database pool unreachable. |
 
 ---
 
@@ -455,7 +482,7 @@ Call this route when the user confirms they want to remove an extension. Support
 
 ### Authentication
 
-Bearer token required. Caller must have workspace context. User identity is recorded for audit.
+Bearer token required. Caller must have workspace context, workspace role `owner`, `admin` or `editor`, and (for an API key) `write` scope, dry runs included. See [Access rules](#access-rules-install-and-remove). User identity is recorded for audit.
 
 ### Request
 
@@ -483,8 +510,8 @@ Body: `application/json` — **optional**. Callers may omit the body entirely; d
 | `dry_run` | boolean | No | Default `false` | Preview SQL and risk without executing. |
 | `apply_mode` | string or null | No | One of: `now`, `pending`, `review_required`, `background`, `queued`. Default `null` (backend defaults to `now`). | Schema-change apply mode. |
 | `base_schema_epoch` | integer or null | No | `>= 0` | Stale-state detection epoch. |
-| `confirmed` | boolean | No | Default `false` | Explicit confirmation for high-risk operations. |
-| `confirm_token` | string or null | No | — | Confirmation token from a prior dry-run response. |
+| `confirmed` | boolean | No | Default `false` | Set `true` only when resubmitting with `confirm_token`. `confirmed: true` without a valid token is refused. |
+| `confirm_token` | string or null | No | — | The `confirm_token` of the `CONFIRMATION_CHALLENGE` entry in `warnings` from the previous non-dry-run response. A dry run never issues a token. |
 
 ```json
 {
@@ -553,7 +580,7 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 - Default `cascade` to `false` in the UI. If the backend rejects the drop because of dependent objects, prompt the user: "This extension is in use. Force remove all dependent objects?"
 - Only send `cascade: true` after explicit user confirmation of the destructive operation.
-- Same dry-run → confirm → apply flow as the enable endpoint.
+- Same three-call flow as the enable endpoint: dry run, then a non-dry-run call that returns the token, then the same call with `confirmed: true` and the token.
 
 ### Status Codes
 
@@ -561,10 +588,8 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 | --- | --- |
 | `200` | Extension uninstall registered (or dry-run preview returned). |
 | `401` | Missing, expired, or invalid bearer token. |
-| `403` | No workspace context. |
-| `404` | Connection not found. |
+| `403` | No workspace context (`WORKSPACE_CONTEXT_REQUIRED`), role below editor or a share-link guest (`INSUFFICIENT_ROLE`), or an API key without write scope (`API_KEY_SCOPE_INSUFFICIENT`). |
 | `422` | `extension_name` path parameter fails pattern validation. |
-| `503` | Database pool unreachable. |
 
 ---
 
@@ -572,6 +597,8 @@ Same response shape as `POST /{connection_id}/enable`. Key differences:
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of these routes carry a code from one closed set (`ExtensionErrorCode`), such as `EXTENSION_NOT_FOUND`, `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. |
+| 2026-11-30 | Hardened | No | Install and remove check the caller's role and API key scope before anything else, dry runs included: guests and viewers get `403 INSUFFICIENT_ROLE`, a read-only API key gets `403 API_KEY_SCOPE_INSUFFICIENT`. Documented connection-access and `requires_superuser` behavior. |
 | 2026-11-22 | Contract | No | `403` without workspace context carries `WORKSPACE_CONTEXT_REQUIRED`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-09-24 | Hardened | No | Platform catalog: `CheckConstraint ck_extension_catalog_category`, atomic `install_count+1`, naive-`last_verified_at` fix, `enrich_extension` `^[\w\-]+$` validation, no fabricated `pgxn.org/dist/{slug}/`, shared `httpx` client, `_run` loop reuse, `ON CONFLICT` seed race handling, distributed `enrich:cooldown` dedup. Migration `e8f9a0b1c2d3`. |
 | 2026-09-22 | Fixed | No | C1: `install_count` telemetry now bounded (`create_task` + `wait_for 5s` + done-callback) instead of `ensure_future` with no timeout. |

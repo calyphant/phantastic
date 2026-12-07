@@ -15,13 +15,12 @@
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { m } from "#paraglide/messages.js";
   import { connectionErrorText, reportConnectionError } from "../messages.ts";
-  import { refetchConnection, storeConnection } from "./store.ts";
+  import { storeConnection } from "./store.ts";
 
   // Re-onboard (task 35, D9): destroys the migration history and takes a fresh baseline. Owner
   // and admin, a written reason (8 to 2000 characters with something besides spaces), then the
-  // connection's name typed exactly. The `409` is in the domain doc but not in the schema, so its
-  // body is never read: the connection is fetched again (and stored, so the list and the board
-  // follow) and its `baseline_state.last_error` says why.
+  // connection's name typed exactly. A failed baseline answers the connection either way; it is
+  // stored (so the list and the board follow) and its `baseline_state.last_error` says why.
 
   let { connection }: { connection: ConnectionResponse } = $props();
 
@@ -50,21 +49,21 @@
     problem = null;
     failure = null;
     try {
-      const next = await reonboardBaseline(
+      const outcome = await reonboardBaseline(
         browserClient(workspace(connection.workspace_id)),
         connection.id,
         reason
       );
-      await storeConnection(queryClient, next);
+      await storeConnection(queryClient, outcome.connection);
+      if (!outcome.ok) {
+        open = false;
+        failure =
+          outcome.connection.baseline_state.last_error ?? m.conn_reonboard_failed_no_reason();
+        return;
+      }
       reason = "";
       toast.success(m.conn_reonboard_done());
     } catch (error) {
-      if (isApiError(error) && error.status === 409) {
-        open = false;
-        const fresh = await refetchConnection(queryClient, connection).catch(() => null);
-        failure = fresh?.baseline_state.last_error ?? m.conn_reonboard_failed_no_reason();
-        return;
-      }
       if (isApiError(error) && error.status === 422) {
         open = false;
         reasonError = connectionErrorText(error, "reonboard");

@@ -101,8 +101,7 @@ Status: `200 OK`
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, or uses the wrong token type. |
 | `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
 | `404` | The credential authenticated, but the active user row no longer exists by the time the route reads it. This is a defensive race-condition response, not a normal frontend state. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ### Error Response Shapes
 
@@ -124,8 +123,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds for an unverified account. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session tries to read the account profile. |
 | `404` | `"User not found."` | The credential authenticated, but no active user row is found during route execution. |
-| `500` | `"Database not ready."` | API-key auth cannot start because the database session factory is unavailable. |
-| `503` | `"Database not ready."` | JWT/share-link auth cannot start because the database session factory is unavailable. |
+| `503` | `"Database not ready."` | JWT, share-link or API-key auth cannot start because the database session factory is unavailable. |
 
 ### Frontend behavior
 
@@ -190,8 +188,7 @@ No response body.
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, or uses the wrong token type. |
 | `403` | The credential is valid but is an API key, a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
 | `409` | The authenticated user is the sole active owner of one or more active workspaces. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready, or the user's custom avatar object cannot be deleted from storage. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready, or the user's custom avatar object cannot be deleted from storage. |
 
 ### Error Response Shapes
 
@@ -214,8 +211,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds for an unverified account before the route rejects API-key account deletion. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session tries to delete an account. |
 | `409` | `"You are the only owner of one or more workspaces. Transfer ownership to another member or delete the workspace before deleting your account."` | The user is the sole active owner of at least one active workspace. |
-| `500` | `"Database not ready."` | API-key auth cannot start because the database session factory is unavailable. |
-| `503` | `"Database not ready."` | JWT/share-link auth cannot start because the database session factory is unavailable. |
+| `503` | `"Database not ready."` | JWT, share-link or API-key auth cannot start because the database session factory is unavailable. |
 | `503` | `"Custom avatar cleanup failed; account deletion was not completed."` | The account has a custom avatar R2 key, but backend storage cleanup failed. The account deletion is aborted and the persisted key is not cleared. |
 
 ### Frontend behavior
@@ -311,8 +307,7 @@ Returns the same profile shape as `GET /me`. The `avatar` object and `avatar_url
 | `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
 | `404` | The credential authenticated, but the active user row no longer exists by the time the route reads it. |
 | `422` | The body is empty, contains unknown fields such as `avatar_url`, contains `null`, violates field bounds, or references an unavailable platform avatar. Details: `"At least one profile field must be provided."`, `"<field> cannot be null."`, `"Platform avatar is not available."` (plus FastAPI validation arrays for unknown-field/bound violations). |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ### Frontend behavior
 
@@ -495,8 +490,7 @@ Status: `200 OK`
 | `200` | Active platform avatar options are returned. |
 | `401` | The authorization header is missing or invalid. |
 | `403` | A share-link guest session tries to list account avatar options. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ---
 
@@ -877,8 +871,7 @@ Empty result:
 | `200` | The bearer credential is valid, represents a real account user, and matching active API-key metadata is returned. The array may be empty. |
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, uses the wrong JWT token type, or is an invalid/expired API key. |
 | `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ### Error Response Shapes
 
@@ -899,8 +892,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `401` | `"Invalid or expired share guest session."` | The bearer credential falls through to share-link authentication but does not validate. |
 | `403` | `"Share-link guests cannot perform account operations."` | A valid share-link guest session tries to list account API keys. |
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds at lookup but the owning account is not verified. |
-| `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
-| `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
+| `503` | `"Database not ready."` | JWT state validation, share-link or API-key authentication runs before the auth database session factory is ready. |
 
 ### Frontend behavior
 
@@ -1007,8 +999,7 @@ Status: `201 Created`
 | `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, uses the wrong JWT token type, or is an invalid/expired API key. |
 | `403` | The credential is valid but represents a share-link guest session, the requested `workspace_id` differs from the authenticated workspace, the user is not a member of the active workspace (`INSUFFICIENT_ROLE`), or API-key access is suspended because the account is not verified. |
 | `422` | The request body is malformed, missing `name`, contains unknown fields, has an invalid `name`, has an invalid UUID/datetime shape, sends timezone-less `expires_at`, or sends `expires_at` that is not in the future. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready, or key persistence fails unexpectedly. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ### Error Response Shapes
 
@@ -1033,8 +1024,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"API key scope cannot differ from the authenticated workspace."` | `workspace_id` is present and differs from the authenticated workspace context. |
 | `403` | `{"code": "INSUFFICIENT_ROLE", "message": "Not a member of the requested workspace.", "required_role": "viewer", "current_role": null, ...}` | Current membership/active-workspace verification fails before persistence. This is the only `INSUFFICIENT_ROLE` the route returns: it means "not a member", never "role too low for this scope". |
 | `422` | FastAPI validation error array | The body is malformed, missing required fields, contains unknown fields, has invalid field types, violates `name` length, sends timezone-less `expires_at`, or sends `expires_at` that is not in the future. |
-| `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
-| `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
+| `503` | `"Database not ready."` | JWT state validation, share-link or API-key authentication runs before the auth database session factory is ready. |
 
 ### Frontend behavior
 
@@ -1136,8 +1126,7 @@ No response body.
 | `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
 | `404` | No API-key row with `key_id` exists for the authenticated account user. This includes keys owned by another user. |
 | `422` | `key_id` is not a valid UUID. |
-| `500` | API-key authentication cannot validate current key state because the database is not ready, or revocation persistence fails unexpectedly. |
-| `503` | JWT or share-link authentication cannot validate current auth state because the database is not ready. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
 
 ### Error Response Shapes
 
@@ -1160,8 +1149,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 | `403` | `"Account is not verified. API access is suspended."` | API-key authentication succeeds at lookup but the owning account is not verified. |
 | `404` | `"API key not found."` | The key does not exist or is not owned by the authenticated account user. |
 | `422` | FastAPI validation error array | `key_id` is not a valid UUID. |
-| `500` | `"Database not ready."` | API-key authentication runs before the auth database session factory is ready. |
-| `503` | `"Database not ready."` | JWT state validation or share-link authentication runs before the auth database session factory is ready. |
+| `503` | `"Database not ready."` | JWT state validation, share-link or API-key authentication runs before the auth database session factory is ready. |
 
 ### Frontend behavior
 
@@ -1183,6 +1171,7 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of the user routes carry a code from one closed set (`UserErrorCode`), such as `USER_NOT_FOUND`, `API_KEY_NOT_FOUND`, `AVATAR_TOO_LARGE`, `AVATAR_TYPE_UNSUPPORTED` or `SOLE_OWNER_BLOCKS_DELETION`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Role refusals keep their own codes. |
 | 2026-11-23 | Documentation | No | Documented the API key `scope` field (`read`, `write`, `admin`, default `read`) on `POST /me/api-keys` and `GET /me/api-keys`, and the rule: any member may create any scope, the effective permission is the lower of scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". See [API key scope](#api-key-scope). |
 | 2026-11-22 | Contract | No | `403`s carry codes: `SHARE_GUEST_FORBIDDEN`, `ACCOUNT_TOKEN_REQUIRED` (account deletion), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (API key creation). See [Coded 403s](./teams.md#coded-403s). |
 | 2026-11-19 | Added | No | `GET /me/onboarding` and `POST /me/onboarding/complete`. Onboarding is derived from a chosen name and a connection in a workspace the user belongs to; the Done button stamps `onboarded`, `onboarded_at` and `onboarding_completed_at`. |

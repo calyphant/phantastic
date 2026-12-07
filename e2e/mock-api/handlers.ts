@@ -7,6 +7,8 @@ import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
 import { connectionHandlers } from "./connection-handlers.ts";
 import { closeAll, dropAll, emit, snapshot } from "./socket-hub.ts";
+import { schemaHandlers } from "./schema-handlers.ts";
+import { resetSchemaWrites } from "./schema-writes.ts";
 import { resetTables, tableHandlers } from "./table-handlers.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
@@ -155,6 +157,7 @@ export const handlers = [
   }),
   ...connectionHandlers({ claimsOf, unauthorized }),
   ...tableHandlers({ claimsOf, unauthorized }),
+  ...schemaHandlers({ claimsOf, unauthorized }),
 
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
@@ -639,6 +642,7 @@ export const handlers = [
   http.post("*/__mock/reset", () => {
     resetState();
     resetTables();
+    resetSchemaWrites();
     dropAll();
     return new HttpResponse(null, { status: 204 });
   }),

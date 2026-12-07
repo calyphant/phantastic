@@ -30,6 +30,64 @@ export const zAiConfidence = z.object({
 });
 
 /**
+ * AIErrorDetail
+ *
+ * `detail` of an ai route refusal.
+ */
+export const zAiErrorDetail = z.object({
+  code: z.enum([
+    "AI_REQUEST_INVALID",
+    "AI_CONTEXT_SQL_REQUIRED",
+    "AI_SAFETY_VIOLATION",
+    "AI_TASK_UNSUPPORTED",
+    "SCHEMA_CACHE_NOT_READY",
+    "CONNECTION_NOT_FOUND",
+    "CHAT_SESSION_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "CHAT_SESSION_LIMIT_REACHED",
+    "CHAT_SESSION_CREATE_FAILED",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "CHAT_DISABLED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AIErrorResponse
+ *
+ * The body of an ai route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAiErrorResponse = z.object({
+  code: z.enum([
+    "AI_REQUEST_INVALID",
+    "AI_CONTEXT_SQL_REQUIRED",
+    "AI_SAFETY_VIOLATION",
+    "AI_TASK_UNSUPPORTED",
+    "SCHEMA_CACHE_NOT_READY",
+    "CONNECTION_NOT_FOUND",
+    "CHAT_SESSION_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "CHAT_SESSION_LIMIT_REACHED",
+    "CHAT_SESSION_CREATE_FAILED",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "CHAT_DISABLED",
+    "HTTP_ERROR",
+  ]),
+  detail: zAiErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * AIEvidenceSql
  */
 export const zAiEvidenceSql = z.object({
@@ -431,6 +489,68 @@ export const zAdminDeletedUserResponse = z.object({
 export const zAdminDeletedWorkspaceResponse = z.object({
   deleted: z.boolean(),
   workspace_id: z.string(),
+});
+
+/**
+ * AdminErrorDetail
+ *
+ * `detail` of an admin route refusal.
+ */
+export const zAdminErrorDetail = z.object({
+  code: z.enum([
+    "ADMIN_REQUEST_INVALID",
+    "FILTER_CONFLICT",
+    "FLAG_NAME_INVALID",
+    "SETTING_KEY_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "SUBSCRIPTION_NOT_FOUND",
+    "RATE_LIMIT_OVERRIDE_NOT_FOUND",
+    "INVOICE_NOT_FOUND",
+    "PAYMENT_NOT_FOUND",
+    "SETTING_NOT_FOUND",
+    "DIAGNOSTIC_CHECK_UNKNOWN",
+    "DIAGNOSTICS_COOLDOWN",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AdminErrorResponse
+ *
+ * The body of an admin route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAdminErrorResponse = z.object({
+  code: z.enum([
+    "ADMIN_REQUEST_INVALID",
+    "FILTER_CONFLICT",
+    "FLAG_NAME_INVALID",
+    "SETTING_KEY_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "SUBSCRIPTION_NOT_FOUND",
+    "RATE_LIMIT_OVERRIDE_NOT_FOUND",
+    "INVOICE_NOT_FOUND",
+    "PAYMENT_NOT_FOUND",
+    "SETTING_NOT_FOUND",
+    "DIAGNOSTIC_CHECK_UNKNOWN",
+    "DIAGNOSTICS_COOLDOWN",
+    "HTTP_ERROR",
+  ]),
+  detail: zAdminErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -1043,6 +1163,50 @@ export const zAiStatusResponse = z.object({
 });
 
 /**
+ * AiStreamChunkEvent
+ *
+ * A piece of the reply. Concatenate `text` in order.
+ */
+export const zAiStreamChunkEvent = z.object({
+  text: z.string(),
+  type: z.literal("chunk"),
+});
+
+/**
+ * AiStreamDoneEvent
+ *
+ * The reply is complete.
+ */
+export const zAiStreamDoneEvent = z.object({
+  type: z.literal("done"),
+});
+
+/**
+ * AiStreamErrorEvent
+ *
+ * The request failed after the stream opened; nothing follows.
+ *
+ * `status` is the HTTP status the failure would have had before the stream opened
+ * (404, 409, 413, 422, 429, 502, 503), when there is one.
+ */
+export const zAiStreamErrorEvent = z.object({
+  error: z.string(),
+  status: z.int().nullish(),
+  type: z.literal("error"),
+});
+
+/**
+ * AiStreamEvent
+ *
+ * A `data:` line of every AI stream. Discriminated on `type`.
+ */
+export const zAiStreamEvent = z.discriminatedUnion("type", [
+  zAiStreamChunkEvent,
+  zAiStreamDoneEvent,
+  zAiStreamErrorEvent,
+]);
+
+/**
  * ApiKeyCreatedResponse
  */
 export const zApiKeyCreatedResponse = z.object({
@@ -1369,11 +1533,46 @@ export const zAlterSequenceBody = z.object({
   confirmed: z.boolean().optional().default(false),
   cycle: z.boolean().nullish(),
   dry_run: z.boolean().optional().default(false),
-  increment: z.int().nullish(),
-  max_value: z.int().nullish(),
-  min_value: z.int().nullish(),
-  restart: z.int().nullish(),
+  increment: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  max_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  min_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  restart: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
   save_as_migration: z.boolean().nullish(),
+});
+
+/**
+ * AlterTriggerBody
+ */
+export const zAlterTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  enable_state: z.enum(["origin", "disabled", "replica", "always"]).nullish(),
+  new_name: z.string().min(1).max(63).nullish(),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
 });
 
 /**
@@ -1991,6 +2190,88 @@ export const zArchivedResponse = z.object({
 });
 
 /**
+ * AuthErrorDetail
+ *
+ * `detail` of an authentication refusal.
+ */
+export const zAuthErrorDetail = z.object({
+  code: z.enum([
+    "VERIFICATION_TOKEN_INVALID",
+    "ACCOUNT_ALREADY_VERIFIED",
+    "PASSWORD_UNCHANGED",
+    "EMAIL_CHANGE_TOKEN_INVALID",
+    "RESET_TOKEN_INVALID",
+    "AUTHORIZATION_MISSING",
+    "INVALID_CREDENTIALS",
+    "INVALID_CURRENT_PASSWORD",
+    "API_KEY_INVALID",
+    "TOKEN_INVALID",
+    "TOKEN_EXPIRED",
+    "TOKEN_TYPE_INVALID",
+    "TOKEN_REVOKED",
+    "REFRESH_TOKEN_INVALID",
+    "REFRESH_TOKEN_NOT_ROTATABLE",
+    "REFRESH_TOKEN_REUSED",
+    "REFRESH_TOKEN_NOT_REVOCABLE",
+    "REFRESH_TOKEN_OWNER_MISMATCH",
+    "SHARE_SESSION_INVALID",
+    "USER_INACTIVE",
+    "WORKSPACE_INACTIVE",
+    "MEMBERSHIP_INACTIVE",
+    "USER_NOT_FOUND",
+    "VERIFICATION_IN_PROGRESS",
+    "RATE_LIMITED",
+    "AUTH_UNAVAILABLE",
+    "EMAIL_DISPATCH_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * AuthErrorResponse
+ *
+ * The body of an authentication error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zAuthErrorResponse = z.object({
+  code: z.enum([
+    "VERIFICATION_TOKEN_INVALID",
+    "ACCOUNT_ALREADY_VERIFIED",
+    "PASSWORD_UNCHANGED",
+    "EMAIL_CHANGE_TOKEN_INVALID",
+    "RESET_TOKEN_INVALID",
+    "AUTHORIZATION_MISSING",
+    "INVALID_CREDENTIALS",
+    "INVALID_CURRENT_PASSWORD",
+    "API_KEY_INVALID",
+    "TOKEN_INVALID",
+    "TOKEN_EXPIRED",
+    "TOKEN_TYPE_INVALID",
+    "TOKEN_REVOKED",
+    "REFRESH_TOKEN_INVALID",
+    "REFRESH_TOKEN_NOT_ROTATABLE",
+    "REFRESH_TOKEN_REUSED",
+    "REFRESH_TOKEN_NOT_REVOCABLE",
+    "REFRESH_TOKEN_OWNER_MISMATCH",
+    "SHARE_SESSION_INVALID",
+    "USER_INACTIVE",
+    "WORKSPACE_INACTIVE",
+    "MEMBERSHIP_INACTIVE",
+    "USER_NOT_FOUND",
+    "VERIFICATION_IN_PROGRESS",
+    "RATE_LIMITED",
+    "AUTH_UNAVAILABLE",
+    "EMAIL_DISPATCH_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zAuthErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * AuthMessageResponse
  */
 export const zAuthMessageResponse = z.object({
@@ -2086,6 +2367,111 @@ export const zBackupDownloadLink = z.object({
 export const zBackupDrillQueued = z.object({
   backup_id: z.string(),
   status: z.literal("queued"),
+});
+
+/**
+ * BackupErrorDetail
+ *
+ * `detail` of a backup route refusal.
+ *
+ * The 409 admission refusals add their sizing figures and deletion suggestions next to `code`
+ * and `message`, so the model is open.
+ */
+export const zBackupErrorDetail = z.object({
+  code: z.enum([
+    "NO_WORKSPACE",
+    "BACKUP_FORMAT_INVALID",
+    "BACKUP_FORMAT_UNSUPPORTED",
+    "BACKUP_FILE_MISSING",
+    "BACKUP_PART_INVALID",
+    "BACKUP_REQUEST_INVALID",
+    "SCHEDULE_INTERVAL_TOO_SHORT",
+    "CRON_INVALID",
+    "STORAGE_LIMIT_REACHED",
+    "BACKUP_COUNT_LIMIT_REACHED",
+    "BANDWIDTH_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "BACKUP_NOT_FOUND",
+    "RESTORE_SESSION_NOT_FOUND",
+    "RESTORE_JOB_NOT_FOUND",
+    "SCHEDULE_NOT_FOUND",
+    "STORAGE_NOT_CONFIGURED",
+    "BACKUP_IN_PROGRESS",
+    "BACKUP_EXCEEDS_OBJECT_SIZE",
+    "BACKUP_EXCEEDS_PART_CEILING",
+    "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
+    "BACKUP_NOT_COMPLETED",
+    "DATABASE_LOCKED",
+    "RESTORE_INITIALIZING",
+    "RESTORE_SESSION_STATE_INVALID",
+    "BACKUP_IMPORT_TOO_LARGE",
+    "BACKUP_IMPORT_INVALID",
+    "RESTORE_PROPOSAL_INVALID",
+    "RESTORE_DRILL_UNSUPPORTED",
+    "SNAPSHOT_ACK_MISMATCH",
+    "STORAGE_CONFIG_INVALID",
+    "WORKSPACE_BACKUP_LIMIT_REACHED",
+    "RESTORE_DRILL_RATE_LIMITED",
+    "STORAGE_DELETE_FAILED",
+    "DATABASE_UNREACHABLE",
+    "LIVE_SCHEMA_UNAVAILABLE",
+    "PRE_RESTORE_SNAPSHOT_FAILED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * BackupErrorResponse
+ *
+ * The body of a backup route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zBackupErrorResponse = z.object({
+  code: z.enum([
+    "NO_WORKSPACE",
+    "BACKUP_FORMAT_INVALID",
+    "BACKUP_FORMAT_UNSUPPORTED",
+    "BACKUP_FILE_MISSING",
+    "BACKUP_PART_INVALID",
+    "BACKUP_REQUEST_INVALID",
+    "SCHEDULE_INTERVAL_TOO_SHORT",
+    "CRON_INVALID",
+    "STORAGE_LIMIT_REACHED",
+    "BACKUP_COUNT_LIMIT_REACHED",
+    "BANDWIDTH_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "BACKUP_NOT_FOUND",
+    "RESTORE_SESSION_NOT_FOUND",
+    "RESTORE_JOB_NOT_FOUND",
+    "SCHEDULE_NOT_FOUND",
+    "STORAGE_NOT_CONFIGURED",
+    "BACKUP_IN_PROGRESS",
+    "BACKUP_EXCEEDS_OBJECT_SIZE",
+    "BACKUP_EXCEEDS_PART_CEILING",
+    "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
+    "BACKUP_NOT_COMPLETED",
+    "DATABASE_LOCKED",
+    "RESTORE_INITIALIZING",
+    "RESTORE_SESSION_STATE_INVALID",
+    "BACKUP_IMPORT_TOO_LARGE",
+    "BACKUP_IMPORT_INVALID",
+    "RESTORE_PROPOSAL_INVALID",
+    "RESTORE_DRILL_UNSUPPORTED",
+    "SNAPSHOT_ACK_MISMATCH",
+    "STORAGE_CONFIG_INVALID",
+    "WORKSPACE_BACKUP_LIMIT_REACHED",
+    "RESTORE_DRILL_RATE_LIMITED",
+    "STORAGE_DELETE_FAILED",
+    "DATABASE_UNREACHABLE",
+    "LIVE_SCHEMA_UNAVAILABLE",
+    "PRE_RESTORE_SNAPSHOT_FAILED",
+    "HTTP_ERROR",
+  ]),
+  detail: zBackupErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -2394,13 +2780,23 @@ export const zBlockedApplyNotification = z.object({
 });
 
 /**
+ * BlockedMessageWarning
+ *
+ * The reason a blocked apply gives. ``code`` is the apply block's own code, an open registry.
+ */
+export const zBlockedMessageWarning = z.object({
+  code: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/),
+  message: z.string(),
+});
+
+/**
  * Body_diff_live_against_calyph_api_v1_schema__connection_id__diff_against_calyph_post
  */
 export const zBodyDiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost = z.object({
   backup_file: z.string(),
   calyph_label: z.string().optional().default("backup schema"),
   live_label: z.string().optional().default("live"),
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
 });
 
 /**
@@ -2977,6 +3373,14 @@ export const zColumnTypeChangeTarget = z.object({
 });
 
 /**
+ * CompositeAttributeInfo
+ */
+export const zCompositeAttributeInfo = z.object({
+  data_type: z.string(),
+  name: z.string(),
+});
+
+/**
  * ConfirmationChallengeWarning
  *
  * The one-time token to send back with ``confirmed=true``.
@@ -2996,10 +3400,12 @@ export const zConfirmationDetail = z.object({
   code: z.enum(["CONFIRMATION_REQUIRED", "CONFIRMATION_INVALID"]),
   confirm_token: z.string(),
   expires_in_seconds: z.int(),
+  governed_by: z.enum(["query", "migration"]),
   message: z.string(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   risk_reasons: z.array(z.string()),
   statement_class: z.enum(["write", "ddl", "unknown"]),
+  statement_indexes: z.array(z.int()),
 });
 
 /**
@@ -3654,15 +4060,37 @@ export const zCreateSequenceBody = z.object({
   confirm_token: z.string().nullish(),
   confirmed: z.boolean().optional().default(false),
   cycle: z.boolean().optional().default(false),
-  data_type: z.string().optional().default("bigint"),
+  data_type: z.enum(["smallint", "integer", "bigint"]).optional().default("bigint"),
   dry_run: z.boolean().optional().default(false),
-  increment: z.int().optional().default(1),
-  max_value: z.int().nullish(),
-  min_value: z.int().nullish(),
+  increment: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .optional()
+    .default(1),
+  max_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
+  min_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .nullish(),
   name: z.string().min(1).max(63),
   save_as_migration: z.boolean().nullish(),
   schema_name: z.string().optional().default("public"),
-  start_value: z.int().optional().default(1),
+  start_value: z
+    .union([
+      z.int().gte(-9223372036854776000).lte(9223372036854776000),
+      z.string().regex(/^-?[0-9]{1,19}$/),
+    ])
+    .optional()
+    .default(1),
 });
 
 /**
@@ -3672,6 +4100,26 @@ export const zCreateShareLinkRequest = z.object({
   expires_in_days: z.int().gte(1).lte(365).nullish(),
   label: z.string().max(120).optional().default("Share link"),
   max_uses: z.int().gte(1).lte(100000).nullish(),
+});
+
+/**
+ * CreateTriggerBody
+ */
+export const zCreateTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  events: z.array(z.enum(["INSERT", "UPDATE", "DELETE", "TRUNCATE"])).min(1),
+  function_name: z.string().min(1).max(63),
+  function_schema: z.string().optional().default("public"),
+  level: z.enum(["ROW", "STATEMENT"]).optional().default("ROW"),
+  name: z.string().min(1).max(63),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+  timing: z.enum(["BEFORE", "AFTER", "INSTEAD OF"]),
+  update_columns: z.array(z.string()).optional(),
 });
 
 /**
@@ -3836,7 +4284,7 @@ export const zDiagnosticSingleDiff = z.object({
  */
 export const zDiffAgainstSqlRequest = z.object({
   live_label: z.string().optional().default("live"),
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   schema_sql: z.string(),
   sql_label: z.string().optional().default("provided schema"),
 });
@@ -3867,7 +4315,7 @@ export const zDiffMigrationRequest = z.object({
  * DiffRequest
  */
 export const zDiffRequest = z.object({
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   source_label: z.string().optional().default("source"),
   target_connection_id: z.uuid(),
   target_label: z.string().optional().default("target"),
@@ -3877,7 +4325,7 @@ export const zDiffRequest = z.object({
  * DiffRequestPayload
  */
 export const zDiffRequestPayload = z.object({
-  schema_name: z.string().optional().default("public"),
+  schema_name: z.string().min(1).max(63).optional().default("public"),
   source_connection_id: z.uuid(),
   target_connection_id: z.uuid(),
 });
@@ -3949,6 +4397,14 @@ export const zCatalogUpsertAuditEntry = z.object({
   resource_id: z.string().nullable(),
   resource_type: z.literal("extension_catalog"),
   workspace_id: z.uuid().nullable(),
+});
+
+/**
+ * DomainCheckInfo
+ */
+export const zDomainCheckInfo = z.object({
+  definition_sql: z.string(),
+  name: z.string(),
 });
 
 /**
@@ -4172,9 +4628,40 @@ export const zDropEnumBody = z.object({
 });
 
 /**
+ * DropIndexBody
+ *
+ * Options of `DELETE /indexes/{index_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export const zDropIndexBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+});
+
+/**
  * DropSequenceBody
  */
 export const zDropSequenceBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  cascade: z.boolean().optional().default(false),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
+});
+
+/**
+ * DropTableBody
+ *
+ * Options of `DELETE /tables/{table_name}`. A body keeps the confirmation token out of URLs and access logs.
+ */
+export const zDropTableBody = z.object({
   apply_mode: zApplyMode.nullish(),
   base_schema_epoch: z.int().gte(0).nullish(),
   cascade: z.boolean().optional().default(false),
@@ -4192,6 +4679,22 @@ export const zDropSequenceBody = z.object({
  */
 export const zDropTableTarget = z.object({
   backup: zCalyphTable,
+});
+
+/**
+ * DropTriggerBody
+ *
+ * Options of `DELETE .../triggers/{trigger_name}`, in a body so tokens stay out of URLs.
+ */
+export const zDropTriggerBody = z.object({
+  apply_mode: zApplyMode.nullish(),
+  base_schema_epoch: z.int().gte(0).nullish(),
+  cascade: z.boolean().optional().default(false),
+  confirm_token: z.string().nullish(),
+  confirmed: z.boolean().optional().default(false),
+  dry_run: z.boolean().optional().default(false),
+  save_as_migration: z.boolean().nullish(),
+  schema_name: z.string().optional().default("public"),
 });
 
 /**
@@ -4451,6 +4954,8 @@ export const zEventChainVerification = z.object({
  * ExecuteRequest
  */
 export const zExecuteRequest = z.object({
+  apply_mode: zApplyMode.optional().default("now"),
+  base_schema_epoch: z.int().gte(0).nullish(),
   confirm_token: z.string().max(128).nullish(),
   requested_limit: z.int().gte(1).lte(50000).optional().default(100),
   sql: z.string().min(1).max(100000),
@@ -4646,6 +5151,7 @@ export const zExportUserAuditLog = z.object({
       "table_row.update",
       "table_row.delete",
       "query.execute",
+      "query.outcome",
       "connection.create",
       "connection.delete",
       "migration.applied",
@@ -4744,6 +5250,7 @@ export const zExportWorkspaceAuditLog = z.object({
       "table_row.update",
       "table_row.delete",
       "query.execute",
+      "query.outcome",
       "connection.create",
       "connection.delete",
       "migration.applied",
@@ -4849,6 +5356,42 @@ export const zExtensionDetail = z.object({
 });
 
 /**
+ * ExtensionErrorDetail
+ *
+ * `detail` of an extension route refusal.
+ */
+export const zExtensionErrorDetail = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "EXTENSION_NOT_FOUND",
+    "DATABASE_POOL_UNAVAILABLE",
+    "EXTENSION_CATALOG_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * ExtensionErrorResponse
+ *
+ * The body of an extension route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zExtensionErrorResponse = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "EXTENSION_NOT_FOUND",
+    "DATABASE_POOL_UNAVAILABLE",
+    "EXTENSION_CATALOG_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zExtensionErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * ExtensionListResponse
  */
 export const zExtensionListResponse = z.object({
@@ -4948,6 +5491,7 @@ export const zExternalDriftDetectedData = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .nullable(),
+  triggers_changed: z.boolean().default(false),
 });
 
 /**
@@ -4975,6 +5519,7 @@ export const zExternalDriftDetectedPayload = z.object({
   schema_epoch: z.int(),
   schema_fingerprint_after: z.string(),
   schema_fingerprint_before: z.string().nullable(),
+  triggers_changed: z.boolean().default(false),
 });
 
 /**
@@ -5510,6 +6055,7 @@ export const zGrantPrivilegeBody = z.object({
     "TRUNCATE",
     "REFERENCES",
     "TRIGGER",
+    "MAINTAIN",
     "ALL",
   ]),
   save_as_migration: z.boolean().nullish(),
@@ -5980,6 +6526,30 @@ export const zExportInvoiceRow = z.object({
   total_minor: z.int(),
 });
 
+/**
+ * InvoiceResponse
+ */
+export const zInvoiceResponse = z.object({
+  amount_due_minor: z.int(),
+  amount_minor: z.int(),
+  amount_paid_minor: z.int(),
+  billing_account_id: z.uuid().nullish(),
+  created_at: z.string(),
+  currency: z.enum(["NGN", "USD"]),
+  due_at: z.string().nullish(),
+  id: z.uuid(),
+  invoice_number: z.string(),
+  issued_at: z.string().nullish(),
+  paid_at: z.string().nullish(),
+  pdf_url: z.string().nullish(),
+  plan_code: z.string().nullish(),
+  product_type: z.enum(["subscription", "workspace_slot", "ai_refill"]).nullish(),
+  status: zInvoiceStatus,
+  subtotal_minor: z.int(),
+  tax_minor: z.int(),
+  workspace_id: z.uuid().nullish(),
+});
+
 export const zJsonValue = z.unknown();
 
 /**
@@ -6148,6 +6718,165 @@ export const zAuditDiagnosticCheck = z.object({
 });
 
 /**
+ * BillingErrorDetail
+ *
+ * `detail` of an billing route refusal.
+ */
+export const zBillingErrorDetail = z.object({
+  code: z.enum([
+    "WEBHOOK_SIGNATURE_MISSING",
+    "WEBHOOK_SIGNATURE_INVALID",
+    "WEBHOOK_REJECTED",
+    "WEBHOOK_PROCESSING_FAILED",
+    "ai_refill_product_unsupported",
+    "billing_account_owner_required",
+    "billing_profile_incomplete",
+    "checkout_plan_unsupported",
+    "checkout_product_type_unsupported",
+    "downgrade_plan_unsupported",
+    "idempotency_key_required",
+    "idempotency_key_too_long",
+    "inconsistent_rollout_state",
+    "invalid_idempotency_key",
+    "invalid_redirect_url",
+    "invalid_rollout_control",
+    "not_a_downgrade",
+    "product_code_required",
+    "product_unavailable",
+    "redirect_url_required",
+    "sales_contact_required",
+    "target_plan_code_required",
+    "unsupported_ai_refill_product",
+    "unsupported_product_type",
+    "unsupported_workspace_slot_product",
+    "upgrade_plan_unsupported",
+    "workspace_id_required",
+    "workspace_required",
+    "billing_account_inactive",
+    "operator_required",
+    "payment_instrument_access_denied",
+    "billing_account_not_found",
+    "checkout_intent_not_found",
+    "invoice_not_found",
+    "not_found",
+    "payment_instrument_not_found",
+    "payment_not_found",
+    "purchase_intent_not_found",
+    "rollout_control_not_found",
+    "subscription_not_found",
+    "unsupported_product",
+    "PRODUCT_NOT_FOUND",
+    "cancelled_subscription",
+    "card_fingerprint_owner_conflict",
+    "card_fingerprint_payload_conflict",
+    "checkout_authorization_mismatch",
+    "checkout_in_progress",
+    "checkout_intent_consumed",
+    "checkout_intent_not_reusable",
+    "downgrade_in_progress",
+    "idempotency_conflict",
+    "instrument_has_payment_history",
+    "instrument_in_use",
+    "intent_not_reusable",
+    "purchase_intent_invalid",
+    "rollout_control_exists",
+    "upgrade_in_progress",
+    "ai_usage_fetch_failed",
+    "balance_calculation_invariant_violated",
+    "invoice_pdf_generation_failed",
+    "payment_provider_rejected",
+    "payment_provider_unavailable",
+    "product_price_unavailable",
+    "payment_provider_timeout",
+    "BILLING_NOT_FOUND",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+  meta: z.record(z.string(), zJsonValue).nullish(),
+});
+
+/**
+ * BillingErrorResponse
+ *
+ * The body of an billing route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zBillingErrorResponse = z.object({
+  code: z.enum([
+    "WEBHOOK_SIGNATURE_MISSING",
+    "WEBHOOK_SIGNATURE_INVALID",
+    "WEBHOOK_REJECTED",
+    "WEBHOOK_PROCESSING_FAILED",
+    "ai_refill_product_unsupported",
+    "billing_account_owner_required",
+    "billing_profile_incomplete",
+    "checkout_plan_unsupported",
+    "checkout_product_type_unsupported",
+    "downgrade_plan_unsupported",
+    "idempotency_key_required",
+    "idempotency_key_too_long",
+    "inconsistent_rollout_state",
+    "invalid_idempotency_key",
+    "invalid_redirect_url",
+    "invalid_rollout_control",
+    "not_a_downgrade",
+    "product_code_required",
+    "product_unavailable",
+    "redirect_url_required",
+    "sales_contact_required",
+    "target_plan_code_required",
+    "unsupported_ai_refill_product",
+    "unsupported_product_type",
+    "unsupported_workspace_slot_product",
+    "upgrade_plan_unsupported",
+    "workspace_id_required",
+    "workspace_required",
+    "billing_account_inactive",
+    "operator_required",
+    "payment_instrument_access_denied",
+    "billing_account_not_found",
+    "checkout_intent_not_found",
+    "invoice_not_found",
+    "not_found",
+    "payment_instrument_not_found",
+    "payment_not_found",
+    "purchase_intent_not_found",
+    "rollout_control_not_found",
+    "subscription_not_found",
+    "unsupported_product",
+    "PRODUCT_NOT_FOUND",
+    "cancelled_subscription",
+    "card_fingerprint_owner_conflict",
+    "card_fingerprint_payload_conflict",
+    "checkout_authorization_mismatch",
+    "checkout_in_progress",
+    "checkout_intent_consumed",
+    "checkout_intent_not_reusable",
+    "downgrade_in_progress",
+    "idempotency_conflict",
+    "instrument_has_payment_history",
+    "instrument_in_use",
+    "intent_not_reusable",
+    "purchase_intent_invalid",
+    "rollout_control_exists",
+    "upgrade_in_progress",
+    "ai_usage_fetch_failed",
+    "balance_calculation_invariant_violated",
+    "invoice_pdf_generation_failed",
+    "payment_provider_rejected",
+    "payment_provider_unavailable",
+    "product_price_unavailable",
+    "payment_provider_timeout",
+    "BILLING_NOT_FOUND",
+    "HTTP_ERROR",
+  ]),
+  detail: zBillingErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * BulkDeleteResponse
  */
 export const zBulkDeleteResponse = z.object({
@@ -6293,21 +7022,6 @@ export const zErrorEnvelope = z.object({
   detail: zJsonValue.optional(),
   error: z.string(),
   request_id: z.string().nullish(),
-});
-
-/**
- * ExecuteResponse
- *
- * A failed statement is a 200 with `error` set; the other fields are then empty.
- */
-export const zExecuteResponse = z.object({
-  columns: z.array(z.string()),
-  duration_ms: z.int(),
-  error: z.string().nullish(),
-  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
-  row_count: z.int(),
-  rows: z.array(z.record(z.string(), zJsonValue)),
-  truncated: z.boolean(),
 });
 
 /**
@@ -6727,6 +7441,7 @@ export const zMigrationAppliedMeta = z.object({
     "promotion",
     "baseline",
     "rewind",
+    "query_editor",
   ]),
   label: z.string(),
   version: z.string(),
@@ -7043,6 +7758,64 @@ export const zMigrationEnvironmentUpdateRequest = z.object({
 });
 
 /**
+ * MigrationErrorDetail
+ *
+ * `detail` of an migration route refusal.
+ */
+export const zMigrationErrorDetail = z.object({
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * MigrationErrorResponse
+ *
+ * The body of an migration route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zMigrationErrorResponse = z.object({
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "HTTP_ERROR",
+  ]),
+  detail: zMigrationErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * MigrationEventSortField
  */
 export const zMigrationEventSortField = z.enum(["created_at", "event_type"]);
@@ -7204,6 +7977,7 @@ export const zMigrationProjectionItem = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -7223,6 +7997,9 @@ export const zMigrationProjectionItem = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -7416,6 +8193,52 @@ export const zFindingBucketMissingApprovalFinding = z.object({
 });
 
 /**
+ * MonitoringErrorDetail
+ *
+ * `detail` of an monitoring route refusal.
+ */
+export const zMonitoringErrorDetail = z.object({
+  code: z.enum([
+    "MIGRATION_CREATE_INVALID",
+    "CONNECTION_NOT_FOUND",
+    "FINDING_METRIC_UNKNOWN",
+    "FINDING_ACTION_UNAVAILABLE",
+    "ACTION_CONFIRMATION_REQUIRED",
+    "MIGRATION_CREATE_FAILED",
+    "ACTION_EXECUTION_FAILED",
+    "RECOMMENDATION_FAILED",
+    "TARGET_DATABASE_UNREACHABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * MonitoringErrorResponse
+ *
+ * The body of an monitoring route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zMonitoringErrorResponse = z.object({
+  code: z.enum([
+    "MIGRATION_CREATE_INVALID",
+    "CONNECTION_NOT_FOUND",
+    "FINDING_METRIC_UNKNOWN",
+    "FINDING_ACTION_UNAVAILABLE",
+    "ACTION_CONFIRMATION_REQUIRED",
+    "MIGRATION_CREATE_FAILED",
+    "ACTION_EXECUTION_FAILED",
+    "RECOMMENDATION_FAILED",
+    "TARGET_DATABASE_UNREACHABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zMonitoringErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * MonitoringOverview
  *
  * Database summary. A role without pg_monitor gets only the size, version and counts.
@@ -7459,16 +8282,6 @@ export const zNameChange = z.object({
 export const zNewOwnerDiff = z.object({
   new_owner_email: z.string(),
   new_owner_id: z.uuid(),
-});
-
-/**
- * NextActionView
- *
- * A suggested follow-up for a blocked, queued or review-needed result.
- */
-export const zNextActionView = z.object({
-  code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
-  label: z.string(),
 });
 
 /**
@@ -7770,6 +8583,30 @@ export const zNotificationDispatchFailureRequest = z.object({
   error: z.string().min(1).max(4000),
   next_attempt_at: z.iso.datetime().nullish(),
   permanently_failed: z.boolean().optional().default(false),
+});
+
+/**
+ * NotificationErrorDetail
+ *
+ * `detail` of an notification route refusal.
+ */
+export const zNotificationErrorDetail = z.object({
+  code: z.enum(["NOTIFICATION_NOT_FOUND", "HTTP_ERROR"]),
+  message: z.string(),
+});
+
+/**
+ * NotificationErrorResponse
+ *
+ * The body of an notification route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zNotificationErrorResponse = z.object({
+  code: z.enum(["NOTIFICATION_NOT_FOUND", "HTTP_ERROR"]),
+  detail: zNotificationErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -8380,6 +9217,30 @@ export const zConflictsByObjectView = z.object({
 });
 
 /**
+ * OpsErrorDetail
+ *
+ * `detail` of an ops route refusal.
+ */
+export const zOpsErrorDetail = z.object({
+  code: z.enum(["TASK_PULL_SECRET_INVALID", "TASK_PULL_UNCONFIGURED", "HTTP_ERROR"]),
+  message: z.string(),
+});
+
+/**
+ * OpsErrorResponse
+ *
+ * The body of an ops route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zOpsErrorResponse = z.object({
+  code: z.enum(["TASK_PULL_SECRET_INVALID", "TASK_PULL_UNCONFIGURED", "HTTP_ERROR"]),
+  detail: zOpsErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * OptimizeRequest
  */
 export const zOptimizeRequest = z.object({
@@ -8448,6 +9309,16 @@ export const zParsedSqlObject = z.object({
     "trigger",
     "view",
   ]),
+});
+
+/**
+ * PartitionParent
+ *
+ * The partitioned table a partition belongs to.
+ */
+export const zPartitionParent = z.object({
+  name: z.string(),
+  schema: z.string(),
 });
 
 /**
@@ -8822,30 +9693,6 @@ export const zCreateTempUserRequest = z.object({
   expires_in_days: z.int().gte(1).lte(30),
   fake_tier: zPlanCode,
   full_name: z.string().nullish(),
-});
-
-/**
- * InvoiceResponse
- */
-export const zInvoiceResponse = z.object({
-  amount_due_minor: z.int(),
-  amount_minor: z.int(),
-  amount_paid_minor: z.int(),
-  billing_account_id: z.uuid().nullish(),
-  created_at: z.string(),
-  currency: z.enum(["NGN", "USD"]),
-  due_at: z.string().nullish(),
-  id: z.uuid(),
-  invoice_number: z.string(),
-  issued_at: z.string().nullish(),
-  paid_at: z.string().nullish(),
-  pdf_url: z.string().nullish(),
-  plan_code: zPlanCode.nullish(),
-  product_type: z.enum(["subscription", "workspace_slot", "ai_refill"]).nullish(),
-  status: zInvoiceStatus,
-  subtotal_minor: z.int(),
-  tax_minor: z.int(),
-  workspace_id: z.uuid().nullish(),
 });
 
 /**
@@ -9447,6 +10294,7 @@ export const zProjectionSource = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -9466,6 +10314,9 @@ export const zProjectionSource = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -10706,9 +11557,60 @@ export const zQueryConflictResponse = z.object({
 });
 
 /**
+ * QueryErrorDetail
+ *
+ * `detail` of an query route refusal.
+ */
+export const zQueryErrorDetail = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "SAVED_QUERY_NOT_FOUND",
+    "AI_QUOTA_EXHAUSTED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "AI_PROVIDER_FAILED",
+    "AI_EXPLANATION_FAILED",
+    "COLUMN_DESCRIPTION_FAILED",
+    "QUERY_EXECUTION_FAILED",
+    "EXPLAIN_FAILED",
+    "EXPLAIN_REJECTED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * QueryErrorResponse
+ *
+ * The body of an query route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zQueryErrorResponse = z.object({
+  code: z.enum([
+    "CONNECTION_NOT_FOUND",
+    "SAVED_QUERY_NOT_FOUND",
+    "AI_QUOTA_EXHAUSTED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "AI_PROVIDER_FAILED",
+    "AI_EXPLANATION_FAILED",
+    "COLUMN_DESCRIPTION_FAILED",
+    "QUERY_EXECUTION_FAILED",
+    "EXPLAIN_FAILED",
+    "EXPLAIN_REJECTED",
+    "HTTP_ERROR",
+  ]),
+  detail: zQueryErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * QueryExecuteMeta
  */
 export const zQueryExecuteMeta = z.object({
+  attempt_id: z.uuid().nullable(),
   auth_method: z.enum(["access_token", "api_key", "share_link"]).nullable(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   sql_preview: z.string(),
@@ -10750,6 +11652,91 @@ export const zQueryHistoryItem = z.object({
  */
 export const zQueryHistoryResponse = z.object({
   history: z.array(zQueryHistoryItem),
+});
+
+/**
+ * QueryOutcomeMeta
+ *
+ * What a non-read query-editor submission did, appended after the attempt row.
+ */
+export const zQueryOutcomeMeta = z.object({
+  attempt_id: z.uuid(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullable(),
+  migration_id: z.uuid().nullable(),
+  migration_status: z
+    .enum([
+      "applied",
+      "pending",
+      "queued",
+      "blocked",
+      "needs-review",
+      "failed",
+      "applying",
+      "refresh-needed",
+    ])
+    .nullable(),
+  outcome: z.enum(["ok", "error", "rolled_back", "registered", "refused"]),
+  statement_classes: z.array(
+    z.enum(["read", "write", "schema", "opaque", "maintenance", "session", "transaction_control"])
+  ),
+});
+
+/**
+ * QueryOutcomeAuditEntry
+ */
+export const zQueryOutcomeAuditEntry = z.object({
+  action: z.literal("query.outcome"),
+  actor_id: z.uuid().nullable(),
+  created_at: z.iso.datetime(),
+  diff: zNoPayload,
+  id: z.uuid(),
+  ip_address: z.string().nullable(),
+  meta: zQueryOutcomeMeta,
+  resource_id: z.string().nullable(),
+  resource_type: z.literal("connection"),
+  workspace_id: z.uuid().nullable(),
+});
+
+/**
+ * QueryRefusalDetail
+ *
+ * `detail` of a `400`: SQL the editor will not run, refused before any confirmation.
+ */
+export const zQueryRefusalDetail = z.object({
+  code: z.enum([
+    "UNPARSEABLE_SQL",
+    "MULTI_STATEMENT_NOT_SUPPORTED",
+    "BATCH_STATEMENT_NOT_ALLOWED",
+    "BATCH_TOO_LARGE",
+    "SESSION_STATEMENT_NOT_SUPPORTED",
+    "TRANSACTION_CONTROL_NOT_SUPPORTED",
+    "SCHEMA_CHANGE_NOT_EXPLAINABLE",
+    "STREAM_READ_ONLY",
+  ]),
+  message: z.string(),
+  statement_count: z.int().nullish(),
+  statement_index: z.int().nullish(),
+});
+
+/**
+ * QueryRefusalResponse
+ *
+ * Error envelope of a `400` refusal.
+ */
+export const zQueryRefusalResponse = z.object({
+  code: z.enum([
+    "UNPARSEABLE_SQL",
+    "MULTI_STATEMENT_NOT_SUPPORTED",
+    "BATCH_STATEMENT_NOT_ALLOWED",
+    "BATCH_TOO_LARGE",
+    "SESSION_STATEMENT_NOT_SUPPORTED",
+    "TRANSACTION_CONTROL_NOT_SUPPORTED",
+    "SCHEMA_CHANGE_NOT_EXPLAINABLE",
+    "STREAM_READ_ONLY",
+  ]),
+  detail: zQueryRefusalDetail,
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -10821,6 +11808,62 @@ export const zAiOptimizeResponse = z.object({
   model_used: z.string().nullish(),
   suggestions: zAiOptimizeSuggestions,
 });
+
+/**
+ * QueryStreamChunkEvent
+ *
+ * One page of rows. `chunk` counts from 0; `columns` repeats on every page.
+ */
+export const zQueryStreamChunkEvent = z.object({
+  chunk: z.int(),
+  columns: z.array(z.string()),
+  count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  type: z.literal("chunk"),
+});
+
+/**
+ * QueryStreamDoneEvent
+ *
+ * Last event: the stream is complete (after rows, or after an error).
+ */
+export const zQueryStreamDoneEvent = z.object({
+  type: z.literal("done"),
+});
+
+/**
+ * QueryStreamErrorEvent
+ *
+ * The query failed after the stream opened.
+ *
+ * A database error is followed by `done`; a server fault ends the stream without one.
+ */
+export const zQueryStreamErrorEvent = z.object({
+  error: z.string(),
+  type: z.literal("error"),
+});
+
+/**
+ * QueryStreamMetaEvent
+ *
+ * First event. `pid` is the Postgres backend running the query, for POST /cancel.
+ */
+export const zQueryStreamMetaEvent = z.object({
+  pid: z.int(),
+  type: z.literal("meta"),
+});
+
+/**
+ * QueryStreamEvent
+ *
+ * A `data:` line of the query stream. Discriminated on `type`.
+ */
+export const zQueryStreamEvent = z.discriminatedUnion("type", [
+  zQueryStreamMetaEvent,
+  zQueryStreamChunkEvent,
+  zQueryStreamErrorEvent,
+  zQueryStreamDoneEvent,
+]);
 
 /**
  * RateLimitOverrideRemovedDiff
@@ -11342,6 +12385,7 @@ export const zConnectionCapabilitiesChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -11361,6 +12405,9 @@ export const zConnectionCapabilitiesChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -11427,6 +12474,7 @@ export const zMigrationApplyStartedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -11446,6 +12494,9 @@ export const zMigrationApplyStartedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -11512,6 +12563,7 @@ export const zPolicyMetadataRefreshRequiredEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -11531,6 +12583,9 @@ export const zPolicyMetadataRefreshRequiredEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -12171,6 +13226,7 @@ export const zRevokePrivilegeBody = z.object({
     "TRUNCATE",
     "REFERENCES",
     "TRIGGER",
+    "MAINTAIN",
     "ALL",
   ]),
   save_as_migration: z.boolean().nullish(),
@@ -12293,6 +13349,28 @@ export const zPolicyListResponse = z.object({
 });
 
 /**
+ * RoleInfo
+ *
+ * A database role a grant or policy can name.
+ */
+export const zRoleInfo = z.object({
+  bypasses_rls: z.boolean(),
+  can_login: z.boolean(),
+  is_current: z.boolean(),
+  is_data_api_role: z.boolean(),
+  is_superuser: z.boolean(),
+  name: z.string(),
+});
+
+/**
+ * RoleListResponse
+ */
+export const zRoleListResponse = z.object({
+  roles: z.array(zRoleInfo),
+  total: z.int(),
+});
+
+/**
  * RollbackSimulationResponse
  */
 export const zRollbackSimulationResponse = z.object({
@@ -12306,6 +13384,16 @@ export const zRollbackSimulationResponse = z.object({
   requires_snapshot: z.boolean(),
   restored_objects: z.array(z.string()).optional(),
   target_migration_id: z.uuid(),
+});
+
+/**
+ * RollbackToNotAllowedDetail
+ *
+ * `detail` of the `409` rollback-to returns when the policy keeps history forward-only.
+ */
+export const zRollbackToNotAllowedDetail = z.object({
+  code: z.literal("ROLLBACK_TO_NOT_ALLOWED"),
+  message: z.string(),
 });
 
 /**
@@ -12749,6 +13837,34 @@ export const zSchemaChangeDryRun = z.object({
 });
 
 /**
+ * SchemaChangeNextActionView
+ *
+ * A suggested follow-up on a schema-change answer, from a closed list of codes.
+ */
+export const zSchemaChangeNextActionView = z.object({
+  code: z.enum([
+    "refresh_schema",
+    "confirm_change",
+    "retry_later",
+    "review_conflicts",
+    "resolve_conflicts",
+    "apply_predecessors",
+    "apply_parent",
+    "wait_for_apply",
+    "install_extensions",
+    "request_editor_access",
+    "check_connection",
+    "fix_request",
+    "review_blocker",
+    "request_review",
+    "monitor_apply_status",
+    "fix_and_retry",
+    "preview_sql",
+  ]),
+  label: z.string(),
+});
+
+/**
  * SchemaChangeResponseStatus
  *
  * Frontend-facing schema-change response statuses.
@@ -12864,7 +13980,7 @@ export const zDiffResult = z.object({
 export const zDiffJobResponse = z.object({
   error: z.string().nullable(),
   job_id: z.string(),
-  result: z.union([zDiffResult, z.array(zSchemaChangeView)]).nullable(),
+  result: zDiffResult.nullable(),
   status: zDiffJobStatus,
 });
 
@@ -12930,6 +14046,9 @@ export const zSchemaChangedEvent = z.object({
       "rls_disabled",
       "rls_forced",
       "rls_no_force",
+      "trigger_created",
+      "trigger_altered",
+      "trigger_dropped",
     ])
     .nullable(),
   connection_id: z.uuid(),
@@ -12949,6 +14068,7 @@ export const zSchemaChangedEvent = z.object({
   refresh_targets: zRefreshTargets.nullable(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]).nullable(),
   schema_epoch: z.int().gte(0).nullable(),
+  schema_name: z.string().max(255).nullable(),
   source_action: z
     .enum([
       "add_column",
@@ -12984,6 +14104,7 @@ export const zSchemaChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -13003,6 +14124,9 @@ export const zSchemaChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -13037,10 +14161,96 @@ export const zSchemaEpochsMetadata = z.object({
 });
 
 /**
+ * SchemaErrorDetail
+ *
+ * `detail` of a schema route refusal that is not a registry result.
+ */
+export const zSchemaErrorDetail = z.object({
+  code: z.enum([
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "DIRECT_APPLY_NOT_ALLOWED",
+    "GRANTEE_ROLE_NOT_FOUND",
+    "BODY_PATH_MISMATCH",
+    "OPTIONS_MOVED_TO_BODY",
+    "PRIVILEGE_NOT_SUPPORTED",
+    "EXTENSION_OWNED_OBJECT",
+    "SCHEMA_REQUEST_INVALID",
+    "NO_COLUMN_CHANGES",
+    "EXPRESSION_INVALID",
+    "EXPRESSION_TIMEOUT",
+    "SNAPSHOT_ID_REQUIRED",
+    "SCRATCH_URL_REQUIRED",
+    "BACKUP_FILE_INVALID",
+    "BACKUP_FILE_EMPTY",
+    "NO_WORKSPACE",
+    "CONNECTION_NOT_FOUND",
+    "TABLE_NOT_FOUND",
+    "CONSTRAINT_NOT_FOUND",
+    "SEQUENCE_NOT_FOUND",
+    "DIFF_JOB_NOT_FOUND",
+    "BACKUP_FILE_TOO_LARGE",
+    "SCHEMA_NAME_INVALID",
+    "CONSTRAINT_INTROSPECTION_FAILED",
+    "SEQUENCE_INTROSPECTION_FAILED",
+    "EXPORT_METADATA_UNAVAILABLE",
+    "SNAPSHOT_STORE_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+  status: z.literal("blocked").nullish(),
+});
+
+/**
  * SchemaListResponse
  */
 export const zSchemaListResponse = z.object({
   schemas: z.array(z.string()),
+});
+
+/**
+ * SchemaRefusalResponse
+ *
+ * The body of a schema route error: the standard error envelope.
+ *
+ * `code` is the `detail.code` of the coded refusal, or `HTTP_ERROR` for a plain message,
+ * where `detail` is null. A registry refusal (`STALE_SCHEMA`, `CONFIRMATION_REQUIRED`,
+ * `CONFIRMATION_INVALID`, `CONFIRMATION_UNAVAILABLE` and the rest) is not an error: it is a `200`
+ * `SqlPreviewResponse` whose `status` is `blocked` and whose `code` names the refusal.
+ */
+export const zSchemaRefusalResponse = z.object({
+  code: z.enum([
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "DIRECT_APPLY_NOT_ALLOWED",
+    "GRANTEE_ROLE_NOT_FOUND",
+    "BODY_PATH_MISMATCH",
+    "OPTIONS_MOVED_TO_BODY",
+    "PRIVILEGE_NOT_SUPPORTED",
+    "EXTENSION_OWNED_OBJECT",
+    "SCHEMA_REQUEST_INVALID",
+    "NO_COLUMN_CHANGES",
+    "EXPRESSION_INVALID",
+    "EXPRESSION_TIMEOUT",
+    "SNAPSHOT_ID_REQUIRED",
+    "SCRATCH_URL_REQUIRED",
+    "BACKUP_FILE_INVALID",
+    "BACKUP_FILE_EMPTY",
+    "NO_WORKSPACE",
+    "CONNECTION_NOT_FOUND",
+    "TABLE_NOT_FOUND",
+    "CONSTRAINT_NOT_FOUND",
+    "SEQUENCE_NOT_FOUND",
+    "DIFF_JOB_NOT_FOUND",
+    "BACKUP_FILE_TOO_LARGE",
+    "SCHEMA_NAME_INVALID",
+    "CONSTRAINT_INTROSPECTION_FAILED",
+    "SEQUENCE_INTROSPECTION_FAILED",
+    "EXPORT_METADATA_UNAVAILABLE",
+    "SNAPSHOT_STORE_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zSchemaErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -13140,7 +14350,7 @@ export const zHealthReport = z.object({
 /**
  * SequenceInfo
  */
-export const zSequenceInfo = z.object({
+export const zSequenceInfoInput = z.object({
   cycle: z.boolean(),
   data_type: z.string(),
   increment: z.int(),
@@ -13152,17 +14362,31 @@ export const zSequenceInfo = z.object({
 });
 
 /**
+ * SequenceInfo
+ */
+export const zSequenceInfoOutput = z.object({
+  cycle: z.boolean(),
+  data_type: z.string(),
+  increment: z.string(),
+  max_value: z.string(),
+  min_value: z.string(),
+  name: z.string(),
+  schema: z.string(),
+  start: z.string(),
+});
+
+/**
  * SequenceResponse
  */
 export const zSequenceResponse = z.object({
   cycle: z.boolean(),
   data_type: z.string(),
-  increment: z.int(),
-  max_value: z.int(),
-  min_value: z.int(),
+  increment: z.string().regex(/^-?[0-9]{1,19}$/),
+  max_value: z.string().regex(/^-?[0-9]{1,19}$/),
+  min_value: z.string().regex(/^-?[0-9]{1,19}$/),
   name: z.string(),
   schema_name: z.string(),
-  start: z.int(),
+  start: z.string().regex(/^-?[0-9]{1,19}$/),
 });
 
 /**
@@ -14272,6 +15496,23 @@ export const zStaleRowResponse = z.object({
 });
 
 /**
+ * StatementResult
+ *
+ * One statement of a batch. Rows are only kept when the batch committed.
+ */
+export const zStatementResult = z.object({
+  columns: z.array(z.string()),
+  duration_ms: z.int(),
+  error: z.string().nullish(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
+  index: z.int(),
+  row_count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  status: z.enum(["ok", "error", "skipped"]),
+  truncated: z.boolean(),
+});
+
+/**
  * StorageCapabilities
  *
  * What the probe measured about one storage location. A key is ``null`` when the probe did not reach it.
@@ -14987,8 +16228,10 @@ export const zSystemSettingAuditEntry = z.object({
  */
 export const zTableBlueprint = z.object({
   comment: z.string().nullish(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
+  partition_of: zPartitionParent.nullish(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
 });
@@ -15011,6 +16254,77 @@ export const zTableEpochRow = z.object({
   object_type: z.enum(["schema", "table", "enum", "extension", "function"]),
   schema_name: z.string(),
   table_name: z.string(),
+});
+
+/**
+ * TableErrorDetail
+ *
+ * `detail` of an table route refusal.
+ */
+export const zTableErrorDetail = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "TABLE_REQUEST_INVALID",
+    "QUERY_FAILED",
+    "INSERT_FAILED",
+    "UPDATE_FAILED",
+    "DELETE_FAILED",
+    "BULK_UPDATE_FAILED",
+    "BULK_DELETE_FAILED",
+    "IMPORT_VALUE_INVALID",
+    "IMPORT_ROW_LIMIT_REACHED",
+    "IMPORT_CONCURRENCY_LIMIT_REACHED",
+    "ROW_LOCK_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "ROW_NOT_FOUND",
+    "IMPORT_SESSION_EXPIRED",
+    "IMPORT_FOREIGN_KEY_VIOLATION",
+    "IMPORT_INSERT_FAILED",
+    "DATABASE_UNAVAILABLE",
+    "IMPORT_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  column: z.string().nullish(),
+  constraint: z.string().nullish(),
+  db_detail: z.string().nullish(),
+  message: z.string(),
+  rows_in_chunk: z.int().nullish(),
+  table: z.string().nullish(),
+});
+
+/**
+ * TableErrorResponse
+ *
+ * The body of an table route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zTableErrorResponse = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "TABLE_REQUEST_INVALID",
+    "QUERY_FAILED",
+    "INSERT_FAILED",
+    "UPDATE_FAILED",
+    "DELETE_FAILED",
+    "BULK_UPDATE_FAILED",
+    "BULK_DELETE_FAILED",
+    "IMPORT_VALUE_INVALID",
+    "IMPORT_ROW_LIMIT_REACHED",
+    "IMPORT_CONCURRENCY_LIMIT_REACHED",
+    "ROW_LOCK_LIMIT_REACHED",
+    "CONNECTION_NOT_FOUND",
+    "ROW_NOT_FOUND",
+    "IMPORT_SESSION_EXPIRED",
+    "IMPORT_FOREIGN_KEY_VIOLATION",
+    "IMPORT_INSERT_FAILED",
+    "DATABASE_UNAVAILABLE",
+    "IMPORT_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zTableErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -15170,6 +16484,7 @@ export const zTableSchemaEpochChangedEvent = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -15189,6 +16504,9 @@ export const zTableSchemaEpochChangedEvent = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z
@@ -15230,6 +16548,110 @@ export const zTableSizesResponse = z.object({
   required_role: z.enum(["pg_monitor", "pg_monitor or superuser"]).nullish(),
   restricted: z.boolean(),
   restriction_message: z.string().nullish(),
+});
+
+/**
+ * TableStreamChunkEvent
+ *
+ * One page of rows (sensitive columns already masked). `chunk` counts from 0.
+ */
+export const zTableStreamChunkEvent = z.object({
+  chunk: z.int(),
+  count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  type: z.literal("chunk"),
+});
+
+/**
+ * TableStreamDoneEvent
+ *
+ * Last event. `truncated`: the tier's export limit cut the table short.
+ */
+export const zTableStreamDoneEvent = z.object({
+  done: z.literal(true),
+  truncated: z.boolean(),
+  type: z.literal("done"),
+});
+
+/**
+ * TableStreamErrorEvent
+ *
+ * The stream broke after it opened; no `done` follows.
+ */
+export const zTableStreamErrorEvent = z.object({
+  error: z.string(),
+  type: z.literal("error"),
+});
+
+/**
+ * TableStreamEvent
+ *
+ * A `data:` line of the table stream. Discriminated on `type`.
+ */
+export const zTableStreamEvent = z.discriminatedUnion("type", [
+  zTableStreamChunkEvent,
+  zTableStreamDoneEvent,
+  zTableStreamErrorEvent,
+]);
+
+/**
+ * TeamErrorDetail
+ *
+ * `detail` of an team route refusal.
+ */
+export const zTeamErrorDetail = z.object({
+  code: z.enum([
+    "TEAM_REQUEST_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "INVITE_NOT_FOUND",
+    "MEMBER_NOT_FOUND",
+    "NOT_A_MEMBER",
+    "SHARE_LINK_NOT_FOUND",
+    "SUBDOMAIN_UNAVAILABLE",
+    "WORKSPACE_RENAME_CONFLICT",
+    "POLICY_UPDATE_CONFLICT",
+    "DEFAULT_SCHEMA_UPDATE_CONFLICT",
+    "SUBDOMAIN_INVALID",
+    "SUBDOMAIN_RESERVED",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "INVITES_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * TeamErrorResponse
+ *
+ * The body of an team route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zTeamErrorResponse = z.object({
+  code: z.enum([
+    "TEAM_REQUEST_INVALID",
+    "RESOURCE_NOT_FOUND",
+    "WORKSPACE_NOT_FOUND",
+    "INVITE_NOT_FOUND",
+    "MEMBER_NOT_FOUND",
+    "NOT_A_MEMBER",
+    "SHARE_LINK_NOT_FOUND",
+    "SUBDOMAIN_UNAVAILABLE",
+    "WORKSPACE_RENAME_CONFLICT",
+    "POLICY_UPDATE_CONFLICT",
+    "DEFAULT_SCHEMA_UPDATE_CONFLICT",
+    "SUBDOMAIN_INVALID",
+    "SUBDOMAIN_RESERVED",
+    "CA_BUNDLE_REJECTED",
+    "CA_BUNDLE_REMOVAL_REFUSED",
+    "INVITES_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zTeamErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -15303,7 +16725,7 @@ export const zTestConnectionResponse = z.object({
   database: z.string().nullish(),
   effective_sslmode: zSslMode.nullish(),
   error: z.string().nullish(),
-  error_code: z.literal("SSL_VERIFY_FULL_FAILED").nullish(),
+  error_code: z.enum(["SSL_VERIFY_FULL_FAILED", "UNRESOLVABLE_HOST", "BLOCKED_HOST"]).nullish(),
   host: z.string().nullish(),
   pg_version: z.string().nullish(),
   pg_version_num: z.int().nullish(),
@@ -15385,6 +16807,41 @@ export const zHistoryResponse = z.object({
   snapshots: z.array(zSnapshotSummary),
   trend: z.array(zTrendPoint),
   truncated: z.boolean().optional().default(false),
+});
+
+/**
+ * TriggerFunctionInfo
+ *
+ * A function that returns `trigger`, which a trigger can execute.
+ */
+export const zTriggerFunctionInfo = z.object({
+  comment: z.string().nullish(),
+  language: z.string(),
+  name: z.string(),
+  owning_extension: z.string().nullish(),
+  schema: z.string(),
+});
+
+/**
+ * TriggerFunctionListResponse
+ */
+export const zTriggerFunctionListResponse = z.object({
+  functions: z.array(zTriggerFunctionInfo),
+  total: z.int(),
+});
+
+/**
+ * TriggerInfo
+ */
+export const zTriggerInfo = z.object({
+  enable_state: z.enum(["origin", "disabled", "replica", "always"]).nullish(),
+  events: z.array(z.string()).optional(),
+  function_binding: z.string().nullish(),
+  level: z.enum(["ROW", "STATEMENT"]).nullish(),
+  name: z.string(),
+  timing: z.string().nullish(),
+  update_columns: z.array(z.string()).optional(),
+  when_expression: z.string().nullish(),
 });
 
 /**
@@ -15538,15 +16995,19 @@ export const zTableInfoInput = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   policies: z.array(zPolicyInfoInput).optional(),
   policy_count: z.int().optional().default(0),
   primary_key: z.array(z.string()).optional(),
   rls: zRlsInfo.optional(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -15562,15 +17023,19 @@ export const zTableInfoOutput = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   policies: z.array(zPolicyInfoOutput).optional(),
   policy_count: z.int().optional().default(0),
   primary_key: z.array(z.string()).optional(),
   rls: zRlsInfo.optional(),
   row_count_estimate: z.int().nullish(),
   schema: z.string(),
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -15630,7 +17095,7 @@ export const zUnreadCountResponse = z.object({
 export const zUnreadableEntity = z.object({
   name: z.string(),
   reason: z.string(),
-  type: z.literal("schema"),
+  type: z.enum(["schema", "trigger"]),
 });
 
 /**
@@ -15644,7 +17109,7 @@ export const zSchemaSnapshotInput = z.object({
   extensions: z.array(zExtensionRow),
   pg_version: z.string(),
   schemas: z.array(z.string()),
-  sequences: z.array(zSequenceInfo),
+  sequences: z.array(zSequenceInfoInput),
   tables: z.array(zTableInfoInput),
   unreadable_entities: z.array(zUnreadableEntity).optional(),
 });
@@ -15669,7 +17134,7 @@ export const zSchemaSnapshotOutput = z.object({
   extensions: z.array(zExtensionRow),
   pg_version: z.string(),
   schemas: z.array(z.string()),
-  sequences: z.array(zSequenceInfo),
+  sequences: z.array(zSequenceInfoOutput),
   tables: z.array(zTableInfoOutput),
   unreadable_entities: z.array(zUnreadableEntity).optional(),
 });
@@ -15921,6 +17386,304 @@ export const zForceAuditView = z.object({
 });
 
 /**
+ * MigrationConflictsWarning
+ *
+ * The conflicts a blocked migration carries, as the full report.
+ */
+export const zMigrationConflictsWarning = z.object({
+  code: z.literal("MIGRATION_CONFLICTS"),
+  conflicts: z.array(zConflictDetailView),
+  divergent_heads: z.array(z.string()).nullable(),
+  has_conflicts: z.boolean(),
+  options: z.array(
+    z.enum([
+      "accept",
+      "rebase",
+      "skip",
+      "squash",
+      "split",
+      "convert_to_rename",
+      "apply_predecessor_first",
+      "queue_after_predecessor",
+      "refresh",
+      "cancel",
+      "review",
+    ])
+  ),
+  projection_details: z
+    .discriminatedUnion("mode", [
+      zNoPendingProjection,
+      zFallbackProjection,
+      zProjectedSchemaContext,
+    ])
+    .nullable(),
+  schema_version: z.union([z.literal(1), z.literal(2)]),
+  severity: z.enum(["info", "ordering", "review_required", "hard_block"]).nullable(),
+  summary: z.string(),
+});
+
+/**
+ * MigrationApplyBlockedDetail
+ *
+ * `detail` of a `409` raised by an apply, apply-all or rollback gate.
+ */
+export const zMigrationApplyBlockedDetail = z.object({
+  apply_lease_state: zApplyLeaseStateView.nullish(),
+  client_schema_epoch: z.int().nullish(),
+  code: z.enum([
+    "ACCESS_UNVERIFIED",
+    "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+    "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+    "ACTIVE_SERIES_CANNOT_BE_DELETED",
+    "AFFECTED_OBJECTS_REQUIRED",
+    "APPLY_FAILED",
+    "APPLY_LOCK_CONTENTION",
+    "APPLY_WINDOW_NOT_FOUND",
+    "APPROVAL_ALREADY_RESOLVED",
+    "APPROVAL_NOT_REQUIRED",
+    "APPROVAL_REQUEST_NOT_FOUND",
+    "BACKGROUND_APPLY_DEFERRED",
+    "BACKGROUND_APPLY_ENQUEUE_FAILED",
+    "BACKUP_REQUIRED",
+    "BACKUP_TOO_OLD",
+    "BASELINE_ROLLBACK_FORBIDDEN",
+    "BATCH_GOVERNANCE_INPUT_REQUIRED",
+    "CONCURRENT_STATE_TRANSITION_CONFLICT",
+    "CONFIRMATION_INVALID",
+    "CONFIRMATION_REQUIRED",
+    "CONFIRMATION_UNAVAILABLE",
+    "CONFLICT_BLOCKED",
+    "CONNECTION_BASELINE_REQUIRED",
+    "CONNECTION_NOT_FOUND",
+    "DOWN_SQL_MISSING",
+    "DUPLICATE_REVIEWER_DECISION",
+    "EMPTY_SQL",
+    "ENTITLEMENT_EXCEEDED",
+    "ENUM_VALUE_DROP_UNSUPPORTED",
+    "EXPIRED_APPROVAL_REQUEST",
+    "EXTENSION_DEPENDENCY_MISSING",
+    "EXTENSION_PREREQUISITE_MISSING",
+    "EXTERNAL_DRIFT_CONFLICT",
+    "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+    "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+    "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+    "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+    "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+    "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+    "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+    "FORCE_APPLY_DISABLED",
+    "FORCE_AUDIT_NOT_FOUND",
+    "FORCE_REASON_MISSING",
+    "GOVERNANCE_POLICY_MALFORMED",
+    "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+    "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+    "IDEMPOTENT_REPLAY",
+    "INSUFFICIENT_APPROVAL_COUNT",
+    "INSUFFICIENT_PRIVILEGES",
+    "INSUFFICIENT_ROLE",
+    "INVALID_EXTENSION_NAME",
+    "INVALID_MIGRATION_SQL",
+    "IRREVERSIBLE_CHAIN_MIGRATION",
+    "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+    "MIGRATION_CREATE_FAILED",
+    "MIGRATION_EVENT_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "MIGRATION_REGISTRATION_REQUIRED",
+    "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+    "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+    "MIGRATION_SERIES_NOT_ACTIVATABLE",
+    "MIGRATION_SERIES_NOT_FOUND",
+    "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+    "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+    "NOTIFICATION_NOT_FOUND",
+    "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+    "OUTSIDE_APPLY_WINDOW",
+    "PARENT_NOT_APPLIED",
+    "PENDING_PREDECESSORS",
+    "PROJECTED_CHAIN_VALIDATION_FAILED",
+    "PROMOTION_BUNDLE_EXPIRED",
+    "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+    "PROMOTION_CANCELLED",
+    "PROMOTION_EMPTY",
+    "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+    "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+    "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+    "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+    "PROMOTION_INACTIVE_SERIES",
+    "PROMOTION_NOT_READY",
+    "PROMOTION_PARENT_NOT_APPLIED",
+    "PROMOTION_PARENT_ORDER_INVALID",
+    "PROMOTION_RUN_NOT_FOUND",
+    "PROMOTION_SERIES_MISMATCH",
+    "PROMOTION_TARGET_MISMATCH",
+    "PROMOTION_TERMINAL",
+    "READ_ONLY_CONNECTION",
+    "REJECTION_COMMENT_REQUIRED",
+    "REVIEWER_REQUIRED",
+    "REVIEW_REQUIRED",
+    "ROLLBACK_ORDER_VIOLATION",
+    "ROW_PRESENCE_REVIEW_REQUIRED",
+    "ROW_PRESENCE_UNSAFE_APPLY",
+    "SCHEMA_CONFLICT_HARD_BLOCK",
+    "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+    "SELF_APPROVAL_FORBIDDEN",
+    "SERIES_HAS_APPLIED_MIGRATIONS",
+    "SERIES_HAS_CHILD_BRANCHES",
+    "SERIES_NAME_NOT_UNIQUE",
+    "SERIES_OPERATION_LOCK_CONTENTION",
+    "STALE_IDEMPOTENCY_KEY",
+    "STALE_SCHEMA",
+    "SYNTAX_VALIDATION_FAILED",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "UNRESOLVED_CONFLICTS",
+    "USER_PERMISSION_DENIED",
+    "VALIDATION_BLOCKED",
+  ]),
+  conflicts: z.array(zConflictDetailView).optional(),
+  current_schema_epoch: z.int().nullish(),
+  message: z.string(),
+  next_actions: z.array(z.record(z.string(), z.string())).optional(),
+  next_window: zNextApplyWindowView.nullish(),
+  pending_predecessor_count: z.int().optional().default(0),
+  sql: z.array(z.string()).optional(),
+  status: z.literal("blocked"),
+  warnings: z
+    .array(z.union([zRiskLevelWarning, zMigrationConflictsWarning, zBlockedMessageWarning]))
+    .optional(),
+});
+
+/**
+ * MigrationApplyConflictResponse
+ *
+ * Error envelope of a `409` from apply, apply-all, rollback or rollback-to.
+ */
+export const zMigrationApplyConflictResponse = z.object({
+  code: z.union([
+    z.enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ]),
+    z.enum(["ROLLBACK_TO_NOT_ALLOWED", "HTTP_ERROR"]),
+  ]),
+  detail: z.union([zMigrationApplyBlockedDetail, zRollbackToNotAllowedDetail]),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * MigrationEventListResponse
  */
 export const zMigrationEventListResponse = z.object({
@@ -16169,6 +17932,7 @@ export const zPendingSchemaChange = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -16188,6 +17952,9 @@ export const zPendingSchemaChange = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullable(),
   source_domain: z.string().nullable(),
@@ -16361,8 +18128,119 @@ export const zSchemaChangeApplyResponse = z.object({
   applied: z.boolean().optional().default(false),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
@@ -16374,7 +18252,7 @@ export const zSchemaChangeApplyResponse = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional(),
+  next_actions: z.array(zSchemaChangeNextActionView).optional(),
   object_schema_epochs: z.array(zObjectSchemaEpochView).optional(),
   parent_id: z.uuid().nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -16410,8 +18288,119 @@ export const zSchemaChangeResult = z.object({
   applied: z.boolean().optional().default(false),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
@@ -16421,7 +18410,7 @@ export const zSchemaChangeResult = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional(),
+  next_actions: z.array(zSchemaChangeNextActionView).optional(),
   object_schema_epochs: z.array(zObjectSchemaEpochView).optional(),
   parent_id: z.uuid().nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -16445,6 +18434,24 @@ export const zSchemaChangeResult = z.object({
       ])
     )
     .optional(),
+});
+
+/**
+ * ExecuteResponse
+ *
+ * A failed statement is a 200 with `error` set; the other fields are then empty.
+ */
+export const zExecuteResponse = z.object({
+  columns: z.array(z.string()),
+  duration_ms: z.int(),
+  error: z.string().nullish(),
+  error_code: z.enum(["RLS_VIOLATION", "MISSING_GRANT", "READ_ONLY_SESSION"]).nullish(),
+  migration: zSchemaChangeResult.nullish(),
+  results: z.array(zStatementResult).nullish(),
+  row_count: z.int(),
+  rows: z.array(z.record(z.string(), zJsonValue)),
+  transaction: z.enum(["committed", "rolled_back"]).nullish(),
+  truncated: z.boolean(),
 });
 
 /**
@@ -16511,10 +18518,120 @@ export const zSqlPreviewResponse = z.object({
   affected_objects: z.array(zAffectedObjectView).optional().default([]),
   client_schema_epoch: z.int().nullish(),
   code: z
-    .string()
-    .regex(/^[A-Z][A-Z0-9_]{1,63}$/)
+    .enum([
+      "ACCESS_UNVERIFIED",
+      "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
+      "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+      "ACTIVE_SERIES_CANNOT_BE_DELETED",
+      "AFFECTED_OBJECTS_REQUIRED",
+      "APPLY_FAILED",
+      "APPLY_LOCK_CONTENTION",
+      "APPLY_WINDOW_NOT_FOUND",
+      "APPROVAL_ALREADY_RESOLVED",
+      "APPROVAL_NOT_REQUIRED",
+      "APPROVAL_REQUEST_NOT_FOUND",
+      "BACKGROUND_APPLY_DEFERRED",
+      "BACKGROUND_APPLY_ENQUEUE_FAILED",
+      "BACKUP_REQUIRED",
+      "BACKUP_TOO_OLD",
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "BATCH_GOVERNANCE_INPUT_REQUIRED",
+      "CONCURRENT_STATE_TRANSITION_CONFLICT",
+      "CONFIRMATION_INVALID",
+      "CONFIRMATION_REQUIRED",
+      "CONFIRMATION_UNAVAILABLE",
+      "CONFLICT_BLOCKED",
+      "CONNECTION_BASELINE_REQUIRED",
+      "CONNECTION_NOT_FOUND",
+      "DOWN_SQL_MISSING",
+      "DUPLICATE_REVIEWER_DECISION",
+      "EMPTY_SQL",
+      "ENTITLEMENT_EXCEEDED",
+      "ENUM_VALUE_DROP_UNSUPPORTED",
+      "EXPIRED_APPROVAL_REQUEST",
+      "EXTENSION_DEPENDENCY_MISSING",
+      "EXTENSION_PREREQUISITE_MISSING",
+      "EXTERNAL_DRIFT_CONFLICT",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE",
+      "EXTERNAL_DRIFT_INTROSPECTION_INCONSISTENT",
+      "EXTERNAL_DRIFT_INTROSPECTION_TIMEOUT",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNAVAILABLE",
+      "EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED",
+      "EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE",
+      "EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH",
+      "FORCE_APPLY_DISABLED",
+      "FORCE_AUDIT_NOT_FOUND",
+      "FORCE_REASON_MISSING",
+      "GOVERNANCE_POLICY_MALFORMED",
+      "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST_HASH",
+      "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+      "IDEMPOTENT_REPLAY",
+      "INSUFFICIENT_APPROVAL_COUNT",
+      "INSUFFICIENT_PRIVILEGES",
+      "INSUFFICIENT_ROLE",
+      "INVALID_EXTENSION_NAME",
+      "INVALID_MIGRATION_SQL",
+      "IRREVERSIBLE_CHAIN_MIGRATION",
+      "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+      "MIGRATION_CREATE_FAILED",
+      "MIGRATION_EVENT_NOT_FOUND",
+      "MIGRATION_NOT_FOUND",
+      "MIGRATION_REGISTRATION_REQUIRED",
+      "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+      "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+      "MIGRATION_SERIES_NOT_ACTIVATABLE",
+      "MIGRATION_SERIES_NOT_FOUND",
+      "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+      "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+      "NOTIFICATION_NOT_FOUND",
+      "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+      "OUTSIDE_APPLY_WINDOW",
+      "PARENT_NOT_APPLIED",
+      "PENDING_PREDECESSORS",
+      "PROJECTED_CHAIN_VALIDATION_FAILED",
+      "PROMOTION_BUNDLE_EXPIRED",
+      "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+      "PROMOTION_CANCELLED",
+      "PROMOTION_EMPTY",
+      "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+      "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+      "PROMOTION_INACTIVE_SERIES",
+      "PROMOTION_NOT_READY",
+      "PROMOTION_PARENT_NOT_APPLIED",
+      "PROMOTION_PARENT_ORDER_INVALID",
+      "PROMOTION_RUN_NOT_FOUND",
+      "PROMOTION_SERIES_MISMATCH",
+      "PROMOTION_TARGET_MISMATCH",
+      "PROMOTION_TERMINAL",
+      "READ_ONLY_CONNECTION",
+      "REJECTION_COMMENT_REQUIRED",
+      "REVIEWER_REQUIRED",
+      "REVIEW_REQUIRED",
+      "ROLLBACK_ORDER_VIOLATION",
+      "ROW_PRESENCE_REVIEW_REQUIRED",
+      "ROW_PRESENCE_UNSAFE_APPLY",
+      "SCHEMA_CONFLICT_HARD_BLOCK",
+      "SCHEMA_CONFLICT_REVIEW_REQUIRED",
+      "SELF_APPROVAL_FORBIDDEN",
+      "SERIES_HAS_APPLIED_MIGRATIONS",
+      "SERIES_HAS_CHILD_BRANCHES",
+      "SERIES_NAME_NOT_UNIQUE",
+      "SERIES_OPERATION_LOCK_CONTENTION",
+      "STALE_IDEMPOTENCY_KEY",
+      "STALE_SCHEMA",
+      "SYNTAX_VALIDATION_FAILED",
+      "TARGET_MIGRATION_NOT_FOUND",
+      "UNRESOLVED_CONFLICTS",
+      "USER_PERMISSION_DENIED",
+      "VALIDATION_BLOCKED",
+    ])
     .nullish(),
-  confirm_token: z.string().nullish(),
   conflicts: z.array(zConflictDetailView).optional().default([]),
   current_schema_epoch: z.int().nullish(),
   dry_run: z.boolean(),
@@ -16524,7 +18641,7 @@ export const zSqlPreviewResponse = z.object({
   migration_id: z.uuid().nullish(),
   migration_label: z.string().nullish(),
   migration_version: z.string().nullish(),
-  next_actions: z.array(zNextActionView).optional().default([]),
+  next_actions: z.array(zSchemaChangeNextActionView).optional().default([]),
   projected_stale_schema_decision: zProjectedStaleSchemaDecision.nullish(),
   projection_banner: zProjectionBanner.nullish(),
   requires_confirmation: z.boolean().optional().default(false),
@@ -16563,10 +18680,12 @@ export const zTableDetailResponse = z.object({
   grants: z.array(zGrantInfo).optional(),
   grants_known: z.boolean().optional().default(true),
   indexes: z.array(zIndexInfo).optional(),
+  is_partitioned: z.boolean().optional().default(false),
   kind: z.enum(["table", "view", "materialized_view"]),
   name: z.string(),
   object_schema_epochs: z.array(zSchemaEpochRow),
   owning_extension: z.string().nullish(),
+  partition_of: zPartitionParent.nullish(),
   pending_schema_changes: z.array(zPendingSchemaChange),
   policies: z.array(zPolicyInfoOutput).optional(),
   policy_count: z.int().optional().default(0),
@@ -16578,6 +18697,8 @@ export const zTableDetailResponse = z.object({
   schema: z.string(),
   schema_epoch: z.int(),
   schema_epochs: zSchemaEpochsMetadata,
+  triggers: z.array(zTriggerInfo).optional(),
+  triggers_known: z.boolean().optional().default(false),
   unique_constraints: z.array(zUniqueConstraintInfo).optional(),
   view_definition: z.string().nullish(),
 });
@@ -16853,6 +18974,62 @@ export const zUserDeletedAuditEntry = z.object({
 });
 
 /**
+ * UserErrorDetail
+ *
+ * `detail` of an user route refusal.
+ */
+export const zUserErrorDetail = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "PROFILE_UPDATE_EMPTY",
+    "PLATFORM_AVATAR_UNAVAILABLE",
+    "AVATAR_REQUIRED",
+    "AVATAR_IMAGE_INVALID",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "SOLE_OWNER_BLOCKS_DELETION",
+    "AVATAR_TOO_LARGE",
+    "AVATAR_DIMENSIONS_TOO_LARGE",
+    "AVATAR_TYPE_UNSUPPORTED",
+    "AVATAR_CATALOG_UNAVAILABLE",
+    "AVATAR_STORAGE_UNAVAILABLE",
+    "AVATAR_PROCESSING_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * UserErrorResponse
+ *
+ * The body of an user route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zUserErrorResponse = z.object({
+  code: z.enum([
+    "WORKSPACE_REQUIRED",
+    "PROFILE_UPDATE_EMPTY",
+    "PLATFORM_AVATAR_UNAVAILABLE",
+    "AVATAR_REQUIRED",
+    "AVATAR_IMAGE_INVALID",
+    "USER_NOT_FOUND",
+    "API_KEY_NOT_FOUND",
+    "SOLE_OWNER_BLOCKS_DELETION",
+    "AVATAR_TOO_LARGE",
+    "AVATAR_DIMENSIONS_TOO_LARGE",
+    "AVATAR_TYPE_UNSUPPORTED",
+    "AVATAR_CATALOG_UNAVAILABLE",
+    "AVATAR_STORAGE_UNAVAILABLE",
+    "AVATAR_PROCESSING_UNAVAILABLE",
+    "HTTP_ERROR",
+  ]),
+  detail: zUserErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
  * UserForceVerifiedAuditEntry
  */
 export const zUserForceVerifiedAuditEntry = z.object({
@@ -16901,6 +19078,36 @@ export const zUserResponse = z.object({
   onboarding_completed_at: z.string().nullable(),
   onboarding_started_at: z.string().nullable(),
   workspace_slots_total: z.int(),
+});
+
+/**
+ * UserTypeInfo
+ *
+ * A user-defined type: an enum, a domain or a standalone composite type.
+ *
+ * Fields that do not apply to a kind are null: `values` is for enums, `base_type`,
+ * `not_null`, `default` and `checks` for domains, `attributes` for composites.
+ */
+export const zUserTypeInfo = z.object({
+  attributes: z.array(zCompositeAttributeInfo).nullish(),
+  base_type: z.string().nullish(),
+  checks: z.array(zDomainCheckInfo).nullish(),
+  comment: z.string().nullish(),
+  default: z.string().nullish(),
+  kind: z.enum(["enum", "domain", "composite"]),
+  name: z.string(),
+  not_null: z.boolean().nullish(),
+  owning_extension: z.string().nullish(),
+  schema: z.string(),
+  values: z.array(z.string()).nullish(),
+});
+
+/**
+ * UserTypeListResponse
+ */
+export const zUserTypeListResponse = z.object({
+  total: z.int(),
+  types: z.array(zUserTypeInfo),
 });
 
 /**
@@ -17370,6 +19577,7 @@ export const zMigrationResponse = z.object({
       "import_init_add_missing_columns",
       "import_init_create_table",
       "install_extension",
+      "query_editor_sql",
       "raw_sql",
       "recreate_tables_from_backup",
       "rename_enum_value",
@@ -17389,6 +19597,9 @@ export const zMigrationResponse = z.object({
       "ai_structured_create_index",
       "ai_structured_add_unique_constraint",
       "ai_structured_create_policy",
+      "create_trigger",
+      "alter_trigger",
+      "drop_trigger",
     ])
     .nullish(),
   source_domain: z.string().nullish(),
@@ -17869,6 +20080,7 @@ export const zAdminAuditLogResponse = z.object({
       zTableExportAuditEntry,
       zTableRowAuditEntry,
       zQueryExecuteAuditEntry,
+      zQueryOutcomeAuditEntry,
       zConnectionCreatedAuditEntry,
       zConnectionDeletedAuditEntry,
       zMigrationAppliedAuditEntry,
@@ -17930,6 +20142,7 @@ export const zAuditListResponse = z.object({
       zTableExportAuditEntry,
       zTableRowAuditEntry,
       zQueryExecuteAuditEntry,
+      zQueryOutcomeAuditEntry,
       zConnectionCreatedAuditEntry,
       zConnectionDeletedAuditEntry,
       zMigrationAppliedAuditEntry,
@@ -18877,7 +21090,7 @@ export const zPostChatTurnApiV1AiChatSessionsSessionIdTurnPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zPostChatTurnApiV1AiChatSessionsSessionIdTurnPostResponse = z.string();
 
@@ -18921,7 +21134,7 @@ export const zExplainSqlApiV1AiConnectionIdExplainPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zExplainSqlApiV1AiConnectionIdExplainPostResponse = z.string();
 
@@ -18959,7 +21172,7 @@ export const zStreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostPath = z.objec
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zStreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostResponse = z.string();
 
@@ -18994,7 +21207,7 @@ export const zRunAiTaskStreamApiV1AiConnectionIdTaskStreamPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a chunk event with `text`, a done event, or an error event with `error` and optionally `status`. Failures after the stream opens arrive as error events.
+ * Server-Sent Events. Each `data:` line is an AiStreamEvent: `chunk` events with `text`, then `done`, or an `error` (with `status` when the failure has one). Failures after the stream opens arrive as error events.
  */
 export const zRunAiTaskStreamApiV1AiConnectionIdTaskStreamPostResponse = z.string();
 
@@ -19615,7 +21828,7 @@ export const zRolloutControlsApiV1BillingRolloutControlsGetResponse = zRolloutCo
 export const zRolloutControlCreateApiV1BillingRolloutControlsPostBody = zRolloutControlRequest;
 
 /**
- * Successful Response
+ * A control with this key and scope already existed and is returned as it was.
  */
 export const zRolloutControlCreateApiV1BillingRolloutControlsPostResponse = zRolloutControlResponse;
 
@@ -21785,7 +23998,7 @@ export const zStreamQueryApiV1QueryConnectionIdStreamPostPath = z.object({
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON with a `type` of meta (carries the backend pid), rows, done or error; `: heartbeat` comment lines keep the connection open.
+ * Server-Sent Events. Each `data:` line is a QueryStreamEvent: `meta` (the backend pid, for cancel), `chunk` pages of rows, `error`, then `done`. `: heartbeat` comment lines keep the connection open.
  */
 export const zStreamQueryApiV1QueryConnectionIdStreamPostResponse = z.string();
 
@@ -22205,18 +24418,15 @@ export const zCreateIndexApiV1SchemaConnectionIdIndexesPostPath = z.object({
  */
 export const zCreateIndexApiV1SchemaConnectionIdIndexesPostResponse = zSqlPreviewResponse;
 
+/**
+ * Body
+ */
+export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteBody =
+  zDropIndexBody.nullable();
+
 export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeletePath = z.object({
   connection_id: z.uuid(),
   index_name: z.string(),
-});
-
-export const zDropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteQuery = z.object({
-  schema_name: z.string().optional().default("public"),
-  dry_run: z.boolean().optional().default(false),
-  apply_mode: zApplyMode.nullish(),
-  base_schema_epoch: z.int().gte(0).nullish(),
-  confirmed: z.boolean().optional().default(false),
-  confirm_token: z.string().nullish(),
 });
 
 /**
@@ -22284,6 +24494,15 @@ export const zGetProjectedSchemaApiV1SchemaConnectionIdProjectedGetQuery = z.obj
  */
 export const zGetProjectedSchemaApiV1SchemaConnectionIdProjectedGetResponse =
   zProjectedSchemaResponse;
+
+export const zListRolesApiV1SchemaConnectionIdRolesGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListRolesApiV1SchemaConnectionIdRolesGetResponse = zRoleListResponse;
 
 export const zGetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetPath = z.object({
   connection_id: z.uuid(),
@@ -22418,19 +24637,14 @@ export const zCreateTableApiV1SchemaConnectionIdTablesPostPath = z.object({
  */
 export const zCreateTableApiV1SchemaConnectionIdTablesPostResponse = zSqlPreviewResponse;
 
+/**
+ * Body
+ */
+export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeleteBody = zDropTableBody.nullable();
+
 export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeletePath = z.object({
   connection_id: z.uuid(),
   table_name: z.string(),
-});
-
-export const zDropTableApiV1SchemaConnectionIdTablesTableNameDeleteQuery = z.object({
-  schema_name: z.string().optional().default("public"),
-  cascade: z.boolean().optional().default(false),
-  dry_run: z.boolean().optional().default(false),
-  apply_mode: zApplyMode.nullish(),
-  base_schema_epoch: z.int().gte(0).nullish(),
-  confirmed: z.boolean().optional().default(false),
-  confirm_token: z.string().nullish(),
 });
 
 /**
@@ -22692,6 +24906,83 @@ export const zNoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostPath
  */
 export const zNoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostResponse =
   zSqlPreviewResponse;
+
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostBody =
+  zCreateTriggerBody;
+
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostPath = z.object({
+  connection_id: z.uuid(),
+  table_name: z.string(),
+});
+
+/**
+ * Successful Response
+ */
+export const zCreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostResponse =
+  zSqlPreviewResponse;
+
+/**
+ * Body
+ */
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteBody =
+  zDropTriggerBody.nullable();
+
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeletePath =
+  z.object({
+    connection_id: z.uuid(),
+    table_name: z.string(),
+    trigger_name: z.string(),
+  });
+
+/**
+ * Successful Response
+ */
+export const zDropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNameDeleteResponse =
+  zSqlPreviewResponse;
+
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchBody =
+  zAlterTriggerBody;
+
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchPath =
+  z.object({
+    connection_id: z.uuid(),
+    table_name: z.string(),
+    trigger_name: z.string(),
+  });
+
+/**
+ * Successful Response
+ */
+export const zAlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNamePatchResponse =
+  zSqlPreviewResponse;
+
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetQuery = z.object({
+  schema_name: z.string().min(1).max(63).nullish(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetResponse =
+  zTriggerFunctionListResponse;
+
+export const zListTypesApiV1SchemaConnectionIdTypesGetPath = z.object({
+  connection_id: z.uuid(),
+});
+
+export const zListTypesApiV1SchemaConnectionIdTypesGetQuery = z.object({
+  schema_name: z.string().min(1).max(63).optional().default("public"),
+  kind: z.enum(["enum", "domain", "composite"]).nullish(),
+});
+
+/**
+ * Successful Response
+ */
+export const zListTypesApiV1SchemaConnectionIdTypesGetResponse = zUserTypeListResponse;
 
 export const zListAccessRequestsApiV1SupportAccessRequestsGetQuery = z.object({
   workspace_id: z.uuid().nullish(),
@@ -23517,7 +25808,7 @@ export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetQuery 
 });
 
 /**
- * Server-Sent Events. Each `data:` line is JSON: a page of rows (`rows`, `columns`), `{done: true, truncated}` at the end, or `{error}` if the stream broke.
+ * Server-Sent Events. Each `data:` line is a TableStreamEvent: `chunk` pages of rows, then `done` (with `truncated`), or `error` if the stream broke.
  */
 export const zStreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetResponse = z.string();
 

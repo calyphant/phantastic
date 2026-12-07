@@ -20,6 +20,7 @@
     onColumnResize,
     onCellActivate,
     copyable = true,
+    emptyText,
   }: {
     rows: Row[];
     totalCount?: number;
@@ -33,6 +34,8 @@
     onColumnResize?: (column: string, width: number) => void;
     onCellActivate?: (row: Row, column: string) => void;
     copyable?: boolean;
+    /** Said under the header when there are no rows. */
+    emptyText?: string;
   } = $props();
 
   const extra = Array.from({ length: 10 }, (_, i) => ({
@@ -71,7 +74,9 @@
   {onEndReached}
   {onCellActivate}
   {copyable}
+  empty={emptyText === undefined ? undefined : noRows}
   height="12rem"
 />
+{#snippet noRows()}<p>{emptyText}</p>{/snippet}
 <output data-testid="selected">{[...selected].join(",")}</output>
 <output data-testid="filter">{filter}</output>

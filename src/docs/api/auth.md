@@ -52,13 +52,13 @@ In short: a `401`/`4003` alone does not tell you whether `POST /refresh` will he
 
 ### Error Codes
 
-Auth does not currently expose a stable domain-level application error-code enum. The frontend must branch on HTTP status plus the route-specific `detail` shapes documented below.
+Auth refusals use the standard error envelope with a stable `code` from the published `AuthErrorCode` set, a human `message`, and the same two repeated in `detail` (`detail.code`, `detail.message`). A refusal that is only a plain message answers `code: "HTTP_ERROR"` with `detail: null`. Branch on `code`, never on the message text. Every body also carries `request_id`.
 
-| Shape | HTTP | When |
-| --- | --- | --- |
+Two codes are shared by every route that is rate limited: `429` answers `RATE_LIMITED`, and a rate limiter that cannot reach Redis fails closed with `503` and `AUTH_UNAVAILABLE`.
+
 | Validation `detail[]` | `422` | Request JSON is malformed, required fields are missing, or shared field bounds are violated (`email <= 255`, password `8–128`, opaque token `1–128`, refresh token `1–4096`). |
-| String `detail` | `400`, `401`, `403`, `404`, `409`, `429`, `503` | Most route failures, including invalid tokens, invalid credentials, inactive accounts, rate limits, and temporary dependency failure. See each route for exact strings the frontend may display or map. |
-| Object `detail.requires_verification` | `403` | Login found a pending/unverified account after password proof. The frontend may show the verification-waiting state and offer resend. |
+| Coded envelope with `detail.code` | `400`, `401`, `403`, `404`, `409`, `429`, `500`, `503` | Every route failure other than validation: invalid tokens, invalid credentials, inactive accounts, rate limits, and temporary dependency failure. Each route lists its codes below. |
+| `detail.requires_verification` on the coded envelope | `403` | Login found a pending/unverified account after password proof. The frontend may show the verification-waiting state and offer resend. |
 | Token response | `200`, `201` | Login, verify-email, refresh, and change-password return `access_token`, `refresh_token`, and `token_type`. |
 | No body | `204` | Forgot-password, reset-password, email-change confirmation, logout, and logout-all complete without a response body. |
 
@@ -136,7 +136,7 @@ The response is intentionally the same whether the email starts a new pending re
 | --- | --- |
 | `202 Accepted` | The request was accepted. This is returned for both new pending registrations and already-existing active accounts. |
 | `422 Unprocessable Entity` | The JSON body is malformed or a field violates validation, including invalid email format, password shorter than 8 chars, password longer than 128 chars, email longer than 255 chars, a missing or empty full name, or a full name longer than 120 chars. |
-| `429 Too Many Requests` | Registration is temporarily rate-limited for the client IP. Detail: `"Registration temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Registration is temporarily rate-limited for the client IP. Code `RATE_LIMITED`, message `"Registration temporarily unavailable. Please try again shortly."` |
 | `503 Service Unavailable` | Redis-backed rate limiting is unavailable, or the verification email could not be durably enqueued when required. Detail is `"Registration temporarily unavailable. Please try again shortly."` for Redis unavailability, or `"Email dispatch temporarily unavailable. Please try again shortly."` for email enqueue failure. |
 
 **Error Response Shape**
@@ -157,19 +157,31 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Rate-limit and Redis unavailability failures both use the same string `detail`:
+Rate limiting answers `429` with `RATE_LIMITED` and Redis unavailability answers `503` with `AUTH_UNAVAILABLE`. Both carry the same message on this route, so branch on `code`, not on the text. The `429` body:
 
 ```json
 {
-  "detail": "Registration temporarily unavailable. Please try again shortly."
+  "error": "Registration temporarily unavailable. Please try again shortly.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Registration temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Email enqueue failures use a different string `detail`:
+Email enqueue failures use a different code:
 
 ```json
 {
-  "detail": "Email dispatch temporarily unavailable. Please try again shortly."
+  "error": "Email dispatch temporarily unavailable. Please try again shortly.",
+  "code": "EMAIL_DISPATCH_UNAVAILABLE",
+  "detail": {
+    "code": "EMAIL_DISPATCH_UNAVAILABLE",
+    "message": "Email dispatch temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -246,10 +258,10 @@ Status: `201 Created`
 | --- | --- |
 | `201 Created` | Email verification succeeded. The permanent user, default workspace, and owner membership now exist, and the response contains tokens. |
 | `400 Bad Request` | The token is invalid, expired, no longer current, or the account has already been solidified. Detail is `"Verification token is invalid or has expired."` for token failures, or `"Account already exists and is verified."` if the permanent account was created by a concurrent flow. |
-| `409 Conflict` | Another request is already verifying the same token. Detail: `"Verification is already in progress. Please retry shortly."` |
+| `409 Conflict` | Another request is already verifying the same token. Code `VERIFICATION_IN_PROGRESS`, message `"Verification is already in progress. Please retry shortly."` |
 | `422 Unprocessable Entity` | The JSON body is malformed or `token` violates validation: missing, empty, longer than 128 chars, or contains characters outside `A-Z`, `a-z`, `0-9`, `_`, `-`. |
-| `429 Too Many Requests` | Verification attempts are temporarily rate-limited for the client IP. Detail: `"Too many verification attempts."` |
-| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so verification fails closed before token processing. Detail: `"Verification temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Verification attempts are temporarily rate-limited for the client IP. Code `RATE_LIMITED`, message `"Too many verification attempts."` |
+| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so verification fails closed before token processing. Code `AUTH_UNAVAILABLE`, message `"Verification temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
@@ -269,27 +281,45 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Operational failures use a string `detail`:
+Operational failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Verification token is invalid or has expired."
+  "error": "Verification token is invalid or has expired.",
+  "code": "VERIFICATION_TOKEN_INVALID",
+  "detail": {
+    "code": "VERIFICATION_TOKEN_INVALID",
+    "message": "Verification token is invalid or has expired."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Concurrent account creation uses a different string `detail`:
+Concurrent account creation uses a different code:
 
 ```json
 {
-  "detail": "Account already exists and is verified."
+  "error": "Account already exists and is verified.",
+  "code": "ACCOUNT_ALREADY_VERIFIED",
+  "detail": {
+    "code": "ACCOUNT_ALREADY_VERIFIED",
+    "message": "Account already exists and is verified."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Rate-limit failures use a string `detail`:
+Rate-limit failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many verification attempts."
+  "error": "Too many verification attempts.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many verification attempts."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -297,7 +327,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Verification temporarily unavailable. Please try again shortly."
+  "error": "Verification temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Verification temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -374,8 +410,8 @@ The response is intentionally generic. It is the same when the email has a curre
 | --- | --- |
 | `202 Accepted` | The resend request was accepted. This is returned for pending, verified, unknown, missing-payload, and stale-payload cases. |
 | `422 Unprocessable Entity` | The JSON body is malformed, `email` is missing, `email` is not a valid email address, or `email` is longer than 255 chars. |
-| `429 Too Many Requests` | Resend attempts are temporarily rate-limited for this client IP and email. Detail: `"Too many resend requests."` |
-| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so resend fails closed before account or pending-registration lookup. Detail: `"Resend verification temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Resend attempts are temporarily rate-limited for this client IP and email. Code `RATE_LIMITED`, message `"Too many resend requests."` |
+| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so resend fails closed before account or pending-registration lookup. Code `AUTH_UNAVAILABLE`, message `"Resend verification temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
@@ -394,11 +430,17 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Operational failures use a string `detail`:
+Operational failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many resend requests."
+  "error": "Too many resend requests.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many resend requests."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -406,7 +448,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Resend verification temporarily unavailable. Please try again shortly."
+  "error": "Resend verification temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Resend verification temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -486,11 +534,11 @@ Status: `200 OK`
 | Code | When |
 | --- | --- |
 | `200 OK` | Login succeeded. The response contains an account-scoped access token, a refresh token, and `token_type`. |
-| `401 Unauthorized` | The email/password pair is invalid, the account does not exist, or a pending registration exists but the password is wrong. Detail: `"Invalid email or password."` |
+| `401 Unauthorized` | The email/password pair is invalid, the account does not exist, or a pending registration exists but the password is wrong. Code `INVALID_CREDENTIALS`, message `"Invalid email or password."` |
 | `403 Forbidden` | The password was correct but the account cannot enter the app: pending verification, legacy unverified permanent user, or inactive account. The body is a coded `403` (see [Coded 403s](./teams.md#coded-403s)): `ACCOUNT_PENDING_VERIFICATION` or `ACCOUNT_NOT_VERIFIED` with `detail.requires_verification: true` for pending/unverified accounts, or `ACCOUNT_INACTIVE` (message `"Account is inactive."`) for disabled accounts. |
 | `422 Unprocessable Entity` | The JSON body is malformed, `email` is missing or invalid, `email` is longer than 255 chars, `password` is missing, `password` is shorter than 8 chars, or `password` is longer than 128 chars. |
-| `429 Too Many Requests` | Login attempts are temporarily rate-limited for this client IP and email. Detail: `"Too many login attempts."` |
-| `503 Service Unavailable` | Redis-backed login rate limiting is unavailable, so login fails closed before user lookup or password verification. Detail: `"Login temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Login attempts are temporarily rate-limited for this client IP and email. Code `RATE_LIMITED`, message `"Too many login attempts."` |
+| `503 Service Unavailable` | Redis-backed login rate limiting is unavailable, so login fails closed before user lookup or password verification. Code `AUTH_UNAVAILABLE`, message `"Login temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
@@ -510,11 +558,17 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Invalid credentials use a generic string `detail`:
+Invalid credentials use a generic coded error:
 
 ```json
 {
-  "detail": "Invalid email or password."
+  "error": "Invalid email or password.",
+  "code": "INVALID_CREDENTIALS",
+  "detail": {
+    "code": "INVALID_CREDENTIALS",
+    "message": "Invalid email or password."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -548,11 +602,17 @@ Legacy unverified permanent accounts use a different message after password owne
 }
 ```
 
-Rate-limit failures use string `detail` values:
+Rate-limit failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many login attempts."
+  "error": "Too many login attempts.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many login attempts."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -560,7 +620,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Login temporarily unavailable. Please try again shortly."
+  "error": "Login temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Login temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -644,12 +710,12 @@ Status: `200 OK`
 | Code | When |
 | --- | --- |
 | `200 OK` | Password changed and a fresh token pair was returned. |
-| `400 Bad Request` | The new password is the same as the current password. Detail: `"New password must be different from the current password."` |
+| `400 Bad Request` | The new password is the same as the current password. Code `PASSWORD_UNCHANGED`, message `"New password must be different from the current password."` |
 | `401 Unauthorized` | The Bearer token is missing/invalid, the account is inactive/missing, or `old_password` is wrong. Detail is `"User not found or inactive."` for account state failures, or `"Invalid current password."` for wrong password. |
-| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot change passwords."` |
+| `403 Forbidden` | A share guest session attempted to use the route. Code `SHARE_GUEST_FORBIDDEN`, message `"Share guests cannot change passwords."` |
 | `422 Unprocessable Entity` | The JSON body is malformed or either password violates the 8–128 char rule. |
-| `429 Too Many Requests` | Password-change attempts are temporarily rate-limited for this user/client. Detail: `"Too many password change attempts."` |
-| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before password verification. Detail: `"Password change temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Password-change attempts are temporarily rate-limited for this user/client. Code `RATE_LIMITED`, message `"Too many password change attempts."` |
+| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before password verification. Code `AUTH_UNAVAILABLE`, message `"Password change temporarily unavailable. Please try again shortly."` |
 
 **Error Codes**
 
@@ -724,10 +790,10 @@ The response is intentionally generic for usable, already-used, or unchanged ema
 | --- | --- |
 | `202 Accepted` | Request accepted or safely ignored with a generic response. |
 | `401 Unauthorized` | The Bearer token is missing/invalid, account is inactive/missing, or `current_password` is wrong. Detail is `"User not found or inactive."` for account state failures, or `"Invalid current password."` for wrong password. |
-| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot change email."` |
+| `403 Forbidden` | A share guest session attempted to use the route. Code `SHARE_GUEST_FORBIDDEN`, message `"Share guests cannot change email."` |
 | `422 Unprocessable Entity` | The JSON body is malformed, `new_email` is invalid or longer than 255 chars, or `current_password` violates the 8–128 char rule. |
-| `429 Too Many Requests` | Email-change attempts are temporarily rate-limited for this user/client. Detail: `"Too many email change attempts."` |
-| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before password verification. Detail: `"Email change temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Email-change attempts are temporarily rate-limited for this user/client. Code `RATE_LIMITED`, message `"Too many email change attempts."` |
+| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before password verification. Code `AUTH_UNAVAILABLE`, message `"Email change temporarily unavailable. Please try again shortly."` |
 
 **Error Codes**
 
@@ -793,26 +859,38 @@ No response body is returned.
 | Code | When |
 | --- | --- |
 | `204 No Content` | Email change succeeded. The token was consumed, email was updated, and old tokens were invalidated. |
-| `400 Bad Request` | The token is invalid, expired, already used, stale, or the requested email can no longer be used. Detail: `"Invalid or expired email change token."` |
+| `400 Bad Request` | The token is invalid, expired, already used, stale, or the requested email can no longer be used. Code `EMAIL_CHANGE_TOKEN_INVALID`, message `"Invalid or expired email change token."` |
 | `422 Unprocessable Entity` | The JSON body is malformed or `token` violates the 1–128 URL-safe token rule. |
-| `429 Too Many Requests` | Email-change confirmation attempts are temporarily rate-limited for the client IP. Detail: `"Too many email change confirmation attempts."` |
-| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before token consumption. Detail: `"Email change temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Email-change confirmation attempts are temporarily rate-limited for the client IP. Code `RATE_LIMITED`, message `"Too many email change confirmation attempts."` |
+| `503 Service Unavailable` | Redis-backed rate limiting is unavailable, so the route fails closed before token consumption. Code `AUTH_UNAVAILABLE`, message `"Email change temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
-All `400` failures from this route use the same generic string `detail`:
+All `400` failures from this route use the same generic coded error:
 
 ```json
 {
-  "detail": "Invalid or expired email change token."
+  "error": "Invalid or expired email change token.",
+  "code": "EMAIL_CHANGE_TOKEN_INVALID",
+  "detail": {
+    "code": "EMAIL_CHANGE_TOKEN_INVALID",
+    "message": "Invalid or expired email change token."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Rate-limit failures use a string `detail`:
+Rate-limit failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many email change confirmation attempts."
+  "error": "Too many email change confirmation attempts.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many email change confirmation attempts."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -820,7 +898,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Email change temporarily unavailable. Please try again shortly."
+  "error": "Email change temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Email change temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -889,7 +973,7 @@ No response body is returned.
 | --- | --- |
 | `204 No Content` | The refresh token was revoked. The session is ended server-side. |
 | `401 Unauthorized` | The Bearer token is missing/invalid/expired, the refresh token is invalid or expired, the refresh token is not a refresh-type token, the refresh token does not belong to the authenticated user, or the refresh token has no JTI. Detail varies: `"Invalid or expired refresh token."` for decode failure, `"Invalid token type. Expected a refresh token."` for wrong token type, `"Refresh token does not belong to the authenticated user."` for ownership mismatch, or `"Refresh token is not revocable."` for missing JTI. |
-| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot log out."` |
+| `403 Forbidden` | A share guest session attempted to use the route. Code `SHARE_GUEST_FORBIDDEN`, message `"Share guests cannot log out."` |
 | `422 Unprocessable Entity` | The JSON body is malformed, `refresh_token` is missing, `refresh_token` is empty, or `refresh_token` is longer than 4096 chars. |
 
 **Error Response Shape**
@@ -910,39 +994,63 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Invalid or expired refresh token failures use a string `detail`:
+Invalid or expired refresh token failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Invalid or expired refresh token."
+  "error": "Invalid or expired refresh token.",
+  "code": "REFRESH_TOKEN_INVALID",
+  "detail": {
+    "code": "REFRESH_TOKEN_INVALID",
+    "message": "Invalid or expired refresh token."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Wrong token type failures use a string `detail`:
+Wrong token type failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Invalid token type. Expected a refresh token."
+  "error": "Invalid token type. Expected a refresh token.",
+  "code": "TOKEN_TYPE_INVALID",
+  "detail": {
+    "code": "TOKEN_TYPE_INVALID",
+    "message": "Invalid token type. Expected a refresh token."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Ownership mismatch failures use a string `detail`:
+Ownership mismatch failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Refresh token does not belong to the authenticated user."
+  "error": "Refresh token does not belong to the authenticated user.",
+  "code": "REFRESH_TOKEN_OWNER_MISMATCH",
+  "detail": {
+    "code": "REFRESH_TOKEN_OWNER_MISMATCH",
+    "message": "Refresh token does not belong to the authenticated user."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Missing JTI failures use a string `detail`:
+Missing JTI failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Refresh token is not revocable."
+  "error": "Refresh token is not revocable.",
+  "code": "REFRESH_TOKEN_NOT_REVOCABLE",
+  "detail": {
+    "code": "REFRESH_TOKEN_NOT_REVOCABLE",
+    "message": "Refresh token is not revocable."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Share guest failures use a string `detail`:
+Share guest failures use the coded error envelope:
 
 ```json
 {
@@ -1009,11 +1117,11 @@ No response body is returned.
 | --- | --- |
 | `204 No Content` | All sessions were invalidated. The user's auth version was bumped and all previously issued tokens are now rejected. |
 | `401 Unauthorized` | The Bearer token is missing, invalid, or expired. |
-| `403 Forbidden` | A share guest session attempted to use the route. Detail: `"Share guests cannot log out."` |
+| `403 Forbidden` | A share guest session attempted to use the route. Code `SHARE_GUEST_FORBIDDEN`, message `"Share guests cannot log out."` |
 
 **Error Response Shape**
 
-Share guest failures use a string `detail`:
+Share guest failures use the coded error envelope:
 
 ```json
 {
@@ -1113,9 +1221,9 @@ Status: `200 OK`
 | Code | When |
 | --- | --- |
 | `200 OK` | Refresh succeeded. The response contains a new access token and a new single-use refresh token. |
-| `400 Bad Request` | The submitted JWT is validly signed but is not a refresh token. Detail: `"Invalid token type."` |
+| `400 Bad Request` | The submitted JWT is validly signed but is not a refresh token. Code `TOKEN_TYPE_INVALID`, message `"Invalid token type."` |
 | `401 Unauthorized` | The token is expired, malformed, invalid, replayed, revoked, missing from Redis, tied to an inactive/unverified/deleted user, or carries a stale user auth version. Detail varies: `"User not found or inactive."` for account state failures, `"Refresh token has been revoked."` for auth-version mismatch, `"Refresh token has already been used or revoked."` for Redis JTI replay/missing, `"Token has expired."` for expired JWT, or `"Invalid token."` for malformed JWT. |
-| `403 Forbidden` | `workspace_id` was provided but the user is not a member of that active workspace. Detail: `"Not a member of the requested workspace."` |
+| `403 Forbidden` | `workspace_id` was provided but the user is not a member of that active workspace. Code `INSUFFICIENT_ROLE`, message `"Not a member of the requested workspace."` |
 | `422 Unprocessable Entity` | The JSON body is malformed, `refresh_token` is missing, `refresh_token` is empty, `refresh_token` is longer than 4096 chars, or `workspace_id` is not a valid UUID. |
 
 **Error Response Shape**
@@ -1136,39 +1244,63 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Invalid token type uses a string `detail`:
+Invalid token type uses the coded error envelope:
 
 ```json
 {
-  "detail": "Invalid token type."
+  "error": "Invalid token type.",
+  "code": "TOKEN_TYPE_INVALID",
+  "detail": {
+    "code": "TOKEN_TYPE_INVALID",
+    "message": "Invalid token type."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Account state failures use a string `detail`:
+Account state failures use the coded error envelope:
 
 ```json
 {
-  "detail": "User not found or inactive."
+  "error": "User not found or inactive.",
+  "code": "USER_INACTIVE",
+  "detail": {
+    "code": "USER_INACTIVE",
+    "message": "User not found or inactive."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Auth-version mismatch (password changed or account-level revocation) uses a string `detail`:
+Auth-version mismatch (password changed or account-level revocation) uses the coded error envelope:
 
 ```json
 {
-  "detail": "Refresh token has been revoked."
+  "error": "Refresh token has been revoked.",
+  "code": "TOKEN_REVOKED",
+  "detail": {
+    "code": "TOKEN_REVOKED",
+    "message": "Refresh token has been revoked."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Replay or missing Redis JTI (token reuse or concurrent rotation) uses a string `detail`:
+Replay or missing Redis JTI (token reuse or concurrent rotation) uses the coded error envelope:
 
 ```json
 {
-  "detail": "Refresh token has already been used or revoked."
+  "error": "Refresh token has already been used or revoked.",
+  "code": "REFRESH_TOKEN_REUSED",
+  "detail": {
+    "code": "REFRESH_TOKEN_REUSED",
+    "message": "Refresh token has already been used or revoked."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Unauthorized workspace requests use a string `detail`:
+Unauthorized workspace requests use the coded error envelope:
 
 ```json
 {
@@ -1248,8 +1380,8 @@ No response body is returned.
 | --- | --- |
 | `204 No Content` | The request was accepted. This is returned for unknown emails, known emails, token-storage failures after user lookup, stale-token skips, and non-critical email enqueue failures. |
 | `422 Unprocessable Entity` | The JSON body is malformed, `email` is missing, `email` is not a valid email address, or `email` is longer than 255 chars. |
-| `429 Too Many Requests` | Password reset attempts are temporarily rate-limited for this client IP and email. Detail: `"Too many password reset requests."` |
-| `503 Service Unavailable` | Redis-backed password-reset rate limiting is unavailable, so the route fails closed before user lookup. Detail: `"Password reset temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Password reset attempts are temporarily rate-limited for this client IP and email. Code `RATE_LIMITED`, message `"Too many password reset requests."` |
+| `503 Service Unavailable` | Redis-backed password-reset rate limiting is unavailable, so the route fails closed before user lookup. Code `AUTH_UNAVAILABLE`, message `"Password reset temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
@@ -1268,11 +1400,17 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Rate-limit failures use a string `detail`:
+Rate-limit failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many password reset requests."
+  "error": "Too many password reset requests.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many password reset requests."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1280,7 +1418,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Password reset temporarily unavailable. Please try again shortly."
+  "error": "Password reset temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Password reset temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1346,11 +1490,11 @@ No response body is returned.
 | Code | When |
 | --- | --- |
 | `204 No Content` | Password reset succeeded. The token was consumed, the password was changed, and existing user tokens were invalidated by auth-version bump. |
-| `400 Bad Request` | The reset token is invalid, expired, already used, or no longer current because a newer reset token exists. Detail: `"Invalid or expired reset token."` |
-| `404 Not Found` | The token was validly consumed, but the active user no longer exists by the time password mutation is attempted. Detail: `"User not found."` The frontend should treat this as a failed reset and direct the user to support or restart recovery. |
+| `400 Bad Request` | The reset token is invalid, expired, already used, or no longer current because a newer reset token exists. Code `RESET_TOKEN_INVALID`, message `"Invalid or expired reset token."` |
+| `404 Not Found` | The token was validly consumed, but the active user no longer exists by the time password mutation is attempted. Code `USER_NOT_FOUND`, message `"User not found."` The frontend should treat this as a failed reset and direct the user to support or restart recovery. |
 | `422 Unprocessable Entity` | The JSON body is malformed, `token` is missing, `token` violates the 1–128 URL-safe token rule, `new_password` is missing, or `new_password` is shorter than 8 chars or longer than 128 chars. |
-| `429 Too Many Requests` | Reset confirmation attempts are temporarily rate-limited for the client IP. Detail: `"Too many password reset attempts."` |
-| `503 Service Unavailable` | Redis-backed reset confirmation rate limiting is unavailable, so the route fails closed before token consumption. Detail: `"Password reset temporarily unavailable. Please try again shortly."` |
+| `429 Too Many Requests` | Reset confirmation attempts are temporarily rate-limited for the client IP. Code `RATE_LIMITED`, message `"Too many password reset attempts."` |
+| `503 Service Unavailable` | Redis-backed reset confirmation rate limiting is unavailable, so the route fails closed before token consumption. Code `AUTH_UNAVAILABLE`, message `"Password reset temporarily unavailable. Please try again shortly."` |
 
 **Error Response Shape**
 
@@ -1370,19 +1514,31 @@ FastAPI validation errors use the standard validation response body:
 }
 ```
 
-Invalid, expired, used, or stale reset tokens use a string `detail`:
+Invalid, expired, used, or stale reset tokens use the coded error envelope:
 
 ```json
 {
-  "detail": "Invalid or expired reset token."
+  "error": "Invalid or expired reset token.",
+  "code": "RESET_TOKEN_INVALID",
+  "detail": {
+    "code": "RESET_TOKEN_INVALID",
+    "message": "Invalid or expired reset token."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
-Rate-limit failures use a string `detail`:
+Rate-limit failures use the coded error envelope:
 
 ```json
 {
-  "detail": "Too many password reset attempts."
+  "error": "Too many password reset attempts.",
+  "code": "RATE_LIMITED",
+  "detail": {
+    "code": "RATE_LIMITED",
+    "message": "Too many password reset attempts."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1390,7 +1546,13 @@ Redis rate-limit unavailability returns:
 
 ```json
 {
-  "detail": "Password reset temporarily unavailable. Please try again shortly."
+  "error": "Password reset temporarily unavailable. Please try again shortly.",
+  "code": "AUTH_UNAVAILABLE",
+  "detail": {
+    "code": "AUTH_UNAVAILABLE",
+    "message": "Password reset temporarily unavailable. Please try again shortly."
+  },
+  "request_id": "6c1f..."
 }
 ```
 
@@ -1404,6 +1566,8 @@ This route does not return a stable application-level `code` field yet. The fron
 
 | Date   | Type | Breaking | Summary |
 | ------ | ---- | -------- | ------- |
+| 2026-12-04 | Docs | No | The error examples, per-route status tables and the Error Codes intro showed a plain-string `detail`. They now show the coded envelope each refusal returns. |
+| 2026-12-04 | Contract | No | Every `401`, and every `400`, `404`, `409`, `500` and `503` the auth module raises, carries a code from one closed set (`AuthErrorCode`), such as `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` or `REFRESH_TOKEN_REUSED`. The `error` text and the `WWW-Authenticate` header are unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Failures that could tell accounts apart share one code, so a wrong email and a wrong password are both `INVALID_CREDENTIALS`. |
 | 2026-11-22 | Contract | No | Every `403` now carries a `code`: `ACCOUNT_INACTIVE`, `ACCOUNT_PENDING_VERIFICATION` and `ACCOUNT_NOT_VERIFIED` on login (an unverified account's API key also gets `ACCOUNT_NOT_VERIFIED` on any route), `SHARE_GUEST_FORBIDDEN` on change-password, change-email and logout, and `INSUFFICIENT_ROLE` when `POST /refresh` names a workspace the caller is not a member of. Messages are unchanged in `error` and `detail.message`. See [Coded 403s](./teams.md#coded-403s). |
 | 2026-06-29 | Added | No | Added `POST /logout` for single-session logout (revokes one refresh token) and `POST /logout/all` for global logout (bumps auth version to invalidate all tokens across all devices). Both routes are authenticated, reject share guest sessions, and return `204 No Content`. |
 | 2026-06-29 | Fixed | No | Added exact `detail` strings to all status code tables across all routes. Added missing `"Account already exists and is verified."` 400 case to `POST /verify-email`. Added missing legacy unverified `"Account is not verified. Please check your email."` 403 detail to `POST /login`. Fixed `POST /refresh` to distinguish `"Refresh token has been revoked."` (auth-version mismatch) from `"Refresh token has already been used or revoked."` (Redis JTI replay). Added missing `"User not found or inactive."` 401 detail to `POST /refresh`. Added share-guest 403 detail strings to `POST /change-password` and `POST /change-email/request`. Added error response shapes to `POST /verify-email` and `POST /change-email/confirm`. |

@@ -8,9 +8,11 @@ import { isIdentifier } from "#lib/domain/tables/identifier.ts";
 export function chooseSchema(
   requested: string | null,
   listed: readonly string[],
-  workspaceDefault: string | null
+  workspaceDefault: string | null,
+  // The Schema pages read any name Postgres allows (Phase 5 D2), so they turn this off.
+  { requireIdentifier = true }: { requireIdentifier?: boolean } = {}
 ): string | null {
-  const usable = listed.filter(isIdentifier);
+  const usable = requireIdentifier ? listed.filter(isIdentifier) : listed;
   for (const candidate of [requested, workspaceDefault ?? "public", "public"]) {
     if (candidate !== null && usable.includes(candidate)) return candidate;
   }

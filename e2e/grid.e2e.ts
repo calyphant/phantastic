@@ -378,3 +378,37 @@ for (const width of [390, 900, 1440]) {
     await expectAxeClean(page);
   });
 }
+
+test("keeps the header of an empty table and of a filter that matches nothing", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const shots = process.env.SCHEMA_SHOTS;
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/w/${WS}/c/${CONN}/tables/sales/invoices`);
+    await expect(page.getByText("This table has no rows")).toBeVisible();
+    await expect(grid(page).getByRole("columnheader", { name: /amount/ })).toBeVisible();
+    await expectAxeClean(page);
+    await expectNoSidewaysScroll(page);
+    if (shots) await page.screenshot({ path: `${shots}/empty-table-${width}.png` });
+
+    await open(page);
+    await page.getByRole("button", { name: "Add filter" }).click();
+    await page.getByLabel("Column", { exact: true }).click();
+    await page.getByRole("option", { name: "email", exact: true }).click();
+    await page.getByLabel("Value", { exact: true }).fill("nobody@example.com");
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText("No rows match")).toBeVisible();
+    await expect(
+      grid(page)
+        .getByRole("columnheader", { name: /^email/ })
+        .first()
+    ).toBeVisible();
+    await expectAxeClean(page);
+    if (shots) await page.screenshot({ path: `${shots}/no-match-${width}.png` });
+    await page.getByRole("button", { name: "Clear filters" }).first().click();
+    await expect(cell(page, "ada@example.com")).toBeVisible();
+  }
+});

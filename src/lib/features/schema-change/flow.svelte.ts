@@ -1,5 +1,5 @@
 import type { ApplyMode, GovernancePolicyResponse } from "#lib/api/index.ts";
-import type { Access } from "#lib/domain/access/can.ts";
+import type { Access, Blocker } from "#lib/domain/access/can.ts";
 import { offeredModes, type ModeOffer } from "#lib/domain/schema-change/apply-modes.ts";
 import {
   INITIAL,
@@ -13,6 +13,7 @@ import {
   challengeFromSchemaChange,
   type Challenge,
 } from "#lib/features/confirm/confirm-token.svelte.ts";
+import { m } from "#paraglide/messages.js";
 
 // Drives the schema-change machine for one panel (schema.md, steps 2 to 5). It owns the one
 // request in flight and its AbortController, builds each body from the caller's draft, and turns
@@ -30,6 +31,9 @@ export interface FlowFields {
 
 type Policy = Pick<GovernancePolicyResponse, "review_required_risk_levels">;
 
+/** Why the last preview was replaced without the person asking: the notice the panel keeps up. */
+export type Replaced = Extract<State, { status: "stale" }>["reason"];
+
 /** A request body without the fields the flow owns. */
 export type Draft<Body> = Omit<Body, keyof FlowFields | "save_as_migration">;
 
@@ -38,8 +42,14 @@ export interface FlowOptions<Body extends object> {
   draft: () => Draft<Body>;
   /** Call the route. It throws an `ApiError` on refusal, and must honour the signal. */
   send: (body: Draft<Body> & FlowFields, signal: AbortSignal) => Promise<Answer>;
-  /** The schema epoch the draft was built against, or `null` when it is not known. */
+  /**
+   * The schema epoch the draft was built against, or `null` when it is not known. While it is
+   * `null` nothing is sent: a body without `base_schema_epoch` skips the server's stale check
+   * (schema-editor.md), so a change could be built on a schema that has since moved (C44).
+   */
   epoch: () => number | null;
+  /** The read behind `epoch`: whether it failed, and how to read it again. */
+  epochRead?: { failed: () => boolean; retry: () => void };
   /** `can("schema.change", ...)` for this connection. A refusal stops the flow before any request. */
   access: () => Access;
   /**
@@ -53,6 +63,12 @@ export interface FlowOptions<Body extends object> {
    * only "Save for later" is offered).
    */
   policy: () => Policy | null | undefined;
+  /**
+   * The route changes a policy or row-level security. Required, so every caller decides: the
+   * registry always holds such a change at `security_sensitive` for review, and a caller that
+   * forgot would offer "Apply now" for a change the server then blocks (schema-editor.md).
+   */
+  securityChange: boolean | (() => boolean);
   /** The schema moved on: refetch the object and its epoch. The flow previews again after. */
   onStale?: (currentEpoch: number | null) => Promise<void> | void;
   /** The change was applied, or registered as a migration to follow. */
@@ -68,6 +84,14 @@ export class SchemaChangeFlow<Body extends object> {
   // The challenge and when it arrived, for the dialog. Only the dialog reads the token from it.
   #challenge = $state.raw<Challenge | null>(null);
   #serverEpoch: number | null = null;
+  // The epoch the preview was made at. A submit and its confirmation send this one, never a
+  // newer epoch the page read since: that would tell the server the person saw a schema they did
+  // not, and its stale check would pass a change previewed against the old one (C44).
+  #previewedEpoch: number | undefined = undefined;
+  // Set when the flow replaced the preview on its own (the schema moved, or the token ran out),
+  // so the panel can keep saying so after the new preview arrives. Cleared by the person's next
+  // edit, preview or submit.
+  #replaced = $state<Replaced | null>(null);
   // One automatic re-preview per person's action, so a schema that keeps moving cannot loop.
   #autoPreviewed = false;
 
@@ -83,9 +107,31 @@ export class SchemaChangeFlow<Body extends object> {
     return isBusy(this.#state);
   }
 
-  /** The access refusal, when there is one: the panel disables itself and says why. */
+  /**
+   * The access refusal, when there is one: the panel disables itself and says why. An unknown
+   * epoch refuses too, after the caller's own refusal, which says more.
+   */
   get access(): Access {
-    return this.#options.access();
+    const access = this.#options.access();
+    if (!access.allowed || this.#epoch() !== undefined) return access;
+    const failed = this.#options.epochRead?.failed() ?? false;
+    const blocker: Blocker = {
+      code: "schema_state_unknown",
+      label: failed ? m.schema_change_epoch_failed() : m.schema_change_epoch_loading(),
+      message: m.schema_change_epoch_hint(),
+    };
+    return { allowed: false, blocker, presentation: "disabled" };
+  }
+
+  /** Read the epoch again, offered when the read failed. */
+  get retryEpoch(): (() => void) | undefined {
+    const read = this.#options.epochRead;
+    return read && read.failed() && this.#epoch() === undefined ? read.retry : undefined;
+  }
+
+  /** Why the preview on show replaced the person's own, until they act again. */
+  get replaced(): Replaced | null {
+    return this.#replaced;
   }
 
   /** The modes on offer for the current preview, or `null` before a preview or while the policy loads. */
@@ -95,12 +141,14 @@ export class SchemaChangeFlow<Body extends object> {
     const policy = this.#options.policy();
     if (policy === undefined) return null;
     const apply = this.#options.applyAccess();
-    return offeredModes(
-      state.preview,
-      policy,
-      state.requiredMode,
-      apply.allowed ? null : apply.blocker
-    );
+    return offeredModes(state.preview, policy, {
+      requiredMode: state.requiredMode,
+      applyBlocked: apply.allowed ? null : apply.blocker,
+      securityChange:
+        typeof this.#options.securityChange === "function"
+          ? this.#options.securityChange()
+          : this.#options.securityChange,
+    });
   }
 
   /** The confirmation the server asked for, while it waits for one. */
@@ -122,6 +170,7 @@ export class SchemaChangeFlow<Body extends object> {
   /** The draft changed: the preview and any confirmation are gone, and a preview in flight is dropped. */
   edit(): void {
     const before = this.#state;
+    if (before.status !== "submitting") this.#replaced = null;
     this.#dispatch({ type: "edit" });
     if (before.status === "previewing" && this.#state.status === "draft") this.#abort();
   }
@@ -129,6 +178,7 @@ export class SchemaChangeFlow<Body extends object> {
   /** Preview the draft as it stands (`dry_run: true`). */
   preview(): Promise<void> {
     this.#autoPreviewed = false;
+    this.#replaced = null;
     return this.#preview();
   }
 
@@ -139,6 +189,7 @@ export class SchemaChangeFlow<Body extends object> {
     const state = this.#state;
     this.#dispatch({ type: "submit", mode });
     if (this.#state === state) return Promise.resolve();
+    this.#replaced = null;
     return this.#send({ dry_run: false, apply_mode: mode });
   }
 
@@ -173,7 +224,7 @@ export class SchemaChangeFlow<Body extends object> {
   }
 
   #allowed(): boolean {
-    return this.#options.access().allowed;
+    return this.access.allowed;
   }
 
   #dispatch(event: Event): void {
@@ -200,6 +251,7 @@ export class SchemaChangeFlow<Body extends object> {
     this.#dispatch({ type: "preview" });
     if (this.#state === state) return;
     this.#previewed = this.#options.draft();
+    this.#previewedEpoch = this.#epoch();
     await this.#send({ dry_run: true });
   }
 
@@ -210,7 +262,7 @@ export class SchemaChangeFlow<Body extends object> {
     this.#abort();
     const flight = new AbortController();
     this.#flight = flight;
-    const epoch = this.#epoch();
+    const epoch = this.#previewedEpoch;
     // The draft is spread first so no caller field can override the flow's own, and the legacy
     // field is removed even when a caller's object carries it (CLAUDE.md).
     const body = {
@@ -247,6 +299,7 @@ export class SchemaChangeFlow<Body extends object> {
     }
     if (state.status !== "stale" || this.#autoPreviewed) return;
     this.#autoPreviewed = true;
+    this.#replaced = state.reason;
     if (state.currentEpoch !== null) this.#serverEpoch = state.currentEpoch;
     try {
       await this.#options.onStale?.(state.currentEpoch);

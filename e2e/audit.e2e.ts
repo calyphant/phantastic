@@ -30,6 +30,8 @@ test("actors: the system, support, a member and someone who left", async ({ page
   );
   await expect(rows.filter({ hasText: "Added the connection" }).first()).toContainText("Bea Admin");
   await expect(rows.filter({ hasText: "Updated a row" }).first()).toContainText("Unknown");
+  // A query attempt's outcome (c79dc60) reads as its own row.
+  await expect(rows.filter({ hasText: "A query ran and committed" }).first()).toBeVisible();
   // The IP address is never shown.
   await expect(page.locator("body")).not.toContainText("203.0.113.7");
 });
@@ -52,15 +54,15 @@ test("filters survive a reload, and the support view covers loaded rows only", a
 }) => {
   void signedIn;
   await page.goto(`${audit}?action=connection.create`);
-  await expect(page.getByTestId("audit-row")).toHaveCount(23);
+  await expect(page.getByTestId("audit-row")).toHaveCount(21);
   await page.reload();
-  await expect(page.getByTestId("audit-row")).toHaveCount(23);
+  await expect(page.getByTestId("audit-row")).toHaveCount(21);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(new RegExp(`${audit}$`));
   await expect(page.getByTestId("audit-row")).toHaveCount(100);
   await page.getByLabel("Support entries only").click();
   await expect(page.getByTestId("support-note")).toContainText("among the 100 rows loaded so far");
-  await expect(page.getByTestId("audit-row")).toHaveCount(20);
+  await expect(page.getByTestId("audit-row")).toHaveCount(18);
 });
 
 test("the filter form follows the URL on back and forward", async ({ page, signedIn }) => {
@@ -73,7 +75,7 @@ test("the filter form follows the URL on back and forward", async ({ page, signe
   await expect(action).not.toContainText("connection.create");
   // Back is a client navigation: the list and the form must both show the filtered URL (C3).
   await page.goBack();
-  await expect(page.getByTestId("audit-row")).toHaveCount(23);
+  await expect(page.getByTestId("audit-row")).toHaveCount(21);
   await expect(action).toContainText("connection.create");
 });
 

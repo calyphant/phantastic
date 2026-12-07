@@ -33,6 +33,7 @@
   import ColumnMenuItems from "./ColumnMenuItems.svelte";
   import FilterBar from "./FilterBar.svelte";
   import type { GridState } from "./grid-state.svelte.ts";
+  import type { ColumnStructure } from "./structure.ts";
 
   // The table's grid (Phase 4 task 24): the window of rows, the filters and sort, why it cannot
   // write, and the table's state banners (spreadsheet.md, "Grid states").
@@ -51,6 +52,7 @@
     selected,
     onSelectionChange,
     cellMenu,
+    structure,
   }: {
     grid: GridState;
     workspaceId: string;
@@ -77,6 +79,8 @@
     onSelectionChange?: (keys: Set<string>) => void;
     /** The editor's items in a cell's right-click menu (edit, NULL, delete), for its row. */
     cellMenu?: Snippet<[WindowRow, ColumnInfo | null]>;
+    /** The column menu's schema items, from the page that holds the Structure panel. */
+    structure?: ColumnStructure;
   } = $props();
 
   let filterBar = $state<{ startOn: (name: string) => void }>();
@@ -86,6 +90,9 @@
     unmask: (column: ColumnInfo) => void;
   }>();
   const menuProps = {
+    get structure() {
+      return structure;
+    },
     onfilter: (name: string) => filterBar?.startOn(name),
     ondisplay: (column: ColumnInfo) => void columnActions?.setDisplay(column),
     onmask: (column: ColumnInfo) => columnActions?.mask(column),
@@ -399,18 +406,28 @@
       <Skeleton class="h-8 w-full" />
       <Skeleton class="h-8 w-5/6" />
     </div>
-  {:else if rows.total === 0 && !grid.untouched}
-    <EmptyState title={m.grid_no_match_title()} description={m.grid_no_match_description()}>
-      {#snippet action()}
-        <Button variant="outline" size="sm" onclick={() => (grid.filters = [])}>
-          {m.grid_filter_clear()}
-        </Button>
-      {/snippet}
-    </EmptyState>
-  {:else if rows.total === 0}
-    <EmptyState icon={TableIcon} title={m.grid_empty_title()} />
   {:else}
+    <!-- With no rows the header stays, so the columns, their menus and the filters that emptied
+         the result are still in view; the message takes the body's place. -->
+    {#snippet noRows()}
+      {#if !grid.untouched}
+        <EmptyState
+          bordered={false}
+          title={m.grid_no_match_title()}
+          description={m.grid_no_match_description()}
+        >
+          {#snippet action()}
+            <Button variant="outline" size="sm" onclick={() => (grid.filters = [])}>
+              {m.grid_filter_clear()}
+            </Button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState bordered={false} icon={TableIcon} title={m.grid_empty_title()} />
+      {/if}
+    {/snippet}
     <DataTable
+      empty={noRows}
       rows={[]}
       totalCount={rows.total ?? 0}
       rowAt={(index) => rows.rowAt(index)}

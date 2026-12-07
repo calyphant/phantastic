@@ -114,9 +114,9 @@ Beyond the kill events, the workspace socket carries these events. All use the e
 | `migration_failed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs`, `error_code` (`INSUFFICIENT_PRIVILEGES` or `APPLY_EXECUTION_FAILED`) | An apply raised. |
 | `migration_rolled_back` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `schema_epoch`, `object_schema_epochs` | A rollback succeeded; the migration is pending again. |
 | `migration_apply_started` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status` (`applying`), `emitted_at` | An apply began. Disable Apply for other viewers. |
-| `schema_changed` | `origin` (`schema_editor` or `migration`), `connection_id`, `change_kind`, `object_name`, `table_name`, plus the migration fields below. | A schema editor change succeeded, or a migration changed the schema. One schema covers both: fields the source does not know are `null`. `entity_id` scopes the change, so unrelated changes in one window do not collapse. |
+| `schema_changed` | `origin` (`schema_editor` or `migration`), `connection_id`, `change_kind`, `schema_name`, `object_name`, `table_name`, plus the migration fields below. `schema_name` is set on `schema_editor` frames and `null` on `migration` frames, which carry a schema per object in `affected_objects` and `refresh_targets`. | A schema editor change succeeded, or a migration changed the schema. One schema covers both: fields the source does not know are `null`. `entity_id` scopes the change, so unrelated changes in one window do not collapse. |
 | `table_schema_epoch_changed`, `policy_metadata_refresh_required`, `connection_capabilities_changed` | `connection_id`, `migration_id`, `migration_version`, `migration_label`, `migration_status`, `schema_epoch`, `object_schema_epochs`, `affected_objects`, `risk_level`, `source_domain`, `source_action`, `refresh_targets`, `emitted_at` | A migration changed something the console should refetch. |
-| governance events | `type: "governance_event"`, `event` (one of 42 governance event names, for example `migration_approval_approved`), `event_id`, `connection_id`, `migration_id`, `actor_id`, `data` | Approvals, apply windows, policy changes, series and promotion operations, conflicts, and external drift. `entity_id` is `event_id`. `data` is a closed, per-event model of ids, enums, counts and booleans (see the schema named after the event). Free text, names and SQL are never broadcast: read the governance event with `event_id` for its audited payload. |
+| governance events | `type: "governance_event"`, `event` (one of the 45 governance event names listed under **Governance event names**, for example `migration_approval_approved`), `event_id`, `connection_id`, `migration_id`, `actor_id`, `data` | Approvals, apply windows, policy changes, series and promotion operations, conflicts, and external drift. `entity_id` is `event_id`. `data` is a closed, per-event model of ids, enums, counts and booleans (see the schema named after the event). Free text, names and SQL are never broadcast: read the governance event with `event_id` for its audited payload. |
 | `ui_toast` | `entity_id` (the user), `meta`: `title`, `body`, `kind`, `priority` | An in-app notification for a user in this workspace. Account-level notifications have no workspace and are not sent. |
 | `member_joined` | `entity_id`, `role` (`owner`, `admin`, `editor` or `viewer`) | A member joined. |
 | `member_role_changed` | `entity_id` (the user id), `role` (the new role) | A member's role changed (`PATCH /teams/workspaces/{id}/members/{user_id}`), or ownership moved (one event for each of the two members). Sent after the commit. The change also revokes every member's workspace access token, so refresh it before the next REST call. |
@@ -132,6 +132,56 @@ Notes for these four events:
 - They are refresh signals sent at most once per 250 ms per `entity_id`, so two states of the same backup inside one window collapse to the latest. Treat the newest frame as current and refetch for detail.
 - Payloads carry ids and short state labels only: no names, error messages, connection strings or row data.
 - Delivery is best effort. A missed event is repaired by the next fetch, so keep a slow fallback refresh.
+
+### Governance event names
+
+Every `type: "governance_event"` frame carries one of these `event` values. Each has a closed `data` model published under the same name in PascalCase plus `Event` (for example `MigrationApprovalApprovedEvent`).
+
+- `connection_access_changed`
+- `drift_scan_failing`
+- `external_drift_captured`
+- `external_drift_detected`
+- `migration_apply_blocked`
+- `migration_apply_failed`
+- `migration_apply_window_created`
+- `migration_apply_window_deleted`
+- `migration_apply_window_updated`
+- `migration_approval_approved`
+- `migration_approval_cancelled`
+- `migration_approval_commented`
+- `migration_approval_expired`
+- `migration_approval_rejected`
+- `migration_approval_requested`
+- `migration_conflict_ai_explained`
+- `migration_conflict_converted_to_rename`
+- `migration_conflict_detected`
+- `migration_conflict_resolved`
+- `migration_force_applied`
+- `migration_force_audit_retention_updated`
+- `migration_governance_policy_updated`
+- `migration_promotion_applied`
+- `migration_promotion_apply_started`
+- `migration_promotion_cancel_requested`
+- `migration_promotion_cancelled`
+- `migration_promotion_drift_checked`
+- `migration_promotion_environment_created`
+- `migration_promotion_environment_deleted`
+- `migration_promotion_environment_updated`
+- `migration_promotion_imported`
+- `migration_promotion_item_already_applied`
+- `migration_promotion_item_applied`
+- `migration_promotion_item_applying`
+- `migration_promotion_item_failed`
+- `migration_promotion_status_changed`
+- `migration_series_archived`
+- `migration_series_created`
+- `migration_series_deleted`
+- `migration_series_merged`
+- `migration_series_rebased`
+- `migration_series_restored`
+- `migration_series_switched`
+- `migration_series_updated`
+- `migration_split`
 
 ### Server-Side Kill Switch Events
 
@@ -196,7 +246,7 @@ ws.onmessage = (msg) => {
 
 ## SSE Shared Conventions
 
-All four SSE endpoints share these mechanics. Endpoint-specific behavior is documented in the sections below.
+All SSE endpoints share these mechanics. Endpoint-specific behavior is documented in the sections below.
 
 ### Authentication
 
@@ -231,6 +281,18 @@ The server sends heartbeat comments during idle periods to keep the connection a
 ```txt
 : heartbeat\n\n
 ```
+
+### Event Schemas
+
+The JSON in each `data:` line is published in OpenAPI `components.schemas`, one discriminated union per stream (narrow on `type`), and each stream route's `200` declares it under `x-sse-item-schema` on its `text/event-stream` content (OpenAPI 3.2's `itemSchema`, as an extension because the document is 3.1):
+
+| Stream | Union | Events |
+| --- | --- | --- |
+| Query stream | `QueryStreamEvent` | `QueryStreamMetaEvent`, `QueryStreamChunkEvent`, `QueryStreamErrorEvent`, `QueryStreamDoneEvent` |
+| Table stream | `TableStreamEvent` | `TableStreamChunkEvent`, `TableStreamDoneEvent`, `TableStreamErrorEvent` |
+| AI streams (NL-to-SQL, explain, task, chat turn) | `AiStreamEvent` | `AiStreamChunkEvent`, `AiStreamDoneEvent`, `AiStreamErrorEvent` |
+
+CSV and JSON exports are plain downloads (`text/csv`, `application/json`), not event streams.
 
 ### Universal Event Types
 
@@ -318,16 +380,16 @@ This endpoint has no `meta` event and no explicit cancel support. It streams the
 **Chunk events:**
 
 ```json
-{"chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
+{"type": "chunk", "chunk": 0, "rows": [{"id": 1, "name": "Alice"}], "count": 500}
 ```
 
 **Done event:**
 
 ```json
-{"done": true}
+{"type": "done", "done": true, "truncated": false}
 ```
 
-Note: the done and error events use `{"done": true}` and `{"error": "..."}` rather than the `{"type": "done"}` / `{"type": "error"}` convention used by the other SSE endpoints. The client must handle both shapes.
+Every event carries `type` like the other streams: `{"type": "chunk", ...}`, `{"type": "done", "done": true, "truncated": false}` and `{"type": "error", "error": "..."}`. The `done` and `error` keys are kept for clients written before `type` was added.
 
 ### Table Stream Disconnect Behavior
 
@@ -419,6 +481,68 @@ Same as NL-to-SQL: the server stops reading from the upstream AI provider when t
 
 ---
 
+## SSE: AI Task Stream
+
+```txt
+POST /api/v1/ai/{connection_id}/task/stream
+```
+
+Streaming variant of the AI task route: explain a query or table, assist with a schema, analyze a result, fix an error or optimize a query, with the answer delivered incrementally. Full request/response contract: [ai.md](./ai.md).
+
+**Rate limit:** Same as NL-to-SQL, configurable per deployment via `RATE_LIMIT_AI`.
+
+### Task Stream Event Protocol
+
+The same `chunk`, `done` and `error` events as the other AI streams. Each `chunk` carries a text fragment:
+
+```json
+{"type": "chunk", "text": " table tracks"}
+```
+
+`task: "query_optimize"` does not stream token by token: the model returns structured JSON for it, so the stream sends one `chunk` holding the whole result, then `done`.
+
+**Error event:** every in-stream failure carries a `status`, because the stream is already open when it happens:
+
+```json
+{"type": "error", "error": "Quota exhausted", "status": 429}
+```
+
+### Task Stream Disconnect and Quota
+
+Same as NL-to-SQL: the server stops reading from the upstream AI provider when the client disconnects. Quota is deducted before the stream opens (1 unit, or 3 with the thinking model) and is not refunded on failure.
+
+---
+
+## SSE: AI Chat Turn Stream
+
+```txt
+POST /api/v1/ai/chat/sessions/{session_id}/turn
+```
+
+Append a user message to a chat session and stream the model's reply. Full request/response contract: [ai.md](./ai.md).
+
+**Rate limit:** Same as NL-to-SQL, configurable per deployment via `RATE_LIMIT_AI`.
+
+### Chat Turn Event Protocol
+
+The same `chunk`, `done` and `error` events as the other AI streams:
+
+```json
+{"type": "chunk", "text": "The orders"}
+```
+
+```json
+{"type": "error", "error": "Quota exhausted", "status": 429}
+```
+
+A missing session or a disabled chat feature is answered before the stream opens, as a plain HTTP `404` or `503`, so an `EventSource` to a dead session fails at open instead of receiving an `error` event.
+
+### Chat Turn Disconnect and Quota
+
+Each turn burns 1 AI quota unit (3 with `use_thinking_model: true`) before the model is called. A failure after that point still counts.
+
+---
+
 ## PubSub Bus (Internal — Client Does Not Connect Directly)
 
 The client never connects to the pub/sub bus directly. This section documents the mechanics the client must be aware of because they affect event delivery guarantees.
@@ -477,6 +601,31 @@ Presence is fail-open: if Redis is down, the lock endpoints return success witho
 ---
 
 ## Changelog
+
+### 2026-12-04
+
+#### Added
+
+- Sections for the AI task stream (`POST /api/v1/ai/{connection_id}/task/stream`) and the chat turn stream (`POST /api/v1/ai/chat/sessions/{session_id}/turn`), the two streaming routes that were missing.
+- The list of all 45 governance event names.
+
+#### Fixed
+
+- The governance event count was 42; the published `WorkspaceEvent` has 45.
+
+### 2026-12-01
+
+#### Added
+
+- Event schemas for every SSE stream in OpenAPI: `QueryStreamEvent`, `TableStreamEvent` and `AiStreamEvent` (with their event models), referenced from each route's `text/event-stream` `x-sse-item-schema`.
+- Table stream events carry `type`, so all streams discriminate the same way.
+
+### 2026-11-30
+
+#### Added
+
+- `schema_changed` frames carry `schema_name`: the changed object's schema on `schema_editor` frames, `null` on `migration` frames. `entity_id` of editor frames now includes the schema, so same-named objects in two schemas no longer collapse into one frame.
+- `change_kind` values `trigger_created`, `trigger_altered` and `trigger_dropped`.
 
 ### 2026-11-26
 

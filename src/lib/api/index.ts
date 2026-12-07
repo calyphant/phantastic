@@ -19,6 +19,9 @@ export {
   zUpdateSubdomainRequest,
   zUpdateWorkspaceDefaultSchemaRequest,
   zCreateApiKeyRequest,
+  zDiffAgainstSqlRequest,
+  zDiffMigrationRequest,
+  zDiffRequestPayload,
   zChangePasswordRequest,
   zCreateWorkspaceRequest,
   zEmailChangeConfirmRequest,
@@ -81,12 +84,63 @@ export * from "./audit";
 export * from "./support-access";
 export * from "./users";
 export * from "./notifications";
+export * from "./migrations";
 export * from "./schema";
+export * from "./schema-writes";
+export * from "./schema-refusal";
+export * from "./schema-intelligence";
+export * from "./extensions";
 export * from "./tables";
 export type {
   InsufficientRoleDetail,
   ApplyMode,
   BackupStatus,
+  DisableRequest,
+  EnableRequest,
+  DropEnumBody,
+  RenameEnumValueBody,
+  AddEnumValueBody,
+  CreateEnumBody,
+  DropSequenceBody,
+  AlterSequenceBody,
+  CreateSequenceBody,
+  RoleInfo,
+  RevokePrivilegeBody,
+  GrantPrivilegeBody,
+  CreatePolicyBody,
+  AlterPolicyBody,
+  DropPolicyBody,
+  PolicyMode,
+  CreateTableBody,
+  CreateTableRlsDefinition,
+  ForeignKeyDefinition,
+  UniqueConstraintDefinition,
+  TableCheckConstraintDefinition,
+  DropTriggerBody,
+  AlterTriggerBody,
+  CreateTriggerBody,
+  DropTableBody,
+  RenameTableBody,
+  RlsBody,
+  RenameForeignKeyBody,
+  AlterForeignKeyBody,
+  AddForeignKeyBody,
+  ColumnCheckConstraint,
+  CheckOperator,
+  DropConstraintBody,
+  AddCheckConstraintBody,
+  AddUniqueConstraintBody,
+  AddPrimaryKeyBody,
+  IndexDefinition,
+  DropIndexBody,
+  RenameIndexBody,
+  CreateIndexBody,
+  SetCommentBody,
+  DropColumnBody,
+  AlterColumnBody,
+  AddColumnBody,
+  ColumnDefinition,
+  ColumnTypeEntry,
   ConfirmationChallengeWarning,
   ConfirmationDetail,
   ConnectionLifecycleState,
@@ -97,6 +151,11 @@ export type {
   MessageWarning,
   MigrationResponse,
   PlanCode,
+  PolicyCommand,
+  PolicyDefinition,
+  PolicyExpressionInput,
+  PolicyExpressionOperator,
+  PolicyOperand,
   PlanLimits,
   RestoreJobResponse,
   RestoreSessionState,
@@ -105,7 +164,15 @@ export type {
   SqlPreviewResponse,
   WorkspaceRole,
 } from "./generated/types.gen";
-export { readSse, STREAM_MALFORMED, STREAM_TORN, type SseMessage } from "./sse";
+export {
+  readSse,
+  STREAM_ERROR,
+  STREAM_MALFORMED,
+  STREAM_TORN,
+  type SseEvent,
+  type SseMessage,
+  type SseStream,
+} from "./sse";
 export {
   parseServerMessage,
   PONG,

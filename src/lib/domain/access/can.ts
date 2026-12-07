@@ -19,7 +19,9 @@ type BlockerCode =
   | "access_unverified"
   | "connection_unknown"
   | "baseline_required"
-  | "plan_limit";
+  | "plan_limit"
+  // A schema change waits for the schema's epoch, so none is built on an old copy (C44).
+  | "schema_state_unknown";
 
 /** A structured reason (A8): the code to branch on, a label to show, and more when it helps. */
 export interface Blocker {

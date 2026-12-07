@@ -314,15 +314,21 @@ Bearer access token, superadmin only. The request must belong to the caller; som
 
 ### Request
 
-Path parameter: `grant_id`.
+Path parameters:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `grant_id` | UUID | Yes | The support access request to verify. |
+
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `code` | string | Yes | Exactly 8 digits. |
 
 ```json
 { "code": "12345678" }
 ```
-
-| Field | Type | Rules |
-| --- | --- | --- |
-| `code` | string | Exactly 8 digits. |
 
 ### Response
 
@@ -458,7 +464,7 @@ Status: `200`
 {
   "workspace_id": "uuid",
   "is_active": true,
-  "billing_tier": "pro",
+  "billing_tier": "team",
   "member_count": 3,
   "owner_count": 1,
   "admin_count": 1,
@@ -1512,6 +1518,12 @@ Bearer access token, superadmin only.
 
 ### Request
 
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `new_email` | string | Yes | The address the account's email should change to. Must be a valid email address. |
+
 ```json
 { "new_email": "owner@new-domain.example" }
 ```
@@ -1687,6 +1699,12 @@ None. The single-use `token` from the email is the credential. The route is rate
 
 ### Request
 
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `token` | string | Yes | The token from the emailed link. 20 to 200 characters. |
+
 ```json
 { "token": "the token from the link" }
 ```
@@ -1734,6 +1752,12 @@ None. The single-use `token` from the email is the credential. The route is rate
 
 ### Request
 
+Body: `application/json`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `token` | string | Yes | The token from the emailed link. 20 to 200 characters. |
+
 ```json
 { "token": "the token from the link" }
 ```
@@ -1773,6 +1797,7 @@ Status: `200`
 
 ## Changelog
 
+- The `401`s of the support session token (`AUTHORIZATION_MISSING`, `TOKEN_INVALID`, `TOKEN_TYPE_INVALID`) carry the same closed `AuthErrorCode` set as the rest of the API. `detail` is now `{code, message}` where it used to be null, and `WWW-Authenticate` is unchanged.
 - `403`s carry codes: `SUPERADMIN_REQUIRED` (staff routes), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (owner routes, with `required_role` and `current_role`). See [Coded 403s](./teams.md#coded-403s).
 - Added owner-approved support access: access requests, a one-time emailed code, a 60-minute session, and owner revocation.
 - Added reads for staff: your own access requests (list and read), recovery cases (list, with an awaiting-my-approval filter), and email changes (list and read). Cases now carry their latest `email_change`, and the console pages the emails link to are documented.

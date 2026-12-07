@@ -6,6 +6,9 @@
   import FilterIcon from "@lucide/svelte/icons/filter";
   import LockIcon from "@lucide/svelte/icons/lock";
   import TagIcon from "@lucide/svelte/icons/tag";
+  import ListTreeIcon from "@lucide/svelte/icons/list-tree";
+  import PencilIcon from "@lucide/svelte/icons/pencil";
+  import TypeIcon from "@lucide/svelte/icons/type";
   import XIcon from "@lucide/svelte/icons/x";
   import type { ColumnInfo } from "#lib/api/index.ts";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
@@ -13,10 +16,13 @@
   import { filterOperators, sortable } from "#lib/domain/tables/grid.ts";
   import { m } from "#paraglide/messages.js";
   import type { GridState } from "./grid-state.svelte.ts";
+  import type { ColumnStructure } from "./structure.ts";
 
   // What can be done with one column (Phase 4 task 54, D19), the same in the header's menu and in
   // a cell's right-click menu: sort, filter, hide from this view, and, for an owner or admin, the
-  // display column and masking (D20). Nothing here changes the database.
+  // display column and masking (D20). Rename, change type and add index (Phase 5 task 45, D16)
+  // change the schema: they open the Structure panel's own editors, through the schema-change
+  // flow, rather than acting here.
 
   let {
     kind,
@@ -26,6 +32,7 @@
     ondisplay,
     onmask,
     onunmask,
+    structure,
   }: {
     kind: "dropdown" | "context";
     grid: GridState;
@@ -35,6 +42,8 @@
     ondisplay: (column: ColumnInfo) => void;
     onmask: (column: ColumnInfo) => void;
     onunmask: (column: ColumnInfo) => void;
+    /** Set where the schema editors show; see `ColumnStructure`. */
+    structure?: ColumnStructure;
   } = $props();
 
   const ui = $derived(kind === "context" ? ContextMenu : DropdownMenu);
@@ -95,5 +104,31 @@
         <EyeIcon aria-hidden="true" />{m.column_unmask()}
       </ui.Item>
     {/if}
+  </ui.Group>
+{/if}
+{#if structure}
+  <ui.Separator />
+  <ui.Group>
+    <ui.Item
+      disabled={structure.blocked !== null}
+      title={structure.blocked ?? undefined}
+      onSelect={() => structure.open(column.name, "rename")}
+    >
+      <PencilIcon aria-hidden="true" />{m.column_rename()}
+    </ui.Item>
+    <ui.Item
+      disabled={structure.blocked !== null}
+      title={structure.blocked ?? undefined}
+      onSelect={() => structure.open(column.name, "type")}
+    >
+      <TypeIcon aria-hidden="true" />{m.column_change_type()}
+    </ui.Item>
+    <ui.Item
+      disabled={structure.blocked !== null}
+      title={structure.blocked ?? undefined}
+      onSelect={() => structure.open(column.name, "index")}
+    >
+      <ListTreeIcon aria-hidden="true" />{m.column_add_index()}
+    </ui.Item>
   </ui.Group>
 {/if}

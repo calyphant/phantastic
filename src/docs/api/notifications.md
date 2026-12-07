@@ -676,6 +676,11 @@ High-priority events (`priority: "High"`) bypass in-app rate limits and repeat s
 
 ## Changelog
 
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of these routes carry a code from one closed set (`NotificationErrorCode`), such as `NOTIFICATION_NOT_FOUND`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`.
+
 ### 2026-11-23 NON-BREAKING
 
 #### Added

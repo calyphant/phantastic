@@ -137,6 +137,38 @@ describe("presentError, one case per F4 row", () => {
     });
   });
 
+  // Task 92: the extensions envelope and the bare `{ detail }` body both reach their row.
+  it("reads the extensions envelope's code, never falling back to a failure", () => {
+    const missing = answer(404, {
+      error: "Extension not found.",
+      code: "EXTENSION_NOT_FOUND",
+      detail: { code: "EXTENSION_NOT_FOUND", message: "Extension not found." },
+      request_id: "req-ext",
+    });
+    expect(presentError(missing, {}, read)).toMatchObject({
+      kind: "not-found",
+      requestId: "req-ext",
+    });
+    const context = answer(403, {
+      error: "Workspace context is required.",
+      code: "HTTP_ERROR",
+      detail: "Workspace context is required.",
+      request_id: "req-ext",
+    });
+    expect(presentError(context, {}, read).kind).toBe("forbidden");
+  });
+
+  it("reads a code nested in `detail`, and a plain-string 413 by its status", () => {
+    const refused = answer(400, {
+      detail: { code: "BACKUP_FILE_INVALID", message: "File must be a .calyph.gz backup file." },
+    });
+    expect(
+      presentError(refused, { BACKUP_FILE_INVALID: () => "Not a backup." }, mutation)
+    ).toMatchObject({ kind: "failed", message: "Not a backup." });
+    const tooLarge = answer(413, { detail: "Payload Too Large. Ingress connection severed." });
+    expect(presentError(tooLarge, {}, mutation).kind).toBe("too-large");
+  });
+
   it("an error that is not from the API is a failure", () => {
     expect(presentError(new TypeError("x is undefined"), {}, read)).toMatchObject({
       kind: "failed",

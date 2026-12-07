@@ -50,7 +50,8 @@ describe("can, by role", () => {
     ["workspace.delete", "owner", "allowed"],
     ["schema.change", "viewer", "hidden:role_required"],
     ["schema.change", "editor", "allowed"],
-    ["schema.security", "editor", "hidden:role_required"],
+    ["extensions.change", "viewer", "hidden:role_required"],
+    ["extensions.change", "editor", "allowed"],
     ["rows.write", "viewer", "hidden:role_required"],
     ["rows.write", "editor", "allowed"],
     ["migration.apply", "editor", "allowed"],
@@ -149,6 +150,20 @@ describe("can, connection state", () => {
     expect(codeOf("schema.apply", as("editor", { connection: readOnly }))).toBe(
       "disabled:read_only_connection"
     );
+  });
+
+  it("lets an editor change RLS, policies and grants, and refuses a viewer and a guest (D12)", () => {
+    expect(codeOf("schema.change", as("editor"))).toBe("allowed");
+    expect(codeOf("schema.apply", as("editor"))).toBe("allowed");
+    expect(codeOf("schema.change", as("viewer"))).toBe("hidden:role_required");
+    expect(codeOf("schema.change", as(null, { guest: true }))).toBe("hidden:guest");
+  });
+
+  it("lets an editor preview an extension and save it for later, but not apply it, on a read-only or unverified connection (D12)", () => {
+    for (const connection of [readOnly, unverified]) {
+      expect(codeOf("extensions.change", as("editor", { connection }))).toBe("allowed");
+      expect(codeOf("schema.apply", as("editor", { connection }))).toMatch(/^disabled:/);
+    }
   });
 
   it("says why a read-only connection cannot write", () => {

@@ -131,10 +131,15 @@ describe("Grid", () => {
     await expect.element(grid()).toBeVisible();
   });
 
-  it("says an empty table is empty", async () => {
+  it("says an empty table is empty under its header, with the column menus still there", async () => {
     serve("invoices");
-    await render(Fixture, { input: () => gridInput("invoices") });
+    const screen = await render(Fixture, { input: () => gridInput("invoices") });
     await expect.element(page.getByText("This table has no rows")).toBeVisible();
+    // The header stays: each column is named, and the message is not a row of the grid.
+    await expect.element(grid().getByRole("columnheader", { name: /amount/ })).toBeVisible();
+    expect(grid().getByText("This table has no rows").elements()).toHaveLength(0);
+    expect(grid().getByRole("row").elements()).toHaveLength(1);
+    await expectNoAxeViolations(screen.container);
   });
 
   it("says no rows match a filter and clears it", async () => {
@@ -150,6 +155,10 @@ describe("Grid", () => {
     await page.getByLabelText("Value", { exact: true }).fill("nobody@example.com");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect.element(page.getByText("No rows match")).toBeVisible();
+    // The columns stay in view beside the message, so it is clear what was filtered.
+    await expect
+      .element(grid().getByRole("columnheader", { name: /^email\s*text$/ }))
+      .toBeVisible();
     await page.getByRole("button", { name: "Clear filters" }).first().click();
     await expect.element(page.getByText("ada@example.com", { exact: true })).toBeVisible();
   });

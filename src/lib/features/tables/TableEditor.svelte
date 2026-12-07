@@ -49,6 +49,7 @@
   import { bulkLimitMessage } from "./bulk/messages.ts";
   import DeleteRowDialog from "./delete/DeleteRowDialog.svelte";
   import ExportMenu from "./grid/ExportMenu.svelte";
+  import type { ColumnStructure } from "./grid/structure.ts";
   import { createSelection } from "./selection.svelte.ts";
 
   // The table editor (Phase 4 tasks 40 to 48): the grid with its edit layer, the row lock, the
@@ -60,12 +61,15 @@
     workspaceId,
     canPing,
     actions,
+    structure,
   }: {
     grid: GridState;
     workspaceId: string;
     canPing: boolean;
     /** More controls for the grid's toolbar (export, bulk actions). */
     actions?: Snippet;
+    /** The column menu's schema items, which open the page's Structure panel (task 45). */
+    structure?: ColumnStructure;
   } = $props();
 
   const host = usePanelHost();
@@ -599,6 +603,7 @@
   {grid}
   {workspaceId}
   {canPing}
+  {structure}
   cellOverlay={overlay}
   rowMarker={marker}
   onCellActivate={(entry, column) => void startInline(entry, column)}

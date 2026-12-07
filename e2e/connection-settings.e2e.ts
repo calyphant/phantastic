@@ -166,6 +166,40 @@ test("the CA bundle refuses a bad file and a large one, pins a good one, and rem
   await expect(page.getByTestId("ca-current")).toContainText("No CA bundle");
 });
 
+test("a host that became blocked: refresh says unreachable, TLS and CA are refused with the reason", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  // connections.md (2026-12-07): the test these routes run catches a blocked or unresolvable host.
+  // Refresh stays a `200` with `status: "unreachable"`; `ssl-mode` and `ca-bundle` answer their
+  // own 422 with the fixed reason, never an uncoded 500.
+  await patch(request, readWriteConnection.id, {
+    host: "db.blocked.example.com",
+    ssl_mode: "require",
+  });
+  await page.goto(`/w/${WS}/c/${readWriteConnection.id}`);
+  await page.getByTestId("refresh").click();
+  await expect(page.getByTestId("refresh-result")).toHaveText("The database could not be reached.");
+
+  await page.goto(settings(readWriteConnection.id));
+  await page.getByTestId("switch-verify-full").click();
+  const tls = page.getByTestId("tls-problem");
+  await expect(tls).toHaveAttribute("data-kind", "refused");
+  await expect(tls).toContainText(
+    "The database refused the new TLS mode. Reason: The host resolves to a private or internal address."
+  );
+
+  const section = page.getByTestId("ca-bundle-section");
+  await section.getByTestId("ca-file").setInputFiles(`${files}/ca.pem`);
+  await page.getByTestId("ca-upload").click();
+  await expect(section.getByTestId("ca-problem")).toContainText(
+    "The database did not accept a TLS handshake with this CA bundle. Reason: The host resolves to a private or internal address."
+  );
+  await expect(page.getByTestId("ca-current")).toContainText("No CA bundle");
+});
+
 test("removing the CA under the pinning policy is refused with the policy", async ({
   page,
   request,
@@ -184,7 +218,7 @@ test("removing the CA under the pinning policy is refused with the policy", asyn
   );
 });
 
-test("re-onboard checks the reason, reports a 409 from a refetch, and succeeds", async ({
+test("re-onboard checks the reason, shows the 409 connection's error, and succeeds", async ({
   page,
   request,
   signedIn,

@@ -385,7 +385,7 @@ Status: `200`
       "table_name": "users",
       "query": "ALTER TABLE users ADD COLUMN ...",
       "state": "active",
-      "duration": "00:02:15",
+      "duration": 135.2,
       "wait_event_type": "Lock",
       "wait_event": "relation"
     }
@@ -393,6 +393,10 @@ Status: `200`
   "restricted": false
 }
 ```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `duration` | number \| null | Seconds since the holder's query started. |
 
 ### Backend behavior
 
@@ -1155,8 +1159,7 @@ Use `trend` array directly for line chart rendering. Each point is 15 minutes ap
 | --- | --- |
 | `200` | Success (may return empty arrays if no snapshots exist yet) |
 | `403` | Plan is below Business, or share-link token |
-| `404` | Connection not found |
-| `503` | Target database unreachable |
+| `503` | `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready |
 
 ---
 
@@ -1450,6 +1453,7 @@ Disable the execute button until the confirm checkbox is checked for `requires_c
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-04 | Contract | No | The plain errors of these routes carry a code from one closed set (`MonitoringErrorCode`), such as `CONNECTION_NOT_FOUND`, `FINDING_METRIC_UNKNOWN`, `ACTION_CONFIRMATION_REQUIRED` or `RECOMMENDATION_FAILED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. |
 | 2026-11-22 | Contract | No | `403`s carry codes: `WORKSPACE_CONTEXT_REQUIRED`, `SHARE_GUEST_FORBIDDEN`, `ENTITLEMENT_EXCEEDED` (Team and Business plan gates), `INSUFFICIENT_ROLE` (finding actions need editor), `INSUFFICIENT_PRIVILEGES` (database role). See [Coded 403s](./teams.md#coded-403s). |
 | 2026-10-06 | Fixed | No | Growth baseline is now a shared helper used by the live health-report endpoint and the background snapshot worker (stored snapshots carry the Database Growth finding; previously live-only). The 7-day staleness guard applies to the whole baseline snapshot, not just `total_bytes` (legacy gauge fallbacks no longer resurrect stale baselines). Exact-duplicate indexes flag the newer higher-oid index. FK diagnostic hints keep quoted identifiers intact for hyphenated/odd table names. |
 | 2026-10-06 | Added | No | Performance checks: health report gains 12 gauges (Multixact Usage, Worst Sequence Usage, Sequence Exhaustion Lead Time, Unused/Redundant Index Bytes, Invalid Index Count, Connection Churn, Unindexed Foreign Keys, Stale Stats Tables, Worst TOAST Dead Tuple Ratio, Lock Table Usage, Max Partitions Per Parent) plus a `counters` block for rate-based gauges; `xid` gains `mxid_*` + `mxid_tables`; `bloat` gains `toast[]`; `connections` gains `sessions_total` (null pre-14); `indexes` gains `is_valid`; 12 new preview/execute `metric` values; new direct-execute kinds `analyze_table`, `create_index_concurrently`, `drop_index_concurrently` (autocommit executor with validity check). Collectors run from a registry (22 total); slow scans cached hourly with age labels. All additive — no field removed or renamed. |

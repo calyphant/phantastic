@@ -48,12 +48,6 @@ Nothing is open.
 
 33. **The Archive and Pinned tabs, `X-Total-Count`/`X-Has-More`, and a retry key on workspace create** (asked as 32 to 35 in Phase 1): `GET /notifications` takes `deleted` (`exclude`, `include`, `only`), `pinned`, `sort` (`created_at`, `deleted_at`), `direction` and `pinned_first`, and the paging headers count with those filters. `include_deleted=true` meant `deleted=include`, live and archived rows together. `openapi.json` declares the paging headers, though the generator still types bodies only. `POST /teams/workspaces` takes an optional `Idempotency-Key`: the same key and name within 24 hours returns the first workspace, the same key with another name is `409 IDEMPOTENCY_KEY_REUSED`. Applied in phase-1.md (D8, tasks 24, 27, 44). ([account.md](./account.md), [workspace.md](./workspace.md))
 
-## Open
-
-31. **SSE event schemas**: the stream events of `POST /query/{id}/stream`, the table stream and export, and the AI streams (`meta`, `chunk`, `done`, `error` and their fields) are described only in prose. Publishing them as schemas, like the socket frames, would let the console generate and parse them instead of narrowing `unknown` by hand in each area. Until then, the SSE reader yields `data: unknown`. ([foundations.md](./foundations.md) F6)
-32. **A blocked host on the connection test** (raised in the PR #52 review): an invalid or SSRF-blocked host on `POST /connections/test` and `POST /connections` escapes as an uncoded `500` (`connections.md`, "No 500-class code"), and `openapi.json` declares no `500` on either route. `CONNECTION_URL_REJECTED` is already in the code enum: sending it as a `400` there would let the console stop reading an uncoded `500` from the routes that run the test as the user's host. Until then the console maps the uncoded `500` to the URL field on those five routes only and reports a `500` anywhere else. ([connections.md](./connections.md))
-33. **The re-onboard `409`** (raised in the PR #52 review): `connections.md` says `POST /{connection_id}/baseline/reonboard` answers `409` with the connection when the fresh baseline fails, but `openapi.json` declares 200, 400, 401, 403, 404, 422 and 429 for it. The console never reads that body; it fetches the connection again and shows `baseline_state.last_error`. Please declare the `409` and its body. ([connections.md](./connections.md))
-
 ## Answered on 2026-11-23 (b7811a9)
 
 34. **API key scope** (asked in Phase 2): `scope` is a ceiling. Any member may create any scope; each use acts as the lower of the scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". `users.md` documents it under "API key scope". Applied in phase-2.md D3 and [workspace.md](./workspace.md).
@@ -78,3 +72,64 @@ The same change made every connection refusal a typed `ConnectionErrorResponse` 
 45. **Exports for guests, and truncation on a native download** (Phase 4): guests get `403 INSUFFICIENT_ROLE`; exports take `offset` and are planned in windows from `total` and `export_max_rows`; `HEAD` is `405` and `GET .../pk` carries no cap. tables.md also asks guest sessions to block printing. Applied in D22 and D27.
 
 The same change gated every write on `capabilities.access` (`can_write`, `can_ddl`, `403 ACCESS_UNVERIFIED`, `MISSING_GRANT`, `RLS_VIOLATION`), applied in e998039 and in connections.md, schema.md and foundations.md F2, and reported drift-scan health (`last_attempt_at`, `last_error`, `consecutive_failures`, `drift_scan_failing`), applied in migrations.md.
+
+## Answered on 2026-11-30 (c34a0da)
+
+Raised by Phase 5 and answered by the contract sync of c34a0da, which also typed the migration apply `409`s and split the restore lock outage into its own `503` (mapped in [contract-sync-c34a0da.md](./contract-sync-c34a0da.md)).
+
+46. **Where a schema change's confirmation token comes from** (Phase 5): only in the `CONFIRMATION_CHALLENGE` warning, with `expires_in_seconds` (600). `SqlPreviewResponse` no longer has a top-level `confirm_token` (it was always `null`). The request answers `200` with `status: "blocked"` and `CONFIRMATION_REQUIRED`; a refused token answers `CONFIRMATION_INVALID` with a fresh challenge; `CONFIRMATION_UNAVAILABLE` carries none. Extensions use the same three calls. Applied in [phase-5.md](./phase-5.md) D10 and in the flow's machine.
+47. **Confirm tokens in query strings** (Phase 5): `DELETE /tables/{table_name}` and `DELETE /indexes/{index_name}` take every option in an optional body (`DropTableBody`, `DropIndexBody`); any option in the query string is refused with `400 OPTIONS_MOVED_TO_BODY` before anything runs. Applied in D11.
+48. **Sequence numbers past 2^53** (Phase 5): `start`, `increment`, `min_value` and `max_value` are digit strings wherever a sequence is returned; create and alter take an integer or a digit string. Applied in D25.
+49. **Typed schema refusals** (Phase 5): every schema write route declares `SchemaRefusalResponse` on `400` and `409` (`MIGRATION_REGISTRATION_REQUIRED`, `DIRECT_APPLY_NOT_ALLOWED`, `GRANTEE_ROLE_NOT_FOUND`, `BODY_PATH_MISMATCH`, `OPTIONS_MOVED_TO_BODY`, `HTTP_ERROR`). `STALE_SCHEMA` and the confirmation codes were never HTTP errors: they are `200` answers whose `code` is now a closed enum. Applied in D13.
+50. **The `max_tables` limit** (Phase 5): removed. It read a key no plan defined, and only the visual route enforced it. Applied in D22.
+51. **The schema diff job's result** (Phase 5): every diff job completes with a `DiffResult`, as the synchronous route does, and all four diff routes share a limit of 5 a minute. Applied in D28.
+52. **Partitioned tables** (Phase 5): `kind` stays `table`; `is_partitioned` marks the parent and `partition_of` (`{schema, name}`) a partition, on the list and the detail. Views and materialized views had been reported as `table` by a bug, now fixed. Applied in D3.
+
+## Answered on 2026-11-30 (bd61585)
+
+Raised by Phase 5 and answered by the contract sync of bd61585, which also added the roles, types and trigger-function reads and the trigger writes (mapped in [contract-sync-bd61585.md](./contract-sync-bd61585.md)).
+
+53. **Extension enable and remove access** (Phase 5): the schema editor's role check runs first, dry runs included (`403 INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT`). A dry run sends nothing to the database, so it needs no verified access; only `now` and `background` check the connection (`READ_ONLY_CONNECTION`, `ACCESS_UNVERIFIED` as `blocked` answers). `requires_superuser` is advisory; `capabilities.privileges.can_manage_extensions` predicts the outcome, and a refused install answers `blocked` `INSUFFICIENT_PRIVILEGES` with the migration kept. Applied in [phase-5.md](./phase-5.md) D12 and D30.
+54. **The direction of the diff SQL** (Phase 5): `result.sql` changes the source. On every compare route this connection is the source, so the SQL is what "Save as migration" registers. The SQL and backup jobs produced the reverse and were fixed. Applied in D28 and D29.
+55. **The two `concurrently` flags** (Phase 5): the top-level `CreateIndexBody.concurrently` is the only one read; `index.concurrently: true` with `concurrently: false` is `422`. Applied in D17.
+56. **`schema_name` on `schema_changed`** (Phase 5): set on editor frames, `null` on migration frames, whose objects carry their schemas. Applied in D31.
+57. **A route that lists roles** (Phase 5): `GET /schema/{id}/roles` (`RoleInfo`). Applied in D20.
+58. **Revoking `MAINTAIN`** (Phase 5): in both privilege enums; `400 PRIVILEGE_NOT_SUPPORTED` below PostgreSQL 17. Applied in D20.
+59. **`next_actions` codes** (Phase 5): the closed enum `SchemaChangeNextActionCode` (17 codes); none names an apply mode. Applied in D36 and in `offeredModes`.
+60. **Which governance policy applies to a schema change** (Phase 5): the connection's, else the workspace's; read it with no `environment_id`. Applied in D36.
+61. **Policy routes forced to review** (Phase 5): only a `null` mode is filled. An explicit `now` or `background` is held for review when the risk level is in the policy's list, a policy or RLS change is `security_sensitive`, or a conflict is at `review_required` or `hard_block`. Applied in D36 and in `offeredModes`.
+62. **`CONFIRMATION_UNAVAILABLE` retry** (Phase 5): no `Retry-After` and no suggested wait; the token store is down, and `next_actions` holds `retry_later`. Applied in D10.
+63. **Extension-owned tables** (Phase 5): structural writes are refused with `409 EXTENSION_OWNED_OBJECT`; grants, RLS, policies and comments stay allowed. Applied in D8.
+64. **Domain and composite types** (Phase 5): `GET /schema/{id}/types` lists enums, domains and composite types; domains and composites have no write routes yet. Applied in D26.
+65. **Trigger writes** (Phase 5): create, alter (enable state, rename) and drop routes, and `GET /trigger-functions` for the picker. Applied in D34.
+66. **A negative `row_count_estimate`** (Phase 5): never negative; `null` when PostgreSQL has no estimate. Applied in D3.
+67. **Upload size for `diff-against-calyph`** (Phase 5): 64 MiB, read as a stream; `413` past it, with no `code`. Applied in D28.
+68. **Sequence `data_type`** (Phase 5): the enum `SequenceDataType` (`smallint`, `integer`, `bigint`); aliases are accepted and stored as the full name. Applied in D25.
+69. **Foreign key path and body names** (Phase 5): both routes refuse a mismatch with `400 BODY_PATH_MISMATCH`. Applied in D19.
+70. **Constraint examples** (Phase 5): schema-editor.md now uses the `ConstraintInfo` names.
+71. **`projection_confidence`** (Phase 5): schema-editor.md now says `complete`, `partial`, `unsupported`.
+72. **The `COLUMN_TYPES` path** (Phase 5): schema-editor.md now names `src/lib/domain/schema/column-types.ts`.
+73. **The table export `kind`** (Phase 5): `table`, `view` or `materialized_view`; a view now exports its definition instead of `CREATE TABLE`. Applied in D24.
+
+## Answered on 2026-12-01 (c79dc60)
+
+The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc60.md).
+
+31. **SSE event schemas**: `QueryStreamEvent`, `TableStreamEvent` and `AiStreamEvent` are published, each referenced from its route's `text/event-stream` `x-sse-item-schema`, and table stream events now carry `type`. `readSse(response, stream)` checks every event against its union. Applied in [foundations.md](./foundations.md) F6 and [query-and-ai.md](./query-and-ai.md).
+32. **A blocked host on the connection test**: `POST /test` answers `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` answers `422 CONNECTION_TEST_FAILED`. The console reads the codes and reports every `500`. Applied in [phase-3.md](./phase-3.md) D18.
+33. **The re-onboard `409`**: declared, with `ConnectionResponse` as its body. The console reads it. Applied in phase-3.md D9.
+
+## Answered on 2026-12-05 (10f6b0c)
+
+74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.
+75. **`404` on the new schema routes**: `openapi.json` now declares it on `GET /roles`, `GET /types`, `GET /trigger-functions` and the three trigger writes.
+76. **The full `GET /column-types` answer**: schema-editor.md now lists `smart_defaults` for every type (numbers, `boolean`, `date`, `time`/`timetz`, `timestamp`/`timestamptz`, `uuid`, `jsonb`; every other type returns `[]`). `COLUMN_TYPES` holds them, and `column-types.spec.ts` checks each type's values. Applied in phase-5.md D15.
+
+## Answered on 2026-12-07 (7513597)
+
+76. **"No 500-class code" in connections.md**: the test these routes run now catches a blocked or unresolvable host too, so none of them answers an uncoded `500`. `refresh` stays `200` with `status: "unreachable"`; `ssl-mode` is `422 SSL_MODE_SWITCH_REFUSED` and `ca-bundle` is `422 CA_BUNDLE_REJECTED`, each with the fixed reason in `message`. The console already read all three. The e2e mock now answers them this way, and `connection-settings.e2e.ts` drives a stored host that became blocked through all three. ([phase-3.md](./phase-3.md) D18)
+77. **schema-intelligence.md's status-only paragraphs**: every route now lists its codes, and `openapi.json` declares `SCHEMA_NAME_INVALID` on the `diff-against-calyph` `422`. Compare words `SCHEMA_NAME_INVALID`, and Save as migration shows the server's reason for `SCHEMA_REQUEST_INVALID` instead of "Something went wrong". The coded `413 BACKUP_FILE_TOO_LARGE` lands on Compare's existing too-large notice; the schema export's `502 EXPORT_METADATA_UNAVAILABLE` on its existing "try again" notice.
+
+## Open (raised 2026-12-07, after 7513597)
+
+78. **Where refresh stores its reason**: connections.md's new table says `POST /{connection_id}/refresh` answers a blocked or unresolvable host with "`status: "unreachable"` and the reason in the stored last error", but `ConnectionResponse` has no last-error field (only `baseline_state.last_error`, which is about the baseline). Asked: name the field and add it to `ConnectionResponse`, or drop the phrase from the doc. Until then Refresh says only "The database could not be reached."

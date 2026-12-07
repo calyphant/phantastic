@@ -20,7 +20,11 @@ export const SCHEMA_EPOCH = 7;
 /** The `big` table's size: rows are made from the offset, never stored (C28). */
 export const BIG_TOTAL = 100_000;
 
-export const schemaNames = ["public", "sales", "Weird-Schema"] as const;
+/**
+ * `extensions` is a schema many hosted databases have; its name is also the connection's
+ * Extensions page, so the Schema URLs must keep the two apart (D1).
+ */
+export const schemaNames = ["public", "sales", "commerce", "Weird-Schema", "extensions"] as const;
 
 /** A column with the defaults the schema declares, so each fixture names only what it changes. */
 export function column(
@@ -44,7 +48,7 @@ export function column(
 const key = (name: string, dataType: string, extra: Partial<ColumnInfo> = {}) =>
   column(name, dataType, { nullable: false, is_primary_key: true, ...extra });
 
-interface TableSpec {
+export interface TableSpec {
   schema?: string;
   kind?: TableDetailResponse["kind"];
   columns: ColumnInfo[];
@@ -53,9 +57,12 @@ interface TableSpec {
   displayColumn?: string | null;
   tableEpoch?: number | null;
   rowEstimate?: number | null;
+  /** The Phase 5 detail fields: indexes, keys, security, triggers, kind details. */
+  extra?: Partial<TableDetailResponse>;
 }
 
-function detailOf(name: string, spec: TableSpec): TableDetailResponse {
+/** A table's detail from its spec; the e2e mock builds a created table with it too. */
+export function detailOf(name: string, spec: TableSpec): TableDetailResponse {
   const schema = spec.schema ?? "public";
   const epochs =
     spec.tableEpoch === null
@@ -99,6 +106,19 @@ function detailOf(name: string, spec: TableSpec): TableDetailResponse {
       stale_relative_to_live: false,
       valid_against_pending_projection: true,
     },
+    rls: { enabled: false, forced: false, known: true },
+    policies: [],
+    policy_count: 0,
+    grants: [],
+    grants_known: true,
+    triggers: [],
+    triggers_known: true,
+    comment: null,
+    owning_extension: null,
+    is_partitioned: false,
+    partition_of: null,
+    view_definition: null,
+    ...spec.extra,
   };
 }
 
@@ -127,6 +147,191 @@ const specs: Record<string, TableSpec> = {
     checks: [{ name: "age_not_negative", sqltext: "CHECK ((age >= 0))" }],
     displayColumn: "email",
     rowEstimate: 3,
+    extra: {
+      comment: "People who can sign in.",
+      unique_constraints: [{ name: "users_email_key", columns: ["email"] }],
+      indexes: [
+        { name: "users_pkey", columns: ["id"], unique: true, method: "btree" },
+        { name: "users_email_key", columns: ["email"], unique: true, method: "btree" },
+        {
+          name: "users_active_idx",
+          columns: ["created_at"],
+          unique: false,
+          method: "btree",
+          partial: true,
+          predicate: "(status = 'active'::user_status)",
+        },
+      ],
+      rls: { enabled: true, forced: false, known: true },
+      policy_count: 2,
+      policies: [
+        {
+          name: "own_rows",
+          command: "SELECT",
+          permissive: "PERMISSIVE",
+          roles: ["authenticated"],
+          using: "(id = auth.uid())",
+          with_check: null,
+          editable_visual: true,
+          source: "visual_editor",
+          policy_ast: {
+            name: "own_rows",
+            command: "SELECT",
+            mode: "PERMISSIVE",
+            roles: ["authenticated"],
+            using: {
+              operator: "=",
+              left: { kind: "column", column: "id" },
+              right: { kind: "auth_uid" },
+            },
+          },
+        },
+        {
+          name: "admins_all",
+          command: "ALL",
+          permissive: "PERMISSIVE",
+          roles: [],
+          using: "(current_setting('app.role') = 'admin')",
+          with_check: null,
+          editable_visual: false,
+          source: "database",
+        },
+      ],
+      grants: [
+        { grantee: "app_owner", privilege: "SELECT", is_grantable: true },
+        { grantee: "authenticated", privilege: "SELECT", is_grantable: false },
+        { grantee: "reporting", privilege: "MAINTAIN", is_grantable: false },
+      ],
+    },
+  },
+  orders: {
+    columns: [
+      key("id", "bigint", { identity: "always" }),
+      column("user_id", "bigint", { nullable: false }),
+      column("total", "numeric", { numeric_precision: 12, numeric_scale: 2, nullable: false }),
+      column("status", "text", { nullable: false, default: "'open'::text" }),
+    ],
+    foreignKeys: [
+      {
+        name: "orders_user_fk",
+        columns: ["user_id"],
+        ref_columns: ["id"],
+        ref_schema: "public",
+        ref_table: "users",
+        on_delete: "CASCADE",
+        on_update: "NO ACTION",
+      },
+    ],
+    rowEstimate: 48_210,
+    extra: {
+      indexes: [
+        { name: "orders_pkey", columns: ["id"], unique: true, method: "btree" },
+        {
+          name: "orders_lower_status_idx",
+          columns: [],
+          unique: false,
+          method: "btree",
+          is_expression: true,
+          expression: "lower(status)",
+        },
+        {
+          name: "orders_open_idx",
+          columns: ["user_id"],
+          unique: false,
+          method: "btree",
+          partial: true,
+          predicate: "(status = 'open'::text)",
+        },
+      ],
+    },
+  },
+  employees: {
+    columns: [key("id", "bigint"), column("name", "text"), column("manager_id", "bigint")],
+    foreignKeys: [
+      {
+        name: "employees_manager_fk",
+        columns: ["manager_id"],
+        ref_columns: ["id"],
+        ref_schema: "public",
+        ref_table: "employees",
+        on_delete: "SET NULL",
+        on_update: "NO ACTION",
+      },
+    ],
+    rowEstimate: 312,
+    extra: { comment: "Each row names its manager." },
+  },
+  audit_log: {
+    columns: [
+      key("id", "bigint"),
+      column("action", "text", { nullable: false }),
+      column("updated_at", "timestamp with time zone"),
+    ],
+    rowEstimate: 91_442,
+    extra: {
+      triggers: [
+        {
+          name: "audit_log_touch",
+          timing: "BEFORE",
+          events: ["UPDATE"],
+          level: "ROW",
+          update_columns: ["action"],
+          when_expression: "(OLD.action IS DISTINCT FROM NEW.action)",
+          function_binding: "public.set_updated_at()",
+          enable_state: "origin",
+        },
+        {
+          name: "audit_log_notify",
+          timing: "AFTER",
+          events: ["INSERT", "DELETE"],
+          level: "STATEMENT",
+          update_columns: [],
+          when_expression: null,
+          function_binding: "public.notify_audit()",
+          enable_state: "disabled",
+        },
+      ],
+    },
+  },
+  spatial_ref_sys: {
+    columns: [key("srid", "integer"), column("auth_name", "varchar"), column("srtext", "varchar")],
+    rowEstimate: 8_500,
+    extra: { owning_extension: "postgis", comment: "Owned by postgis." },
+  },
+  daily_totals: {
+    kind: "materialized_view",
+    columns: [
+      column("day", "date", { is_updatable: false }),
+      column("total", "numeric", { is_updatable: false }),
+    ],
+    rowEstimate: 365,
+    extra: {
+      view_definition:
+        "SELECT date_trunc('day', created_at)::date AS day, sum(total) AS total FROM orders GROUP BY 1",
+    },
+  },
+  // A table named like the Schema section's Types page, so its URL must stay apart (D1).
+  types: {
+    columns: [key("id", "bigint"), column("label", "text", { nullable: false })],
+    rowEstimate: 14,
+  },
+  legacy: {
+    columns: [column("id", "bigint"), column("payload", "text")],
+    rowEstimate: null,
+    extra: {
+      rls: { enabled: false, forced: false, known: false },
+      grants_known: false,
+      triggers_known: false,
+    },
+  },
+  measurements: {
+    columns: [
+      key("id", "bigint"),
+      column("taken_at", "timestamp with time zone"),
+      column("value", "double precision"),
+    ],
+    rowEstimate: 2_400_000,
+    extra: { is_partitioned: true },
   },
   line_items: {
     columns: [
@@ -167,6 +372,21 @@ const specs: Record<string, TableSpec> = {
       column("email", "text", { is_updatable: false }),
     ],
     rowEstimate: null,
+    extra: {
+      view_definition: "SELECT id, email FROM users WHERE status = 'active'::user_status",
+      triggers: [
+        {
+          name: "active_users_insert",
+          timing: "INSTEAD OF",
+          events: ["INSERT"],
+          level: "ROW",
+          update_columns: [],
+          when_expression: null,
+          function_binding: "public.insert_active_user()",
+          enable_state: "origin",
+        },
+      ],
+    },
   },
   big: {
     columns: [key("id", "bigint"), column("label", "text")],

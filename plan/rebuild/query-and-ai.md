@@ -10,25 +10,38 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 
 **Run**
 
-- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. Reads need workspace membership. Writes and DDL are accepted for owner, admin and editor; share-link guests get 403 and a read-only connection answers `CONNECTION_READ_ONLY`. Every DDL statement, SQL the backend cannot parse, and risky writes (`DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO`, broad `GRANT`) need confirmation; see Confirmation below. DDL is refused while an apply holds the connection's lock (`409 APPLY_LOCK_CONTENTION`). Writes here bypass migrations and approvals, so the editor shows a permanent notice saying so. A non-null `error` is a failed query shown in the results area, not an HTTP failure; `error_code` (`RLS_VIOLATION`, `MISSING_GRANT` or `READ_ONLY_SESSION`) adds the fix for that case: the policy that blocked it, the privilege to grant, or "this ran as a read".
+- **Run** (`POST .../execute`) with `requested_limit` from the user's preference (`query_limit`), clamped by the server to the plan. Reads need workspace membership. Every other statement is accepted for owner, admin and editor only (`403 INSUFFICIENT_ROLE` with `required_role: "editor"`), with write scope, on a writable connection (`403 READ_ONLY_CONNECTION`; `403 ACCESS_UNVERIFIED` is retryable). A non-null `error` is a failed query shown in the results area, not an HTTP failure; `error_code` (`RLS_VIOLATION`, `MISSING_GRANT` or `READ_ONLY_SESSION`) adds the fix for that case: the policy that blocked it, the privilege to grant, or "this ran as a read".
+- What a statement does decides where it goes (query.md, 2026-12-01, BREAKING). The console reads this from the answer, never from the SQL:
+
+  | Effect         | Statements                                                                                                                        | Path                                                                                       |
+  | -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+  | read           | `SELECT`, `SHOW`, `EXPLAIN` without `ANALYZE` (not one that calls a side-effect function such as `pg_terminate_backend`, a write) | Runs on the editor's pool, read-only                                                       |
+  | write          | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY`, `SELECT ... FOR UPDATE`, `LOCK`                                                    | Runs on the editor's pool after confirmation                                               |
+  | maintenance    | `VACUUM`, `ANALYZE`, `REINDEX`, `CLUSTER`, `REFRESH MATERIALIZED VIEW`, `CHECKPOINT`                                              | Runs on the pool after confirmation; refused during an apply (`409 APPLY_LOCK_CONTENTION`) |
+  | schema, opaque | DDL, `GRANT`, `REVOKE`, `TRUNCATE`, `COMMENT`, `CREATE EXTENSION`, `SELECT ... INTO`, `DO`, `CALL`                                | Registered as a migration after confirmation (Schema changes below)                        |
+
+- **Refusals** (`400`, before any confirmation; the editor shows each beside the SQL and keeps it): `UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED` and `TRANSACTION_CONTROL_NOT_SUPPORTED` (with `statement_index`, highlighted in the editor), `BATCH_TOO_LARGE` (with `statement_count`), `BATCH_STATEMENT_NOT_ALLOWED` (with `statement_index`: run that statement on its own), and on `stream` and `explain` `MULTI_STATEMENT_NOT_SUPPORTED` and `STREAM_READ_ONLY` (`QueryRefusalResponse`, a closed enum).
+- **Batches**: several reads and DML statements run in one transaction. `results` holds one entry per statement (`status` `ok`, `error` or `skipped`), and the results area shows one tab per statement. `transaction: "rolled_back"` says plainly that nothing from the batch was kept, earlier `ok` statements included; the failing statement's tab opens. The row limit and the timeout cover the whole batch.
+- **Schema changes**: a submission with any schema or opaque statement becomes one migration (`generated_by: "query_editor"`). The editor sends `base_schema_epoch` from the schema it last loaded and an `apply_mode` chosen with the same offer as the schema-change flow (`offeredModes`). The answer's `migration` is a `SchemaChangeResult`, rendered by the schema-change flow's result view: `applied` (the new epoch), `needs-review`, `blocked` with its `code` and `next_actions` (`STALE_SCHEMA` reloads the schema), `pending`, `queued`, `applying`, `refresh-needed`, `failed`, and `APPLY_LOCK_CONTENTION` with the migration's id (apply that migration later; never resend the SQL). Every non-`applied` answer links to the migration on the connection's migrations page. The old "writes here bypass migrations" notice is removed: schema changes no longer bypass them.
 - Results: a virtualised grid from `columns` and `rows`, `row_count` (never `rows.length`), `duration_ms`, and "Showing the first N rows" when `truncated`.
 - Values are shown in the same encodings as the spreadsheet (`bigint` and `numeric` as strings, timestamps as ISO 8601), with the same masking.
-- **Run all rows** (`POST .../stream`, SSE, in a read-only transaction, 5 per minute, no row or byte cap beyond the plan's time limit): `meta` carries the backend `pid`, `chunk` appends rows, `done` ends, and failures arrive as an `error` event after HTTP 200. **Cancel** sends `POST .../cancel` with that `pid` and shows the answer's message. The stream is closed on cancel, page leave and tab close.
+- **Run all rows** (`POST .../stream`, SSE, reads only, 5 per minute, no row or byte cap beyond the plan's time limit), read with `readSse(response, "query")` against the published `QueryStreamEvent`: `meta` carries the backend `pid`, `chunk` appends rows, `done` ends, and failures arrive as an `error` event after HTTP 200. Anything but a single read is refused with a `400` (`STREAM_READ_ONLY`, `MULTI_STATEMENT_NOT_SUPPORTED`), and the button points to Run. **Cancel** sends `POST .../cancel` with that `pid` and shows the answer's message. The stream is closed on cancel, page leave and tab close.
 - **Timeouts** count against the user: 20 in one hour flags the account. After a timeout the console says so and suggests narrowing the query.
 
 **Confirmation**
 
-- The first send has no token. A `409 CONFIRMATION_REQUIRED` runs nothing; its `detail` carries `confirm_token`, `expires_in_seconds` (300), `statement_class`, `risk_level` and `risk_reasons`.
-- The confirm dialog shows the SQL, the class, the risk level and reasons, and a countdown. Destructive and security-sensitive statements need a typed confirmation. Confirm resends the exact same SQL with the token.
-- The token is single-use and bound to the user, the connection and the SQL text. Editing the SQL while the dialog is open closes it and drops the token.
-- `409 CONFIRMATION_INVALID` (expired, used or SQL changed) comes with a fresh token: the dialog reopens with it and says the earlier one expired. It never resends on its own.
-- `503 CONFIRMATION_UNAVAILABLE`: risky SQL cannot run right now; reads still work. The error says to try again shortly.
-- `403 INSUFFICIENT_ROLE` (a write by a viewer or a share-link guest, `required_role: "editor"`) and `403 READ_ONLY_CONNECTION` are shown in the results area with the reason; the Run button stays enabled for reads. These replaced `QUERY_WRITE_FORBIDDEN` and `CONNECTION_READ_ONLY` on 2026-11-22 (query.md, BREAKING).
+- Which statements ask (query.md, 2026-12-01): every statement that is not a read, a plain `INSERT` included. The risk level only changes the warning. The console decides nothing: it shows whatever the `409` says.
+- The first send has no token. A `409 CONFIRMATION_REQUIRED` runs nothing; its `detail` carries `confirm_token`, `expires_in_seconds`, `statement_class`, `risk_level`, `risk_reasons`, `governed_by` and `statement_indexes`.
+- `governed_by: "query"` (writes and maintenance) is a 300-second token bound to the SQL; `"migration"` (schema changes) is a 600-second token bound to the SQL, `apply_mode` and `base_schema_epoch`. The dialog's countdown comes from `expires_in_seconds`, and changing any of the bound fields closes the dialog and drops the token.
+- The confirm dialog shows the SQL with the statements in `statement_indexes` marked, the class, the risk level and reasons, and the countdown. Destructive and security-sensitive statements need a typed confirmation. Confirm resends the exact same request with the token.
+- `409 CONFIRMATION_INVALID` (expired, used or request changed) comes with a fresh token: the dialog reopens with it and says the earlier one expired. It never resends on its own.
+- `503 CONFIRMATION_UNAVAILABLE`: anything that is not a read cannot run right now; reads still work. The error says to try again shortly.
+- `403 INSUFFICIENT_ROLE` and `403 READ_ONLY_CONNECTION` are shown in the results area with the reason; the Run button stays enabled for reads.
 - The token lives in the dialog's state only, never in history, drafts or the URL.
 
 **Explain**
 
-- **Explain** and **Explain analyze** (`POST .../explain`): a plan tree from the JSON plan with the text plan beside it. "Analyze" runs the query, so it goes through the same write rules and takes the same `confirm_token`.
+- **Explain** and **Explain analyze** (`POST .../explain`): a plan tree from the JSON plan with the text plan beside it. "Analyze" runs the query and rolls it back, so it goes through the same write rules and takes the same `confirm_token`. It refuses a schema change with `400 SCHEMA_CHANGE_NOT_EXPLAINABLE`, and the editor offers plain Explain instead.
 - **Explain with AI** (`POST .../explain-ai`) opens the AI panel with the answer.
 
 **Chart**: a Chart tab on results. `POST .../describe` returns each column's kind; numeric columns can be values, temporal columns the time axis, categorical columns groups. Chart choices follow the `dataviz` skill.
@@ -58,7 +71,7 @@ One slide-in panel available on every connection page, as decided. It knows whic
 - **Quota**: `GET /ai/quota` shows units left today and when they reset. A request costs 1 unit, or 3 with the thinking model (a switch in the panel shows the cost). At zero, AI buttons are disabled with the reset time; a 429 from any AI route says the same.
 - **Schema cache**: AI routes answer 400 while the connection's schema cache is not ready; the panel says "AI is still learning this database's schema" instead of an error.
 - **Nothing AI produces runs by itself.** SQL goes into the editor, schema changes into the preview flow, migrations onto the timeline as pending.
-- **Streams** use the one SSE parser, close on panel close or page leave, and show partial text as it arrives.
+- **Streams** use the one SSE parser (`readSse(response, "ai")`, against the published `AiStreamEvent`), close on panel close or page leave, and show partial text as it arrives.
 
 ## Roles
 
@@ -67,4 +80,4 @@ One slide-in panel available on every connection page, as decided. It knows whic
 
 ## Backend answers
 
-The confirmation flow (above); which statements the editor may run and for whom; which statements the editor may run and for whom (above); the stream has no row or byte cap, is read-only and limited to 5 a minute.
+The confirmation flow, which statements the editor may run and for whom, batches and schema changes through the migration registry (above, c79dc60); the stream has no row or byte cap, runs reads only and is limited to 5 a minute; every stream's events are published schemas.

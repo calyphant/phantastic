@@ -70,6 +70,8 @@ Body: `application/json`
 | `sql` | string | Yes | 1–100,000 chars | The SQL statement to execute. |
 | `requested_limit` | integer | No | 1–50,000, default 100 | The frontend's desired row limit. The server clamps this to the user's entitlement — the actual limit is `min(requested_limit, tier_max_rows)`, so `execute` never returns more than 50,000 rows whatever the plan allows. |
 | `confirm_token` | string | No | Up to 128 chars | Single-use token from a `409 CONFIRMATION_REQUIRED` response, sent back with the same SQL. See Write rules and confirmation. |
+| `apply_mode` | string | No | `now` (default), `background`, `queued`, `pending`, `review_required` | Only for schema changes (see Schema changes). `now` applies after confirmation; `background` applies in a worker; the others only register the migration. Ignored for reads and DML. |
+| `base_schema_epoch` | integer | No | ≥ 0 | Only for schema changes. The schema epoch the editor last loaded; a schema change is answered `migration.status: "blocked"`, `code: "STALE_SCHEMA"` when the connection has moved on. Ignored for reads and DML. |
 
 ```json
 {
@@ -107,26 +109,43 @@ The response is always 200 even when the query itself fails. Check the `error` f
 | `duration_ms` | integer | Wall-clock execution time in milliseconds. |
 | `error` | string or null | Null on success. Human-readable error message on failure (syntax error, table not found, timeout, privilege error, etc). |
 | `error_code` | string or null | Set only when the failure has its own fix, otherwise `null`: `MISSING_GRANT` (the connected role lacks a privilege), `RLS_VIOLATION` (a row-level security policy blocked the statement), or `READ_ONLY_SESSION` (a statement classified as a read tried to modify data). |
+| `results` | array or null | Set only for a batch (see Batches): one entry per statement, in order, each `{index, status, columns, rows, row_count, truncated, duration_ms, error, error_code}` with `status` `ok`, `error` or `skipped`. |
+| `transaction` | string or null | Set only for a batch: `committed` or `rolled_back`. |
+| `migration` | object or null | Set only for a schema change: the migration registry's answer (`SchemaChangeResult`, the same shape the schema editor routes return). `columns` and `rows` are then empty. See Schema changes. |
 
 ### Write rules and confirmation
 
-Every statement is parsed and put in one class. In a script of several statements the strictest class wins.
+Every submission is parsed once and each statement gets an effect class. Some SQL is refused before anything else is checked, with a `400` whose `detail.code` says why:
 
-| Class | What it is | Who may run it |
-| --- | --- | --- |
-| `read` | `SELECT`, `SHOW`, and `EXPLAIN` without `ANALYZE` (a `SELECT` with `INTO`, a row lock or a writing CTE is not a read). | Any workspace member with read scope. Runs in a read-only session, so the database itself refuses a write that slipped through (`READ_ONLY_SESSION`). |
-| `write` | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY`. | Owner, admin or editor, with write scope, on a writable connection. |
-| `ddl` | Any other parsed statement (`CREATE`, `ALTER`, `DROP`, `GRANT`, `TRUNCATE`, `DO`, ...). | Same as `write`. |
-| `unknown` | SQL that cannot be parsed. | Same as `write`. |
+| `detail.code` | When |
+| --- | --- |
+| `STREAM_READ_ONLY` | Only on `stream`: the statement is not a read (see the effect table). Run it with `execute`. |
+| `MULTI_STATEMENT_NOT_SUPPORTED` | Only on `stream` and `explain`, which run one statement: the submission holds several (`detail.statement_count`). A single statement with a trailing `;`, or a `;` inside a string or a `$$` body, is one statement. |
+| `BATCH_TOO_LARGE` | The batch holds more statements than the server allows (50 by default; `detail.statement_count` says how many it held). |
+| `BATCH_STATEMENT_NOT_ALLOWED` | A batch holds a statement that cannot share a transaction: maintenance (`VACUUM`, `REINDEX`, ...) or anything Postgres refuses inside a transaction block (`CREATE INDEX CONCURRENTLY`, ...). `detail.statement_index` names it. Run it on its own. |
+| `UNPARSEABLE_SQL` | The SQL cannot be parsed. Calyphant cannot tell what it would change, and the migration path refuses the same SQL, so the editor does too. Fix the syntax and run it again. |
+| `SESSION_STATEMENT_NOT_SUPPORTED` | `SET`, `RESET`, `LISTEN`, `UNLISTEN`, `NOTIFY`, `PREPARE`, `EXECUTE`, `DEALLOCATE`, `DISCARD`, `LOAD`. They only change the session, which is reset after every run, so they would have no effect. `detail.statement_index` names the statement. |
+| `TRANSACTION_CONTROL_NOT_SUPPORTED` | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`. The editor manages transactions itself. |
+
+The remaining statements fall in these classes. `statement_class` in responses is the coarser legacy class shown in the last column.
+
+| Effect | What it is | Who may run it | Path | `statement_class` |
+| --- | --- | --- | --- | --- |
+| read | `SELECT`, `SHOW`, and `EXPLAIN` without `ANALYZE` (a `SELECT` with `INTO`, a row lock or a writing CTE is not a read, and neither is one that calls a function whose effect escapes a read-only transaction: `pg_terminate_backend`, `pg_cancel_backend`, the `pg_advisory_*` locks, `pg_notify`, `dblink*`, `pg_stat_reset*`, replication-slot and server-file functions; those are writes). | Any workspace member with read scope. Runs in a read-only session, so the database itself refuses a write that slipped through (`READ_ONLY_SESSION`). | Runs on the editor's pool. | `read` |
+| write | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `COPY`, `SELECT ... FOR UPDATE`, `LOCK`. | Owner, admin or editor, with write scope, on a writable connection. | Runs on the editor's pool. | `write` |
+| schema | `CREATE`, `ALTER`, `DROP`, `GRANT`, `REVOKE`, `TRUNCATE`, `COMMENT`, `CREATE EXTENSION`, `SELECT ... INTO`, and any other statement that changes the catalog. | Same as write. | Registered as a migration (see Schema changes). | `ddl` |
+| opaque | `DO` blocks and `CALL`. Their body can change schema without the parser seeing it, so they are treated as at least `risky`. | Same as write. | Registered as a migration. | `ddl` |
+| maintenance | `VACUUM`, `ANALYZE`, `REINDEX`, `CLUSTER`, `REFRESH MATERIALIZED VIEW`, `CHECKPOINT`. | Same as write. | Runs on the editor's pool. | `ddl` |
 
 Checks run in this order, before anything touches the database. Each failure is an error response, not a `200` with `error`:
 
-1. Not owner, admin or editor (share-link guests included): `403 INSUFFICIENT_ROLE` with `required_role: "editor"`; see [Role refusals](./teams.md#role-refusals). Missing write scope: `403 API_KEY_SCOPE_INSUFFICIENT`.
-2. Connection missing: `404`. Connection role is read-only: `403 READ_ONLY_CONNECTION`; write access not verified yet: `403 ACCESS_UNVERIFIED` (retryable).
-3. A `ddl` statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
-4. Confirmation (below).
+1. The `400` refusals above.
+2. Not owner, admin or editor (share-link guests included): `403 INSUFFICIENT_ROLE` with `required_role: "editor"`; see [Role refusals](./teams.md#role-refusals). Missing write scope: `403 API_KEY_SCOPE_INSUFFICIENT`.
+3. Connection missing: `404`. Connection role is read-only: `403 READ_ONLY_CONNECTION`; write access not verified yet: `403 ACCESS_UNVERIFIED` (retryable).
+4. A maintenance statement while a migration is applying on the connection: `409 APPLY_LOCK_CONTENTION`.
+5. Confirmation (below).
 
-**When a confirmation is needed.** Every `ddl` and `unknown` statement, and any `write` that classifies as risky, destructive or security-sensitive. In practice that means `DELETE` or `UPDATE` without a `WHERE`, `TRUNCATE`, `DROP`, `DO` blocks, `ALTER TABLE ... DROP COLUMN` or a type change, row-level-security changes, and broad `GRANT`s. An `INSERT`, or an `UPDATE` or `DELETE` that has a `WHERE`, runs without confirmation. Unparseable SQL is treated as risky.
+**When a confirmation is needed.** For every statement that is not a read: write, maintenance, schema and opaque, a plain `INSERT` included. The risk level only changes what the warning says, never whether there is one. Writes classify as risky, destructive or security-sensitive when they are a `DELETE` or `UPDATE` without a `WHERE`, a `MERGE`, a `COPY` (`COPY ... PROGRAM` is security-sensitive) or a statement whose `WITH` clause holds an `INSERT`, `UPDATE`, `DELETE` or `MERGE`; a writing CTE is judged like the statement it contains, so an unfiltered `DELETE` inside one is destructive. Any statement kind the classifier does not recognise is treated as risky.
 
 **How it works.**
 
@@ -134,16 +153,18 @@ Checks run in this order, before anything touches the database. Each failure is 
 
 ```json
 {
-  "error": "This statement changes schema, access or many rows. Resend it with the confirm_token to proceed.",
+  "error": "This statement can change many rows. Resend it with the confirm_token to proceed.",
   "code": "CONFIRMATION_REQUIRED",
   "detail": {
     "code": "CONFIRMATION_REQUIRED",
-    "message": "This statement changes schema, access or many rows. Resend it with the confirm_token to proceed.",
+    "message": "This statement can change many rows. Resend it with the confirm_token to proceed.",
     "confirm_token": "Kc3v...",
     "expires_in_seconds": 300,
     "statement_class": "write",
     "risk_level": "destructive",
-    "risk_reasons": ["DeleteStmt classified destructive"]
+    "risk_reasons": ["DeleteStmt classified destructive"],
+    "governed_by": "query",
+    "statement_indexes": [0]
   },
   "request_id": "..."
 }
@@ -151,21 +172,53 @@ Checks run in this order, before anything touches the database. Each failure is 
 
 2. Show the user `risk_level` and `risk_reasons`. If they confirm, send the same `sql` again with `confirm_token` set to `detail.confirm_token`. The statement then runs and the response is the usual `200`.
 
-The token is single-use and lives 300 seconds. It is bound to the user, the connection and the exact SQL text (leading and trailing whitespace ignored). If the token is expired, already used, or the SQL changed, the server burns it and returns `409` with `code: "CONFIRMATION_INVALID"` and a fresh `confirm_token` in `detail`, so the client can ask again. It is held in Redis; when Redis is down, risky statements fail closed with `503 CONFIRMATION_UNAVAILABLE`.
+`detail.governed_by` says who issued the token: `query` for writes and maintenance (single-use, 300 seconds, bound to the user, the connection and the exact SQL text, leading and trailing whitespace ignored), `migration` for schema changes (issued by the migration registry, single-use, 600 seconds, bound to the user, the connection and the whole request: SQL, `apply_mode` and `base_schema_epoch`). Either way, if the token is expired, already used, or the request changed, the server burns it and returns `409` with `code: "CONFIRMATION_INVALID"` and a fresh `confirm_token` in `detail`, so the client can ask again. Tokens are held in Redis; when Redis is down, statements that need one fail closed with `503 CONFIRMATION_UNAVAILABLE`.
 
-`execute` is not the only entry point: `explain` with `analyze: true` runs the statement for real, so it takes the same `confirm_token` and returns the same `409`.
+For a batch, the token covers the whole batch text, and `detail.statement_indexes` lists its non-read statements (for a single statement, `[0]`).
 
-Every non-read statement that gets past these checks is written to the audit log as `query.execute` with the statement class, risk level, a SHA-256 of the SQL and the first 200 characters. A `409` that asks for confirmation is not audited, because nothing ran.
+`execute` is not the only entry point: `explain` with `analyze: true` runs the statement for real, so it takes the same `confirm_token` and returns the same `409`. It refuses schema changes with `400 SCHEMA_CHANGE_NOT_EXPLAINABLE`, because `EXPLAIN ANALYZE CREATE TABLE ... AS` would create the table outside migration governance.
+
+Every non-read statement that gets past these checks is written to the audit log as `query.execute` with the statement class, risk level, a SHA-256 of the SQL, the first 200 characters and an `attempt_id`, before it runs. When it has run, a `query.outcome` row with the same `attempt_id` records what happened: `ok`, `error` (with `error_code` when it has one), `rolled_back` (a batch that failed part way, or an `EXPLAIN ANALYZE`, which never keeps its changes), `registered` for a schema change (with `migration_id` and `migration_status`), or `refused` when the registry turned the schema change down before creating a migration (with `migration_status`). A `409` that asks for confirmation and a `400` refusal are not audited, because nothing ran. See [Audit](./audit.md).
+
+### Batches
+
+Several reads and DML statements separated by `;` run as one batch, in one transaction, in order:
+
+- Every statement succeeds: the transaction commits, `transaction: "committed"`, and `results` holds each statement's rows. The top-level `columns`, `rows`, `row_count` and `truncated` repeat the last statement's result.
+- A statement fails: execution stops there, the transaction rolls back (nothing from the batch persists, earlier statements included), `transaction: "rolled_back"`, that statement's entry has `status: "error"`, the ones after it `status: "skipped"`, and the top-level `error` and `error_code` repeat the failing statement's. Earlier entries keep `status: "ok"` but their effects were undone.
+- A batch made only of reads runs in a read-only transaction, so a function called from a `SELECT` cannot write (`READ_ONLY_SESSION`).
+- The plan's statement timeout bounds the whole batch, not each statement: when the time runs out the running statement is cancelled, the batch rolls back with a timeout `error`, and the rest are skipped. The row limit (`min(requested_limit, plan rows)`) likewise covers all result sets together: once it is used up, later statements still run but return no rows and `truncated: true`.
+- Cancelling the backend mid-batch (from `pg_cancel_backend` or a timeout) rolls the batch back; no later statement runs.
+
+A batch is confirmed and audited as one submission. It cannot hold maintenance or non-transactional statements (`400 BATCH_STATEMENT_NOT_ALLOWED`) or transaction control (`400 TRANSACTION_CONTROL_NOT_SUPPORTED`). A batch that changes schema anywhere is not run here: the whole batch, DML included, is registered as one migration (see Schema changes), so it applies completely or waits as one reviewable unit.
+
+### Schema changes
+
+A schema or opaque statement is never run on the editor's pool, and neither is a batch that contains one: the whole submission becomes one migration, so its DDL and DML commit together or not at all. Once confirmed, it is registered as a migration (`generated_by: "query_editor"`, `source_action: "query_editor_sql"`) and goes through the same governance as a visual or raw-SQL change: review policy, approvals, the backup requirement, the drift check, the apply lock on the target database, a fresh read of the live schema, the schema epoch bump and the `schema_changed` broadcast. Its affected objects (tables, columns, extensions, ...) are read from the SQL, so an extension install refreshes the connection's stored capabilities.
+
+The answer is a `200` whose `migration` field is the registry's result; `results` and `transaction` are absent. Look at `migration.status` and `migration.code`:
+
+| `migration.status` | Meaning |
+| --- | --- |
+| `applied` | It ran; `migration.schema_epoch` is the new epoch. |
+| `needs-review` | Registered and waiting for review under the configured policy. Nothing ran. |
+| `blocked` | Registered but held back; `migration.code` says why (`BACKUP_REQUIRED`, `INSUFFICIENT_APPROVAL_COUNT`, `STALE_SCHEMA`, a conflict, ...) and `migration.next_actions` what to do. Nothing ran. Finish it from the migrations screen. |
+| `pending`, `queued`, `applying` | Registered for later or background apply (`apply_mode`). |
+| `refresh-needed` | The registry wants the editor to reload the schema before retrying. |
+| `failed` | It was applied and Postgres refused it; `error` repeats `migration.message`. Nothing was committed. |
+
+`CONFIRMATION_UNAVAILABLE` keeps the editor's own `503`. When another apply holds the target database, the confirmed change has already been registered, so the answer is a `200` with `migration.code: "APPLY_LOCK_CONTENTION"` and the migration's id: apply that migration once the other apply finishes, rather than running the SQL again. A refused or unconfirmed schema change leaves no migration behind. Sending the same SQL again while its migration has not run (held by the apply lock, a gate, review or approval) picks up that migration rather than registering a second one. Once it has run, applied or failed, the same SQL registers a new migration, so a schema change can be run again on purpose.
 
 ### Backend behavior
 
 - Resolves the connection URL from the workspace-scoped connection cache.
 - Acquires a connection from the tenant-specific asyncpg pool.
 - Sets `statement_timeout` on the session to the workspace plan's `query_timeout_seconds` limit.
-- For SELECT-like queries (SELECT, WITH, TABLE, VALUES), wraps in `SELECT * FROM (...) LIMIT max_rows+1` to prevent full-table memory load.
+- For a plain `SELECT` (including `WITH`, `TABLE` and `VALUES`, as parsed, not by prefix), wraps it in `SELECT * FROM (...) LIMIT max_rows+1` to prevent full-table memory load. A `SELECT` whose `WITH` holds a writing statement is not wrapped, because Postgres only allows that at the top level.
 - DBA commands (VACUUM, REINDEX, etc.) are executed without the LIMIT wrapper.
 - Detects truncation by checking if `max_rows+1` rows were returned.
 - Records query history asynchronously in a background task (does not block the response).
+- Every pooled connection is reset with `DISCARD ALL` when it is returned, so temp tables, prepared statements, `LISTEN`s and settings from one request never reach the next.
 - On timeout (`QueryCanceledError`), increments a per-user abuse strike counter in Redis. After 20 timeouts in one hour, the user is permanently flagged.
 
 ### Frontend behavior
@@ -182,6 +235,7 @@ Every non-read statement that gets past these checks is written to the audit log
 | `200 OK` | Query executed (check `error` field for success vs failure). |
 | `403 Forbidden` | `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE` (user validation failed), `INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT`, `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED`. |
 | `404 Not Found` | Connection not found in this workspace. |
+| `400 Bad Request` | `MULTI_STATEMENT_NOT_SUPPORTED`, `BATCH_TOO_LARGE`, `BATCH_STATEMENT_NOT_ALLOWED`, `UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED` or `TRANSACTION_CONTROL_NOT_SUPPORTED`. |
 | `409 Conflict` | `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID` (the token is in `detail.confirm_token`), or `APPLY_LOCK_CONTENTION`. |
 | `422 Unprocessable Entity` | Request body validation failed. |
 | `503 Service Unavailable` | `CONFIRMATION_UNAVAILABLE`, or a connection pool failure. |
@@ -307,6 +361,7 @@ Emitted when the stream encounters an error. The stream closes after this event.
 | Code | When |
 | --- | --- |
 | `200 OK` | Stream started. Errors are delivered as SSE events, not HTTP status codes. |
+| `400 Bad Request` | A stream runs a single read: `MULTI_STATEMENT_NOT_SUPPORTED`, `STREAM_READ_ONLY` (a write, or a read that calls a side-effect function such as `pg_terminate_backend`), `UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED` or `TRANSACTION_CONTROL_NOT_SUPPORTED`. |
 | `403 Forbidden` | No workspace context. |
 | `404 Not Found` | Connection not found. |
 | `422 Unprocessable Entity` | Request body validation failed. |
@@ -419,7 +474,7 @@ Status: `200`
 
 ```json
 {
-  "plan": [{"Plan": {"Node Type": "Seq Scan", "Relation Name": "orders", "..."}}],
+  "plan": [{"Plan": {"Node Type": "Seq Scan", "Relation Name": "orders", "Total Cost": 35.5}}],
   "text_plan": "Seq Scan on orders  (cost=0.00..35.50 rows=10 width=540)\n  Filter: (status = 'pending')",
   "analyzed": true
 }
@@ -451,7 +506,7 @@ Status: `200`
 | Code | When |
 | --- | --- |
 | `200 OK` | Plan generated successfully. |
-| `400 Bad Request` | Input validation failed (empty SQL, pre-wrapped EXPLAIN, multiple statements, or EXPLAIN execution error). |
+| `400 Bad Request` | Input validation failed (empty SQL, pre-wrapped EXPLAIN, multiple statements, or EXPLAIN execution error). With `analyze: true`, also the `execute` refusals (`UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED`, `TRANSACTION_CONTROL_NOT_SUPPORTED`) and `SCHEMA_CHANGE_NOT_EXPLAINABLE` for a schema change. |
 | `403 Forbidden` | No workspace context, or (with `analyze: true`) the write rules refuse the statement. |
 | `404 Not Found` | Connection not found. |
 | `409 Conflict` | With `analyze: true`: `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID` or `APPLY_LOCK_CONTENTION`, as on `execute`. |
@@ -495,7 +550,7 @@ Status: `200`
 ```json
 {
   "model": "gemini-2.0-flash",
-  "payload": {"contents": [{"role": "user", "parts": [{"text": "..."}]}], "...": "..."},
+  "payload": {"contents": [{"role": "user", "parts": [{"text": "SELECT ..."}]}]},
   "explanation": "This query finds all users who have placed more than 5 orders..."
 }
 ```
@@ -529,6 +584,7 @@ Status: `200`
 | `404 Not Found` | Connection not found. |
 | `422 Unprocessable Entity` | Request body validation failed. |
 | `503 Service Unavailable` | AI provider unreachable or returned an error. |
+| `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
 ---
 
@@ -916,6 +972,25 @@ Status: `204 No Content` — empty body.
 ---
 
 ## Changelog
+
+### 2026-12-04 NON-BREAKING
+
+**Changed**
+- The plain errors of these routes carry a code from one closed set (`QueryErrorCode`), such as `SAVED_QUERY_NOT_FOUND`, `QUERY_EXECUTION_FAILED`, `AI_QUOTA_EXHAUSTED` or `AI_DISABLED`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Connection lookups keep their `ConnectionErrorCode` values.
+
+### 2026-12-01 BREAKING
+
+**Changed**
+- `execute` and `explain` (`analyze: true`) ask for confirmation on every non-read statement, a plain `INSERT` or a filtered `UPDATE` included (they used to run straight away). Clients must handle `409 CONFIRMATION_REQUIRED` for any write.
+- Schema changes from `execute` (DDL, privileges, extensions, `SELECT ... INTO`, `DO`, `CALL`) are registered as migrations and answered with `migration` instead of running on the pool. Several statements run as one transaction with `results` and `transaction`.
+- SQL the parser cannot read, session statements and transaction control are refused with `400` codes; `EXPLAIN ANALYZE` of a schema change is refused with `400 SCHEMA_CHANGE_NOT_EXPLAINABLE`.
+- Resending a schema change whose migration has not run yet reuses that migration instead of registering a second one.
+- A `SELECT` that calls `pg_terminate_backend`, `pg_cancel_backend`, an advisory-lock function, `pg_notify`, `dblink*` or a similar function whose effect escapes a read-only transaction is a write: it needs an editor, write scope and confirmation. `stream` runs reads only and refuses anything else with `400 STREAM_READ_ONLY`, as well as unparseable SQL.
+
+### 2026-11-30 NON-BREAKING
+
+**Changed**
+- `execute` and `explain` (`analyze: true`) ask for confirmation on more writes, because risk classification now fails closed: `MERGE`, `COPY`, and statements with a data-modifying `WITH` clause return `409 CONFIRMATION_REQUIRED` with `risk_level` `risky` (or higher), and `COPY ... PROGRAM` is `security_sensitive`. Statement kinds the classifier does not recognise are `risky` instead of `normal`.
 
 
 ### 2026-11-22 BREAKING

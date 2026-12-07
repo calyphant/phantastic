@@ -8,7 +8,7 @@ Sources: `src/docs/api/tables.md` (Value encoding, Lock keys, Undoing an edit, E
 
 The structure views (Columns, Indexes, Constraints, Relationships, Security, Definition) are built once and shown in two places:
 
-- **Schema table page** `/schema/[schema]/[table]`: the full page, one tab per view. A "Browse data" link goes to the spreadsheet.
+- **Schema table page** `/schema/[schema]/tables/[table]`: the full page, one tab per view. A "Browse data" link goes to the spreadsheet.
 - **Structure panel** on the spreadsheet: a slide-in panel that pushes the grid aside, with the same tabs and an "Open in Schema" link. The grid keeps its filters, selection and unsaved edits while it is open.
 - **Column header menu** on the spreadsheet: sort, filter, hide, use as display column, mask or unmask, and rename, change type and add index on this column. Structural actions open the shared schema-change panel.
 

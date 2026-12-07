@@ -49,6 +49,15 @@ const STATEMENTS = {
   unknown: m.audit_statement_unknown,
 } satisfies Record<EntryOf<"query.execute">["meta"]["statement_class"], () => string>;
 
+/** What a query attempt ended in (`query.outcome`, audit.md). */
+const OUTCOMES = {
+  ok: m.audit_query_outcome_ok,
+  error: m.audit_query_outcome_error,
+  rolled_back: m.audit_query_outcome_rolled_back,
+  registered: m.audit_query_outcome_registered,
+  refused: m.audit_query_outcome_refused,
+} satisfies Record<EntryOf<"query.outcome">["meta"]["outcome"], () => string>;
+
 /** Support and recovery rows name who acted in `meta.actor`; it is a fixed label, not a person. */
 const actorLabel = (actor: string): string =>
   actor === "Calyphant support"
@@ -126,6 +135,16 @@ const RENDERERS: Renderers = {
   "query.execute": (e, ctx) => ({
     summary: m.audit_query_execute({ statement: STATEMENTS[e.meta.statement_class]() }),
     href: link(ctx, "connection", e.resource_id),
+  }),
+  // A registered or refused schema change is the migration registry's to finish, so it leads to
+  // the connection's migrations; every other outcome to the connection.
+  "query.outcome": (e, ctx) => ({
+    summary: OUTCOMES[e.meta.outcome](),
+    href: link(
+      ctx,
+      e.meta.outcome === "registered" || e.meta.outcome === "refused" ? "migrations" : "connection",
+      e.resource_id
+    ),
   }),
   "connection.create": (e, ctx) => ({
     summary: m.audit_connection_create({ name: e.meta.name ?? m.audit_unnamed() }),

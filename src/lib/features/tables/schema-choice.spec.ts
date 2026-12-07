@@ -27,4 +27,12 @@ describe("chooseSchema (D2)", () => {
     expect(chooseSchema(null, ["Weird-Schema"], null)).toBeNull();
     expect(chooseSchema("x", [], null)).toBeNull();
   });
+
+  it("chooses any listed name when identifiers are not required (Phase 5 D2)", () => {
+    const opts = { requireIdentifier: false };
+    expect(chooseSchema("Weird-Schema", ["public", "Weird-Schema"], null, opts)).toBe(
+      "Weird-Schema"
+    );
+    expect(chooseSchema(null, ["Weird-Schema"], null, opts)).toBe("Weird-Schema");
+  });
 });

@@ -24,6 +24,7 @@ import {
   tableRows,
 } from "#lib/testing/api/fixtures/tables.ts";
 import { dataOf, state } from "./state.ts";
+import { liveDetail } from "./schema-writes.ts";
 import { emit } from "./socket-hub.ts";
 
 // Phase 4 task 15: every table route the console calls, over a per-connection copy of the table
@@ -262,7 +263,8 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
     if (!IDENT.test(schema) || !IDENT.test(table)) return coded(422, "INVALID_IDENTIFIER");
     const target = connectionFor(info, rule);
     if (target instanceof Response) return target;
-    const detail = detailOf(schema, table);
+    // A table the schema editor created, renamed or dropped is read as it now stands.
+    const detail = liveDetail(target.connection.id, schema, table);
     if (!detail) return coded(404, "TABLE_NOT_FOUND");
     if (rule.write) {
       const access = target.connection.capabilities?.access?.can_write;
@@ -551,7 +553,8 @@ export function tableHandlers(h: Helpers): HttpHandler[] {
     handle(op.getTableApiV1SchemaConnectionIdTablesTableNameGet, (info) => {
       const t = tableFor(info, { min: "viewer", guest: true });
       if (isRefusal(t)) return t;
-      const detail = clone(tableDetails[t.table]);
+      // The schema editor's applied changes show here too (Phase 5 task 17).
+      const detail = liveDetail(t.connection.id, t.schema, t.table) ?? clone(tableDetails[t.table]);
       const display = t.store.display[t.key] ?? null;
       return {
         ...detail,

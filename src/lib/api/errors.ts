@@ -14,6 +14,11 @@ export class ApiError extends Error {
   readonly requestId: string | null;
   /** Seconds from `Retry-After` on a 429. */
   readonly retryAfter: number | null;
+  /**
+   * The parsed error body as sent. A route whose declared error body is not the envelope (the
+   * re-onboard `409` is the connection) is read from here, through its schema, by its wrapper.
+   */
+  readonly body: unknown;
 
   constructor(init: {
     status: number;
@@ -22,6 +27,7 @@ export class ApiError extends Error {
     detail?: unknown;
     requestId?: string | null;
     retryAfter?: number | null;
+    body?: unknown;
   }) {
     super(init.message ?? init.code);
     this.name = "ApiError";
@@ -30,6 +36,7 @@ export class ApiError extends Error {
     this.detail = init.detail ?? null;
     this.requestId = init.requestId ?? null;
     this.retryAfter = init.retryAfter ?? null;
+    this.body = init.body ?? null;
   }
 }
 
@@ -67,6 +74,7 @@ export function toApiError(body: unknown, response?: Response): ApiError {
     detail: envelope.detail,
     requestId: text(envelope.request_id) ?? headerId,
     retryAfter,
+    body,
   });
 }
 

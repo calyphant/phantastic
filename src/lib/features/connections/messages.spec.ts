@@ -17,14 +17,12 @@ const coded = (status: number, code: string, message = "server words") =>
   new ApiError({ status, code, detail: { code, message } });
 const uncoded500 = () => new ApiError({ status: 500, code: "unknown" });
 
-const TESTS_HOST: ConnectionOperation[] = [
+const OPERATIONS: ConnectionOperation[] = [
   "test",
   "create",
   "refresh",
   "switch-ssl-mode",
   "upload-ca-bundle",
-];
-const NO_TEST: ConnectionOperation[] = [
   "remove-ca-bundle",
   "update",
   "delete",
@@ -60,18 +58,10 @@ describe("connection messages", () => {
     expect(isReported(coded(409, "CONNECTION_CONFLICT"))).toBe(false);
   });
 
-  it.each(TESTS_HOST)(
-    "reads the uncoded 500 of %s, which runs the test, as a blocked host",
-    (op) => {
-      expect(isBlockedHost(uncoded500(), op)).toBe(true);
-      expect(connectionErrorText(uncoded500(), op)).toBe(BLOCKED);
-      expect(reportConnectionError(uncoded500(), op)).toBe(false);
-      expect(captureException).not.toHaveBeenCalled();
-    }
-  );
-
-  it.each(NO_TEST)("reads the uncoded 500 of %s as a server failure and reports it", (op) => {
-    expect(isBlockedHost(uncoded500(), op)).toBe(false);
+  // A host that does not resolve or is blocked is now a coded test result (c79dc60), so no
+  // operation reads an uncoded 500 as the user's host any more.
+  it.each(OPERATIONS)("reads the uncoded 500 of %s as a server failure and reports it", (op) => {
+    expect(isBlockedHost(uncoded500())).toBe(false);
     expect(connectionErrorText(uncoded500(), op)).not.toBe(BLOCKED);
     expect(reportConnectionError(uncoded500(), op)).toBe(true);
     expect(captureException).toHaveBeenCalledTimes(1);
@@ -80,13 +70,13 @@ describe("connection messages", () => {
   });
 
   it("reads CONNECTION_URL_REJECTED as a blocked host on any call", () => {
-    expect(isBlockedHost(coded(400, "CONNECTION_URL_REJECTED"), "delete")).toBe(true);
+    expect(isBlockedHost(coded(400, "CONNECTION_URL_REJECTED"))).toBe(true);
     expect(connectionErrorText(coded(400, "CONNECTION_URL_REJECTED"), "ping")).toBe(BLOCKED);
   });
 
   it("reports the coded 500 of the SSL-mode switch, and never as a blocked host", () => {
     const error = coded(500, "CONNECTION_URL_IDENTITY_MISMATCH");
-    expect(isBlockedHost(error, "switch-ssl-mode")).toBe(false);
+    expect(isBlockedHost(error)).toBe(false);
     expect(reportConnectionError(error, "switch-ssl-mode")).toBe(true);
     expect(captureException).toHaveBeenCalledTimes(1);
   });
