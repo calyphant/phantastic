@@ -3,6 +3,7 @@
   import {
     browserClient,
     saveDiffAsMigration,
+    schemaRefusal,
     workspace,
     type DiffMigrationResponse,
   } from "#lib/api/index.ts";
@@ -80,7 +81,13 @@
       saved = await save.submit({ label: label.trim(), up_sql: sql });
       toast.success(m.compare_saved({ version: saved.version }));
     } catch (failure) {
-      error = errorText(presentError(failure, {}, { operation: "mutation", fields: ["label"] }));
+      // `SCHEMA_REQUEST_INVALID` says in `message` why the SQL or the label was refused
+      // (schema-intelligence.md); anything else is worded by its code.
+      const refusal = schemaRefusal(failure);
+      error =
+        refusal.kind === "bad_request"
+          ? refusal.message
+          : errorText(presentError(failure, {}, { operation: "mutation", fields: ["label"] }));
     }
   }
 </script>

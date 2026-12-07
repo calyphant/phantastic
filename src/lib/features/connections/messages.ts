@@ -78,7 +78,8 @@ export const isReported = (error: unknown): boolean => {
 /**
  * The connection calls the console makes, named in reports. A host that does not resolve or is
  * blocked is a test result (`UNRESOLVABLE_HOST`, `BLOCKED_HOST`), never an HTTP failure, so any
- * `500` is a server failure (c79dc60).
+ * `500` is a server failure (c79dc60). `refresh`, `ssl-mode` and `ca-bundle` run the same test and
+ * answer such a host with `unreachable`, `SSL_MODE_SWITCH_REFUSED` and `CA_BUNDLE_REJECTED` (7513597).
  */
 export type ConnectionOperation =
   | "test"

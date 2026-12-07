@@ -62682,9 +62682,11 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
    */
   413: SchemaRefusalResponse | ConnectionErrorResponse;
   /**
-   * Validation Error
+   * Response 422 Diff Live Against Calyph Api V1 Schema  Connection Id  Diff Against Calyph Post
+   *
+   * `SCHEMA_NAME_INVALID`: schema_name contains a double quote or a NUL byte. Otherwise request validation (`VALIDATION_ERROR`).
    */
-  422: HttpValidationError;
+  422: SchemaRefusalResponse | ConnectionErrorEnvelope;
   /**
    * Rate limit exceeded
    */

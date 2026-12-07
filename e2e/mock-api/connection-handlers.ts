@@ -107,6 +107,17 @@ function advisoryFor(mode: string | null): SslAdvisory | null {
 const providerOf = (host: string) =>
   host.endsWith("neon.tech") ? "neon" : host.includes("supabase") ? "supabase" : "unknown";
 
+/**
+ * The fixed reason the server gives when the test before a change finds the host blocked or
+ * unresolvable, or `null` (connections.md, Error Codes, 2026-12-07). `ssl-mode` and `ca-bundle`
+ * carry it in their refusal's message; neither repeats the test's `error_code`.
+ */
+function hostRefusal(host: string | null | undefined): string | null {
+  if (host?.includes("nowhere")) return "The host name could not be resolved.";
+  if (host?.includes("blocked")) return "The host resolves to a private or internal address.";
+  return null;
+}
+
 /** What a test of this URL finds, as `POST /test` answers it. */
 function probe(url: string, pem: string | null): TestConnectionResponse {
   const { user, host, port, database, sslmode } = parse(url);
@@ -499,7 +510,8 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       const found = target(info, "viewer");
       if (found instanceof Response) return found;
       const { connection } = found;
-      if (connection.host?.includes("down"))
+      // A host that is down, blocked or unresolvable: still a `200`, with the status saying so.
+      if (connection.host?.includes("down") || hostRefusal(connection.host))
         return replace({ ...connection, status: "unreachable" });
       return replace({
         ...connection,
@@ -514,6 +526,8 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       if (found instanceof Response) return found;
       const { connection, who } = found;
       const { sslmode } = await body<{ sslmode: SslMode }>(info);
+      const refused = hostRefusal(connection.host);
+      if (refused) return coded(422, "SSL_MODE_SWITCH_REFUSED", refused);
       const policy = dataOf(who.workspaceId).policy;
       if (policy.require_verify_full_on_connections && sslmode !== "verify-full") {
         return coded(
@@ -596,6 +610,8 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       const { pem } = await body<{ pem: string }>(info);
       const bad = pemProblem(pem);
       if (bad) return bad;
+      const refused = hostRefusal(found.connection.host);
+      if (refused) return coded(422, "CA_BUNDLE_REJECTED", refused);
       const next = replace({ ...found.connection, ca_bundle_fingerprint: fingerprintOf(pem) });
       return { connection_id: next.id, ca_bundle_fingerprint: next.ca_bundle_fingerprint };
     }),

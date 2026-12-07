@@ -257,6 +257,64 @@ describe("Compare", () => {
     await expectNoAxeViolations(screen.container);
   });
 
+  it("words the server's refusal of a schema name it cannot quote (422 SCHEMA_NAME_INVALID)", async () => {
+    let sent: unknown = null;
+    worker.use(
+      ...answers(),
+      handle(
+        op.diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost,
+        async ({ request }) => {
+          sent = (await request.formData()).get("schema_name");
+          return new Response(
+            JSON.stringify({
+              code: "SCHEMA_NAME_INVALID",
+              error: "schema_name must not contain a double quote.",
+              detail: {
+                code: "SCHEMA_NAME_INVALID",
+                message: "schema_name must not contain a double quote.",
+              },
+              request_id: "spec",
+            }),
+            { status: 422, headers: { "content-type": "application/json" } }
+          );
+        }
+      )
+    );
+    const screen = await render(Fixture, props);
+    await page.getByTestId("compare-tab-backup").click();
+    await page.getByLabelText("Schema", { exact: true }).fill('my"schema');
+    await page
+      .getByLabelText("Backup file (.gz)")
+      .upload(new File([new Uint8Array([1])], "ok.calyph.gz"));
+    await page.getByTestId("compare-run").click();
+    await expect
+      .element(page.getByText("That schema name cannot be compared.", { exact: false }))
+      .toBeVisible();
+    expect(sent).toBe('my"schema');
+    await expectNoAxeViolations(screen.container);
+  });
+
+  it("shows why the server refused to save the SQL (400 SCHEMA_REQUEST_INVALID)", async () => {
+    worker.use(
+      ...answers(),
+      handle(op.requestSchemaDiffApiV1SchemaDiffPost, () => pending),
+      handle(op.createDiffMigrationApiV1SchemaConnectionIdDiffMigrationPost, () =>
+        refusalOf(400, "SCHEMA_REQUEST_INVALID", "up_sql has an unterminated string literal.")
+      )
+    );
+    await render(Fixture, props);
+    await chooseTarget();
+    await page.getByTestId("compare-run").click();
+    await expect.element(page.getByTestId("diff-result"), { timeout: 6_000 }).toBeVisible();
+    await page.getByTestId("save-diff").click();
+    await page.getByLabelText("Label").fill("Match replica");
+    await page.getByRole("dialog").getByRole("button", { name: "Save as migration" }).click();
+    await expect
+      .element(page.getByRole("dialog").getByText("up_sql has an unterminated string literal."))
+      .toBeVisible();
+    expect(page.getByText("Something went wrong.").elements()).toHaveLength(0);
+  });
+
   it("pauses Compare on every tab after a 429, until Retry-After passes", async () => {
     worker.use(
       ...answers(),

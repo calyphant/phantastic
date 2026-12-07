@@ -164,10 +164,12 @@
     void run.start(lastStart.source, lastStart.begin);
   }
 
-  // The diff routes' own 400 codes, in their words rather than "Something went wrong".
+  // The diff routes' own codes (schema-intelligence.md, 2026-12-07), in their words rather than
+  // "Something went wrong" or "Too large to send in one request".
   const refusals: AreaMessages = {
     BACKUP_FILE_EMPTY: m.compare_refusal_backup_empty,
     BACKUP_FILE_INVALID: m.compare_refusal_backup_invalid,
+    SCHEMA_NAME_INVALID: m.compare_refusal_schema_name,
     CONNECTION_URL_REJECTED: m.conn_error_url_rejected,
   };
 
