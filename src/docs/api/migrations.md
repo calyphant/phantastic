@@ -26,12 +26,14 @@ All routes require `Authorization: Bearer <access_token>`. Unauthenticated reque
 
 | Route Group | Minimum Role | Share-Link |
 | --- | --- | --- |
-| List migrations, get migration, apply-status, conflicts, validate, export, conflict-diff, suggest-rename, apply-windows (GET), environments (GET), promotion-runs (GET)/bundle, series list/get/tree/compare, simulate, events (GET), governance-policy (GET), approval-status, approval-requests (GET list), approval-comments (GET list) | Viewer | Blocked |
-| Create migration, delete migration, apply, apply-all, resolve conflict, series create, approval-requests (POST), approval-comments (POST), explain-conflicts, split | Editor | Blocked |
-| Rollback, series activate/archive/restore/rebase/merge/update, apply-windows (POST/PATCH/DELETE), force-audits, events retention, notifications, diagnostics, environments (POST/PATCH/DELETE), promotion-runs (POST mutations), approval-reviews, approval-cancel | Admin | Blocked |
+| List migrations (the timeline), get migration, apply-status, conflicts, export, conflict-diff, suggest-rename, rewind-plan and the rollback/rewind simulations, apply-windows (GET), environments (GET), promotion-runs (GET)/bundle, series list/get/tree/compare/merge-conflicts, simulate, events (GET), governance-policy (GET), approval-status, approval-requests (GET list), approval-comments (GET list) | Viewer | Allowed for a guest whose share link is for this workspace |
+| Create migration, validate, delete migration, apply, apply-all, resolve conflict, drift adopt, series create, series activate (when the policy allows editors, see that route), approval-requests (POST), approval-cancel (own request only), approval-comments (POST), explain-conflicts, split | Editor | Blocked |
+| Rollback, rollback-to, rewind-apply, series archive/restore/rebase/merge/update/delete, apply-windows (POST/PATCH/DELETE), force-audits, events retention and verify, notifications (the delivery outbox), diagnostics, environments (POST/PATCH/DELETE), promotion-runs (POST mutations), approval-reviews, approval-cancel (any request) | Admin | Blocked |
 | Governance policy (PUT) | Owner | Blocked |
 
 Note: this matrix is a summary grouping — the Authentication line in each route's own section below is authoritative if it ever appears to differ from this table.
+
+Share-link guests: every viewer-level read in this domain admits a guest whose share link is for the workspace in the path's context, with viewer rights. Any route above viewer refuses them with `403` `INSUFFICIENT_ROLE`.
 
 ### Migration Lifecycle States
 
@@ -67,7 +69,7 @@ The `execution_status` field on a migration response is one of the five values b
 
 ### Domain-Wide Error Envelope
 
-Every refusal uses the standard error envelope. `code` and `error` repeat `detail.code` and `detail.message`, and `request_id` correlates the response with the logs. Some refusals add `next_actions` inside `detail`, a list of suggested follow-up action names.
+Every refusal uses the standard error envelope. `code` and `error` repeat `detail.code` and `detail.message`, and `request_id` correlates the response with the logs. Some refusals add `next_actions` inside `detail`: a list of `{code, label}` objects, where `code` comes from a closed list (`ApplyBlockedNextActionCode` on apply, apply-all and rollback refusals) and `label` is display text.
 
 ```json
 {
@@ -76,7 +78,9 @@ Every refusal uses the standard error envelope. `code` and `error` repeat `detai
   "detail": {
     "code": "ERROR_CODE",
     "message": "Human-readable message.",
-    "next_actions": ["suggested_action_1", "suggested_action_2"]
+    "next_actions": [
+      {"code": "rollback_head_first", "label": "Roll back the later applied migration first, then retry"}
+    ]
   },
   "request_id": "6c1f..."
 }
@@ -128,6 +132,20 @@ FastAPI rejects malformed UUID path parameters, invalid query values, and invali
 | `STALE_IDEMPOTENCY_KEY` | 409 | Idempotency key has expired or the transition was already completed. |
 | `CONCURRENT_STATE_TRANSITION_CONFLICT` | 409 | Another concurrent operation is in progress on this resource, or the resource is in a terminal state. |
 
+### Confirmation tokens
+
+A destructive or security-sensitive migration needs explicit confirmation before it runs. Apply, apply-all, rollback, rollback-to, rewind-apply and promotion apply all take the same pair, `confirmed` and `confirm_token`, and the token is only ever issued by the server:
+
+1. A call that needs confirmation and has no valid token is refused with `409` `CONFIRMATION_REQUIRED` (on promotion apply, `PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED`). `detail.warnings` holds a `CONFIRMATION_CHALLENGE` entry: `{"code": "CONFIRMATION_CHALLENGE", "confirm_token": "...", "expires_in_seconds": 600}`.
+2. Show the confirm dialog. On confirm, repeat the call with `confirmed: true` and that `confirm_token`.
+3. The token is single-use, expires after `expires_in_seconds`, and works only for the same user, connection and set of migrations it was issued for. Once spent, each migration it covered stays confirmed, so a later retry (after a lock contention, say) needs no new token.
+
+The schema-change answer that registers a migration (`CONFIRMATION_CHALLENGE` in its `warnings`) issues the same kind of token; a token from either place works. When the token store is unreachable the refusal carries no `CONFIRMATION_CHALLENGE`; retry the call a moment later to get one.
+
+Apply-all and promotion apply ask once for the whole set. The refusal names how many migrations need confirming (`message`, and the `RISK_LEVEL` warnings), and its single token confirms all of them: one confirm dialog, one retry. The token fits only that exact set, so if the pending migrations change in between, the retry is refused with a fresh token for the new set. Confirmation is checked last, after review, backup and apply windows, as on a single apply, and a refusal changes nothing. A promoted migration is confirmed on the target in its own right: the confirmation given when it ran on the source does not carry over.
+
+Every migration is classified by risk when it is created, whichever route created it, so a hand-written, AI, diff, auto or rewind migration that drops objects needs confirmation like a visual one. Rewind-apply checks the token before it writes the compensating migration: a refused rewind leaves no record behind, and the token from the refusal fits the retry.
+
 ---
 
 ## GET /{connection_id}
@@ -140,7 +158,7 @@ Call this route to populate the migration timeline view. Use the response fields
 
 ### Authentication
 
-Bearer token required. Minimum workspace role: **viewer**.
+Bearer token required. Minimum workspace role: **viewer**. Share-link guests with workspace access are allowed.
 
 ### Request
 
@@ -214,7 +232,7 @@ Returns a JSON array of `MigrationResponse` objects.
 | `derived_status` | string | Raw derived status without overrides. |
 | `execution_status` | enum | One of: `pending`, `applied`, `failed`, `skipped`, `superseded`. |
 | `pending_predecessor_count` | integer | Number of earlier pending migrations in the same series. |
-| `apply_lease_state` | object or null | Current apply lock state for this connection. |
+| `apply_lease_state` | object or null | Current apply lock state for this connection: `applying`, `migration_id`, `migration_version`, `started_at`, `user_id`, `is_current_migration`, and `task_id` (the background job running it, the `task_id` an `async_apply` `202` returned; null when the apply runs inside its request). |
 | `version` | string | Unique version identifier (timestamp-based). |
 | `label` | string | Human-readable label. |
 | `up_sql` | string | Forward migration SQL. |
@@ -568,11 +586,11 @@ Retrieve a single migration enriched with apply-lease state, governance summary,
 
 ### Frontend intent
 
-Call to populate the migration detail view. Use governance fields to determine which actions to enable.
+Call to populate the migration detail view. Use governance fields to determine which actions to enable, and `statements` to build the split dialog.
 
 ### Authentication
 
-Bearer token required. Minimum workspace role: **viewer**.
+Bearer token required. Minimum workspace role: **viewer**. Share-link guests with workspace access are allowed.
 
 ### Request
 
@@ -582,7 +600,7 @@ No request body. Path parameters only.
 
 Status: `200`
 
-Returns a single `MigrationResponse` object (same shape as items in `GET /{connection_id}`).
+Returns a single `MigrationResponse` object (same shape as items in `GET /{connection_id}`), plus `statements`, which only this route fills (it is `null` in lists).
 
 ```json
 {
@@ -590,12 +608,20 @@ Returns a single `MigrationResponse` object (same shape as items in `GET /{conne
   "version": "20260620_01",
   "label": "Add audit events",
   "status": "applied",
-  "up_sql": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT);",
+  "up_sql": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT);\nCREATE INDEX audit_events_event_idx ON audit_events (event);",
   "down_sql": "DROP TABLE audit_events;",
   "applied_at": "2026-06-20T12:00:00Z",
-  "pending_predecessor_count": 0
+  "pending_predecessor_count": 0,
+  "statements": [
+    {"index": 0, "sql": "CREATE TABLE audit_events (id UUID PRIMARY KEY, event TEXT)"},
+    {"index": 1, "sql": "CREATE INDEX audit_events_event_idx ON audit_events (event)"}
+  ]
 }
 ```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `statements` | array or null | `up_sql` cut into statements by the server's SQL parser, in order. `index` is the number `split_groups[].statement_indexes` takes on `split` and on `resolve` with `strategy: "split"`; `sql` is the statement without its trailing semicolon. A semicolon inside a string or a `$$` body never ends a statement. Comments between statements are not kept. `null` when the parser cannot read the SQL: such a migration cannot be split (`split` answers `400` `INVALID_MIGRATION_SERIES_REQUEST`), so hide the split action. |
 
 ### Backend behavior
 
@@ -696,10 +722,10 @@ Body: `application/json`
 | `force_apply` | boolean | No | Default: `false` | Override conflict and governance blocking. Requires `admin` API key scope when using an API key (`403` `API_KEY_SCOPE_INSUFFICIENT`) and a role in the policy's `force_apply_allowed_roles` (default `owner`, `admin`), checked before any work: otherwise `403` `INSUFFICIENT_ROLE` with `allowed_roles` set to that list; see [Role refusals](./teams.md#role-refusals). |
 | `force_reason` | string or null | Conditional | 1–2000 chars, required when `force_apply=true` | Stored in audit history. |
 | `confirmed` | boolean | No | Default: `false` | Required for destructive migrations. |
-| `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` for destructive migrations. |
+| `confirm_token` | string or null | No | 8–512 chars | Required with `confirmed` when the migration still needs confirming. Take it from the `CONFIRMATION_CHALLENGE` entry in `detail.warnings` of a `409` `CONFIRMATION_REQUIRED`, or of the schema-change answer that registered the migration. See [Confirmation tokens](#confirmation-tokens). |
 | `backup_id` | UUID or null | No | — | Required when backup-before-apply policy applies. |
 | `auto_backup` | boolean | No | Default: `false` | When true, automatically orchestrates snapshot-then-apply before running migration. |
-| `async_apply` | boolean | No | Default: `false` | When true, queues execution in background worker and returns 202 Accepted. |
+| `async_apply` | boolean | No | Default: `false` | When true, queues execution in a background worker and returns `202`. Role, lease and governance gates run first, so a refusal is still a synchronous `409`. The deprecated `?async_apply=true` query flag is still honoured; either one queues. |
 | `idempotency_key` | string or null | No | 8–160 chars | For safely retrying apply. |
 
 ```json
@@ -729,7 +755,8 @@ Returns a `MigrationResponse` with `applied: true`.
 ### Frontend behavior
 
 - On 200, mark as applied, refetch timeline, invalidate schema caches.
-- On 409, inspect `detail.code`: `APPLY_LOCK_CONTENTION`, `UNRESOLVED_CONFLICTS`, `PENDING_PREDECESSORS`, etc. A gate block's `detail` (`MigrationApplyBlockedDetail` in OpenAPI) has `status: "blocked"`, `code`, `message`, `pending_predecessor_count`, `conflicts`, `warnings`, `next_actions` and `sql`, plus when they apply: `apply_lease_state` (who holds the lease, on `APPLY_LOCK_CONTENTION`), `next_window` (the next allowed window, on `OUTSIDE_APPLY_WINDOW`), `client_schema_epoch` and `current_schema_epoch`. A drift gate failure instead carries the drift failure body (`terminal_state`, `message`, `conflict_report`, ...).
+- On 409 `CONFIRMATION_REQUIRED`, show the confirm dialog and retry with `confirmed: true` and the `confirm_token` from the `CONFIRMATION_CHALLENGE` warning.
+- On 409, inspect `detail.code`: `APPLY_LOCK_CONTENTION`, `UNRESOLVED_CONFLICTS`, `PENDING_PREDECESSORS`, etc. A gate block's `detail` (`MigrationApplyBlockedDetail` in OpenAPI) has `status: "blocked"`, `code`, `message`, `pending_predecessor_count`, `conflicts`, `warnings`, `next_actions` (`{code, label}` objects) and `sql`, plus when they apply: `apply_lease_state` (who holds the lease, on `APPLY_LOCK_CONTENTION`), `next_window` (the next allowed window, on `OUTSIDE_APPLY_WINDOW`), `client_schema_epoch` and `current_schema_epoch`. A drift gate failure instead carries the drift failure body (`terminal_state`, `message`, `conflict_report`, ...).
 - On 403, show insufficient-privileges message.
 
 ### Status Codes
@@ -737,7 +764,7 @@ Returns a `MigrationResponse` with `applied: true`.
 | Code | When |
 | --- | --- |
 | `200` | Applied synchronously and successfully. |
-| `202` | Queued for background apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "migration_id": "...", "message": "..."}`. |
+| `202` | Queued for background apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "migration_id": "...", "message": "..."}`. `task_id` is the id the worker job runs under, and `apply_lease_state.task_id` shows it while the job holds the lease. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection or migration not found. |
@@ -756,7 +783,7 @@ Returns a `MigrationResponse` with `applied: true`.
 | `SYNTAX_VALIDATION_FAILED` | 409 | SQL syntax invalid. |
 | `INVALID_MIGRATION_SQL` | 409 | `up_sql` cannot run as one unit: it holds transaction control (`BEGIN`/`COMMIT`/`ROLLBACK`/`SAVEPOINT`), cannot be parsed, or mixes non-transactional DDL (`CREATE INDEX CONCURRENTLY`, `VACUUM`, ...) with other statements. Refused before any SQL runs; split the non-transactional statement into its own migration. |
 | `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
-| `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for this migration (destructive or security-sensitive). |
+| `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for this migration (destructive or security-sensitive). `detail.warnings` carries a `CONFIRMATION_CHALLENGE` entry with a fresh `confirm_token` for the retry. |
 | `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying this migration per governance policy. |
 | `STALE_IDEMPOTENCY_KEY` | 409 | Apply transition already completed for this idempotency key. |
 | `INSUFFICIENT_PRIVILEGES` | 403 | Database role lacks DDL privileges. |
@@ -1068,20 +1095,21 @@ Returns the applied `MigrationResponse` for the newly created forward compensati
 ### Backend behavior
 
 - Acquires connection operation lease.
+- Classifies the compensating SQL by risk, like a hand-written migration, so the confirmation, review and backup gates apply to it. A rewind that drops objects is destructive: the first call is refused with `409` `CONFIRMATION_REQUIRED` and a `CONFIRMATION_CHALLENGE` token (see [Confirmation tokens](#confirmation-tokens)); retry with `confirmed: true` and that token.
 - Optionally triggers pre-apply backup if `auto_backup` is true.
 - Executes synthesized forward-compensating DDL in a transactional boundary.
-- Appends new migration entry with `generated_by="rewind"` and records governance audit event.
+- Appends new migration entry with `generated_by="rewind"` and records governance audit event. A refused call leaves no migration behind.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
 | `200` | Compensating rewind migration applied successfully. |
-| `400` | Invalid request parameters or unconfirmed destructive operations. |
+| `400` | Invalid request parameters, or `MIGRATION_ALREADY_HEAD`. |
 | `401` | Authentication required. |
 | `403` | Caller lacks admin role, or `READ_ONLY_CONNECTION` / `ACCESS_UNVERIFIED` when the connection cannot be written. Refused before any record is created. |
 | `404` | Connection or target migration not found. |
-| `409` | Operation lease busy or governance apply window locked. |
+| `409` | `REWIND_PLAN_BLOCKED`, or an apply gate (`MigrationApplyBlockedDetail`): `CONFIRMATION_REQUIRED` with a `CONFIRMATION_CHALLENGE`, review, backup, apply window or lease contention. |
 
 ---
 
@@ -1426,8 +1454,8 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 
 ### Backend behavior
 
-- Runs projected chain validation. Returns 409 with `PROJECTED_CHAIN_VALIDATION_FAILED` on hard errors.
-- Validates batch governance inputs across all pending records.
+- Runs projected chain validation. Returns 409 with `PROJECTED_CHAIN_VALIDATION_FAILED` on hard errors. Confirmation, approval, backup and apply-window requirements are left to the governance gate that follows, whose refusal says how to clear them.
+- Runs each pending migration's governance gate, then holds the set that needs confirmation to one token (see [Confirmation tokens](#confirmation-tokens)).
 - Acquires a batch apply lease. Returns 409 with `APPLY_LOCK_CONTENTION` on contention.
 - Applies each migration in order with inline drift detection.
 - On failure in any migration: stops the batch, broadcasts failure event.
@@ -1443,7 +1471,7 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 | Code | When |
 | --- | --- |
 | `200` | All pending applied synchronously. |
-| `202` | Queued for background batch apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "count": 3, "message": "..."}`. |
+| `202` | Queued for background batch apply (when `async_apply=true`). Body: `{"status": "applying", "task_id": "...", "count": 3, "message": "..."}`. `task_id` is the id the worker job runs under, and `apply_lease_state.task_id` shows it while the job holds the lease. |
 | `400` | Validation failure. |
 | `403` | Insufficient workspace role or database privileges. |
 | `404` | Connection not found. |
@@ -1457,7 +1485,7 @@ Returns a JSON array of `MigrationResponse` objects for all applied migrations.
 | --- | --- | --- |
 | `PROJECTED_CHAIN_VALIDATION_FAILED` | 409 | Projected chain validation detected hard errors. |
 | `APPLY_LOCK_CONTENTION` | 409 | Another apply in progress. |
-| `BATCH_GOVERNANCE_INPUT_REQUIRED` | 409 | Batch contains destructive or security-sensitive migrations requiring `confirmed`, `confirm_token`, or `backup_id`. |
+| `BATCH_GOVERNANCE_INPUT_REQUIRED` | 409 | One `backup_id` was sent for several migrations that each need their own backup: apply them one by one. |
 | `OUTSIDE_APPLY_WINDOW` | 409 | Migration apply is outside the required scheduled apply window. |
 | `CONFIRMATION_REQUIRED` | 409 | A valid confirmation token is required for a migration in the batch. |
 | `BACKUP_REQUIRED` | 409 | A fresh backup is required before applying per governance policy. |
@@ -1840,7 +1868,7 @@ Returns the updated `ApprovalStatusResponse` reflecting the new review state.
 
 ## POST /{connection_id}/{migration_id}/approval-cancel
 
-Cancel the active approval request for a migration. Idempotent; emits a cancellation event and notification outbox side effects.
+Cancel the active approval request for a migration. Editors may withdraw a request they opened; admins and owners may cancel any. Idempotent; emits a cancellation event and notification outbox side effects.
 
 ### Frontend intent
 
@@ -1848,7 +1876,7 @@ Call this route when the user clicks "Cancel Request" on an active approval requ
 
 ### Authentication
 
-Bearer token required. Requires **admin** workspace role or above. Share-link guests are rejected with 403.
+Bearer token required. Requires **editor** workspace role or above. An editor may cancel only a request they opened (the requester withdrawing it); anyone else's request needs **admin** or above, otherwise `403` `INSUFFICIENT_ROLE` with `required_role: "admin"`. Share-link guests are rejected with 403.
 
 ### Request
 
@@ -1888,7 +1916,7 @@ Returns the updated `ApprovalStatusResponse` with `status: "cancelled"`.
 
 ### Backend behavior
 
-- Validates connection ownership and caller has admin role.
+- Validates connection ownership and the editor floor; below admin, checks under the request's row lock that the caller opened it.
 - Finds the latest active approval request and sets its status to `cancelled`.
 - Emits a governance event and enqueues cancellation notifications atomically.
 - Idempotent: replaying the same `idempotency_key` returns the original response.
@@ -1903,7 +1931,7 @@ Returns the updated `ApprovalStatusResponse` with `status: "cancelled"`.
 | Code | When |
 | --- | --- |
 | `200` | Approval request cancelled. |
-| `403` | Insufficient role or share-link guest. |
+| `403` | Insufficient role, an editor cancelling someone else's request, or share-link guest. |
 | `404` | Connection, migration, or approval request not found. |
 | `409` | Migration state conflict (e.g. already resolved). |
 | `422` | Request path, query, or body failed FastAPI validation. The response uses the validation envelope documented above. |
@@ -4370,6 +4398,7 @@ Body: `application/json`
 | `base_migration_id` | UUID | No | -- | Starting point for the promotion. Migrations after this point are included. |
 | `retention_days` | integer | No | 1-3650. Defaults to the system default. | How long the promotion bundle is retained. |
 | `source_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the source connection. |
+| `target_environment_id` | UUID | No | Must be one of the target connection's environments | The environment whose policy (approval, backup) governs the apply. Kept on the run as `target_environment_id`, so import need not repeat it. Unknown: `404` `PROMOTION_ENVIRONMENT_NOT_FOUND`; another connection's: `409` `PROMOTION_ENVIRONMENT_CONFLICT`. |
 
 ```json
 {
@@ -4377,7 +4406,8 @@ Body: `application/json`
   "migration_ids": null,
   "base_migration_id": null,
   "retention_days": 90,
-  "source_schema": "public"
+  "source_schema": "public",
+  "target_environment_id": "8a3f0c2e-51b4-4c1e-9a77-0d2e6b1f4c90"
 }
 ```
 
@@ -4392,6 +4422,7 @@ Status: `201`
   "source_connection_id": "uuid",
   "target_connection_id": "uuid",
   "source_series_id": "uuid",
+  "target_environment_id": "uuid",
   "status": "draft",
   "bundle_checksum": "sha256:...",
   "drift_report": {},
@@ -4419,6 +4450,7 @@ Status: `201`
 | `source_connection_id` | UUID | Connection migrations are promoted from. |
 | `target_connection_id` | UUID | Connection migrations are promoted to. |
 | `source_series_id` | UUID | Series on the source connection. |
+| `target_environment_id` | UUID or null | The target connection's environment whose policy governs the apply, chosen at start or import. `null` when none was chosen (or it was deleted): the target connection's highest-ordered environment then governs. |
 | `status` | string | Promotion lifecycle status. |
 | `bundle_checksum` | string | SHA-256 checksum of the migration bundle. |
 | `drift_report` | object or null | `null` until a drift check has run. Then `{status (clean, warning, requires_review, hard_block), findings, introspection_timestamp, target_schema_epoch, target_schema_checksum, expected_schema_checksum, expected_base_source}`. Each finding has `code` (a closed set: `MISSING_EXTENSION`, `MISSING_PREREQUISITE_OBJECT`, `TARGET_ONLY_CHANGE`, `COLUMN_DEFAULT_DRIFT`, `AFFECTED_OBJECT_DRIFT`, `INDEX_DRIFT`, `PRIMARY_KEY_DRIFT`, `FOREIGN_KEY_DRIFT`, `UNIQUE_CONSTRAINT_DRIFT`, `CHECK_CONSTRAINT_DRIFT`, `RLS_DRIFT`, `POLICY_DRIFT`, `ENUM_DRIFT`, `APPLIED_SOURCE_CHECKSUM_MISMATCH`, `SOURCE_ALREADY_APPLIED_DIFFERENT_ID`, `MISSING_MIGRATION_EXTENSION_PREREQUISITE`), `severity` (`hard_block`, `requires_review`, `warning`), `message`, and the keys that kind of finding has (`extension`, `object_key`, `scope`, `object_kind`, `schema_name`, `table_name`, `object_name`, `drift_category`, `review_reason`, `hard_block_reason`, `source_migration_id`, `target_migration_id`); the rest are `null`. |
@@ -4459,6 +4491,8 @@ Status: `201`
 | --- | --- | --- |
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
 | `CONNECTION_NOT_FOUND` | 404 | Source or target connection not found in the workspace. |
+| `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | `target_environment_id` is not an environment in this workspace. |
+| `PROMOTION_ENVIRONMENT_CONFLICT` | 409 | `target_environment_id` belongs to a different connection than the target. |
 | `PROMOTION_BUNDLE_INVALID` | 400 | Bundle creation failed. |
 
 ---
@@ -4646,7 +4680,7 @@ Body: `application/json`
 
 | Field | Type | Required | Constraints | Notes |
 | --- | --- | --- | --- | --- |
-| `target_environment_id` | UUID | No | -- | The target environment for governance policy resolution. |
+| `target_environment_id` | UUID | No | Must be one of the target connection's environments | Defaults to the run's `target_environment_id`. When the run already has one, a different value is refused with `409` `PROMOTION_ENVIRONMENT_CONFLICT`; when it has none, this value is kept on the run. |
 | `target_schema` | string | No | 1-63 characters. Defaults to `public`. | PostgreSQL schema name on the target connection. |
 
 ```json
@@ -4667,6 +4701,7 @@ Returns the updated `PromotionRunResponse` with items now containing `target_mig
 - Validates admin role.
 - Loads the promotion run and its bundle.
 - Resolves the target connection URL.
+- Settles the environment: the body's `target_environment_id`, else the run's; it must belong to the target connection and is then kept on the run.
 - Determines the current target schema epoch and checksum.
 - Calls `import_migration_bundle_to_target` which creates migration records on the target connection from the bundle payload.
 - Returns the updated promotion run with imported items.
@@ -4695,6 +4730,8 @@ Returns the updated `PromotionRunResponse` with items now containing `target_mig
 | `INSUFFICIENT_ROLE` | 403 | Caller lacks admin role. |
 | `CONNECTION_NOT_FOUND` | 404 | Target connection not found. |
 | `PROMOTION_BUNDLE_NOT_FOUND` | 404 | Bundle export not found. |
+| `PROMOTION_ENVIRONMENT_NOT_FOUND` | 404 | `target_environment_id` is not an environment in this workspace. |
+| `PROMOTION_ENVIRONMENT_CONFLICT` | 409 | `target_environment_id` belongs to another connection, or differs from the one the run already has. |
 | `PROMOTION_IMPORT_INVALID` | 400 | Import failed due to bundle or schema issues. |
 
 ---
@@ -4763,6 +4800,7 @@ Returns the updated `PromotionRunResponse` with `status` reflecting the apply ou
 
 - On success, show a "Promotion applied" banner and refresh the promotion run detail.
 - On 409 with `PROMOTION_DRIFT_STALE`, re-run drift-check before retrying.
+- On 409 `PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED`, show the confirm dialog and retry with `confirmed: true` and the `confirm_token` from the `CONFIRMATION_CHALLENGE` in `detail.warnings`. The one token confirms every migration in the run that needs it. See [Confirmation tokens](#confirmation-tokens).
 - On governance block, show the block reason and next actions.
 
 ### Status Codes
@@ -5439,7 +5477,7 @@ Call this route when the user clicks "Activate" on a series. On success, update 
 
 ### Authentication
 
-Bearer token required. Minimum workspace role: **admin**.
+Bearer token required. Minimum workspace role: **editor**. Owners and admins may always activate. An editor may when the effective governance policy lists `editor` in `active_series_switch_allowed_roles` (the default list does); otherwise `403` `INSUFFICIENT_ROLE` with `required_role: "admin"`. The same list decides whether an editor may create a branch, including with `activate: true`, so the two paths always agree. The list cannot widen access below editor or narrow it for owners and admins. Share-link guests are rejected with 403.
 
 ### Request
 
@@ -5480,7 +5518,7 @@ Status: `200`
 
 ### Backend behavior
 
-- Validates admin role and connection ownership.
+- Validates the editor floor and connection ownership, then the policy's `active_series_switch_allowed_roles` for editors.
 - Calls `activate_migration_series` which deactivates the current active series and activates the requested one.
 - Returns both the previous and new series for the frontend to update state atomically.
 - On `PermissionError`, returns 403.
@@ -6685,6 +6723,33 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-12-07 BREAKING
+
+**Added**
+- A `409` `CONFIRMATION_REQUIRED` from apply, apply-all, rollback, rollback-to, rewind-apply or promotion apply carries a `CONFIRMATION_CHALLENGE` warning with a one-time `confirm_token`; retrying with `confirmed: true` and that token goes through. Before, apply refused such a migration without ever issuing a token. See [Confirmation tokens](#confirmation-tokens).
+- `statements` (`[{index, sql}]`) on `GET /{connection_id}/{migration_id}`: the statement indexes `split` and `resolve` with `split_groups` take.
+- `target_environment_id` on the promotion-run start body and on `PromotionRunResponse`. The run keeps the environment, and import defaults to it.
+- `task_id` on `apply_lease_state`: the background job holding the lease, the same `task_id` the `async_apply` `202` returned.
+
+**Changed**
+- `POST /{connection_id}/series/{series_id}/activate` takes editors when the policy's `active_series_switch_allowed_roles` lists `editor`, the rule branch creation with `activate: true` already followed. It was admin only, so the list had no effect there.
+- `POST /{connection_id}/{migration_id}/approval-cancel` lets an editor withdraw a request they opened. Cancelling anyone else's request still needs admin.
+- Breaking: deleting a rolled-back migration answers `400` `ROLLED_BACK_HISTORY_IMMUTABLE`, as documented, instead of `MIGRATION_REQUEST_INVALID`. `UNSUPPORTED_GENERATED_BY`, `MIGRATION_SAFETY_CHECKS_REQUIRED` and `REWIND_PLAN_BLOCKED` are in `MigrationErrorCode`, so their `detail` is `{code, message}`; `UNSUPPORTED_GENERATED_BY` no longer has `allowed`, and its message names the allowed values.
+- `MigrationGovernanceErrorCode` lists every code the governance envelope can carry, including the promotion, series delete, merge and lineage codes.
+- `next_actions` on `MigrationApplyBlockedDetail` is typed: `{code, label}` with `code` from `ApplyBlockedNextActionCode`. `reversibility` on the rewind plan is an enum. Both were already sent with these values.
+- The `async_apply` query flag on apply and apply-all is deprecated in favour of the body field. Either still queues, and the gates answer before the `202`.
+
+**Fixed**
+- `split`, `resolve` with `split_groups`, and projection cut `up_sql` with the SQL parser. They cut on every semicolon, which broke a function body (`$$ ... ; ... $$`) or a string holding `;` into pieces.
+- Promotion import refuses an environment that is not one of the target connection's (`409` `PROMOTION_ENVIRONMENT_CONFLICT`) or does not exist (`404` `PROMOTION_ENVIRONMENT_NOT_FOUND`). An unknown or foreign environment id used to let the apply skip the target environment's approval and backup checks. If the chosen environment is later deleted, or none was chosen, all the target's environments govern together: a backup or approval is required if any of them requires it.
+- The `task_id` in the `202` of an `async_apply` apply or apply-all is now the id the worker job runs under. It was a random id that named nothing the client could look up.
+- Breaking: every migration is classified by risk when it is created. Rewind-apply ran DROPs with no confirmation, review or backup gate; a destructive rewind now answers `409` `CONFIRMATION_REQUIRED` with a token first, before any record is written.
+- Breaking: apply-all refused every chain of hand-written migrations with `PROJECTED_CHAIN_VALIDATION_FAILED` (the applied head counted as an out-of-order parent, classified raw SQL could not be projected, and any `DROP TABLE` counted as dropping a table with dependents). It now applies them. A destructive or security-sensitive set is confirmed with one token for all of them; `BATCH_GOVERNANCE_INPUT_REQUIRED` no longer applies to confirmation.
+- Breaking: promotion apply asks for one confirmation for the whole run, where a run with several migrations needing confirmation was refused forever. A promoted migration keeps only what describes the change: the confirmation, approval, backup and schema epoch it had on the source stay behind, so the target's own review and confirmation are required.
+- `statements` on the migration detail is `null` when the parser cannot read the SQL, and `split` refuses such a migration. Both used to cut it on every semicolon.
+- `POST /promotion-runs/{promotion_run_id}/drift-check` answered `500` after recording the check.
+- Share-link guests: the authorization matrix said Blocked for every group. Every viewer-level read admits a guest whose link is for the workspace, as the per-route sections say.
 
 ### 2026-12-04 NON-BREAKING
 
