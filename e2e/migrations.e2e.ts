@@ -169,3 +169,30 @@ test("names what an apply waits for, in the server's words", async ({ page, sign
   await expect(panel.getByTestId("apply-send")).toBeDisabled();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/11-apply-gates.png` });
 });
+
+test("opens a migration's page with its SQL and History", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  await page.getByRole("link", { name: "Add order note" }).click();
+  await expect(page.getByTestId("migration-header")).toContainText("already exists");
+  await expect(page.getByTestId("sql-tab")).toContainText("ADD COLUMN note_205");
+  await expect(page.getByTestId("execution-status")).toHaveText("failed");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/12-detail-sql.png` });
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL(/\?tab=history$/);
+  await expect(page.getByTestId("history-tab")).toContainText("Migration apply failed");
+  await expect(page.getByTestId("history-tab")).toContainText("Migration created");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/13-detail-history.png` });
+});
+
+test("a baseline has no down SQL, and an unknown id is a 404", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(203)}`);
+  await expect(page.getByTestId("no-down-sql")).toBeVisible();
+  const missing = await page.goto(`${page_}/a0000000-0000-4000-8000-00000000ffff`);
+  expect(missing?.status()).toBe(404);
+});

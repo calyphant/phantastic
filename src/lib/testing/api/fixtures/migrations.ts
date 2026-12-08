@@ -1,5 +1,8 @@
 import type {
+  ApplyFailedEvent,
   ApplyStatusResponse,
+  LegacyMigrationEvent,
+  MigrationEventListResponse,
   BackupListResponse,
   GovernancePolicyReadResponse,
   GovernancePolicyResponse,
@@ -395,4 +398,48 @@ export const backupList: BackupListResponse = {
       schema_order_index: 198,
     },
   ],
+};
+
+const WORKSPACE = governancePolicy.workspace_id;
+
+/** Row 205's failed apply, as the governance event log records it. */
+export const applyFailedEvent: ApplyFailedEvent = {
+  id: "e0000000-0000-4000-8000-000000000002",
+  event_type: "migration_apply_failed",
+  actor_id: USER,
+  connection_id: CONNECTION_ID,
+  workspace_id: WORKSPACE,
+  migration_id: migrationId(205),
+  created_at: "2026-11-10T09:05:00.000Z",
+  payload: {
+    code: "APPLY_FAILED",
+    message: 'column "note_205" of relation "orders" already exists',
+    migration_id: migrationId(205),
+    migration_version: migrationRow(205).version,
+  },
+  payload_hash: "sha256:02",
+  previous_event_hash: "sha256:01",
+  redacted_fields: [],
+};
+
+/** An event from before the typed log: its original type is kept, its payload is opaque. */
+export const legacyEvent: LegacyMigrationEvent = {
+  id: "e0000000-0000-4000-8000-000000000001",
+  event_type: "legacy_unclassified",
+  recorded_event_type: "migration_created",
+  actor_id: USER,
+  connection_id: CONNECTION_ID,
+  workspace_id: WORKSPACE,
+  migration_id: migrationId(205),
+  created_at: "2026-11-09T22:00:00.000Z",
+  payload: {},
+  payload_hash: "sha256:01",
+  previous_event_hash: null,
+  redacted_fields: [],
+};
+
+/** A migration's History, newest first. */
+export const eventsOf = (id: string): MigrationEventListResponse => {
+  const items = [applyFailedEvent, legacyEvent].filter((event) => event.migration_id === id);
+  return { items, total: items.length, limit: 50, offset: 0 };
 };

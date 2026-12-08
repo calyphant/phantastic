@@ -3,6 +3,7 @@ import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
 import {
   backupList,
   conflictReport,
+  eventsOf,
   leaseFree,
   leaseHeld,
   timeline,
@@ -111,7 +112,13 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       if (typeof connection !== "string") return connection;
       return structuredClone(lease);
     }),
-    // After the fixed paths, so `conflicts` and `apply-status` are not read as an id.
+    handle(op.listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const id = new URL(info.request.url).searchParams.get("migration_id");
+      return id ? eventsOf(id) : { items: [], total: 0, limit: 50, offset: 0 };
+    }),
+    // After the fixed paths, so `conflicts`, `apply-status` and `events` are not read as an id.
     handle(op.getMigrationApiV1MigrationsConnectionIdMigrationIdGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;

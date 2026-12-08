@@ -111,6 +111,7 @@ export type {
   MigrationApplyQueuedResponse,
   MigrationBatchApplyQueuedResponse,
   MigrationErrorResponse,
+  MigrationEventListResponse,
   MigrationGovernanceErrorCode,
   PendingConflict,
   PendingConflictsResponse,

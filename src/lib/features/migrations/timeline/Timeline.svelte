@@ -34,6 +34,7 @@
   import ApplyPanel from "../apply/ApplyPanel.svelte";
   import type { FlowStep } from "../apply/apply-flow.svelte.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
   import RowActions from "./RowActions.svelte";
   import TableFilter from "./TableFilter.svelte";
   import type { TimelineRows } from "./rows.svelte.ts";
@@ -280,7 +281,15 @@
                   >{shown.label ?? row.status ?? "?"}</Badge
                 >
               {/if}
-              <span class="min-w-0 font-medium break-words">{row.label ?? row.version}</span>
+              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+              <a
+                class="min-w-0 font-medium break-words hover:underline"
+                href={pathOf("/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]", {
+                  workspaceId,
+                  connectionId,
+                  migrationId: row.id,
+                })}>{row.label ?? row.version}</a
+              >
               <span class="font-mono text-xs text-text-secondary">{row.version}</span>
               <div class="ml-auto">
                 <RowActions

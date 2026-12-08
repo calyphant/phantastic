@@ -1,0 +1,271 @@
+<script lang="ts">
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import {
+    browserClient,
+    getMigration,
+    workspace,
+    type MigrationResponse,
+  } from "#lib/api/index.ts";
+  import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
+  import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
+  import CodeView from "#lib/components/code/CodeView.svelte";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { can, connectionAccess } from "#lib/domain/access/can.ts";
+  import { formatAbsolute } from "#lib/domain/format/time.ts";
+  import { rowActions, type RowContext } from "#lib/domain/migrations/actions.ts";
+  import {
+    displayStatus,
+    isExternal,
+    originLabel,
+    originOf,
+  } from "#lib/domain/migrations/vocab.ts";
+  import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
+  import ApplyPanel from "#lib/features/migrations/apply/ApplyPanel.svelte";
+  import type { FlowStep } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
+  import HistoryTab from "#lib/features/migrations/detail/HistoryTab.svelte";
+  import { migrationsKeys } from "#lib/features/migrations/keys.ts";
+  import LeaseBanner from "#lib/features/migrations/LeaseBanner.svelte";
+  import { connectionLease } from "#lib/features/migrations/lease.svelte.ts";
+  import RowActions from "#lib/features/migrations/timeline/RowActions.svelte";
+  import { patchRow } from "#lib/features/migrations/timeline/rows.svelte.ts";
+  import { seedFromLoad } from "#lib/features/query/seed.ts";
+  import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
+  import { getLocale } from "#paraglide/runtime.js";
+  import { m } from "#paraglide/messages.js";
+  import type { PageProps } from "./$types";
+
+  // One migration (Phase 6 task 34): its header with the row's actions, and the tabs SQL and
+  // History, the open one in `?tab=` so a link opens it. The row is the one query the timeline
+  // patches too, so an apply here and a frame there show the same state (D7). Conflicts and
+  // Approval join the tabs with their tasks (35, 43).
+
+  let { data }: PageProps = $props();
+
+  const queryClient = useQueryClient();
+  const scope = $derived(workspace(data.workspaceId));
+  const live = useConnection(() => ({
+    workspaceId: data.workspaceId,
+    connection: data.connection,
+    loadedAt: data.connectionLoadedAt,
+  }));
+  const query = createQuery(() => ({
+    queryKey: migrationsKeys.row(scope, data.connection.id, data.migration.id),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      getMigration(browserClient(scope), data.connection.id, data.migration.id, signal),
+    ...seedFromLoad(data.migration, data.loadedAt),
+  }));
+  const row = $derived(query.data ?? data.migration);
+
+  const lease = connectionLease(() => ({
+    workspaceId: data.workspaceId,
+    connectionId: data.connection.id,
+    rows: [row],
+  }));
+
+  const accessCtx = $derived({
+    role: data.role,
+    guest: data.access === "guest",
+    impersonating: data.impersonating,
+    connection: connectionAccess(live.current),
+  });
+  const locale = getLocale();
+  const formatTime = (iso: string) => formatAbsolute(iso, undefined, locale) ?? iso;
+  const ctx = $derived<RowContext>({
+    apply: can("migration.apply", accessCtx),
+    create: can("migration.create", accessCtx),
+    revert: can("migration.revert", accessCtx),
+    lease: lease.view,
+    detail: true,
+    formatTime,
+  });
+  const shown = $derived(displayStatus(row));
+  const actions = $derived(shown.known ? rowActions(row, ctx) : []);
+
+  const TABS = [
+    { id: "sql", label: m.migrations_tab_sql },
+    { id: "history", label: m.migrations_tab_history },
+  ] as const;
+  type Tab = (typeof TABS)[number]["id"];
+  const tab = $derived<Tab>(page.url.searchParams.get("tab") === "history" ? "history" : "sql");
+  const hrefOf = (id: Tab) => (id === "sql" ? page.url.pathname : `${page.url.pathname}?tab=${id}`);
+
+  const timelinePath = $derived(
+    pathOf("/w/[workspaceId]/c/[connectionId]/migrations", {
+      workspaceId: data.workspaceId,
+      connectionId: data.connection.id,
+    })
+  );
+  const detailPath = (id: string) =>
+    pathOf("/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]", {
+      workspaceId: data.workspaceId,
+      connectionId: data.connection.id,
+      migrationId: id,
+    });
+
+  const host = usePanelHost();
+  let applying = $state(false);
+  function openApply() {
+    if (!host) return;
+    applying = true;
+    host.open({
+      id: `migration-apply:${row.id}`,
+      title:
+        row.execution_status === "failed"
+          ? m.migrations_retry_title({ version: row.version })
+          : m.migrations_apply_title({ version: row.version }),
+      content: applyPanel,
+      onClose: () => {
+        if (host.current?.content !== applyPanel) applying = false;
+      },
+    });
+  }
+
+  function settled(step: FlowStep, before: MigrationResponse) {
+    if (step.kind === "applied") {
+      for (const next of step.rows) patchRow(queryClient, scope, data.connection.id, next);
+    } else if (step.kind === "registered") {
+      void queryClient.invalidateQueries({
+        queryKey: migrationsKeys.row(scope, data.connection.id, step.migrationId ?? before.id),
+      });
+    } else if (step.kind === "queued") {
+      lease.claim(step.taskId);
+    }
+  }
+</script>
+
+{#snippet applyPanel()}
+  {#if applying}
+    <ApplyPanel
+      workspaceId={data.workspaceId}
+      connectionId={data.connection.id}
+      {row}
+      {ctx}
+      firstPendingId={null}
+      onsettled={settled}
+      onclose={() => host?.close()}
+    />
+  {/if}
+{/snippet}
+
+<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+<a
+  href={timelinePath}
+  class="mb-3 inline-flex items-center gap-1 text-sm text-text-secondary hover:text-foreground"
+  ><ArrowLeftIcon class="size-4" aria-hidden="true" />{m.migrations_back_to_timeline()}</a
+>
+
+<LeaseBanner view={lease.view} now={Date.now()} />
+
+<header class="mb-4 rounded-lg border border-border bg-card p-4" data-testid="migration-header">
+  <div class="flex flex-wrap items-center gap-2">
+    {#if shown.known}
+      <StatusBadge kind="migration" value={shown.status} />
+    {:else}
+      <Badge variant="outline">{shown.label ?? row.status ?? "?"}</Badge>
+    {/if}
+    <h2 class="min-w-0 text-lg font-semibold break-words">{row.label ?? row.version}</h2>
+    <div class="ml-auto">
+      <RowActions
+        workspaceId={data.workspaceId}
+        connectionId={data.connection.id}
+        {row}
+        {actions}
+        onapply={openApply}
+        ondeleted={() => {
+          // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
+          void goto(timelinePath, { replace: true });
+        }}
+      />
+    </div>
+  </div>
+  <dl
+    class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]"
+  >
+    <dt class="text-text-secondary">{m.migrations_field_version()}</dt>
+    <dd class="font-mono">{row.version}</dd>
+    <dt class="text-text-secondary">{m.migrations_field_execution()}</dt>
+    <dd data-testid="execution-status">{row.execution_status ?? m.migrations_field_unknown()}</dd>
+    <dt class="text-text-secondary">{m.migrations_field_risk()}</dt>
+    <dd><RiskBadge level={row.risk_level} reasons={row.risk_reasons} /></dd>
+    <dt class="text-text-secondary">{m.migrations_scope_label()}</dt>
+    <dd>{row.series_name ?? m.migrations_field_unknown()}</dd>
+    <dt class="text-text-secondary">{m.migrations_origin_label()}</dt>
+    <dd class="flex flex-wrap gap-1">
+      {originLabel(originOf(row.generated_by))}
+      {#if isExternal(row)}<Badge variant="outline">{m.migrations_external()}</Badge>{/if}
+    </dd>
+    <dt class="text-text-secondary">{m.migrations_field_created()}</dt>
+    <dd>{formatTime(row.created_at)}</dd>
+    {#if row.applied_at}
+      <dt class="text-text-secondary">{m.migrations_field_applied()}</dt>
+      <dd>{formatTime(row.applied_at)}</dd>
+    {/if}
+    {#if row.rolled_back_at}
+      <dt class="text-text-secondary">{m.migrations_field_rolled_back()}</dt>
+      <dd>{formatTime(row.rolled_back_at)}</dd>
+    {/if}
+    {#if row.superseded_by_migration_id}
+      <dt class="text-text-secondary">{m.migrations_field_superseded_by()}</dt>
+      <dd>
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+        <a class="underline" href={detailPath(row.superseded_by_migration_id)}
+          >{m.migrations_field_open_migration()}</a
+        >
+      </dd>
+    {/if}
+  </dl>
+  {#if row.error}
+    <p
+      class="mt-3 rounded border border-error-border bg-error-subtle px-2 py-1 font-mono text-xs break-words text-foreground"
+    >
+      {row.error}
+    </p>
+  {/if}
+</header>
+
+<nav aria-label={m.migrations_detail_tabs()} class="mb-4 overflow-x-auto border-b border-border">
+  <ul class="flex gap-4 whitespace-nowrap">
+    {#each TABS as item (item.id)}
+      <li>
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page, query only -->
+        <a
+          href={hrefOf(item.id)}
+          aria-current={tab === item.id ? "page" : undefined}
+          data-sveltekit-replacestate
+          data-sveltekit-noscroll
+          class="-mb-px inline-block border-b-2 border-transparent px-1 pb-2 text-sm text-text-secondary hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+          >{item.label()}</a
+        >
+      </li>
+    {/each}
+  </ul>
+</nav>
+
+{#if tab === "sql"}
+  <section class="grid gap-4" data-testid="sql-tab">
+    <div>
+      <h3 class="mb-2 text-sm font-medium">{m.migrations_up_sql()}</h3>
+      <CodeView code={row.up_sql} label={m.migrations_up_sql()} />
+    </div>
+    <div>
+      <h3 class="mb-2 text-sm font-medium">{m.migrations_down_sql()}</h3>
+      {#if row.down_sql}
+        <CodeView code={row.down_sql} label={m.migrations_down_sql()} />
+      {:else}
+        <p class="text-sm text-text-secondary" data-testid="no-down-sql">
+          {m.migrations_no_down_sql()}
+        </p>
+      {/if}
+    </div>
+  </section>
+{:else}
+  <HistoryTab
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    migrationId={row.id}
+  />
+{/if}

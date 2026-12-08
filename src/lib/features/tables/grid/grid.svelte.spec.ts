@@ -221,6 +221,10 @@ describe("Grid", () => {
     await expect
       .element(page.getByTestId("pending-changes"))
       .toHaveTextContent("Add column nickname (pending)");
+    // Each change links to its migration's page, which exists in this build (Phase 6 D32).
+    await expect
+      .element(page.getByRole("link", { name: "Add column nickname (pending)" }))
+      .toHaveAttribute("href", expect.stringMatching(/\/migrations\/m1$/));
   });
 
   it("blocks writes when the structure changed underneath, until reloaded", async () => {
