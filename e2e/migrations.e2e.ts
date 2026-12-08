@@ -317,3 +317,60 @@ test("exports a migration and explains its conflicts as advisory", async ({ page
   await page.getByTestId("row-export").click();
   expect((await download).suggestedFilename()).toBe("20261101000209_migration.py");
 });
+
+test("lists approval requests and reviews one to approved", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(page_);
+  await page
+    .getByRole("navigation", { name: "Migrations sections" })
+    .getByRole("link", { name: "Approvals" })
+    .click();
+  await expect(page.getByTestId("approval-row")).toHaveCount(1);
+  await expect(page.getByTestId("approval-row")).toContainText("1 of 2 approvals");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/23-approvals-list.png` });
+  await page.getByLabel("Status").selectOption("approved");
+  await expect(page).toHaveURL(/status=approved/);
+  await expect(page.getByText("No approval requests match")).toBeVisible();
+  await page.getByLabel("Status").selectOption("pending");
+  await page.getByRole("link", { name: "Open migration" }).click();
+  await expect(page).toHaveURL(/tab=approval/);
+  await expect(page.getByTestId("approval-status")).toHaveText("Waiting for reviewers");
+  await expect(page.getByTestId("approval-comment")).toContainText("Cleo Editor");
+  await page.getByLabel("Your comment").fill("Export finished; good to go from my side.");
+  await page.getByRole("button", { name: "Add comment" }).click();
+  await expect(page.getByTestId("approval-comment")).toHaveCount(2);
+  await expectAxeClean(page);
+  if (SHOTS) {
+    await centre(page, "approval-review");
+    await page.screenshot({ path: `${SHOTS}/24-approval-pending.png` });
+  }
+  await page.getByTestId("approval-approve").click();
+  await expect(page.getByTestId("approval-status")).toHaveText("Approved");
+  await expect(page.getByTestId("approval-reviewer")).toHaveCount(2);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/25-approval-approved.png` });
+});
+
+test("requests approval for a migration that needs one", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(206)}?tab=approval`);
+  await page.getByTestId("approval-cancel-open").click();
+  await page.getByLabel("Why you are cancelling").fill("The table is still read by billing.");
+  await page.getByTestId("approval-cancel-send").click();
+  await expect(page.getByTestId("approval-status")).toHaveText("Cancelled");
+  await page.getByTestId("approval-request-open").click();
+  await page
+    .getByLabel("Why it needs review")
+    .fill("Billing moved off the table; dropping it now.");
+  await page.getByLabel("Bea Admin").click();
+  await expectAxeClean(page);
+  if (SHOTS) {
+    await centre(page, "approval-request-form");
+    await page.screenshot({ path: `${SHOTS}/26-approval-request.png` });
+  }
+  await page.getByTestId("approval-request-send").click();
+  await expect(page.getByTestId("approval-status")).toHaveText("Waiting for reviewers");
+  // Ada asked, and the policy does not allow self-approval: Approve is not offered.
+  await expect(page.getByTestId("approval-self-hidden")).toBeVisible();
+  await expect(page.getByTestId("approval-approve")).toHaveCount(0);
+});

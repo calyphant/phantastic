@@ -12,6 +12,7 @@ import {
   timeline,
 } from "#lib/testing/api/fixtures/migrations.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
+import { approvalHandlers, resetApprovals } from "./approval-handlers.ts";
 import { emit } from "./socket-hub.ts";
 import { state } from "./state.ts";
 
@@ -40,6 +41,7 @@ export function resetMigrations(): void {
   lease = leaseFree;
   if (running) clearTimeout(running);
   running = null;
+  resetApprovals();
 }
 
 /** A gate's refusal, in the server's `MigrationApplyBlockedDetail` shape. */
@@ -127,6 +129,11 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
   }
 
   return [
+    ...approvalHandlers({
+      connectionOf,
+      subOf: (info) => h.claimsOf(info.request)?.sub ?? null,
+      rowOf: (id) => rows.find((row) => row.id === id),
+    }),
     handle(op.listMigrationsApiV1MigrationsConnectionIdGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;

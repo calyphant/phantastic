@@ -1,4 +1,7 @@
 import type {
+  ApprovalCommentResponse,
+  ApprovalRequestResponse,
+  ApprovalStatusResponse,
   ApplyFailedEvent,
   ApplyStatusResponse,
   LegacyMigrationEvent,
@@ -12,6 +15,7 @@ import type {
   RenameResolutionSuggestionResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { governancePolicy } from "./schema.ts";
+import { people } from "./teams.ts";
 import { CONNECTION_ID } from "./tables.ts";
 
 // Phase 6 task 18: migrations fixtures, typed against the generated shapes so a contract change
@@ -646,3 +650,67 @@ export const conflictedDetail = (): MigrationResponse =>
       { index: 2, sql: "ALTER TABLE public.customers DROP COLUMN email;" },
     ],
   });
+
+// Phase 6 tasks 42 to 46: the approval of row 206 (Drop legacy carts), requested by Cleo and
+// approved once by Bea of the two approvals its risk needs, with one comment in its thread.
+
+const APPROVAL_ID = "a1000000-0000-4000-8000-000000000206";
+
+export const approvalRequest = (
+  overrides: Partial<ApprovalRequestResponse> = {}
+): ApprovalRequestResponse => ({
+  id: APPROVAL_ID,
+  workspace_id: governancePolicy.workspace_id,
+  connection_id: CONNECTION_ID,
+  migration_id: migrationId(206),
+  status: "pending",
+  risk_level: "destructive",
+  reason: "Legacy carts were retired in March; the table only holds stale rows.",
+  required_approvals: 2,
+  received_approvals: 1,
+  created_by: people.cleo.id,
+  backup_id: null,
+  expires_at: "2026-12-12T17:00:00Z",
+  created_at: "2026-12-07T09:30:00Z",
+  updated_at: "2026-12-07T11:02:00Z",
+  reviewers: [
+    {
+      id: "a2000000-0000-4000-8000-000000000001",
+      reviewer_id: people.bea.id,
+      decision: "approved",
+      comment: "Checked the row counts; nothing reads this table.",
+      created_at: "2026-12-07T11:02:00Z",
+    },
+  ],
+  ...overrides,
+});
+
+/** `approval-status` as the server derives it from a request. */
+export const approvalStatusOf = (request: ApprovalRequestResponse): ApprovalStatusResponse => ({
+  migration_id: request.migration_id,
+  approval_required: true,
+  status: request.status,
+  approval_request_id: request.id,
+  required_approvals: request.required_approvals,
+  received_approvals: request.received_approvals,
+  expires_at: request.expires_at,
+  rejection_reason:
+    request.status === "rejected"
+      ? ((request.reviewers ?? []).find((r) => r.decision === "rejected")?.comment ?? null)
+      : null,
+  reviewers: request.reviewers ?? [],
+});
+
+export const approvalComment = (
+  overrides: Partial<ApprovalCommentResponse> = {}
+): ApprovalCommentResponse => ({
+  id: "a3000000-0000-4000-8000-000000000001",
+  workspace_id: governancePolicy.workspace_id,
+  connection_id: CONNECTION_ID,
+  approval_request_id: APPROVAL_ID,
+  migration_id: migrationId(206),
+  author_id: people.cleo.id,
+  comment: "Backup from this morning is attached to the request.",
+  created_at: "2026-12-07T09:35:00Z",
+  ...overrides,
+});

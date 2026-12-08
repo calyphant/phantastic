@@ -34,6 +34,7 @@
   } from "#lib/features/migrations/resolve/ResolvePanel.svelte";
   import SplitPanel from "#lib/features/migrations/resolve/SplitPanel.svelte";
   import { downloadText } from "#lib/features/migrations/detail/download.ts";
+  import ApprovalTab from "#lib/features/migrations/approval/ApprovalTab.svelte";
   import ConflictsTab from "#lib/features/migrations/detail/ConflictsTab.svelte";
   import HistoryTab from "#lib/features/migrations/detail/HistoryTab.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
@@ -50,8 +51,8 @@
 
   // One migration (Phase 6 task 34): its header with the row's actions, and the tabs SQL and
   // History, the open one in `?tab=` so a link opens it. The row is the one query the timeline
-  // patches too, so an apply here and a frame there show the same state (D7). Conflicts and
-  // Approval join the tabs with their tasks (35, 43).
+  // patches too, so an apply here and a frame there show the same state (D7). Conflicts (task
+  // 35) and Approval (task 43) join while the row reports them.
 
   let { data }: PageProps = $props();
 
@@ -92,15 +93,21 @@
     detail: true,
     formatTime,
   });
+  const policy = $derived(data.policy.ok ? data.policy.data : null);
+  const selfApprovalAllowed = $derived(
+    (policy?.effective_policy ?? policy?.policy)?.self_approval_allowed ?? false
+  );
   const shown = $derived(displayStatus(row));
   const actions = $derived(shown.known ? rowActions(row, ctx) : []);
 
-  type Tab = "sql" | "conflicts" | "history";
+  type Tab = "sql" | "conflicts" | "approval" | "history";
   // Conflicts shows while the row or its summary reports one (D16); a link to it otherwise opens SQL.
   const hasConflicts = $derived(row.has_conflict || row.conflicts_summary?.has_conflicts === true);
   const TABS = $derived([
     { id: "sql" as const, label: m.migrations_tab_sql },
     ...(hasConflicts ? [{ id: "conflicts" as const, label: m.migrations_tab_conflicts }] : []),
+    // Approval shows once the server reports an approval status for the row (D19).
+    ...(row.approval_status ? [{ id: "approval" as const, label: m.approval_tab }] : []),
     { id: "history" as const, label: m.migrations_tab_history },
   ] satisfies { id: Tab; label: () => string }[]);
   const tab = $derived<Tab>(
@@ -389,6 +396,16 @@
           open: () => openResolve("resolve"),
         }
       : undefined}
+  />
+{:else if tab === "approval"}
+  <ApprovalTab
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    migrationId={row.id}
+    userId={data.user?.id ?? null}
+    editor={can("migration.comment", accessCtx).allowed}
+    admin={can("migration.manage", accessCtx).allowed}
+    {selfApprovalAllowed}
   />
 {:else}
   <HistoryTab
