@@ -2956,5 +2956,23 @@
       }
     }
   ],
-  "migrations_apply_all_confirm_title": "Apply every pending migration?"
+  "migrations_apply_all_confirm_title": "Apply every pending migration?",
+  "migrations_tab_conflicts": "Conflicts",
+  "migrations_severity_info": "Info",
+  "migrations_severity_ordering": "Ordering",
+  "migrations_severity_review": "Needs review",
+  "migrations_severity_hard_block": "Blocks apply",
+  "migrations_conflicts_schema": "Schema",
+  "migrations_conflicts_partial": "We can't fully simulate this SQL",
+  "migrations_conflicts_partial_hint": "The report below covers only what the server could simulate. Review the statements it skipped.",
+  "migrations_conflicts_statement": "Statement {index}: {reason}",
+  "migrations_conflicts_none": "No conflicts in this schema",
+  "migrations_conflicts_none_hint": "Pick another schema this migration changes, if it changes more than one.",
+  "migrations_conflicts_pending_change": "Pending change",
+  "migrations_conflicts_this_change": "This migration",
+  "migrations_conflicts_with": "With",
+  "migrations_conflicts_pending_sql": "Pending SQL",
+  "migrations_conflicts_recommended": "Recommended",
+  "migrations_conflicts_needs_approval": "Needs approval",
+  "migrations_conflicts_sql_redacted": "SQL hidden by policy"
 }

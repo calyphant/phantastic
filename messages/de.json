@@ -2956,5 +2956,23 @@
       }
     }
   ],
-  "migrations_apply_all_confirm_title": "Alle ausstehenden Migrationen anwenden?"
+  "migrations_apply_all_confirm_title": "Alle ausstehenden Migrationen anwenden?",
+  "migrations_tab_conflicts": "Konflikte",
+  "migrations_severity_info": "Hinweis",
+  "migrations_severity_ordering": "Reihenfolge",
+  "migrations_severity_review": "Prüfung nötig",
+  "migrations_severity_hard_block": "Blockiert das Anwenden",
+  "migrations_conflicts_schema": "Schema",
+  "migrations_conflicts_partial": "Dieses SQL lässt sich nicht vollständig simulieren",
+  "migrations_conflicts_partial_hint": "Der Bericht unten umfasst nur, was der Server simulieren konnte. Prüfe die übersprungenen Anweisungen.",
+  "migrations_conflicts_statement": "Anweisung {index}: {reason}",
+  "migrations_conflicts_none": "Keine Konflikte in diesem Schema",
+  "migrations_conflicts_none_hint": "Wähle ein anderes Schema, das diese Migration ändert, falls es mehrere sind.",
+  "migrations_conflicts_pending_change": "Ausstehende Änderung",
+  "migrations_conflicts_this_change": "Diese Migration",
+  "migrations_conflicts_with": "Mit",
+  "migrations_conflicts_pending_sql": "Ausstehendes SQL",
+  "migrations_conflicts_recommended": "Empfohlen",
+  "migrations_conflicts_needs_approval": "Braucht Freigabe",
+  "migrations_conflicts_sql_redacted": "SQL durch Richtlinie verborgen"
 }

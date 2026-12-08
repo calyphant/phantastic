@@ -2,6 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
 import {
   backupList,
+  conflictDiff,
   conflictReport,
   eventsOf,
   leaseFree,
@@ -151,6 +152,15 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       const id = new URL(info.request.url).searchParams.get("migration_id");
       return id ? eventsOf(id) : { items: [], total: 0, limit: 50, offset: 0 };
     }),
+    handle(
+      op.getMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGet,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const schema = new URL(info.request.url).searchParams.get("schema_name") ?? "public";
+        return { ...conflictDiff(schema), migration_id: String(info.params.migration_id) };
+      }
+    ),
     // After the fixed paths, so `conflicts`, `apply-status` and `events` are not read as an id.
     handle(op.getMigrationApiV1MigrationsConnectionIdMigrationIdGet, (info) => {
       const connection = connectionOf(info);

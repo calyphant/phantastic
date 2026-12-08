@@ -230,3 +230,21 @@ test("applies every pending migration with one confirmation, finished by frames"
   await expect(page.getByTestId("apply-all-open")).toBeDisabled();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-apply-all-done.png` });
 });
+
+test("a conflicted migration's Conflicts tab shows the server's report", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(209)}`);
+  await page.getByRole("link", { name: "Conflicts", exact: true }).click();
+  await expect(page).toHaveURL(/\?tab=conflicts$/);
+  await expect(page.getByTestId("conflict-card")).toContainText("Blocks apply");
+  await expect(page.getByTestId("conflict-with")).toContainText("Billing change 10");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/18-detail-conflicts.png`, fullPage: true });
+  // A migration without a conflict has no Conflicts tab, and its link opens SQL.
+  await page.goto(`${page_}/${migrationId(205)}?tab=conflicts`);
+  await expect(page.getByTestId("sql-tab")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Conflicts", exact: true })).toHaveCount(0);
+});

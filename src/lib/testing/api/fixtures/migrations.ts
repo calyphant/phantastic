@@ -4,6 +4,7 @@ import type {
   LegacyMigrationEvent,
   MigrationEventListResponse,
   BackupListResponse,
+  ConflictDiffResponse,
   GovernancePolicyReadResponse,
   GovernancePolicyResponse,
   MigrationResponse,
@@ -442,4 +443,152 @@ export const legacyEvent: LegacyMigrationEvent = {
 export const eventsOf = (id: string): MigrationEventListResponse => {
   const items = [applyFailedEvent, legacyEvent].filter((event) => event.migration_id === id);
   return { items, total: items.length, limit: 50, offset: 0 };
+};
+
+const projection = (
+  complete: boolean
+): ConflictDiffResponse["incoming_projected_object_summary"] => ({
+  projected_schema: {
+    database: "app",
+    enums: [],
+    extensions: [],
+    pg_version: "16.4",
+    schemas: [],
+    tables: [],
+  },
+  projected_schema_epoch_marker: "epoch-1",
+  projection_complete: complete,
+  projection_confidence: complete ? "complete" : "partial",
+  simulation_errors: [],
+  unsupported_sql_fragments: [],
+  validation_summary: { checks: [], valid: true },
+  warnings: [],
+});
+
+/** Row 209's conflict report for `public`: one object, one hard block, fully simulated. */
+export const conflictDiff = (schemaName = "public"): ConflictDiffResponse => ({
+  contract: "migration_conflict_diff.v1",
+  migration_id: migrationId(209),
+  connection_id: CONNECTION_ID,
+  series_id: SERIES.main.id,
+  projection_complete: true,
+  unsupported_sql_fragments: [],
+  before_live_object_summary: {
+    database: "app",
+    enums: [],
+    extensions: [],
+    pg_version: "16.4",
+    schemas: [schemaName],
+    sequences: [],
+    tables: [],
+  },
+  incoming_projected_object_summary: projection(true),
+  pending_projected_object_summary: projection(true),
+  final_projected_object_if_applied_in_current_order: projection(true),
+  conflicts_by_object:
+    schemaName === "public"
+      ? [
+          {
+            object_path: "public.customers.email",
+            conflicts: [
+              {
+                conflict_id: "c0000000-0000-4000-8000-000000000001",
+                code: "SAME_COLUMN_CONFLICT",
+                severity: "hard_block",
+                message: "Both migrations change public.customers.email.",
+                affected_object_path: "public.customers.email",
+                affected_objects: ["public.customers.email"],
+                can_auto_resolve: false,
+                requires_approval: true,
+                dependency_edge: null,
+                incoming_migration: { label: "Rename customers.email" },
+                incoming_object: {
+                  name: "email",
+                  operation: "rename",
+                  schema_name: "public",
+                  table_name: "customers",
+                  type: "column",
+                },
+                operation_pair: { incoming: "rename", pending: "alter_type" },
+                pending_migration: {
+                  id: migrationId(220),
+                  label: "Billing change 10",
+                  order_index: 220,
+                  series_id: SERIES.billing.id,
+                  version: migrationRow(220).version,
+                },
+                pending_object: {
+                  name: "email",
+                  operation: "alter_type",
+                  schema_name: "public",
+                  table_name: "customers",
+                  type: "column",
+                },
+                sql_snippets: {
+                  incoming: "ALTER TABLE public.customers RENAME COLUMN email TO email_address;",
+                  pending: "ALTER TABLE public.customers ALTER COLUMN email TYPE citext;",
+                },
+                suggested_actions: ["review"],
+              },
+            ],
+          },
+        ]
+      : [],
+  sql_preview: {
+    incoming: "ALTER TABLE public.customers RENAME COLUMN email TO email_address;",
+    pending: [
+      {
+        migration_id: migrationId(220),
+        version: migrationRow(220).version,
+        label: "Billing change 10",
+        sql: "ALTER TABLE public.customers ALTER COLUMN email TYPE citext;",
+      },
+    ],
+  },
+  recommended_actions: [
+    { code: "rebase", label: "Rebase onto the pending migration" },
+    { code: "convert_to_rename", label: "Convert to a rename" },
+  ],
+});
+
+/**
+ * A version 1 report: the conflict names no object, migration or operation, and one statement
+ * could not be simulated, so the report is partial.
+ */
+export const conflictDiffV1 = (): ConflictDiffResponse => {
+  const report = conflictDiff();
+  const [object] = report.conflicts_by_object;
+  return {
+    ...report,
+    projection_complete: false,
+    unsupported_sql_fragments: [
+      {
+        migration_id: migrationId(209),
+        reason: "DO blocks are not simulated",
+        redacted_sql_snippet: "DO $$ ... $$;",
+        statement_index: 2,
+      },
+    ],
+    conflicts_by_object: [
+      {
+        object_path: object!.object_path,
+        conflicts: object!.conflicts.map((conflict) => ({
+          ...conflict,
+          code: "LEGACY_UNCLASSIFIED",
+          severity: "review_required",
+          conflict_id: null,
+          affected_object_path: null,
+          incoming_migration: null,
+          incoming_object: null,
+          operation_pair: null,
+          pending_migration: null,
+          pending_object: null,
+          requires_approval: false,
+          sql_snippets: { incoming: null, pending: null },
+        })),
+      },
+    ],
+    sql_preview: { incoming: null, pending: [] },
+    recommended_actions: [],
+  };
 };

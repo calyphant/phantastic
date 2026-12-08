@@ -107,6 +107,7 @@ export type {
   ApplyLeaseStateView,
   ApplyStatusResponse,
   ConfirmationChallengeWarning,
+  ConflictDiffResponse,
   MigrationApplyBlockedDetail,
   MigrationApplyQueuedResponse,
   MigrationBatchApplyQueuedResponse,

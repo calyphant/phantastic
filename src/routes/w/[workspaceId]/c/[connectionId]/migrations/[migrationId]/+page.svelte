@@ -25,6 +25,7 @@
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import ApplyPanel from "#lib/features/migrations/apply/ApplyPanel.svelte";
   import type { FlowStep } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
+  import ConflictsTab from "#lib/features/migrations/detail/ConflictsTab.svelte";
   import HistoryTab from "#lib/features/migrations/detail/HistoryTab.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
   import LeaseBanner from "#lib/features/migrations/LeaseBanner.svelte";
@@ -85,12 +86,17 @@
   const shown = $derived(displayStatus(row));
   const actions = $derived(shown.known ? rowActions(row, ctx) : []);
 
-  const TABS = [
-    { id: "sql", label: m.migrations_tab_sql },
-    { id: "history", label: m.migrations_tab_history },
-  ] as const;
-  type Tab = (typeof TABS)[number]["id"];
-  const tab = $derived<Tab>(page.url.searchParams.get("tab") === "history" ? "history" : "sql");
+  type Tab = "sql" | "conflicts" | "history";
+  // Conflicts shows while the row or its summary reports one (D16); a link to it otherwise opens SQL.
+  const hasConflicts = $derived(row.has_conflict || row.conflicts_summary?.has_conflicts === true);
+  const TABS = $derived([
+    { id: "sql" as const, label: m.migrations_tab_sql },
+    ...(hasConflicts ? [{ id: "conflicts" as const, label: m.migrations_tab_conflicts }] : []),
+    { id: "history" as const, label: m.migrations_tab_history },
+  ] satisfies { id: Tab; label: () => string }[]);
+  const tab = $derived<Tab>(
+    TABS.find((item) => item.id === page.url.searchParams.get("tab"))?.id ?? "sql"
+  );
   const hrefOf = (id: Tab) => (id === "sql" ? page.url.pathname : `${page.url.pathname}?tab=${id}`);
 
   const timelinePath = $derived(
@@ -262,6 +268,8 @@
       {/if}
     </div>
   </section>
+{:else if tab === "conflicts"}
+  <ConflictsTab workspaceId={data.workspaceId} connectionId={data.connection.id} {row} />
 {:else}
   <HistoryTab
     workspaceId={data.workspaceId}
