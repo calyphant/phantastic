@@ -130,10 +130,6 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 76. **"No 500-class code" in connections.md**: the test these routes run now catches a blocked or unresolvable host too, so none of them answers an uncoded `500`. `refresh` stays `200` with `status: "unreachable"`; `ssl-mode` is `422 SSL_MODE_SWITCH_REFUSED` and `ca-bundle` is `422 CA_BUNDLE_REJECTED`, each with the fixed reason in `message`. The console already read all three. The e2e mock now answers them this way, and `connection-settings.e2e.ts` drives a stored host that became blocked through all three. ([phase-3.md](./phase-3.md) D18)
 77. **schema-intelligence.md's status-only paragraphs**: every route now lists its codes, and `openapi.json` declares `SCHEMA_NAME_INVALID` on the `diff-against-calyph` `422`. Compare words `SCHEMA_NAME_INVALID`, and Save as migration shows the server's reason for `SCHEMA_REQUEST_INVALID` instead of "Something went wrong". The coded `413 BACKUP_FILE_TOO_LARGE` lands on Compare's existing too-large notice; the schema export's `502 EXPORT_METADATA_UNAVAILABLE` on its existing "try again" notice.
 
-## Open (raised 2026-12-07, after 7513597)
-
-78. **Where refresh stores its reason**: connections.md's new table says `POST /{connection_id}/refresh` answers a blocked or unresolvable host with "`status: "unreachable"` and the reason in the stored last error", but `ConnectionResponse` has no last-error field (only `baseline_state.last_error`, which is about the baseline). Asked: name the field and add it to `ConnectionResponse`, or drop the phrase from the doc. Until then Refresh says only "The database could not be reached."
-
 ## Answered on 2026-12-07 (a4b133d, Phase 6 migrations)
 
 Raised while slicing [phase-6.md](./phase-6.md). The answers are in `src/docs/api/migrations.md` ("Confirmation tokens" and the 2026-12-07 changelog) and `openapi.json`, and each is applied in the phase-6.md decision named.
@@ -149,3 +145,7 @@ Raised while slicing [phase-6.md](./phase-6.md). The answers are in `src/docs/ap
 87. **`reversibility` on the rewind plan**: an enum of `reversible`, `snapshot_required`, `noop`. (D29)
 88. **The two migrations docs disagree**: the guide was wrong. Approvals are broadcast; the outbox is an admin dashboard whose dispatch, claim, sent and failed belong to the worker; an editor may cancel their own approval request. (D9, D19, D30)
 89. **A partly applied `failed` migration**: there is none; an apply runs in one transaction. Show `error` and offer retry, never rollback. (D6)
+
+## Answered on 2026-12-08 (e155db1)
+
+78. **Where refresh stores its reason**: `ConnectionResponse` gained `connectivity_error`, why the latest `/refresh`, `/ping` or keep-alive check failed, `null` once a check succeeds. Refresh stores the test's own message; ping and keep-alive store fixed ones. A failed check no longer overwrites `baseline_state.last_error`. Refresh now says "The database could not be reached. Reason: ..." and the overview's status card shows the reason beside the status badge. ([phase-3.md](./phase-3.md) task 28, D18)

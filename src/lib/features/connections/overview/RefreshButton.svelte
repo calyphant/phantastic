@@ -11,7 +11,8 @@
   import { connectionErrorText, reportConnectionError } from "../messages.ts";
 
   // Refresh (task 28): re-tests and stores fresh metadata. Always a `200`; an answer whose
-  // `status` is `unreachable` says the database could not be reached (connections.md).
+  // `status` is `unreachable` says the database could not be reached, with the test's own message
+  // from `connectivity_error` when the server stored one (connections.md, question 78).
 
   let { workspaceId, connectionId }: { workspaceId: string; connectionId: string } = $props();
 
@@ -33,9 +34,14 @@
       queryClient.setQueryData(connectionsKeys.detail(workspaceId, connectionId), answer);
       void queryClient.invalidateQueries({ queryKey: connectionsKeys.list(workspaceId) });
       note =
-        answer.status === "unreachable"
-          ? { ok: false, text: m.conn_refresh_unreachable() }
-          : { ok: true, text: m.conn_refresh_done() };
+        answer.status !== "unreachable"
+          ? { ok: true, text: m.conn_refresh_done() }
+          : answer.connectivity_error
+            ? {
+                ok: false,
+                text: m.conn_refresh_unreachable_reason({ reason: answer.connectivity_error }),
+              }
+            : { ok: false, text: m.conn_refresh_unreachable() };
     } catch (error) {
       if (isApiError(error) && error.status === 429) wait.start(error.retryAfter);
       reportConnectionError(error, "refresh");

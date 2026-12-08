@@ -11607,6 +11607,10 @@ export type ConnectionResponse = {
   capabilities: ConnectionCapabilities;
   cloud_provider: CloudProvider;
   /**
+   * Connectivity Error
+   */
+  connectivity_error: string | null;
+  /**
    * Created At
    */
   created_at: string;

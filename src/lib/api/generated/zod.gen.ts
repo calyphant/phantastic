@@ -15517,6 +15517,7 @@ export const zConnectionResponse = z.object({
   ca_bundle_fingerprint: z.string().nullable(),
   capabilities: zConnectionCapabilities,
   cloud_provider: zCloudProvider,
+  connectivity_error: z.string().nullable(),
   created_at: z.string(),
   database: z.string().nullable(),
   default_schema: z.string(),
