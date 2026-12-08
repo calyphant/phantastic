@@ -120,12 +120,22 @@ export const ACTIONS = {
   "tables.display_column": write("admin"),
   "tables.mask": write("admin"),
 
-  // plan/rebuild/migrations.md, "Roles"
-  "migration.read": read("viewer"),
+  // plan/rebuild/migrations.md, "Roles", with Phase 6 D2 and D3. Share-link guests of this
+  // workspace read every viewer page (question 80); every write stays refused to them.
+  "migration.read": read("viewer", { guest: true }),
   "migration.create": write("editor", { baseline: true }),
   "migration.apply": write("editor", { writableConnection: true, ddl: true, baseline: true }),
   "migration.comment": write("editor"),
-  "migration.admin": write("admin", { writableConnection: true, ddl: true, baseline: true }),
+  // Rollback, rollback-to and rewind apply write to the target database.
+  "migration.revert": write("admin", { writableConnection: true, ddl: true, baseline: true }),
+  // Series lifecycle, approval review, windows, retention, verify, deliveries and diagnostics:
+  // none of them writes to the target database, so no connection gate applies.
+  "migration.manage": write("admin"),
+  // The promotion run writes to its target connection, whose access the run page checks.
+  "migration.promote": write("admin"),
+  // Editor floor (question 82). Whether an editor may is the policy's
+  // `active_series_switch_allowed_roles`, read by `canActivateSeries`.
+  "migration.activate": write("editor"),
   "migration.governance": write("owner"),
 
   // plan/rebuild/query-and-ai.md, "Roles" and the query rules (writes: owner, admin, editor)

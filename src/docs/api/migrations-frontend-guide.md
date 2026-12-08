@@ -34,9 +34,11 @@ on per connection. When governance is off, apply is a single call. When
 governance is on, apply refuses until the gates clear, and the response
 tells you which gate is closed.
 
-Three things are broadcast in real time over the workspace WebSocket:
-`migration_applied`, `migration_failed`, and `migration_rolled_back`.
-Everything else — including approval state changes — you fetch when you
+The workspace WebSocket broadcasts the migration outcomes
+(`migration_applied`, `migration_failed`, `migration_rolled_back`,
+`migration_apply_started`) and a `governance_event` frame for each
+governance transition, approvals included (§10). Frames carry ids, enums
+and counts only; anything else, such as comment text, you fetch when you
 need it.
 
 Everything below is a consequence of this shape.
@@ -88,9 +90,19 @@ actions the row supports. Do not compute it from `applied` + `error` +
 | --- | --- | --- |
 | `pending` | Created, not yet applied. May have `has_conflict: true`. Also the state a rolled-back migration returns to. | Apply (if no conflict, no blocker), Split, Resolve (if conflict). Rollback: no. |
 | `applied` | Ran successfully. | Rollback (only if `down_sql` exists). |
-| `failed` | Apply attempted, SQL raised. Row carries an `error` string. | Retry apply, Rollback if partial, view error. |
+| `failed` | Apply attempted, SQL raised. Row carries an `error` string. Nothing of it stayed applied (see below). | Retry apply once the cause is fixed, view error. Rollback: no. |
 | `skipped` | Marked skipped via `POST /resolve` with `strategy: "skip"`. | Nothing further; treat as terminal-for-this-migration. |
 | `superseded` | Replaced by a split or squash. `superseded_by_migration_id` points at the replacement. | Nothing further; render as a strikethrough, link to the replacement. |
+
+A `failed` migration is never partly applied. A migration with several
+statements runs in one transaction, so a failure undoes all of them. A
+statement that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`,
+`VACUUM`, ...) must be a migration's only statement, and when a concurrent
+index build fails the server drops the INVALID index it leaves (if that
+cleanup itself fails, an operator drops the index by hand; the server logs
+it). Rollback answers `400` for a migration that is not applied, so do
+not offer it here. `apply-all` stops at the first failure: the migrations
+before it are `applied` whole, the failed one and those after it are not.
 
 `rolled_back` is not an `execution_status` value. After a successful
 rollback, the migration returns to `pending` — but the row now carries
@@ -201,10 +213,19 @@ After the click, three outcomes:
   row in place. The `migration_applied` WebSocket event will follow (or
   arrive concurrently); ignore it if you already processed the response.
 - **409 with `next_actions`**: the apply was blocked by governance or a
-  precondition. `detail.next_actions` is an array of hints designed to
-  drive your CTA — render them as buttons/links. Common cases: "Apply
+  precondition. `detail.next_actions` is an array of `{code, label}` hints
+  designed to drive your CTA: switch on `code` (a closed list) and render
+  `label`. Common cases: "Apply
   parent first", "Request approval", "Wait for apply window",
   "Take backup". Do not just log this; the user needs the guidance.
+- **409 `CONFIRMATION_REQUIRED`**: the migration is destructive or
+  security-sensitive and not confirmed yet. `detail.warnings` holds a
+  `CONFIRMATION_CHALLENGE` entry with a one-time `confirm_token`. Show the
+  confirm dialog, then repeat the call with `confirmed: true` and that
+  token. Rollback, rollback-to, rewind-apply and promotion apply work the
+  same way. Apply-all and promotion apply ask once for the whole set: one
+  dialog, one token, one retry. See
+  [Confirmation tokens](./migrations.md#confirmation-tokens).
 - **409 `APPLY_LOCK_CONTENTION`**: another actor is applying right now.
   Show a transient "someone else is applying" message; the lease flag
   will refresh via WebSocket.
@@ -328,7 +349,10 @@ Two endpoints assist users through resolution; both are optional.
 ### 5.5 Split a large migration
 
 `POST /migrations/{connection_id}/{migration_id}/split` takes two or more groups of statement
-indexes plus a per-group label. Use this when a migration is too coarse
+indexes plus a per-group label. Take the statements and their indexes
+from `statements` on `GET /migrations/{connection_id}/{migration_id}`;
+do not cut `up_sql` yourself, because the server's parser decides where a
+statement ends (a `;` inside a string or a `$$` body does not). Use this when a migration is too coarse
 to review or approve as one unit — e.g. it mixes a safe `ADD COLUMN`
 with a destructive `DROP TABLE`. The original migration becomes
 `superseded`; render the new migrations in its place, linked via
@@ -440,18 +464,19 @@ noted otherwise; the migration id appears as `{migration_id}`.
 - `GET /migrations/{connection_id}/{migration_id}/approval-status` —
   read the live approval state (`required_approvals` vs
   `received_approvals`, per-reviewer decisions, who's still pending).
-  Approval state changes are **not** broadcast over the workspace
-  WebSocket. Refetch this endpoint after any action a reviewer or the
-  requester takes in the same tab. For cross-tab / cross-user updates,
-  refetch on visibility change or when the user opens the approval
-  panel; the governance events log (§9) also records approval
-  transitions if you need a poll target.
+  Every approval transition (requested, approved, rejected, comment,
+  cancelled, expired) is broadcast as a `governance_event` frame (§10)
+  whose `event` names it. Refetch this endpoint when one arrives for the
+  migration on screen; the frame carries ids and counts, not the comment
+  text. Also refetch after reconnecting, since frames sent while
+  disconnected are not replayed.
 - `POST /migrations/{connection_id}/{migration_id}/approval-reviews` —
   a reviewer's approve or reject decision. Rejection requires a
   comment; make the comment field a hard requirement in the UI before
   enabling reject, not just server-side.
 - `POST /migrations/{connection_id}/{migration_id}/approval-cancel` —
-  the requester withdraws.
+  the requester withdraws their own request (editor and up), or an admin
+  cancels anyone's. Show the control to the requester and to admins only.
 - `GET`/`POST /migrations/{connection_id}/{migration_id}/approval-comments`
   — a comment thread scoped to the approval, for reviewer back-and-forth.
 - `GET /migrations/{connection_id}/approval-requests` — the list view,
@@ -562,18 +587,18 @@ tab on the connection or on an individual migration.
 `PATCH /events/{event_id}/retention` — admin/compliance affordance for
 retention adjustment.
 
-**In-app notifications** — `GET /migrations/{connection_id}/notifications`.
-The outbox of user-facing messages (migration succeeded email, apply
-failed alert, approval-request notification). This is what users were
-told, and how delivery landed. Render as the notification bell / activity
-feed.
+**Notification delivery outbox** — `GET /migrations/{connection_id}/notifications`
+(admin only). The outbox of messages sent about migrations (migration
+succeeded email, apply failed alert, approval-request notification) and
+how each delivery landed. It is an admin delivery dashboard, not an
+end-user notification bell: members below admin get `403`. Render it in
+connection settings or an admin area.
 
-The dispatch/claim/retry/dead-letter endpoints
-(`/notifications/dispatch`, `/notifications/claim`,
-`/notifications/{id}/sent|failed|retry|dead-letter|cancel`) are
-worker-facing — the outbox reconciliation job uses them to manage
-delivery state. Do not build end-user controls against them. Only the
-list endpoint is a frontend concern.
+On that dashboard, `retry`, `dead-letter` and `cancel`
+(`/notifications/{id}/retry|dead-letter|cancel`) are the admin's manual
+controls for a stuck delivery. `dispatch`, `claim`, `sent` and `failed`
+are what the delivery worker calls to work the queue; they are admin
+routes too, but leave them to the worker and build no buttons for them.
 
 For real-time updates, see §1 Plane B and §10.
 
@@ -681,7 +706,7 @@ building URLs.
 | Environments settings | `GET`/`POST`/`PATCH`/`DELETE /environments` |
 | Promotion wizard | `POST /{source}/series/{id}/promotion-runs`, `.../drift-check`, `.../import`, `.../apply`, `.../cancel`, `.../bundle` |
 | Activity tab | `GET /{connection_id}/events` |
-| Notification bell | `GET /{connection_id}/notifications` |
+| Notification delivery (admin) | `GET /{connection_id}/notifications`, `.../{id}/retry`, `.../{id}/dead-letter`, `.../{id}/cancel` |
 | Admin diagnostics | `GET /{connection_id}/admin/diagnostics` |
 | Export button | `GET /{connection_id}/{migration_id}/export` |
 | Real-time updates | Workspace WebSocket (`migration_applied`, `migration_failed`, `migration_apply_started`, governance events) |

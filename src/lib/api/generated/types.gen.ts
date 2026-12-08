@@ -4540,7 +4540,7 @@ export type ApplyAllRequest = {
   /**
    * Async Apply
    *
-   * Whether to execute the migration in background Taskiq worker.
+   * Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).
    */
   async_apply?: boolean;
   /**
@@ -4644,6 +4644,35 @@ export type ApplyBlockedEvent = {
    * Workspace Id
    */
   workspace_id: string;
+};
+
+/**
+ * ApplyBlockedNextActionView
+ *
+ * A suggested follow-up on a refused apply, from a closed list of codes.
+ */
+export type ApplyBlockedNextActionView = {
+  /**
+   * Code
+   */
+  code:
+    | "apply_parent"
+    | "apply_predecessors"
+    | "wait_for_apply"
+    | "rollback_head_first"
+    | "provide_confirmation"
+    | "provide_backup"
+    | "retry_with_new_key"
+    | "review_conflicts"
+    | "resolve_conflicts"
+    | "fix_sql"
+    | "review_blocker"
+    | "review_projected_validation"
+    | "resolve_projected_chain";
+  /**
+   * Label
+   */
+  label: string;
 };
 
 /**
@@ -4780,6 +4809,12 @@ export type ApplyLeaseStateView = {
    */
   started_at: string | null;
   /**
+   * Task Id
+   *
+   * The background job running the apply: the `task_id` an `async_apply` `202` returned. Null for an apply that runs inside its request.
+   */
+  task_id: string | null;
+  /**
    * User Id
    */
   user_id: string | null;
@@ -4830,7 +4865,7 @@ export type ApplyMigrationRequest = {
   /**
    * Async Apply
    *
-   * Whether to execute the migration in background Taskiq worker.
+   * Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).
    */
   async_apply?: boolean;
   /**
@@ -4891,7 +4926,7 @@ export type ApplyPromotionRunRequest = {
   /**
    * Async Apply
    *
-   * Whether to execute the migration in background Taskiq worker.
+   * Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).
    */
   async_apply?: boolean;
   /**
@@ -11572,6 +11607,10 @@ export type ConnectionResponse = {
   capabilities: ConnectionCapabilities;
   cloud_provider: CloudProvider;
   /**
+   * Connectivity Error
+   */
+  connectivity_error: string | null;
+  /**
    * Created At
    */
   created_at: string;
@@ -12175,6 +12214,12 @@ export type CreatePromotionRunRequest = {
    * Target Connection Id
    */
   target_connection_id: string;
+  /**
+   * Target Environment Id
+   *
+   * One of the target connection's environments. Kept on the run, so import need not repeat it; its policy governs the apply.
+   */
+  target_environment_id?: string | null;
 };
 
 /**
@@ -20071,6 +20116,8 @@ export type MigrationApplyBlockedDetail = {
     | "PROMOTION_EMPTY"
     | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_CONFLICT"
+    | "PROMOTION_ENVIRONMENT_NOT_FOUND"
     | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
@@ -20121,9 +20168,7 @@ export type MigrationApplyBlockedDetail = {
   /**
    * Next Actions
    */
-  next_actions?: Array<{
-    [key: string]: string;
-  }>;
+  next_actions?: Array<ApplyBlockedNextActionView>;
   next_window?: NextApplyWindowView | null;
   /**
    * Pending Predecessor Count
@@ -20140,7 +20185,12 @@ export type MigrationApplyBlockedDetail = {
   /**
    * Warnings
    */
-  warnings?: Array<RiskLevelWarning | MigrationConflictsWarning | BlockedMessageWarning>;
+  warnings?: Array<
+    | RiskLevelWarning
+    | MigrationConflictsWarning
+    | ConfirmationChallengeWarning
+    | BlockedMessageWarning
+  >;
 };
 
 /**
@@ -20278,6 +20328,8 @@ export type MigrationApplyConflictResponse = {
     | "PROMOTION_EMPTY"
     | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_CONFLICT"
+    | "PROMOTION_ENVIRONMENT_NOT_FOUND"
     | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
@@ -21412,10 +21464,14 @@ export type MigrationErrorDetail = {
   code:
     | "MIGRATION_REQUEST_INVALID"
     | "MIGRATION_ALREADY_HEAD"
+    | "ROLLED_BACK_HISTORY_IMMUTABLE"
+    | "UNSUPPORTED_GENERATED_BY"
+    | "MIGRATION_SAFETY_CHECKS_REQUIRED"
     | "CONNECTION_NOT_FOUND"
     | "MIGRATION_NOT_FOUND"
     | "TARGET_MIGRATION_NOT_FOUND"
     | "SERIES_NOT_FOUND"
+    | "REWIND_PLAN_BLOCKED"
     | "AI_CONTEXT_TOO_LARGE"
     | "AI_QUOTA_EXHAUSTED"
     | "MIGRATION_APPLY_FAILED"
@@ -21446,10 +21502,14 @@ export type MigrationErrorResponse = {
   code:
     | "MIGRATION_REQUEST_INVALID"
     | "MIGRATION_ALREADY_HEAD"
+    | "ROLLED_BACK_HISTORY_IMMUTABLE"
+    | "UNSUPPORTED_GENERATED_BY"
+    | "MIGRATION_SAFETY_CHECKS_REQUIRED"
     | "CONNECTION_NOT_FOUND"
     | "MIGRATION_NOT_FOUND"
     | "TARGET_MIGRATION_NOT_FOUND"
     | "SERIES_NOT_FOUND"
+    | "REWIND_PLAN_BLOCKED"
     | "AI_CONTEXT_TOO_LARGE"
     | "AI_QUOTA_EXHAUSTED"
     | "MIGRATION_APPLY_FAILED"
@@ -21738,7 +21798,62 @@ export type MigrationGovernanceErrorCode =
   | "INVALID_MIGRATION_SERIES_REQUEST"
   | "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED"
   | "SERIES_OPERATION_LOCK_CONTENTION"
-  | "PROMOTION_RUN_NOT_FOUND";
+  | "PROMOTION_RUN_NOT_FOUND"
+  | "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE"
+  | "ACTIVE_SERIES_CANNOT_BE_DELETED"
+  | "APPLY_LOCK_CONTENTION"
+  | "APPROVAL_NOT_REQUIRED"
+  | "BASELINE_ROLLBACK_FORBIDDEN"
+  | "BATCH_GOVERNANCE_INPUT_REQUIRED"
+  | "CONNECTION_BASELINE_REQUIRED"
+  | "DOWN_SQL_MISSING"
+  | "ENTITLEMENT_EXCEEDED"
+  | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
+  | "INVALID_MIGRATION_SQL"
+  | "IRREVERSIBLE_CHAIN_MIGRATION"
+  | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
+  | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
+  | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
+  | "MIGRATION_SERIES_NOT_ACTIVATABLE"
+  | "MIGRATION_SERIES_REBASE_STATUS_BLOCKED"
+  | "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING"
+  | "PARENT_NOT_APPLIED"
+  | "PENDING_PREDECESSORS"
+  | "PROJECTED_CHAIN_VALIDATION_FAILED"
+  | "PROMOTION_BUNDLE_EXPIRED"
+  | "PROMOTION_BUNDLE_INVALID"
+  | "PROMOTION_BUNDLE_NOT_FOUND"
+  | "PROMOTION_BUNDLE_SIGNATURE_REQUIRED"
+  | "PROMOTION_CANCELLED"
+  | "PROMOTION_DRIFT_STALE"
+  | "PROMOTION_EMPTY"
+  | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_CONFLICT"
+  | "PROMOTION_ENVIRONMENT_NOT_FOUND"
+  | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_POLICY_BLOCKED"
+  | "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED"
+  | "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED"
+  | "PROMOTION_IMPORT_INVALID"
+  | "PROMOTION_INACTIVE_SERIES"
+  | "PROMOTION_NOT_READY"
+  | "PROMOTION_PARENT_NOT_APPLIED"
+  | "PROMOTION_PARENT_ORDER_INVALID"
+  | "PROMOTION_SERIES_MISMATCH"
+  | "PROMOTION_TARGET_MISMATCH"
+  | "PROMOTION_TERMINAL"
+  | "REJECTION_COMMENT_REQUIRED"
+  | "REVIEWER_REQUIRED"
+  | "ROLLBACK_ORDER_VIOLATION"
+  | "SERIES_HAS_APPLIED_MIGRATIONS"
+  | "SERIES_HAS_CHILD_BRANCHES"
+  | "SERIES_NAME_NOT_UNIQUE"
+  | "SYNTAX_VALIDATION_FAILED"
+  | "TARGET_MIGRATION_NOT_FOUND"
+  | "UNRESOLVED_CONFLICTS";
 
 /**
  * MigrationGovernanceErrorResponse
@@ -22889,6 +23004,12 @@ export type MigrationResponse = {
    */
   sql_applied?: boolean;
   /**
+   * Statements
+   *
+   * `up_sql` cut into statements by the server's parser, with the indexes `split` and `resolve` with `split_groups` take. Set on the single-migration read only; null in lists, and null when the parser cannot read the SQL (such a migration cannot be split).
+   */
+  statements?: Array<MigrationStatementView> | null;
+  /**
    * Status
    */
   status?:
@@ -23866,6 +23987,24 @@ export type MigrationSplitPayload = {
    * Request Hash
    */
   request_hash: string;
+};
+
+/**
+ * MigrationStatementView
+ *
+ * One statement of a migration's `up_sql`, numbered the way split and resolve count.
+ */
+export type MigrationStatementView = {
+  /**
+   * Index
+   *
+   * The index `split_groups[].statement_indexes` takes.
+   */
+  index: number;
+  /**
+   * Sql
+   */
+  sql: string;
 };
 
 /**
@@ -28688,6 +28827,8 @@ export type PromotionEnvironmentUpdatedData = {
 export type PromotionImportRequest = {
   /**
    * Target Environment Id
+   *
+   * Defaults to the run's environment. Must match it when the run already has one (`409 PROMOTION_ENVIRONMENT_CONFLICT`); must belong to the target connection.
    */
   target_environment_id?: string | null;
   /**
@@ -29189,6 +29330,12 @@ export type PromotionRunResponse = {
    * Target Connection Id
    */
   target_connection_id: string;
+  /**
+   * Target Environment Id
+   *
+   * The target connection's environment whose policy governs the apply. Null when none was chosen; the target's highest-ordered environment then applies.
+   */
+  target_environment_id?: string | null;
   /**
    * Updated At
    */
@@ -32448,8 +32595,10 @@ export type RewindPlanResponse = {
   requires_snapshot: boolean;
   /**
    * Reversibility
+   *
+   * `snapshot_required` when a hop needs a snapshot to undo, `noop` when the target is already the head, otherwise `reversible`.
    */
-  reversibility: string;
+  reversibility: "reversible" | "snapshot_required" | "noop";
   /**
    * Risk Level
    */
@@ -33566,6 +33715,8 @@ export type SchemaChangeApplyResponse = {
     | "PROMOTION_EMPTY"
     | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_CONFLICT"
+    | "PROMOTION_ENVIRONMENT_NOT_FOUND"
     | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
@@ -33935,6 +34086,8 @@ export type SchemaChangeResult = {
     | "PROMOTION_EMPTY"
     | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_CONFLICT"
+    | "PROMOTION_ENVIRONMENT_NOT_FOUND"
     | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
@@ -36419,6 +36572,8 @@ export type SqlPreviewResponse = {
     | "PROMOTION_EMPTY"
     | "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED"
+    | "PROMOTION_ENVIRONMENT_CONFLICT"
+    | "PROMOTION_ENVIRONMENT_NOT_FOUND"
     | "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED"
     | "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED"
@@ -53753,7 +53908,7 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
   /**
    * Response 400 Create Migration Api V1 Migrations  Connection Id  Post
    *
-   * HTTP-created manual, diff, and AI SQL migrations must run validation and conflict detection through the migration domain; HTTP migration creation only supports .
+   * `UNSUPPORTED_GENERATED_BY`: `generated_by` is not `manual`, `diff` or `ai`; `MIGRATION_SAFETY_CHECKS_REQUIRED`: `skip_validation` or `skip_conflict_check` was `true`.
    */
   400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
@@ -53882,7 +54037,9 @@ export type ApplyAllPendingApiV1MigrationsConnectionIdApplyAllPostData = {
     /**
      * Async Apply
      *
-     * Whether to execute the migration in background Taskiq worker.
+     * Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.
+     *
+     * @deprecated
      */
     async_apply?: boolean;
   };
@@ -55939,7 +56096,7 @@ export type ApplyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPostErr
   /**
    * Response 409 Apply Compensating Rewind Api V1 Migrations  Connection Id  Rewind Apply Post
    *
-   * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.
+   * `REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker. Or an apply gate (`MigrationApplyBlockedDetail`): the compensating SQL is classified by risk, so a destructive rewind is refused with `CONFIRMATION_REQUIRED` and a `CONFIRMATION_CHALLENGE` token to retry with.
    */
   409: MigrationErrorResponse | ConnectionErrorResponse;
   /**
@@ -57396,7 +57553,7 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
   /**
    * Response 400 Delete Migration Api V1 Migrations  Connection Id   Migration Id  Delete
    *
-   * `MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.
+   * `ROLLED_BACK_HISTORY_IMMUTABLE`: the migration was rolled back and stays as history; `MIGRATION_REQUEST_INVALID`: the migration cannot be deleted, the reason is in `message`.
    */
   400: MigrationErrorResponse | ConnectionErrorResponse;
   /**
@@ -57526,7 +57683,9 @@ export type ApplyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPostData = 
     /**
      * Async Apply
      *
-     * Whether to execute the migration in background Taskiq worker.
+     * Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.
+     *
+     * @deprecated
      */
     async_apply?: boolean;
   };

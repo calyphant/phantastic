@@ -55,7 +55,14 @@ describe("can, by role", () => {
     ["rows.write", "viewer", "hidden:role_required"],
     ["rows.write", "editor", "allowed"],
     ["migration.apply", "editor", "allowed"],
-    ["migration.admin", "editor", "hidden:role_required"],
+    ["migration.revert", "editor", "hidden:role_required"],
+    ["migration.revert", "admin", "allowed"],
+    ["migration.manage", "editor", "hidden:role_required"],
+    ["migration.manage", "admin", "allowed"],
+    ["migration.promote", "editor", "hidden:role_required"],
+    ["migration.activate", "viewer", "hidden:role_required"],
+    ["migration.activate", "editor", "allowed"],
+    ["migration.read", "viewer", "allowed"],
     ["migration.governance", "admin", "hidden:role_required"],
     ["connections.create", "viewer", "allowed"],
     ["connections.delete", "editor", "hidden:role_required"],
@@ -113,6 +120,14 @@ describe("can, impersonation", () => {
 });
 
 describe("can, connection state", () => {
+  // Phase 6 D3: revert writes to the database, manage does not.
+  it("refuses migration.revert and allows migration.manage on a read-only connection", () => {
+    expect(codeOf("migration.revert", as("owner", { connection: readOnly }))).toBe(
+      "disabled:read_only_connection"
+    );
+    expect(codeOf("migration.manage", as("owner", { connection: readOnly }))).toBe("allowed");
+  });
+
   it.each(actions)("read-only connection: %s", (action, rule) => {
     expect(codeOf(action, as("owner", { connection: readOnly }))).toBe(
       rule.writableConnection ? "disabled:read_only_connection" : "allowed"

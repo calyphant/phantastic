@@ -97,6 +97,13 @@
         <StatusBadge kind="connection" value={connection.status} />
         <StatusBadge kind="baseline" value={connection.lifecycle_state} />
       </div>
+      <!-- Why the last ping, refresh or keep-alive check failed; kept apart from the baseline's
+           own error, which BaselinePanel shows (connections.md, connectivity_error). -->
+      {#if connection.connectivity_error}
+        <p class="text-sm text-destructive" data-testid="connectivity-error">
+          {m.conn_connectivity_error({ reason: connection.connectivity_error })}
+        </p>
+      {/if}
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
         <dt class="text-text-secondary">{m.conn_last_connected()}</dt>
         <dd>

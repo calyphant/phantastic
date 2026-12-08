@@ -1,0 +1,471 @@
+import { http, HttpResponse, type HttpHandler } from "msw";
+import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
+import {
+  backupList,
+  conflictDiff,
+  conflictedDetail,
+  conflictReport,
+  renameSuggestions,
+  eventsOf,
+  leaseFree,
+  leaseHeld,
+  timeline,
+} from "#lib/testing/api/fixtures/migrations.ts";
+import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
+import { approvalHandlers, resetApprovals } from "./approval-handlers.ts";
+import { emit } from "./socket-hub.ts";
+import { state } from "./state.ts";
+
+// Phase 6 task 19: the migrations routes the Timeline reads and writes, over the 230-row fixture
+// timeline on every connection the caller's workspace holds. Deletes stay until the next reset.
+
+interface Helpers {
+  claimsOf(request: { headers: Headers }): { sub?: string; workspace_id?: string | null } | null;
+  unauthorized(): Response;
+}
+
+const coded = (status: number, code: string, message = code) =>
+  HttpResponse.json(
+    { code, error: message, detail: { code, message }, request_id: "mock" } as never,
+    { status }
+  );
+
+let rows: MigrationResponse[] = structuredClone(timeline);
+let lease: ApplyStatusResponse = leaseFree;
+let serial = 0;
+/** The queued job's timer, cleared on reset so a finished test cannot apply into the next. */
+let running: ReturnType<typeof setTimeout> | null = null;
+
+export function resetMigrations(): void {
+  rows = structuredClone(timeline);
+  lease = leaseFree;
+  if (running) clearTimeout(running);
+  running = null;
+  resetApprovals();
+}
+
+/** A gate's refusal, in the server's `MigrationApplyBlockedDetail` shape. */
+function blocked(code: string, message: string, extra: Record<string, unknown> = {}) {
+  return HttpResponse.json(
+    {
+      code,
+      error: message,
+      detail: {
+        status: "blocked",
+        code,
+        message,
+        pending_predecessor_count: 0,
+        sql: [],
+        conflicts: [],
+        next_actions: [],
+        warnings: [],
+        ...extra,
+      },
+      request_id: "mock",
+    } as never,
+    { status: 409 }
+  );
+}
+
+const frameOf = (event: string, row: MigrationResponse, workspaceId: string) => ({
+  event,
+  workspace_id: workspaceId,
+  connection_id: row.connection_id,
+  entity_id: row.id,
+  migration_id: row.id,
+  migration_label: row.label ?? row.version,
+  migration_version: row.version,
+  object_schema_epochs: [],
+  schema_epoch: null,
+  emitted_at: new Date().toISOString(),
+});
+
+const startedFrame = (row: MigrationResponse, workspaceId: string) => ({
+  ...frameOf("migration_apply_started", row, workspaceId),
+  affected_objects: row.affected_objects ?? [],
+  migration_status: "applying",
+  risk_level: row.risk_level ?? null,
+  source_action: "apply_registered",
+  source_domain: "migrations",
+  refresh_targets: { extensions: [], policies: [], schemas: [], screens: [], tables: [] },
+});
+
+function markApplied(row: MigrationResponse): void {
+  Object.assign(row, {
+    applied: true,
+    applied_at: new Date().toISOString(),
+    error: null,
+    execution_status: "applied",
+    status: "applied",
+    status_label: "Applied",
+    derived_status: "applied",
+    pending_predecessor_count: 0,
+    apply_lease_state: null,
+  });
+}
+
+const leaseOn = (row: MigrationResponse, taskId: string) =>
+  ({
+    applying: true,
+    migration_id: row.id,
+    migration_version: row.version,
+    started_at: new Date().toISOString(),
+    task_id: taskId,
+  }) as ApplyStatusResponse;
+
+const affects = (row: MigrationResponse, table: string) =>
+  (row.affected_objects ?? []).some((object) => object.table_name === table);
+
+export function migrationHandlers(h: Helpers): HttpHandler[] {
+  /** The caller's connection, or the refusal: any member reads, as the read routes do. */
+  function connectionOf(info: ResolverInfo): string | Response {
+    const claims = h.claimsOf(info.request);
+    if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
+    const connection = state.connections.find(
+      (c) => c.id === info.params.connection_id && c.workspace_id === claims.workspace_id
+    );
+    if (!connection) return coded(404, "CONNECTION_NOT_FOUND");
+    return connection.id;
+  }
+
+  return [
+    ...approvalHandlers({
+      connectionOf,
+      subOf: (info) => h.claimsOf(info.request)?.sub ?? null,
+      rowOf: (id) => rows.find((row) => row.id === id),
+    }),
+    handle(op.listMigrationsApiV1MigrationsConnectionIdGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const url = new URL(info.request.url);
+      const limit = Number(url.searchParams.get("limit") ?? 100);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const table = url.searchParams.get("table_name");
+      // `limit` and `offset` apply after the table filter, as the server pages (migrations.md).
+      const matching = table ? rows.filter((row) => affects(row, table)) : rows;
+      return structuredClone(matching.slice(offset, offset + limit));
+    }),
+    handle(op.getPendingConflictsApiV1MigrationsConnectionIdConflictsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return structuredClone(conflictReport);
+    }),
+    handle(op.getApplyStatusApiV1MigrationsConnectionIdApplyStatusGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return structuredClone(lease);
+    }),
+    handle(op.listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const id = new URL(info.request.url).searchParams.get("migration_id");
+      return id ? eventsOf(id) : { items: [], total: 0, limit: 50, offset: 0 };
+    }),
+    handle(
+      op.getMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGet,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const schema = new URL(info.request.url).searchParams.get("schema_name") ?? "public";
+        return { ...conflictDiff(schema), migration_id: String(info.params.migration_id) };
+      }
+    ),
+    // Validate: a dry run; the mock calls SQL with a typo in its first keyword invalid.
+    handle(op.validateMigrationApiV1MigrationsConnectionIdValidatePost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const { up_sql } = (await info.request.json()) as { up_sql: string };
+      const ok = /^\s*(ALTER|CREATE|DROP|UPDATE|INSERT|DELETE|COMMENT|GRANT|REVOKE)\b/i.test(
+        up_sql
+      );
+      return ok
+        ? { syntax_valid: true, validation_error: null }
+        : { syntax_valid: false, validation_error: 'syntax error at or near "ALTR"' };
+    }),
+    handle(op.createMigrationApiV1MigrationsConnectionIdPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const body = (await info.request.json()) as {
+        label: string;
+        up_sql: string;
+        down_sql: string | null;
+        generated_by: string;
+      };
+      const last = rows[rows.length - 1]!;
+      const created: MigrationResponse = {
+        ...structuredClone(last),
+        id: `a2000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`,
+        version: String(BigInt(last.version) + 1n),
+        label: body.label,
+        up_sql: body.up_sql,
+        down_sql: body.down_sql,
+        generated_by: body.generated_by,
+        status: "pending",
+        status_label: "Pending",
+        execution_status: "pending",
+        derived_status: "pending",
+        applied: false,
+        applied_at: null,
+        error: null,
+        has_conflict: false,
+        conflicts_summary: null,
+        risk_level: "safe",
+        risk_reasons: [],
+        created_at: new Date().toISOString(),
+      };
+      rows.push(created);
+      return HttpResponse.json(structuredClone(created) as never, { status: 201 });
+    }),
+    handle(
+      op.explainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExplainConflictsPost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const id = String(info.params.migration_id);
+        return {
+          contract: "migration_conflict_ai_explanation.v1",
+          migration_id: id,
+          connection_id: connection,
+          advisory: {
+            advisory_only: true,
+            contract: "migration_conflict_ai_explanation.v1",
+            context_hash: "mock",
+            explanation:
+              "This migration renames customers.email while Billing change 10 changes its type. Whichever runs second fails. Rebase this one after Billing change 10, or convert it to a rename that keeps the new type.",
+            generated_at: new Date().toISOString(),
+            generated_by: "ai",
+            latency_ms: 420,
+            model: null,
+            model_version: null,
+            retained_until: null,
+          },
+          safety: {
+            can_approve: false,
+            can_bypass_deterministic_recommendations: false,
+            can_change_conflict_state: false,
+            can_force_apply: false,
+            can_modify_sql: false,
+            input_sanitized: true,
+            sql_bounded_and_redacted: true,
+          },
+        } as never;
+      }
+    ),
+    handle(op.exportMigrationApiV1MigrationsConnectionIdMigrationIdExportGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      return {
+        filename: `${row.version}_migration.py`,
+        content: `"""${row.label ?? row.version}"""\n\ndef upgrade():\n    op.execute(${JSON.stringify(row.up_sql)})\n`,
+      };
+    }),
+    // After the fixed paths, so `conflicts`, `apply-status` and `events` are not read as an id.
+    handle(op.getMigrationApiV1MigrationsConnectionIdMigrationIdGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      // The detail carries the server's parse of the SQL (D17); the conflicted row has three.
+      const detail = conflictedDetail();
+      return structuredClone(
+        row.id === detail.id && row.status !== "superseded"
+          ? { ...row, up_sql: detail.up_sql, statements: detail.statements }
+          : row
+      );
+    }),
+    handle(
+      op.suggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggestRenameResolutionPost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        return { ...renameSuggestions(), migration_id: String(info.params.migration_id) };
+      }
+    ),
+    // Resolve: any strategy clears the row's conflict; split supersedes it with its parts.
+    handle(op.resolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as { strategy: string };
+      if (body.strategy === "split") return coded(400, "INVALID_MIGRATION_SERIES_REQUEST");
+      Object.assign(row, { has_conflict: false, conflicts_summary: null });
+      return structuredClone(row);
+    }),
+    handle(op.splitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const index = rows.findIndex((r) => r.id === info.params.migration_id);
+      const row = rows[index];
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as {
+        groups: { label: string; statement_indexes: number[] }[];
+      };
+      const statements = conflictedDetail().statements ?? [];
+      const parts = body.groups.map((group, i) => ({
+        ...structuredClone(row),
+        id: `a1000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`,
+        version: `${row.version}${i + 1}`,
+        label: group.label,
+        up_sql: group.statement_indexes.map((n) => statements[n]?.sql ?? "").join("\n"),
+        has_conflict: false,
+        conflicts_summary: null,
+      }));
+      Object.assign(row, {
+        status: "superseded",
+        status_label: "Superseded",
+        execution_status: "superseded",
+        derived_status: "superseded",
+        superseded_by_migration_id: parts[0]?.id ?? null,
+      });
+      rows.splice(index + 1, 0, ...parts);
+      return {
+        contract: "migration_split.v1",
+        original_migration_id: row.id,
+        superseded_by_migration_ids: parts.map((part) => part.id),
+        migrations: parts,
+      } as never;
+    }),
+    // Apply: the gates in the order the server checks them, then a queued job that finishes by
+    // frame a moment later (D13). A destructive row asks for confirmation with a token, once.
+    handle(op.applyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as Record<string, unknown>;
+      if (lease.applying) {
+        return blocked("APPLY_LOCK_CONTENTION", "Another migration is being applied.", {
+          apply_lease_state: { applying: true, migration_version: lease.migration_version },
+          next_actions: [{ code: "wait_for_apply", label: "Wait for the running apply to finish" }],
+        });
+      }
+      if ((row.pending_predecessor_count ?? 0) > 0) {
+        return blocked(
+          "PENDING_PREDECESSORS",
+          `${row.pending_predecessor_count} earlier migrations must apply first.`,
+          {
+            pending_predecessor_count: row.pending_predecessor_count,
+            next_actions: [{ code: "apply_predecessors", label: "Apply the earlier migrations" }],
+          }
+        );
+      }
+      if (row.approval_status === "pending") {
+        return blocked("REVIEW_REQUIRED", "This migration is waiting for 1 more approval.", {
+          next_actions: [{ code: "review_blocker", label: "Ask a reviewer to approve it" }],
+        });
+      }
+      if (row.risk_level === "destructive" && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This change drops data. Confirm to apply.", {
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              message: "Confirm",
+              confirm_token: `mock-token-${++serial}`,
+              expires_in_seconds: 300,
+            },
+          ],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      const taskId = `mock-task-${++serial}`;
+      lease = leaseOn(row, taskId);
+      emit(workspaceId, startedFrame(row, workspaceId));
+      running = setTimeout(() => {
+        running = null;
+        markApplied(row);
+        lease = leaseFree;
+        emit(workspaceId, frameOf("migration_applied", row, workspaceId));
+      }, 3000);
+      return HttpResponse.json(
+        { status: "applying", task_id: taskId, migration_id: row.id, message: "Queued." } as never,
+        { status: 202 }
+      );
+    }),
+    // Apply all: the lease, then one token for the set when any of it is destructive (D11), then a
+    // queued job that applies the pending rows of the active branch one by one, each by frame.
+    // The mock models only those two gates; the server also runs chain validation and each row's
+    // governance gate.
+    handle(op.applyAllPendingApiV1MigrationsConnectionIdApplyAllPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const body = (await info.request.json()) as Record<string, unknown>;
+      if (lease.applying) {
+        return blocked("APPLY_LOCK_CONTENTION", "Another migration is being applied.", {
+          apply_lease_state: { applying: true, migration_version: lease.migration_version },
+        });
+      }
+      const set = rows.filter(
+        (row) => row.execution_status === "pending" && row.is_active_series !== false
+      );
+      if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This set drops data. Confirm to apply all.", {
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              message: "Confirm",
+              confirm_token: `mock-token-${++serial}`,
+              expires_in_seconds: 300,
+            },
+          ],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      const taskId = `mock-task-${++serial}`;
+      const queue = [...set];
+      const next = () => {
+        const row = queue.shift();
+        if (!row) {
+          running = null;
+          lease = leaseFree;
+          return;
+        }
+        lease = leaseOn(row, taskId);
+        emit(workspaceId, startedFrame(row, workspaceId));
+        running = setTimeout(() => {
+          markApplied(row);
+          emit(workspaceId, frameOf("migration_applied", row, workspaceId));
+          next();
+        }, 300);
+      };
+      next();
+      return HttpResponse.json(
+        { status: "applying", task_id: taskId, count: set.length, message: "Queued." } as never,
+        { status: 202 }
+      );
+    }),
+    handle(op.listBackupsApiV1BackupsConnectionIdGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return structuredClone(backupList);
+    }),
+    handle(op.deleteMigrationApiV1MigrationsConnectionIdMigrationIdDelete, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      if (row.rolled_back_at) {
+        return coded(
+          400,
+          "ROLLED_BACK_HISTORY_IMMUTABLE",
+          "Rolled-back history cannot be deleted."
+        );
+      }
+      if (row.execution_status === "applied") {
+        return coded(400, "MIGRATION_ALREADY_APPLIED", "An applied migration cannot be deleted.");
+      }
+      rows = rows.filter((r) => r !== row);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Test control: hold or free the apply lease, as another person's apply would.
+    http.post("*/__mock/migrations/lease", async ({ request }) => {
+      const { held } = (await request.json()) as { held: boolean };
+      lease = held ? leaseHeld : leaseFree;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ];
+}

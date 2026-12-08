@@ -4,16 +4,25 @@ import {
   diffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPost,
   diffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPost,
   getDiffStatusApiV1SchemaDiffJobIdStatusGet,
+  migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost,
   requestSchemaDiffApiV1SchemaDiffPost,
 } from "./generated/sdk.gen";
 import type {
   DiffJobResponse,
   DiffMigrationResponse,
   DiffResult,
+  HistoryDiffRequest,
+  HistoryDiffResponse,
   SchemaChangeView,
 } from "./generated/types.gen";
 
-export type { DiffJobResponse, DiffMigrationResponse, DiffResult, SchemaChangeView };
+export type {
+  DiffJobResponse,
+  DiffMigrationResponse,
+  DiffResult,
+  HistoryDiffResponse,
+  SchemaChangeView,
+};
 
 // Compare (Phase 5 task 9, D28, D29; schema-intelligence.md). Every source runs as a job that
 // answers `202` with a `DiffJobResponse`, read through `getDiffJob` until it settles. This
@@ -105,6 +114,29 @@ export async function saveDiffAsMigration(
     throwOnError: true,
     path: { connection_id: connectionId },
     body: { ...body, down_sql: null },
+    signal,
+  });
+  return data;
+}
+
+/** "Compare schema at these points" on the timeline (Phase 6 task 63): two migration versions. */
+export type HistoryDiff = Pick<HistoryDiffRequest, "from_version" | "to_version" | "semantic">;
+
+/**
+ * `POST /schema/{id}/history-diff`: the schema between two points of the migration history.
+ * Structural unless `semantic` is set. A `429` keeps its `Retry-After` on the `ApiError`.
+ */
+export async function historyDiff(
+  client: Client,
+  connectionId: string,
+  body: HistoryDiff,
+  signal?: AbortSignal
+): Promise<HistoryDiffResponse> {
+  const { data } = await migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost({
+    client,
+    throwOnError: true,
+    path: { connection_id: connectionId },
+    body: { from_version: body.from_version, to_version: body.to_version, semantic: body.semantic },
     signal,
   });
   return data;

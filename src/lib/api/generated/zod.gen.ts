@@ -1287,6 +1287,30 @@ export const zApplyBlockedData = z.object({
 });
 
 /**
+ * ApplyBlockedNextActionView
+ *
+ * A suggested follow-up on a refused apply, from a closed list of codes.
+ */
+export const zApplyBlockedNextActionView = z.object({
+  code: z.enum([
+    "apply_parent",
+    "apply_predecessors",
+    "wait_for_apply",
+    "rollback_head_first",
+    "provide_confirmation",
+    "provide_backup",
+    "retry_with_new_key",
+    "review_conflicts",
+    "resolve_conflicts",
+    "fix_sql",
+    "review_blocker",
+    "review_projected_validation",
+    "resolve_projected_chain",
+  ]),
+  label: z.string(),
+});
+
+/**
  * ApplyBlockedPayload
  */
 export const zApplyBlockedPayload = z.object({
@@ -1358,6 +1382,7 @@ export const zApplyLeaseStateView = z.object({
   migration_id: z.uuid().nullable(),
   migration_version: z.string().nullable(),
   started_at: z.string().nullable(),
+  task_id: z.string().nullable(),
   user_id: z.string().nullable(),
 });
 
@@ -4023,6 +4048,7 @@ export const zCreatePromotionRunRequest = z.object({
   retention_days: z.int().gte(1).lte(3650).optional().default(30),
   source_schema: z.string().min(1).max(63).optional().default("public"),
   target_connection_id: z.uuid(),
+  target_environment_id: z.uuid().nullish(),
 });
 
 /**
@@ -7766,10 +7792,14 @@ export const zMigrationErrorDetail = z.object({
   code: z.enum([
     "MIGRATION_REQUEST_INVALID",
     "MIGRATION_ALREADY_HEAD",
+    "ROLLED_BACK_HISTORY_IMMUTABLE",
+    "UNSUPPORTED_GENERATED_BY",
+    "MIGRATION_SAFETY_CHECKS_REQUIRED",
     "CONNECTION_NOT_FOUND",
     "MIGRATION_NOT_FOUND",
     "TARGET_MIGRATION_NOT_FOUND",
     "SERIES_NOT_FOUND",
+    "REWIND_PLAN_BLOCKED",
     "AI_CONTEXT_TOO_LARGE",
     "AI_QUOTA_EXHAUSTED",
     "MIGRATION_APPLY_FAILED",
@@ -7795,10 +7825,14 @@ export const zMigrationErrorResponse = z.object({
   code: z.enum([
     "MIGRATION_REQUEST_INVALID",
     "MIGRATION_ALREADY_HEAD",
+    "ROLLED_BACK_HISTORY_IMMUTABLE",
+    "UNSUPPORTED_GENERATED_BY",
+    "MIGRATION_SAFETY_CHECKS_REQUIRED",
     "CONNECTION_NOT_FOUND",
     "MIGRATION_NOT_FOUND",
     "TARGET_MIGRATION_NOT_FOUND",
     "SERIES_NOT_FOUND",
+    "REWIND_PLAN_BLOCKED",
     "AI_CONTEXT_TOO_LARGE",
     "AI_QUOTA_EXHAUSTED",
     "MIGRATION_APPLY_FAILED",
@@ -7898,6 +7932,61 @@ export const zMigrationGovernanceErrorCode = z.enum([
   "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
   "SERIES_OPERATION_LOCK_CONTENTION",
   "PROMOTION_RUN_NOT_FOUND",
+  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+  "APPLY_LOCK_CONTENTION",
+  "APPROVAL_NOT_REQUIRED",
+  "BASELINE_ROLLBACK_FORBIDDEN",
+  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+  "CONNECTION_BASELINE_REQUIRED",
+  "DOWN_SQL_MISSING",
+  "ENTITLEMENT_EXCEEDED",
+  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+  "INVALID_MIGRATION_SQL",
+  "IRREVERSIBLE_CHAIN_MIGRATION",
+  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+  "PARENT_NOT_APPLIED",
+  "PENDING_PREDECESSORS",
+  "PROJECTED_CHAIN_VALIDATION_FAILED",
+  "PROMOTION_BUNDLE_EXPIRED",
+  "PROMOTION_BUNDLE_INVALID",
+  "PROMOTION_BUNDLE_NOT_FOUND",
+  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+  "PROMOTION_CANCELLED",
+  "PROMOTION_DRIFT_STALE",
+  "PROMOTION_EMPTY",
+  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+  "PROMOTION_ENVIRONMENT_CONFLICT",
+  "PROMOTION_ENVIRONMENT_NOT_FOUND",
+  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+  "PROMOTION_IMPORT_INVALID",
+  "PROMOTION_INACTIVE_SERIES",
+  "PROMOTION_NOT_READY",
+  "PROMOTION_PARENT_NOT_APPLIED",
+  "PROMOTION_PARENT_ORDER_INVALID",
+  "PROMOTION_SERIES_MISMATCH",
+  "PROMOTION_TARGET_MISMATCH",
+  "PROMOTION_TERMINAL",
+  "REJECTION_COMMENT_REQUIRED",
+  "REVIEWER_REQUIRED",
+  "ROLLBACK_ORDER_VIOLATION",
+  "SERIES_HAS_APPLIED_MIGRATIONS",
+  "SERIES_HAS_CHILD_BRANCHES",
+  "SERIES_NAME_NOT_UNIQUE",
+  "SYNTAX_VALIDATION_FAILED",
+  "TARGET_MIGRATION_NOT_FOUND",
+  "UNRESOLVED_CONFLICTS",
 ]);
 
 /**
@@ -8170,6 +8259,16 @@ export const zMigrationSplitEvent = z.object({
   migration_id: z.uuid().nullable(),
   type: z.literal("governance_event").default("governance_event"),
   workspace_id: z.uuid(),
+});
+
+/**
+ * MigrationStatementView
+ *
+ * One statement of a migration's `up_sql`, numbered the way split and resolve count.
+ */
+export const zMigrationStatementView = z.object({
+  index: z.int().gte(0),
+  sql: z.string(),
 });
 
 /**
@@ -11335,6 +11434,7 @@ export const zPromotionRunResponse = z.object({
     "abandoned",
   ]),
   target_connection_id: z.uuid(),
+  target_environment_id: z.uuid().nullish(),
   updated_at: z.string().nullish(),
   workspace_id: z.uuid(),
 });
@@ -13280,7 +13380,7 @@ export const zRewindPlanResponse = z.object({
   live_head_migration_id: z.uuid(),
   migration_ids: z.array(z.uuid()),
   requires_snapshot: z.boolean(),
-  reversibility: z.string(),
+  reversibility: z.enum(["reversible", "snapshot_required", "noop"]),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   risk_reasons: z.array(z.string()),
   sql: z.array(z.string()),
@@ -15417,6 +15517,7 @@ export const zConnectionResponse = z.object({
   ca_bundle_fingerprint: z.string().nullable(),
   capabilities: zConnectionCapabilities,
   cloud_provider: zCloudProvider,
+  connectivity_error: z.string().nullable(),
   created_at: z.string(),
   database: z.string().nullable(),
   default_schema: z.string(),
@@ -17507,6 +17608,8 @@ export const zMigrationApplyBlockedDetail = z.object({
     "PROMOTION_EMPTY",
     "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
     "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_CONFLICT",
+    "PROMOTION_ENVIRONMENT_NOT_FOUND",
     "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
     "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
     "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -17546,13 +17649,20 @@ export const zMigrationApplyBlockedDetail = z.object({
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
   message: z.string(),
-  next_actions: z.array(z.record(z.string(), z.string())).optional(),
+  next_actions: z.array(zApplyBlockedNextActionView).optional(),
   next_window: zNextApplyWindowView.nullish(),
   pending_predecessor_count: z.int().optional().default(0),
   sql: z.array(z.string()).optional(),
   status: z.literal("blocked"),
   warnings: z
-    .array(z.union([zRiskLevelWarning, zMigrationConflictsWarning, zBlockedMessageWarning]))
+    .array(
+      z.union([
+        zRiskLevelWarning,
+        zMigrationConflictsWarning,
+        zConfirmationChallengeWarning,
+        zBlockedMessageWarning,
+      ])
+    )
     .optional(),
 });
 
@@ -17640,6 +17750,8 @@ export const zMigrationApplyConflictResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18205,6 +18317,8 @@ export const zSchemaChangeApplyResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18365,6 +18479,8 @@ export const zSchemaChangeResult = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18595,6 +18711,8 @@ export const zSqlPreviewResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -19605,6 +19723,7 @@ export const zMigrationResponse = z.object({
   source_domain: z.string().nullish(),
   source_metadata: z.record(z.string(), zJsonValue).nullish(),
   sql_applied: z.boolean().optional().default(false),
+  statements: z.array(zMigrationStatementView).nullish(),
   status: z
     .enum([
       "applied",

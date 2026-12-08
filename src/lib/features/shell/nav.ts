@@ -280,6 +280,7 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           label: m.nav_migrations,
           icon: GitBranchIcon,
           route: `${CONN}/migrations`,
+          section: `${CONN}/migrations`,
           action: "migration.read",
         },
         {

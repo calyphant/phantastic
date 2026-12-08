@@ -63,6 +63,7 @@ test("a ready connection shows its status, privileges, TLS and extensions", asyn
     "Version and capabilities are up to date."
   );
   await expect(page.getByTestId("pg-version")).toHaveText("17.3");
+  await expect(page.getByTestId("connectivity-error")).toHaveCount(0);
 });
 
 test("a read-only connection says so, and a null TLS mode is Unknown", async ({

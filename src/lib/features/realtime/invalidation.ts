@@ -20,7 +20,10 @@ type Target =
   | typeof CONNECTION
   | TableTarget
   | typeof SCHEMA_FRAME
-  | typeof TABLE_DETAIL;
+  | typeof TABLE_DETAIL
+  | MigrationTarget
+  | typeof PROMOTION_RUNS
+  | typeof ENVIRONMENTS;
 
 /**
  * The notification badge and inbox are account data (task 41): an event that may have put a
@@ -64,8 +67,65 @@ const TABLE_DETAIL = { tableDetail: true } as const;
 
 const BOARD: Target = ["workspace", "board"];
 const CONNECTION_LIST: Target = ["connections", "list"];
-const MIGRATION_APPLY: readonly Target[] = ["migrations", "schema", "tables", BOARD, NOTIFICATIONS];
-const GOVERNANCE: readonly Target[] = ["migrations", NOTIFICATIONS];
+/**
+ * Resources of the migrations area on the one connection the frame names (Phase 6 D9), under
+ * `migrationsKeys` in `features/migrations/keys.ts`. Those marked per-migration narrow further to
+ * the frame's `migration_id`. A frame missing `connection_id` refreshes the whole area once.
+ */
+type MigrationResource =
+  | "list"
+  | "apply-status"
+  | "conflicts"
+  | "approvals"
+  | "windows"
+  | "policy"
+  | "tree"
+  | "series"
+  | "compare"
+  | "merge-conflicts"
+  | "pending"
+  | "force-audits"
+  | "events"
+  | "deliveries"
+  | "diagnostics";
+type MigrationRowResource = "row" | "approval" | "comments" | "conflict-diff";
+type MigrationTarget = {
+  readonly migration: readonly (MigrationResource | MigrationRowResource)[];
+};
+const PER_MIGRATION = new Set<string>(["row", "approval", "comments", "conflict-diff"]);
+const migration = (...resources: MigrationTarget["migration"]): MigrationTarget => ({
+  migration: resources,
+});
+/** Promotion runs span two connections, so a promotion frame refetches every open run. */
+const PROMOTION_RUNS = { runs: true } as const;
+const ENVIRONMENTS = { environments: true } as const;
+
+/**
+ * The four lifecycle frames (D7): the one row is refetched and patched into the timeline's loaded
+ * pages by `features/migrations/timeline/rows.svelte.ts`, so the list itself is never refetched
+ * here; the lease is read again rather than assumed over (D8).
+ */
+const LIFECYCLE = migration("row", "apply-status", "conflicts", "tree", "pending", "events");
+const MIGRATION_APPLY: readonly Target[] = [LIFECYCLE, "schema", "tables", BOARD, NOTIFICATIONS];
+const APPROVAL: readonly Target[] = [
+  migration("approval", "approvals", "comments", "row", "events", "deliveries"),
+  NOTIFICATIONS,
+];
+const WINDOWS: readonly Target[] = [migration("windows", "list", "events"), NOTIFICATIONS];
+const POLICY: readonly Target[] = [migration("policy", "list", "events"), NOTIFICATIONS];
+const SERIES: readonly Target[] = [
+  migration("tree", "series", "list", "compare", "merge-conflicts", "pending", "events"),
+  NOTIFICATIONS,
+];
+const PROMOTION: readonly Target[] = [PROMOTION_RUNS, migration("events"), NOTIFICATIONS];
+const CONFLICTS: readonly Target[] = [
+  migration("conflicts", "conflict-diff", "list", "pending", "events"),
+  NOTIFICATIONS,
+];
+/** Drift lives in the policy read's `drift` block (D22). */
+const DRIFT: readonly Target[] = [migration("policy", "events"), NOTIFICATIONS];
+const FORCE: readonly Target[] = [migration("force-audits", "events"), NOTIFICATIONS];
+const GOVERNANCE_EVENT: readonly Target[] = [migration("events"), NOTIFICATIONS];
 
 /**
  * Typed over every generated event name, so an event added to the schema fails `pnpm check`
@@ -92,14 +152,14 @@ const MAP = {
   migration_applied: MIGRATION_APPLY,
   migration_failed: MIGRATION_APPLY,
   migration_rolled_back: MIGRATION_APPLY,
-  migration_apply_started: ["migrations", BOARD],
+  migration_apply_started: [migration("row", "apply-status", "events"), BOARD],
   table_schema_epoch_changed: [TABLE_DETAIL],
   policy_metadata_refresh_required: [TABLE_DETAIL],
   connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
   connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
   // The role gained or lost write access (connections.md, "capabilities.access"); it is also a
   // governance event with a notification.
-  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, ...GOVERNANCE],
+  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, ...DRIFT],
   backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
@@ -108,54 +168,54 @@ const MAP = {
   row_lock_released: [TABLE_LOCKS],
   // Rows were written through the table editor; the frame carries no values (Phase 4 D13).
   table_rows_changed: [TABLE_ROWS, TABLE_TOTAL],
-  migration_approval_requested: GOVERNANCE,
-  migration_approval_approved: GOVERNANCE,
-  migration_approval_rejected: GOVERNANCE,
-  migration_approval_cancelled: GOVERNANCE,
-  migration_approval_expired: GOVERNANCE,
-  migration_approval_commented: GOVERNANCE,
-  migration_force_applied: MIGRATION_APPLY,
-  migration_force_audit_retention_updated: GOVERNANCE,
-  migration_apply_blocked: GOVERNANCE,
+  migration_approval_requested: APPROVAL,
+  migration_approval_approved: APPROVAL,
+  migration_approval_rejected: APPROVAL,
+  migration_approval_cancelled: APPROVAL,
+  migration_approval_expired: APPROVAL,
+  migration_approval_commented: APPROVAL,
+  migration_force_applied: [...MIGRATION_APPLY, migration("force-audits")],
+  migration_force_audit_retention_updated: FORCE,
+  migration_apply_blocked: GOVERNANCE_EVENT,
   migration_apply_failed: MIGRATION_APPLY,
-  migration_apply_window_created: GOVERNANCE,
-  migration_apply_window_updated: GOVERNANCE,
-  migration_apply_window_deleted: GOVERNANCE,
-  migration_governance_policy_updated: GOVERNANCE,
-  migration_conflict_detected: GOVERNANCE,
-  migration_conflict_resolved: GOVERNANCE,
-  migration_conflict_ai_explained: GOVERNANCE,
-  migration_conflict_converted_to_rename: GOVERNANCE,
-  migration_split: GOVERNANCE,
-  migration_promotion_status_changed: GOVERNANCE,
-  migration_promotion_imported: GOVERNANCE,
-  migration_promotion_apply_started: GOVERNANCE,
-  migration_promotion_applied: MIGRATION_APPLY,
-  migration_promotion_cancel_requested: GOVERNANCE,
-  migration_promotion_cancelled: GOVERNANCE,
-  migration_promotion_drift_checked: GOVERNANCE,
-  migration_promotion_item_applying: GOVERNANCE,
-  migration_promotion_item_applied: MIGRATION_APPLY,
-  migration_promotion_item_already_applied: GOVERNANCE,
-  migration_promotion_item_failed: GOVERNANCE,
-  migration_promotion_environment_created: GOVERNANCE,
-  migration_promotion_environment_updated: GOVERNANCE,
-  migration_promotion_environment_deleted: GOVERNANCE,
-  migration_series_created: GOVERNANCE,
-  migration_series_updated: GOVERNANCE,
-  migration_series_switched: [...GOVERNANCE, "schema", "tables"],
-  migration_series_archived: GOVERNANCE,
-  migration_series_restored: GOVERNANCE,
-  migration_series_merged: GOVERNANCE,
-  migration_series_rebased: GOVERNANCE,
-  migration_series_deleted: GOVERNANCE,
+  migration_apply_window_created: WINDOWS,
+  migration_apply_window_updated: WINDOWS,
+  migration_apply_window_deleted: WINDOWS,
+  migration_governance_policy_updated: POLICY,
+  migration_conflict_detected: CONFLICTS,
+  migration_conflict_resolved: CONFLICTS,
+  migration_conflict_ai_explained: CONFLICTS,
+  migration_conflict_converted_to_rename: CONFLICTS,
+  migration_split: CONFLICTS,
+  migration_promotion_status_changed: PROMOTION,
+  migration_promotion_imported: PROMOTION,
+  migration_promotion_apply_started: PROMOTION,
+  migration_promotion_applied: [...MIGRATION_APPLY, PROMOTION_RUNS],
+  migration_promotion_cancel_requested: PROMOTION,
+  migration_promotion_cancelled: PROMOTION,
+  migration_promotion_drift_checked: PROMOTION,
+  migration_promotion_item_applying: PROMOTION,
+  migration_promotion_item_applied: [...MIGRATION_APPLY, PROMOTION_RUNS],
+  migration_promotion_item_already_applied: PROMOTION,
+  migration_promotion_item_failed: PROMOTION,
+  migration_promotion_environment_created: [ENVIRONMENTS, ...GOVERNANCE_EVENT],
+  migration_promotion_environment_updated: [ENVIRONMENTS, ...GOVERNANCE_EVENT],
+  migration_promotion_environment_deleted: [ENVIRONMENTS, ...GOVERNANCE_EVENT],
+  migration_series_created: SERIES,
+  migration_series_updated: SERIES,
+  migration_series_switched: [...SERIES, "schema", "tables"],
+  migration_series_archived: SERIES,
+  migration_series_restored: SERIES,
+  migration_series_merged: SERIES,
+  migration_series_rebased: SERIES,
+  migration_series_deleted: SERIES,
   // The live database changed outside the console. Since 2026-11-30 that includes triggers
   // (`triggers_changed`, with equal schema fingerprints), which the table reads now carry, so the
   // structure is read again whatever changed.
-  external_drift_detected: [...GOVERNANCE, "schema", "tables"],
+  external_drift_detected: [...DRIFT, "schema", "tables"],
   // Three scans in a row failed, so drift is no longer being watched on that connection.
-  drift_scan_failing: GOVERNANCE,
-  external_drift_captured: [...GOVERNANCE, "schema", "tables"],
+  drift_scan_failing: DRIFT,
+  external_drift_captured: [...DRIFT, migration("list"), "schema", "tables"],
 } as const satisfies Record<WorkspaceEventName, readonly Target[]>;
 
 /** The doc's minimum; the server batches at the same interval. */
@@ -254,6 +314,29 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
     for (const table of tables) schedule(["tables", "detail"], scope, table);
   }
 
+  const migrationOf = (payload: WorkspaceEvent | undefined): string | undefined => {
+    const id = payload && "migration_id" in payload ? payload.migration_id : undefined;
+    return typeof id === "string" && id ? id : undefined;
+  };
+
+  /**
+   * One connection's migrations resources (D9). A per-migration resource without the frame's
+   * `migration_id` refreshes that resource for every migration of the connection.
+   */
+  function migrationTargets(resources: MigrationTarget["migration"], payload?: WorkspaceEvent) {
+    const connection = connectionOf(payload);
+    if (!connection) {
+      schedule(["migrations"]);
+      return;
+    }
+    const id = migrationOf(payload);
+    for (const resource of resources) {
+      const entity =
+        PER_MIGRATION.has(resource) && id ? [connection, resource, id] : [connection, resource];
+      schedule(["migrations"], scope, entity);
+    }
+  }
+
   return {
     event(name, payload) {
       const targets = MAP[name] as readonly Target[];
@@ -267,6 +350,9 @@ export function createInvalidator(queryClient: QueryClient, workspaceId: string)
         else if ("table" in target) schedule(["tables", target.table], scope, tableOf(payload));
         else if ("schemaFrame" in target) schemaFrame(payload);
         else if ("tableDetail" in target) tableDetail(payload);
+        else if ("migration" in target) migrationTargets(target.migration, payload);
+        else if ("runs" in target) schedule(["migrations", "run"]);
+        else if ("environments" in target) schedule(["migrations", "environments"]);
         else if ("connection" in target) {
           const id = connectionOf(payload);
           if (id) schedule(["connections", target.connection], scope, id);

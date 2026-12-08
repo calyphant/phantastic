@@ -7772,7 +7772,7 @@
         "properties": {
           "async_apply": {
             "default": false,
-            "description": "Whether to execute the migration in background Taskiq worker.",
+            "description": "Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).",
             "title": "Async Apply",
             "type": "boolean"
           },
@@ -7965,6 +7965,40 @@
           "payload"
         ],
         "title": "ApplyBlockedEvent",
+        "type": "object"
+      },
+      "ApplyBlockedNextActionView": {
+        "description": "A suggested follow-up on a refused apply, from a closed list of codes.",
+        "properties": {
+          "code": {
+            "enum": [
+              "apply_parent",
+              "apply_predecessors",
+              "wait_for_apply",
+              "rollback_head_first",
+              "provide_confirmation",
+              "provide_backup",
+              "retry_with_new_key",
+              "review_conflicts",
+              "resolve_conflicts",
+              "fix_sql",
+              "review_blocker",
+              "review_projected_validation",
+              "resolve_projected_chain"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "ApplyBlockedNextActionView",
         "type": "object"
       },
       "ApplyBlockedPayload": {
@@ -8213,6 +8247,18 @@
             ],
             "title": "Started At"
           },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The background job running the apply: the `task_id` an `async_apply` `202` returned. Null for an apply that runs inside its request.",
+            "title": "Task Id"
+          },
           "user_id": {
             "anyOf": [
               {
@@ -8231,7 +8277,8 @@
           "migration_version",
           "started_at",
           "user_id",
-          "is_current_migration"
+          "is_current_migration",
+          "task_id"
         ],
         "title": "ApplyLeaseStateView",
         "type": "object"
@@ -8297,7 +8344,7 @@
         "properties": {
           "async_apply": {
             "default": false,
-            "description": "Whether to execute the migration in background Taskiq worker.",
+            "description": "Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).",
             "title": "Async Apply",
             "type": "boolean"
           },
@@ -8394,7 +8441,7 @@
         "properties": {
           "async_apply": {
             "default": false,
-            "description": "Whether to execute the migration in background Taskiq worker.",
+            "description": "Queue the apply on a background worker and answer `202`. Role, lease and governance gates (approval, apply window, backup, confirmation) are checked first, so a refusal is still a synchronous `409`; a failure after queueing is recorded on the migration (`execution_status: failed`).",
             "title": "Async Apply",
             "type": "boolean"
           },
@@ -21351,6 +21398,17 @@
           "cloud_provider": {
             "$ref": "#/components/schemas/CloudProvider"
           },
+          "connectivity_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectivity Error"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -21477,6 +21535,7 @@
           "baseline_state",
           "ca_bundle_fingerprint",
           "ssl_mode",
+          "connectivity_error",
           "created_at"
         ],
         "title": "ConnectionResponse",
@@ -22576,6 +22635,19 @@
             "format": "uuid",
             "title": "Target Connection Id",
             "type": "string"
+          },
+          "target_environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the target connection's environments. Kept on the run, so import need not repeat it; its policy governs the apply.",
+            "title": "Target Environment Id"
           }
         },
         "required": [
@@ -37241,6 +37313,8 @@
               "PROMOTION_EMPTY",
               "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
               "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+              "PROMOTION_ENVIRONMENT_CONFLICT",
+              "PROMOTION_ENVIRONMENT_NOT_FOUND",
               "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
               "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
               "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -37304,10 +37378,7 @@
           },
           "next_actions": {
             "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/ApplyBlockedNextActionView"
             },
             "title": "Next Actions",
             "type": "array"
@@ -37347,6 +37418,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/MigrationConflictsWarning"
+                },
+                {
+                  "$ref": "#/components/schemas/ConfirmationChallengeWarning"
                 },
                 {
                   "$ref": "#/components/schemas/BlockedMessageWarning"
@@ -37533,6 +37607,8 @@
                   "PROMOTION_EMPTY",
                   "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_CONFLICT",
+                  "PROMOTION_ENVIRONMENT_NOT_FOUND",
                   "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -39560,10 +39636,14 @@
             "enum": [
               "MIGRATION_REQUEST_INVALID",
               "MIGRATION_ALREADY_HEAD",
+              "ROLLED_BACK_HISTORY_IMMUTABLE",
+              "UNSUPPORTED_GENERATED_BY",
+              "MIGRATION_SAFETY_CHECKS_REQUIRED",
               "CONNECTION_NOT_FOUND",
               "MIGRATION_NOT_FOUND",
               "TARGET_MIGRATION_NOT_FOUND",
               "SERIES_NOT_FOUND",
+              "REWIND_PLAN_BLOCKED",
               "AI_CONTEXT_TOO_LARGE",
               "AI_QUOTA_EXHAUSTED",
               "MIGRATION_APPLY_FAILED",
@@ -39597,10 +39677,14 @@
             "enum": [
               "MIGRATION_REQUEST_INVALID",
               "MIGRATION_ALREADY_HEAD",
+              "ROLLED_BACK_HISTORY_IMMUTABLE",
+              "UNSUPPORTED_GENERATED_BY",
+              "MIGRATION_SAFETY_CHECKS_REQUIRED",
               "CONNECTION_NOT_FOUND",
               "MIGRATION_NOT_FOUND",
               "TARGET_MIGRATION_NOT_FOUND",
               "SERIES_NOT_FOUND",
+              "REWIND_PLAN_BLOCKED",
               "AI_CONTEXT_TOO_LARGE",
               "AI_QUOTA_EXHAUSTED",
               "MIGRATION_APPLY_FAILED",
@@ -40178,7 +40262,62 @@
           "INVALID_MIGRATION_SERIES_REQUEST",
           "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
           "SERIES_OPERATION_LOCK_CONTENTION",
-          "PROMOTION_RUN_NOT_FOUND"
+          "PROMOTION_RUN_NOT_FOUND",
+          "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+          "ACTIVE_SERIES_CANNOT_BE_DELETED",
+          "APPLY_LOCK_CONTENTION",
+          "APPROVAL_NOT_REQUIRED",
+          "BASELINE_ROLLBACK_FORBIDDEN",
+          "BATCH_GOVERNANCE_INPUT_REQUIRED",
+          "CONNECTION_BASELINE_REQUIRED",
+          "DOWN_SQL_MISSING",
+          "ENTITLEMENT_EXCEEDED",
+          "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+          "INVALID_MIGRATION_SQL",
+          "IRREVERSIBLE_CHAIN_MIGRATION",
+          "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+          "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+          "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+          "MIGRATION_SERIES_NOT_ACTIVATABLE",
+          "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+          "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+          "PARENT_NOT_APPLIED",
+          "PENDING_PREDECESSORS",
+          "PROJECTED_CHAIN_VALIDATION_FAILED",
+          "PROMOTION_BUNDLE_EXPIRED",
+          "PROMOTION_BUNDLE_INVALID",
+          "PROMOTION_BUNDLE_NOT_FOUND",
+          "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+          "PROMOTION_CANCELLED",
+          "PROMOTION_DRIFT_STALE",
+          "PROMOTION_EMPTY",
+          "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+          "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+          "PROMOTION_ENVIRONMENT_CONFLICT",
+          "PROMOTION_ENVIRONMENT_NOT_FOUND",
+          "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+          "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+          "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+          "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+          "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+          "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+          "PROMOTION_IMPORT_INVALID",
+          "PROMOTION_INACTIVE_SERIES",
+          "PROMOTION_NOT_READY",
+          "PROMOTION_PARENT_NOT_APPLIED",
+          "PROMOTION_PARENT_ORDER_INVALID",
+          "PROMOTION_SERIES_MISMATCH",
+          "PROMOTION_TARGET_MISMATCH",
+          "PROMOTION_TERMINAL",
+          "REJECTION_COMMENT_REQUIRED",
+          "REVIEWER_REQUIRED",
+          "ROLLBACK_ORDER_VIOLATION",
+          "SERIES_HAS_APPLIED_MIGRATIONS",
+          "SERIES_HAS_CHILD_BRANCHES",
+          "SERIES_NAME_NOT_UNIQUE",
+          "SYNTAX_VALIDATION_FAILED",
+          "TARGET_MIGRATION_NOT_FOUND",
+          "UNRESOLVED_CONFLICTS"
         ],
         "title": "MigrationGovernanceErrorCode",
         "type": "string"
@@ -42316,6 +42455,21 @@
             "title": "Sql Applied",
             "type": "boolean"
           },
+          "statements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MigrationStatementView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`up_sql` cut into statements by the server's parser, with the indexes `split` and `resolve` with `split_groups` take. Set on the single-migration read only; null in lists, and null when the parser cannot read the SQL (such a migration cannot be split).",
+            "title": "Statements"
+          },
           "status": {
             "anyOf": [
               {
@@ -44180,6 +44334,27 @@
           "comment"
         ],
         "title": "MigrationSplitPayload",
+        "type": "object"
+      },
+      "MigrationStatementView": {
+        "description": "One statement of a migration's `up_sql`, numbered the way split and resolve count.",
+        "properties": {
+          "index": {
+            "description": "The index `split_groups[].statement_indexes` takes.",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "sql"
+        ],
+        "title": "MigrationStatementView",
         "type": "object"
       },
       "MissingApprovalFinding": {
@@ -53688,6 +53863,7 @@
                 "type": "null"
               }
             ],
+            "description": "Defaults to the run's environment. Must match it when the run already has one (`409 PROMOTION_ENVIRONMENT_CONFLICT`); must belong to the target connection.",
             "title": "Target Environment Id"
           },
           "target_schema": {
@@ -54643,6 +54819,19 @@
             "format": "uuid",
             "title": "Target Connection Id",
             "type": "string"
+          },
+          "target_environment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target connection's environment whose policy governs the apply. Null when none was chosen; the target's highest-ordered environment then applies.",
+            "title": "Target Environment Id"
           },
           "updated_at": {
             "anyOf": [
@@ -60602,6 +60791,12 @@
             "type": "boolean"
           },
           "reversibility": {
+            "description": "`snapshot_required` when a hop needs a snapshot to undo, `noop` when the target is already the head, otherwise `reversible`.",
+            "enum": [
+              "reversible",
+              "snapshot_required",
+              "noop"
+            ],
             "title": "Reversibility",
             "type": "string"
           },
@@ -62511,6 +62706,8 @@
                   "PROMOTION_EMPTY",
                   "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_CONFLICT",
+                  "PROMOTION_ENVIRONMENT_NOT_FOUND",
                   "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -63114,6 +63311,8 @@
                   "PROMOTION_EMPTY",
                   "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_CONFLICT",
+                  "PROMOTION_ENVIRONMENT_NOT_FOUND",
                   "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -67665,6 +67864,8 @@
                   "PROMOTION_EMPTY",
                   "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+                  "PROMOTION_ENVIRONMENT_CONFLICT",
+                  "PROMOTION_ENVIRONMENT_NOT_FOUND",
                   "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
                   "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -127094,7 +127295,7 @@
                 }
               }
             },
-            "description": "HTTP-created manual, diff, and AI SQL migrations must run validation and conflict detection through the migration domain; HTTP migration creation only supports .",
+            "description": "`UNSUPPORTED_GENERATED_BY`: `generated_by` is not `manual`, `diff` or `ai`; `MIGRATION_SAFETY_CHECKS_REQUIRED`: `skip_validation` or `skip_conflict_check` was `true`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -127623,13 +127824,15 @@
             }
           },
           {
-            "description": "Whether to execute the migration in background Taskiq worker.",
+            "deprecated": true,
+            "description": "Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.",
             "in": "query",
             "name": "async_apply",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Whether to execute the migration in background Taskiq worker.",
+              "deprecated": true,
+              "description": "Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.",
               "title": "Async Apply",
               "type": "boolean"
             }
@@ -135931,7 +136134,7 @@
                 }
               }
             },
-            "description": "`REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.",
+            "description": "`REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker. Or an apply gate (`MigrationApplyBlockedDetail`): the compensating SQL is classified by risk, so a destructive rewind is refused with `CONFIRMATION_REQUIRED` and a `CONFIRMATION_CHALLENGE` token to retry with.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -139299,7 +139502,7 @@
     },
     "/api/v1/migrations/{connection_id}/series/{series_id}/activate": {
       "post": {
-        "description": "Activate a migration series, making it the current working branch. Deactivates the previously active series.",
+        "description": "Activate a migration series, making it the current working branch. Deactivates the previously active series. Owners and admins may always activate; editors may when the effective governance policy lists `editor` in `active_series_switch_allowed_roles`, the same rule that lets an editor create a branch with `activate=true`.",
         "operationId": "activate_migration_series_api_v1_migrations__connection_id__series__series_id__activate_post",
         "parameters": [
           {
@@ -142118,7 +142321,7 @@
                 }
               }
             },
-            "description": "`MIGRATION_REQUEST_INVALID`: The request failed validation; the reason is in `message`.",
+            "description": "`ROLLED_BACK_HISTORY_IMMUTABLE`: the migration was rolled back and stays as history; `MIGRATION_REQUEST_INVALID`: the migration cannot be deleted, the reason is in `message`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -142625,13 +142828,15 @@
             }
           },
           {
-            "description": "Whether to execute the migration in background Taskiq worker.",
+            "deprecated": true,
+            "description": "Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.",
             "in": "query",
             "name": "async_apply",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Whether to execute the migration in background Taskiq worker.",
+              "deprecated": true,
+              "description": "Deprecated: send `async_apply` in the body. Still honoured: either one set to true queues the apply. The governance gates answer before the `202` either way.",
               "title": "Async Apply",
               "type": "boolean"
             }
@@ -142986,7 +143191,7 @@
     },
     "/api/v1/migrations/{connection_id}/{migration_id}/approval-cancel": {
       "post": {
-        "description": "Cancel the active approval request for a migration. Idempotent; emits a cancellation event and notification outbox side effects.",
+        "description": "Cancel the active approval request for a migration. Editors may withdraw a request they opened; admins and owners may cancel any. Idempotent; emits a cancellation event and notification outbox side effects.",
         "operationId": "cancel_migration_approval_request_api_v1_migrations__connection_id___migration_id__approval_cancel_post",
         "parameters": [
           {

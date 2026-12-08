@@ -15,6 +15,7 @@
   import type { Access } from "#lib/domain/access/can.ts";
   import { errorText, presentError } from "#lib/features/errors/present.ts";
   import { createIntentMutation } from "#lib/features/query/intent-mutation.svelte.ts";
+  import { pageExists, pathOf, type RouteId } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { MAX_UP_SQL } from "./diff-run.svelte.ts";
 
@@ -43,6 +44,8 @@
   let label = $state("");
   let error = $state<string | null>(null);
   let saved = $state<DiffMigrationResponse | null>(null);
+  // The saved migration's page, linked once it exists (Phase 6 D32).
+  const DETAIL: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]";
 
   const save = createIntentMutation(
     (body: { label: string; up_sql: string }) =>
@@ -113,6 +116,14 @@
         <p class="text-sm">
           {m.compare_saved({ version: saved.version })}
         </p>
+        {#if pageExists(DETAIL)}
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+          <a
+            href={pathOf(DETAIL, { workspaceId, connectionId, migrationId: saved.migration_id })}
+            class="text-sm text-primary underline-offset-2 hover:underline"
+            data-testid="diff-saved-link">{m.compare_saved_open()}</a
+          >
+        {/if}
         {#if saved.has_conflict}
           <Alert.Root variant="destructive" data-testid="diff-saved-conflict">
             <Alert.Title>{m.compare_saved_conflict()}</Alert.Title>
