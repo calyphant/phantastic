@@ -21398,6 +21398,17 @@
           "cloud_provider": {
             "$ref": "#/components/schemas/CloudProvider"
           },
+          "connectivity_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectivity Error"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -21524,6 +21535,7 @@
           "baseline_state",
           "ca_bundle_fingerprint",
           "ssl_mode",
+          "connectivity_error",
           "created_at"
         ],
         "title": "ConnectionResponse",

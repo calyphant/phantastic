@@ -462,6 +462,7 @@ Returns a full `ConnectionResponse` with `baseline_state` reflecting the automat
 | `baseline_state` | object | Structured baseline lifecycle summary. |
 | `ca_bundle_fingerprint` | string or null | SHA-256 hex digest of the pinned per-connection CA bundle, or `null` when no override is set. See `ConnectionResponse Shape Reference` for rendering guidance. |
 | `ssl_mode` | string or null | The `sslmode` the stored URL carries (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`). `null` means the URL names no sslmode (the driver default applies) or could not be read: show it as Unknown, never as off. |
+| `connectivity_error` | string or null | Why the latest connectivity check failed. See `ConnectionResponse Shape Reference`. |
 | `created_at` | string | ISO timestamp. |
 
 ### Backend behavior
@@ -882,7 +883,7 @@ Status: `200`
 - Resolves DNS for SSRF validation, then connects by hostname (SNI-preserving, same as `/test` and `/refresh`). The `resolved_ip` is no longer pinned as `host` on `asyncpg.connect` — this avoids hangs on SNI-routed providers (Aiven, Neon pooler) where connecting to the raw IP bypasses the hostname-routed edge.
 - Fires a raw asyncpg `SELECT 1` with a 15-second timeout.
 - Updates the connection status to `active` (on success) or `unreachable` (on failure).
-- Updates `last_connected_at` on success.
+- On failure, stores the fixed message `Ping failed.` in `connectivity_error`. On success it clears `connectivity_error` and updates `last_connected_at`.
 
 ### Status Codes
 
@@ -1017,7 +1018,7 @@ Returns the updated `ConnectionResponse` with fresh metadata.
 - Network: decrypt and run `test_connection()` with both CA bundles threaded, so the refresh probe walks the same trust story as `/test`. This route connects by hostname (like `/test`), not by pre-resolved IP.
 - Transaction 2: apply metadata updates via the service layer.
 - On success: updates `pg_version`, `pg_version_num`, `capabilities`, `cloud_provider`, and sets status to `active`.
-- On failure: sets status to `unreachable` with the error message.
+- On failure: sets status to `unreachable` and stores the test error in `connectivity_error`, which the response returns. On success `connectivity_error` is cleared.
 
 ### Frontend behavior
 
@@ -1424,7 +1425,7 @@ What each route that runs the test answers for such a host:
 | --- | --- | --- |
 | `POST /test` | `200`, `success: false` | `error_code`: `UNRESOLVABLE_HOST` or `BLOCKED_HOST` |
 | `POST /` | `422` | `CONNECTION_TEST_FAILED`; the message carries the reason. Nothing is saved. |
-| `POST /{connection_id}/refresh` | `200` with the connection, `status: "unreachable"` and the reason in the stored last error | None. This route never refuses on a failed test; read `status`. |
+| `POST /{connection_id}/refresh` | `200` with the connection, `status: "unreachable"` and the reason in `connectivity_error` | None. This route never refuses on a failed test; read `status`. |
 | `POST /{connection_id}/ssl-mode` | `422` | `SSL_MODE_SWITCH_REFUSED`; the message carries the reason. The stored URL is unchanged. |
 | `POST /{connection_id}/ca-bundle` | `422` | `CA_BUNDLE_REJECTED`; the message carries the reason. The bundle is not stored. |
 
@@ -1464,9 +1465,14 @@ All routes that return connection data use this shape:
   },
   "ca_bundle_fingerprint": "string | null",
   "ssl_mode": "disable | allow | prefer | require | verify-ca | verify-full | null",
+  "connectivity_error": "string | null",
   "created_at": "ISO timestamp"
 }
 ```
+
+### connectivity_error
+
+Why the latest connectivity check (`/refresh`, `/ping` or the keep-alive sweep) failed. Set while `status` is `unreachable`; `null` once a check succeeds, and `null` for a connection that was unreachable before this field existed. It is separate from `baseline_state.last_error`, which only describes the baseline attempt: show it next to the status badge, not on the baseline retry prompt. `/ping` and keep-alive record a fixed message (`Ping failed.`, `Keep-alive ping failed.`); `/refresh` records the test's own message, which never names a resolved internal address.
 
 ### ssl_mode
 
@@ -1507,6 +1513,14 @@ Connections with `keep_alive_enabled: true` are pinged at the configured `keep_a
 ---
 
 ## Changelog
+
+### 2026-12-08 NON-BREAKING
+
+**Added**
+- `connectivity_error` on every `ConnectionResponse`: why the latest `/refresh`, `/ping` or keep-alive check failed, `null` while reachable.
+
+**Fixed**
+- A failed connectivity check no longer overwrites the stored baseline error, so `baseline_state.last_error` can no longer show a connectivity message.
 
 ### 2026-12-01 NON-BREAKING
 
