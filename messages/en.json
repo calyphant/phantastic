@@ -2789,5 +2789,77 @@
   "migration_approval_pending": "waiting for reviewers",
   "migration_approval_rejected": "rejected",
   "migration_approval_cancelled": "cancelled",
-  "migration_approval_expired": "expired"
+  "migration_approval_expired": "expired",
+  "migrations_title": "Migrations",
+  "migrations_lead": "Every change to this database's schema, in the order it runs.",
+  "migrations_timeline_label": "Migration timeline",
+  "migrations_db_here": "Database is here",
+  "migrations_filters_label": "Timeline filters",
+  "migrations_scope_label": "Branch",
+  "migrations_scope_active": "Active branch",
+  "migrations_scope_all": "All branches",
+  "migrations_status_label": "Status",
+  "migrations_status_all": "All statuses",
+  "migrations_status_pending": "Pending",
+  "migrations_status_applied": "Applied",
+  "migrations_status_failed": "Failed",
+  "migrations_status_other": "Other",
+  "migrations_origin_label": "Origin",
+  "migrations_origin_all": "All origins",
+  "migrations_load_more": "Load more",
+  "migrations_loading_more": "Loading…",
+  "migrations_load_more_failed": "The next page did not load.",
+  "migrations_empty_title": "No migrations yet",
+  "migrations_empty_description": "Changes saved from the schema editor, a schema diff or the query editor appear here.",
+  "migrations_filtered_empty": "No loaded migration matches these filters.",
+  "migrations_clear_filters": "Clear filters",
+  "migrations_external": "Made outside Calyphant",
+  "migrations_baseline": "Baseline",
+  "migrations_applied_at": "Applied {when}",
+  "migrations_created_at": "Created {when}",
+  "migrations_rolled_back_at": "Rolled back {when}",
+  "migrations_waits_for": "Apply waits for",
+  "migrations_approvals": "Approvals {received} of {required}",
+  "migrations_superseded": "Replaced by a later migration",
+  "migrations_actions_for": "Actions for {version}",
+  "migrations_delete": "Delete",
+  "migrations_delete_title": "Delete this migration?",
+  "migrations_delete_consequence": "The migration and its SQL leave the timeline. Nothing in the database changes.",
+  "migrations_deleted": "Migration {version} deleted",
+  "migrations_lease_title": "A migration is being applied",
+  "migrations_lease_named": "{version} started {when}. Applies and rollbacks on this connection wait until it finishes.",
+  "migrations_lease_unnamed": "Applies and rollbacks on this connection wait until it finishes.",
+  "migrations_conflicts_heads": "Pending migrations sit on more than one head: {versions}.",
+  "migrations_conflict_row": "Conflict",
+  "migrations_hidden": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} loaded migration is hidden by the filters.",
+        "countPlural=other": "{count} loaded migrations are hidden by the filters."
+      }
+    }
+  ],
+  "migrations_conflicts_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} pending migration conflicts",
+        "countPlural=other": "{count} pending migrations conflict"
+      }
+    }
+  ],
+  "migrations_table_schema": "Schema",
+  "migrations_table_label": "Affects table",
+  "migrations_table_any": "Any table",
+  "migrations_table_failed": "Tables did not load",
+  "migrations_table_clear": "Stop filtering by {table}",
+  "migrations_tabs_label": "Migrations sections",
+  "migrations_tab_timeline": "Timeline",
+  "migrations_tab_branches": "Branches",
+  "migrations_tab_approvals": "Approvals",
+  "migrations_tab_governance": "Governance",
+  "migrations_tab_activity": "Activity"
 }

@@ -7,6 +7,7 @@ import type { NotificationResponse } from "#lib/api/index.ts";
 import { onboardingOf, PASSWORD, preferencesOf, resetState, state, workspacesOf } from "./state.ts";
 import { connectionHandlers } from "./connection-handlers.ts";
 import { closeAll, dropAll, emit, snapshot } from "./socket-hub.ts";
+import { migrationHandlers, resetMigrations } from "./migration-handlers.ts";
 import { schemaHandlers } from "./schema-handlers.ts";
 import { resetSchemaWrites } from "./schema-writes.ts";
 import { resetTables, tableHandlers } from "./table-handlers.ts";
@@ -158,6 +159,7 @@ export const handlers = [
   ...connectionHandlers({ claimsOf, unauthorized }),
   ...tableHandlers({ claimsOf, unauthorized }),
   ...schemaHandlers({ claimsOf, unauthorized }),
+  ...migrationHandlers({ claimsOf, unauthorized }),
 
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
@@ -643,6 +645,7 @@ export const handlers = [
     resetState();
     resetTables();
     resetSchemaWrites();
+    resetMigrations();
     dropAll();
     return new HttpResponse(null, { status: 204 });
   }),

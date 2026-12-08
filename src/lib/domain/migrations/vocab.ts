@@ -58,6 +58,12 @@ const ORIGINS = {
 
 export type Origin = keyof typeof ORIGINS | "other";
 
+/** Every origin a filter can pick, the documented ones first and "other" last. */
+export const ORIGIN_VALUES: readonly Origin[] = [
+  ...(Object.keys(ORIGINS) as (keyof typeof ORIGINS)[]),
+  "other",
+];
+
 export function originOf(generatedBy: string | null | undefined): Origin {
   return generatedBy != null && Object.hasOwn(ORIGINS, generatedBy)
     ? (generatedBy as keyof typeof ORIGINS)

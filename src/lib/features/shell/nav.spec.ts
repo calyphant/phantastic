@@ -114,7 +114,13 @@ describe("NAV", () => {
     ]);
     expect(ids("workspace", viewer)).toEqual(["home", "connections", "members", "settings"]);
     expect(ids("workspace", guest)).toEqual(["home", "connections"]);
-    expect(ids("connection", guest)).toEqual(["overview", "tables", "schema", "extensions"]);
+    expect(ids("connection", guest)).toEqual([
+      "overview",
+      "tables",
+      "schema",
+      "extensions",
+      "migrations",
+    ]);
   });
 
   it("never shows an entry with an action when there is no one to ask about", () => {
@@ -199,12 +205,13 @@ describe("Phase 3 connection pages (task 38)", () => {
   });
 
   it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["query", "migrations", "backups", "monitoring"]) {
+    for (const id of ["query", "backups", "monitoring"]) {
       expect(shown("connection", owner), id).not.toContain(id);
     }
-    // Phase 4 built Tables and Phase 5 the Schema list, so they show.
+    // Phase 4 built Tables, Phase 5 the Schema list and Phase 6 the Timeline, so they show.
     expect(shown("connection", owner)).toContain("tables");
     expect(shown("connection", owner)).toContain("schema");
+    expect(shown("connection", owner)).toContain("migrations");
   });
 
   it("keeps Connections current on the new-connection form", () => {

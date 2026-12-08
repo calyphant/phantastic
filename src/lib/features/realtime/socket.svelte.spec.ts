@@ -517,3 +517,16 @@ describe("acquireSocket and subscribe", () => {
     expect(sockets.all).toHaveLength(0);
   });
 });
+
+// Phase 6 D7, D8: a page that patches its cache from frames reloads after a gap.
+describe("WorkspaceSocket, reconnect signal", () => {
+  it("says so when a socket opens again after a close, not on the first open", async () => {
+    const onReconnect = vi.fn();
+    const { sockets } = await connected({ onReconnect });
+    expect(onReconnect).not.toHaveBeenCalled();
+    sockets.latest().serverClose(1006);
+    await vi.advanceTimersByTimeAsync(60_000);
+    sockets.latest().open();
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
+});

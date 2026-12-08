@@ -2789,5 +2789,77 @@
   "migration_approval_pending": "wartet auf Prüfer",
   "migration_approval_rejected": "abgelehnt",
   "migration_approval_cancelled": "abgebrochen",
-  "migration_approval_expired": "abgelaufen"
+  "migration_approval_expired": "abgelaufen",
+  "migrations_title": "Migrationen",
+  "migrations_lead": "Jede Änderung am Schema dieser Datenbank, in der Reihenfolge ihrer Ausführung.",
+  "migrations_timeline_label": "Migrationsverlauf",
+  "migrations_db_here": "Datenbank steht hier",
+  "migrations_filters_label": "Filter des Verlaufs",
+  "migrations_scope_label": "Zweig",
+  "migrations_scope_active": "Aktiver Zweig",
+  "migrations_scope_all": "Alle Zweige",
+  "migrations_status_label": "Status",
+  "migrations_status_all": "Alle Status",
+  "migrations_status_pending": "Ausstehend",
+  "migrations_status_applied": "Angewendet",
+  "migrations_status_failed": "Fehlgeschlagen",
+  "migrations_status_other": "Andere",
+  "migrations_origin_label": "Herkunft",
+  "migrations_origin_all": "Alle Herkünfte",
+  "migrations_load_more": "Mehr laden",
+  "migrations_loading_more": "Wird geladen…",
+  "migrations_load_more_failed": "Die nächste Seite wurde nicht geladen.",
+  "migrations_empty_title": "Noch keine Migrationen",
+  "migrations_empty_description": "Änderungen aus dem Schema-Editor, einem Schemavergleich oder dem Abfrage-Editor erscheinen hier.",
+  "migrations_filtered_empty": "Keine geladene Migration passt zu diesen Filtern.",
+  "migrations_clear_filters": "Filter zurücksetzen",
+  "migrations_external": "Außerhalb von Calyphant vorgenommen",
+  "migrations_baseline": "Basislinie",
+  "migrations_applied_at": "Angewendet {when}",
+  "migrations_created_at": "Erstellt {when}",
+  "migrations_rolled_back_at": "Zurückgesetzt {when}",
+  "migrations_waits_for": "Anwenden wartet auf",
+  "migrations_approvals": "Freigaben {received} von {required}",
+  "migrations_superseded": "Durch eine spätere Migration ersetzt",
+  "migrations_actions_for": "Aktionen für {version}",
+  "migrations_delete": "Löschen",
+  "migrations_delete_title": "Diese Migration löschen?",
+  "migrations_delete_consequence": "Die Migration und ihr SQL verlassen den Verlauf. In der Datenbank ändert sich nichts.",
+  "migrations_deleted": "Migration {version} gelöscht",
+  "migrations_lease_title": "Eine Migration wird angewendet",
+  "migrations_lease_named": "{version} wurde {when} gestartet. Anwenden und Zurücksetzen auf dieser Verbindung warten, bis sie fertig ist.",
+  "migrations_lease_unnamed": "Anwenden und Zurücksetzen auf dieser Verbindung warten, bis sie fertig ist.",
+  "migrations_conflicts_heads": "Ausstehende Migrationen liegen auf mehr als einem Kopf: {versions}.",
+  "migrations_conflict_row": "Konflikt",
+  "migrations_hidden": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} geladene Migration ist durch die Filter ausgeblendet.",
+        "countPlural=other": "{count} geladene Migrationen sind durch die Filter ausgeblendet."
+      }
+    }
+  ],
+  "migrations_conflicts_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ausstehende Migration steht im Konflikt",
+        "countPlural=other": "{count} ausstehende Migrationen stehen im Konflikt"
+      }
+    }
+  ],
+  "migrations_table_schema": "Schema",
+  "migrations_table_label": "Betrifft Tabelle",
+  "migrations_table_any": "Jede Tabelle",
+  "migrations_table_failed": "Tabellen nicht geladen",
+  "migrations_table_clear": "Filter nach {table} aufheben",
+  "migrations_tabs_label": "Bereiche der Migrationen",
+  "migrations_tab_timeline": "Verlauf",
+  "migrations_tab_branches": "Zweige",
+  "migrations_tab_approvals": "Freigaben",
+  "migrations_tab_governance": "Governance",
+  "migrations_tab_activity": "Aktivität"
 }
