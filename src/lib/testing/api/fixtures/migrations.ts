@@ -1,0 +1,352 @@
+import type {
+  ApplyStatusResponse,
+  GovernancePolicyReadResponse,
+  GovernancePolicyResponse,
+  MigrationResponse,
+  PendingConflictsResponse,
+} from "#lib/api/generated/types.gen.ts";
+import { governancePolicy } from "./schema.ts";
+import { CONNECTION_ID } from "./tables.ts";
+
+// Phase 6 task 18: migrations fixtures, typed against the generated shapes so a contract change
+// fails `pnpm check` here first. The timeline is 230 rows across three series, in the server's
+// order (oldest first), with every display status, origin and governance field represented.
+
+export const SERIES = {
+  main: { id: "5e000000-0000-4000-8000-000000000001", name: "main" },
+  billing: { id: "5e000000-0000-4000-8000-000000000002", name: "billing-v2" },
+  archived: { id: "5e000000-0000-4000-8000-000000000003", name: "spike-search" },
+} as const;
+
+const USER = "11111111-1111-4111-8111-111111111111";
+
+/** A stable UUID for row `n` (1-based), so specs can address rows by position. */
+export const migrationId = (n: number): string =>
+  `a0000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+/** A pending, ungoverned row on the active branch; every field the timeline reads is set. */
+export function migrationRow(
+  n: number,
+  overrides: Partial<MigrationResponse> = {}
+): MigrationResponse {
+  const created = new Date(Date.UTC(2026, 10, 1, 9, 0, 0) + n * 3_600_000).toISOString();
+  return {
+    id: migrationId(n),
+    connection_id: CONNECTION_ID,
+    version: `20261101${n.toString().padStart(6, "0")}`,
+    label: `Migration ${n}`,
+    up_sql: `ALTER TABLE public.orders ADD COLUMN note_${n} text;`,
+    down_sql: `ALTER TABLE public.orders DROP COLUMN note_${n};`,
+    checksum: `sha256:${n.toString(16).padStart(8, "0")}`,
+    order_index: n,
+    applied: false,
+    applied_at: null,
+    applied_by: null,
+    rolled_back_at: null,
+    error: null,
+    syntax_valid: true,
+    has_conflict: false,
+    generated_by: "manual",
+    created_at: created,
+    created_by: USER,
+    execution_status: "pending",
+    status: "pending",
+    status_label: "Pending",
+    derived_status: "pending",
+    series_id: SERIES.main.id,
+    series_name: SERIES.main.name,
+    series_status: "active",
+    is_active_series: true,
+    is_archived_series: false,
+    is_baseline: false,
+    provenance: "manual",
+    actor_kind: "user",
+    is_external_capture: false,
+    risk_level: "safe",
+    risk_reasons: [],
+    affected_objects: [
+      {
+        name: `note_${n}`,
+        operation: "add",
+        schema_name: "public",
+        table_name: "orders",
+        type: "column",
+      },
+    ],
+    pending_predecessor_count: 0,
+    approval_status: null,
+    apply_window_status: null,
+    backup_requirement: null,
+    apply_lease_state: null,
+    force_apply_allowed: false,
+    force_apply_requirements: null,
+    statements: null,
+    ...overrides,
+  };
+}
+
+const applied = (n: number, extra: Partial<MigrationResponse> = {}) =>
+  migrationRow(n, {
+    applied: true,
+    applied_at: new Date(Date.UTC(2026, 10, 1, 10, 0, 0) + n * 3_600_000).toISOString(),
+    applied_by: USER,
+    execution_status: "applied",
+    status: "applied",
+    status_label: "Applied",
+    derived_status: "applied",
+    ...extra,
+  });
+
+/**
+ * 230 rows: 200 applied on main, then the interesting tail. Rows on `billing-v2` and the archived
+ * spike interleave with main's, as the server returns them when the scope is All branches.
+ */
+export const timeline: MigrationResponse[] = [
+  ...Array.from({ length: 200 }, (_, i) => applied(i + 1)),
+  // An archived branch's applied row: no Delete (D6).
+  applied(201, {
+    series_id: SERIES.archived.id,
+    series_name: SERIES.archived.name,
+    series_status: "archived",
+    is_active_series: false,
+    is_archived_series: true,
+    generated_by: "schema_editor",
+  }),
+  // A rolled-back row: no Delete (ROLLED_BACK_HISTORY_IMMUTABLE).
+  applied(202, {
+    rolled_back_at: "2026-11-10T08:00:00.000Z",
+    generated_by: "ai",
+  }),
+  // A baseline: no Rollback.
+  applied(203, {
+    is_baseline: true,
+    migration_kind: "baseline",
+    generated_by: "baseline",
+    down_sql: null,
+  }),
+  // An external capture.
+  applied(204, {
+    provenance: "external",
+    actor_kind: "external",
+    is_external_capture: true,
+    generated_by: "drift_adopt",
+    label: "Changes made outside Calyphant",
+  }),
+  // A failed apply, with its error (D6: Retry apply and Delete, no Rollback).
+  migrationRow(205, {
+    execution_status: "failed",
+    status: "failed",
+    status_label: "Failed",
+    derived_status: "failed",
+    error: 'column "note_205" of relation "orders" already exists',
+    label: "Add order note",
+  }),
+  // Pending rows on main with governance blockers, each alone.
+  migrationRow(206, {
+    label: "Drop legacy carts",
+    risk_level: "destructive",
+    risk_reasons: ["Drops table public.legacy_carts and its 12,400 rows"],
+    up_sql: "DROP TABLE public.legacy_carts;",
+    down_sql: null,
+    approval_status: "pending",
+    required_approvals: 2,
+    received_approvals: 1,
+    status: "needs-review",
+    status_label: "Needs review",
+    generated_by: "compare",
+  }),
+  migrationRow(207, {
+    label: "Index orders by customer",
+    risk_level: "risky",
+    risk_reasons: ["Builds an index on a table of 2.1M rows"],
+    apply_window_status: {
+      required: true,
+      status: "blocked",
+      window_id: "f0000000-0000-4000-8000-000000000001",
+      next_window: {
+        id: "f0000000-0000-4000-8000-000000000001",
+        name: "Weeknights",
+        connection_id: CONNECTION_ID,
+        days_of_week: [0, 1, 2, 3, 4],
+        start_time: "22:00",
+        end_time: "02:00",
+        timezone: "Europe/Berlin",
+        applies_to_risk_levels: ["risky", "destructive"],
+        next_start_at: "2026-12-08T21:00:00.000Z",
+      },
+    },
+    pending_predecessor_count: 1,
+  }),
+  migrationRow(208, {
+    label: "Backfill invoice totals",
+    risk_level: null,
+    risk_reasons: [],
+    backup_requirement: {
+      required: true,
+      status: "missing",
+      backup_id: null,
+      backup_freshness_minutes: 60,
+    },
+    pending_predecessor_count: 2,
+    generated_by: "sql_editor",
+  }),
+  migrationRow(209, {
+    label: "Rename customers.email",
+    has_conflict: true,
+    pending_predecessor_count: 3,
+    conflicts_summary: {
+      has_conflicts: true,
+      count: 1,
+      severity: "hard_block",
+      summary: "Renames a column another pending migration changes",
+      codes: ["SAME_COLUMN_CONFLICT"],
+      options: ["rebase", "skip", "convert_to_rename", "apply_predecessor_first"],
+    },
+    generated_by: "unknown_writer_v9",
+  }),
+  // A status this build does not know: the generic badge with the server's label, no actions.
+  migrationRow(210, {
+    status: "quarantined" as MigrationResponse["status"],
+    status_label: "Quarantined",
+    execution_status: "pending",
+    pending_predecessor_count: 4,
+  }),
+  // Rows on billing-v2 (not the active branch).
+  ...Array.from({ length: 10 }, (_, i) =>
+    migrationRow(211 + i, {
+      label: `Billing change ${i + 1}`,
+      series_id: SERIES.billing.id,
+      series_name: SERIES.billing.name,
+      is_active_series: false,
+      generated_by: i % 2 ? "ai" : "manual",
+    })
+  ),
+  // A superseded row and a skipped row on main.
+  migrationRow(221, {
+    execution_status: "superseded",
+    status: "superseded",
+    status_label: "Superseded",
+    superseded_by_migration_id: migrationId(222),
+  }),
+  migrationRow(222, { label: "Split part 1", generated_by: "split", pending_predecessor_count: 5 }),
+  migrationRow(223, {
+    execution_status: "skipped",
+    status: "skipped",
+    status_label: "Skipped",
+  }),
+  ...Array.from({ length: 7 }, (_, i) =>
+    migrationRow(224 + i, { label: `Queued change ${i + 1}`, pending_predecessor_count: 6 + i })
+  ),
+];
+
+/** The server's page of the timeline: `limit` rows from `offset`, in order. */
+export const timelinePage = (offset: number, limit: number): MigrationResponse[] =>
+  timeline.slice(offset, offset + limit);
+
+/** A destructive pending row with every governance field set. */
+export const governedRow = (): MigrationResponse =>
+  migrationRow(300, {
+    label: "Drop audit_log",
+    risk_level: "destructive",
+    risk_reasons: ["Drops table public.audit_log"],
+    up_sql: "DROP TABLE public.audit_log;",
+    approval_status: "pending",
+    required_approvals: 1,
+    received_approvals: 0,
+    backup_requirement: {
+      required: true,
+      status: "stale",
+      backup_id: null,
+      backup_freshness_minutes: 30,
+    },
+    apply_window_status: { required: true, status: "allowed", window_id: null, next_window: null },
+    force_apply_allowed: true,
+    force_apply_requirements: {
+      allowed_roles: ["owner", "admin"],
+      backup_id_required: true,
+      backup_required: true,
+      confirmation_required: true,
+      emergency_force_apply_allowed: false,
+      reason_required: true,
+      role_allowed: true,
+    },
+    requires_confirmation: true,
+  });
+
+/** No apply lease. */
+export const leaseFree: ApplyStatusResponse = { applying: false };
+
+/** The lease held by another person's apply of row 206. */
+export const leaseHeld: ApplyStatusResponse = {
+  applying: true,
+  migration_id: migrationId(206),
+  migration_version: migrationRow(206).version,
+  started_at: "2026-12-08T09:12:00.000Z",
+  user_id: USER,
+};
+
+export const noConflicts: PendingConflictsResponse = {
+  conflicted_count: 0,
+  conflicts: [],
+  divergent_head_versions: [],
+  has_divergent_heads: false,
+  pending_count: 14,
+  resolution_options: [],
+  summary: "No pending migrations conflict.",
+};
+
+export const conflictReport: PendingConflictsResponse = {
+  conflicted_count: 2,
+  pending_count: 14,
+  has_divergent_heads: true,
+  divergent_head_versions: [migrationRow(209).version, migrationRow(220).version],
+  resolution_options: ["rebase", "skip", "convert_to_rename"],
+  summary: "2 pending migrations change public.customers.email.",
+  conflicts: [
+    {
+      conflict_id: "c0000000-0000-4000-8000-000000000001",
+      code: "SAME_COLUMN_CONFLICT",
+      severity: "hard_block",
+      message: "Both migrations change public.customers.email.",
+      migration_id: migrationId(209),
+      migration_label: "Rename customers.email",
+      migration_version: migrationRow(209).version,
+      affected_object_path: "public.customers.email",
+      affected_objects: ["public.customers.email"],
+      can_auto_resolve: false,
+      requires_approval: false,
+      dependency_edge: null,
+      incoming_migration: null,
+      incoming_object: null,
+      operation_pair: null,
+      pending_migration: null,
+      pending_object: null,
+      sql_snippets: { incoming: null, pending: null },
+      suggested_actions: ["review"],
+    },
+  ],
+};
+
+/** The policy with no governance at all: no review, window, backup or force rules. */
+export const ungovernedPolicy: GovernancePolicyResponse = {
+  ...governancePolicy,
+  review_required_risk_levels: [],
+  min_approvals_by_risk: {},
+  apply_window_required_risk_levels: [],
+  backup_required_risk_levels: [],
+  active_series_switch_allowed_roles: ["owner", "admin", "editor"],
+};
+
+/** The section's policy read: the workspace default, with editors allowed to switch branches. */
+export const policyRead: GovernancePolicyReadResponse = {
+  policy: null,
+  effective_policy: {
+    ...governancePolicy,
+    active_series_switch_allowed_roles: ["owner", "admin", "editor"],
+  },
+  requested_scope: {
+    scope_kind: "connection",
+    connection_id: CONNECTION_ID,
+    workspace_id: governancePolicy.workspace_id,
+  },
+};

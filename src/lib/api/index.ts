@@ -85,6 +85,8 @@ export * from "./support-access";
 export * from "./users";
 export * from "./notifications";
 export * from "./migrations";
+export * from "./migrations-series";
+export * from "./migrations-promotion";
 export * from "./schema";
 export * from "./schema-writes";
 export * from "./schema-refusal";
