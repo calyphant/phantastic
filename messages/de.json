@@ -2916,5 +2916,45 @@
   "migrations_history_empty": "Für diese Migration sind noch keine Ereignisse erfasst",
   "migrations_history_redacted": "Durch Richtlinie verborgen: {fields}",
   "schemas_pending_head": "Neueste ausstehende Migration öffnen: {label}",
-  "compare_saved_open": "Migration öffnen"
+  "compare_saved_open": "Migration öffnen",
+  "migrations_apply_all": "Alle anwenden",
+  "migrations_apply_all_title": "Alle ausstehenden Migrationen anwenden",
+  "migrations_apply_all_more": "Über die geladenen Seiten hinaus können weitere ausstehen. „Alle anwenden“ führt auf dem Server jede ausstehende Migration des aktiven Zweigs aus, ob geladen oder nicht.",
+  "migrations_apply_all_none": "Keine ausstehende Migration ist geladen. Der Server wendet jede ausstehende Migration des aktiven Zweigs an, die er hat.",
+  "migrations_apply_all_set_changed": "Die ausstehenden Migrationen haben sich seit der Frage geändert. Diese Bestätigung gilt für die neue Auswahl.",
+  "migrations_apply_all_chain_failed": "Diese Migrationen bestehen die Prüfung der projizierten Kette nicht:",
+  "migrations_apply_all_batch_backup": "Jede dieser Migrationen braucht eine eigene Sicherung. Wende sie einzeln an.",
+  "migrations_apply_all_done": "Alle ausstehenden Migrationen sind angewendet.",
+  "migrations_apply_all_stopped": "Bei {version} angehalten. Die folgenden Migrationen wurden nicht angewendet.",
+  "migrations_apply_all_loaded": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ausstehende Migration ist auf dem aktiven Zweig geladen.",
+        "countPlural=other": "{count} ausstehende Migrationen sind auf dem aktiven Zweig geladen."
+      }
+    }
+  ],
+  "migrations_apply_all_target": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ausstehende Migration",
+        "countPlural=other": "{count} ausstehende Migrationen"
+      }
+    }
+  ],
+  "migrations_apply_all_progress": [
+    {
+      "declarations": ["input count", "input done", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{done} von {count} angewendet",
+        "countPlural=other": "{done} von {count} angewendet"
+      }
+    }
+  ],
+  "migrations_apply_all_confirm_title": "Alle ausstehenden Migrationen anwenden?"
 }

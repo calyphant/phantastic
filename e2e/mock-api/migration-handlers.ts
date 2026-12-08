@@ -75,6 +75,39 @@ const frameOf = (event: string, row: MigrationResponse, workspaceId: string) => 
   emitted_at: new Date().toISOString(),
 });
 
+const startedFrame = (row: MigrationResponse, workspaceId: string) => ({
+  ...frameOf("migration_apply_started", row, workspaceId),
+  affected_objects: row.affected_objects ?? [],
+  migration_status: "applying",
+  risk_level: row.risk_level ?? null,
+  source_action: "apply_registered",
+  source_domain: "migrations",
+  refresh_targets: { extensions: [], policies: [], schemas: [], screens: [], tables: [] },
+});
+
+function markApplied(row: MigrationResponse): void {
+  Object.assign(row, {
+    applied: true,
+    applied_at: new Date().toISOString(),
+    error: null,
+    execution_status: "applied",
+    status: "applied",
+    status_label: "Applied",
+    derived_status: "applied",
+    pending_predecessor_count: 0,
+    apply_lease_state: null,
+  });
+}
+
+const leaseOn = (row: MigrationResponse, taskId: string) =>
+  ({
+    applying: true,
+    migration_id: row.id,
+    migration_version: row.version,
+    started_at: new Date().toISOString(),
+    task_id: taskId,
+  }) as ApplyStatusResponse;
+
 const affects = (row: MigrationResponse, table: string) =>
   (row.affected_objects ?? []).some((object) => object.table_name === table);
 
@@ -169,40 +202,69 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         });
       }
       const taskId = `mock-task-${++serial}`;
-      lease = {
-        applying: true,
-        migration_id: row.id,
-        migration_version: row.version,
-        started_at: new Date().toISOString(),
-        task_id: taskId,
-      } as ApplyStatusResponse;
-      emit(workspaceId, {
-        ...frameOf("migration_apply_started", row, workspaceId),
-        affected_objects: row.affected_objects ?? [],
-        migration_status: "applying",
-        risk_level: row.risk_level ?? null,
-        source_action: "apply_registered",
-        source_domain: "migrations",
-        refresh_targets: { extensions: [], policies: [], schemas: [], screens: [], tables: [] },
-      });
+      lease = leaseOn(row, taskId);
+      emit(workspaceId, startedFrame(row, workspaceId));
       running = setTimeout(() => {
         running = null;
-        const at = new Date().toISOString();
-        Object.assign(row, {
-          applied: true,
-          applied_at: at,
-          error: null,
-          execution_status: "applied",
-          status: "applied",
-          status_label: "Applied",
-          derived_status: "applied",
-          apply_lease_state: null,
-        });
+        markApplied(row);
         lease = leaseFree;
         emit(workspaceId, frameOf("migration_applied", row, workspaceId));
       }, 3000);
       return HttpResponse.json(
         { status: "applying", task_id: taskId, migration_id: row.id, message: "Queued." } as never,
+        { status: 202 }
+      );
+    }),
+    // Apply all: the lease, then one token for the set when any of it is destructive (D11), then a
+    // queued job that applies the pending rows of the active branch one by one, each by frame.
+    // The mock models only those two gates; the server also runs chain validation and each row's
+    // governance gate.
+    handle(op.applyAllPendingApiV1MigrationsConnectionIdApplyAllPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const body = (await info.request.json()) as Record<string, unknown>;
+      if (lease.applying) {
+        return blocked("APPLY_LOCK_CONTENTION", "Another migration is being applied.", {
+          apply_lease_state: { applying: true, migration_version: lease.migration_version },
+        });
+      }
+      const set = rows.filter(
+        (row) => row.execution_status === "pending" && row.is_active_series !== false
+      );
+      if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This set drops data. Confirm to apply all.", {
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              message: "Confirm",
+              confirm_token: `mock-token-${++serial}`,
+              expires_in_seconds: 300,
+            },
+          ],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      const taskId = `mock-task-${++serial}`;
+      const queue = [...set];
+      const next = () => {
+        const row = queue.shift();
+        if (!row) {
+          running = null;
+          lease = leaseFree;
+          return;
+        }
+        lease = leaseOn(row, taskId);
+        emit(workspaceId, startedFrame(row, workspaceId));
+        running = setTimeout(() => {
+          markApplied(row);
+          emit(workspaceId, frameOf("migration_applied", row, workspaceId));
+          next();
+        }, 300);
+      };
+      next();
+      return HttpResponse.json(
+        { status: "applying", task_id: taskId, count: set.length, message: "Queued." } as never,
         { status: 202 }
       );
     }),

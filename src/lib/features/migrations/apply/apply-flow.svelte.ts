@@ -10,8 +10,8 @@ import {
   type ApplyChallenge,
 } from "#lib/domain/migrations/apply-answer.ts";
 
-// One flow for an apply-shaped write (Phase 6 task 27): a row's Apply and Retry now, Apply all and
-// promotion Apply when they land. It holds the intent's idempotency key, sends one request at a
+// One flow for an apply-shaped write (Phase 6 task 27): a row's Apply and Retry, Apply all (task
+// 33), and promotion Apply when it lands. It holds the intent's idempotency key, sends one request at a
 // time, and turns each answer into the next step the person sees: confirm (D11), back up (D12),
 // force (D14), a reason with what to do next (D10), queued (D13) or done. Every resend keeps the
 // key and the gates already given; a token is sent once. Nothing is retried without the person
@@ -26,8 +26,12 @@ type Refused = Extract<
 export type FlowStep =
   | { kind: "ready" }
   | { kind: "sending" }
-  /** The server issued a token: `ConfirmTokenDialog` asks, then `confirm(token)` resends. */
-  | { kind: "confirm"; challenge: ApplyChallenge }
+  /**
+   * The server issued a token: `ConfirmTokenDialog` asks, then `confirm(token)` resends.
+   * `renewed` when it answered a send that carried a token: for Apply all, the pending set changed
+   * before the retry and the new token covers the new set (D11).
+   */
+  | { kind: "confirm"; challenge: ApplyChallenge; renewed: boolean }
   /** Confirmation is needed but no token came (the token store was unreachable): Try again. */
   | { kind: "confirm_unavailable"; message: string }
   /** A backup is needed: back up first, or pick one. `tooOld` when the picked one was refused. */
@@ -60,12 +64,12 @@ function stepOf(answer: ApplyAnswer): FlowStep {
       return { kind: "applied", rows: answer.rows };
     case "registry":
       return answer.challenge
-        ? { kind: "confirm", challenge: answer.challenge }
+        ? { kind: "confirm", challenge: answer.challenge, renewed: false }
         : { kind: "registered", migrationId: answer.migrationId };
     case "queued":
       return { kind: "queued", taskId: answer.taskId, count: answer.count };
     case "blocked": {
-      if (answer.challenge) return { kind: "confirm", challenge: answer.challenge };
+      if (answer.challenge) return { kind: "confirm", challenge: answer.challenge, renewed: false };
       if (CONFIRM_CODES.has(answer.code)) {
         return { kind: "confirm_unavailable", message: answer.message };
       }
@@ -161,7 +165,7 @@ export class ApplyFlow {
     return this.#send();
   }
 
-  /** A frame finished the queued job. */
+  /** A frame finished the queued job; for Apply all, the last of its set or the first failure. */
   finish(outcome: { applied: true } | { applied: false; message: string }): void {
     if (this.#step.kind !== "queued") return;
     this.#step = outcome.applied
@@ -193,7 +197,8 @@ export class ApplyFlow {
       };
       const raw = await this.#options.send(gates, controller.signal);
       if (controller.signal.aborted) return;
-      const step = stepOf(applyAnswer(raw, Date.now()));
+      let step = stepOf(applyAnswer(raw, Date.now()));
+      if (step.kind === "confirm" && token) step = { ...step, renewed: true };
       // A refused backup choice is not kept: the picker asks again.
       if (step.kind === "backup") this.#backup = null;
       this.#step = step;

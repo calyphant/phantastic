@@ -2916,5 +2916,45 @@
   "migrations_history_empty": "No events recorded for this migration yet",
   "migrations_history_redacted": "Hidden by policy: {fields}",
   "schemas_pending_head": "Open the latest pending migration, {label}",
-  "compare_saved_open": "Open the migration"
+  "compare_saved_open": "Open the migration",
+  "migrations_apply_all": "Apply all",
+  "migrations_apply_all_title": "Apply all pending migrations",
+  "migrations_apply_all_more": "More may be pending beyond the loaded pages. Apply all runs every pending migration of the active branch on the server, loaded or not.",
+  "migrations_apply_all_none": "No pending migration is loaded. The server applies any pending migration of the active branch it holds.",
+  "migrations_apply_all_set_changed": "The pending migrations changed since you were asked. This confirmation covers the new set.",
+  "migrations_apply_all_chain_failed": "These migrations fail the projected chain check:",
+  "migrations_apply_all_batch_backup": "Each of these migrations needs its own backup. Apply them one at a time.",
+  "migrations_apply_all_done": "All pending migrations are applied.",
+  "migrations_apply_all_stopped": "Stopped at {version}. The migrations after it were not applied.",
+  "migrations_apply_all_loaded": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} pending migration is loaded on the active branch.",
+        "countPlural=other": "{count} pending migrations are loaded on the active branch."
+      }
+    }
+  ],
+  "migrations_apply_all_target": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} pending migration",
+        "countPlural=other": "{count} pending migrations"
+      }
+    }
+  ],
+  "migrations_apply_all_progress": [
+    {
+      "declarations": ["input count", "input done", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{done} of {count} applied",
+        "countPlural=other": "{done} of {count} applied"
+      }
+    }
+  ],
+  "migrations_apply_all_confirm_title": "Apply every pending migration?"
 }

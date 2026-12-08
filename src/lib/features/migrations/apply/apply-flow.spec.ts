@@ -81,6 +81,25 @@ describe("ApplyFlow", () => {
     });
   });
 
+  it("marks a challenge that answers a sent token as renewed: the set changed (D11)", async () => {
+    const { flow, sent } = scripted(
+      blocked("CONFIRMATION_REQUIRED", { warnings: [challenge("tok-1")] }),
+      blocked("CONFIRMATION_REQUIRED", { warnings: [challenge("tok-2")] }),
+      ok(202, { status: "applying", task_id: "t2", count: 3, message: "" })
+    );
+    await flow.start();
+    expect(flow.step).toMatchObject({ kind: "confirm", renewed: false });
+    await flow.confirm("tok-1");
+    expect(flow.step).toMatchObject({
+      kind: "confirm",
+      renewed: true,
+      challenge: { token: "tok-2" },
+    });
+    await flow.confirm("tok-2");
+    expect(flow.step).toEqual({ kind: "queued", taskId: "t2", count: 3 });
+    expect(new Set(sent.map((gates) => gates.idempotencyKey)).size).toBe(1);
+  });
+
   it("confirms a registry challenge, then reads the row by id", async () => {
     const { flow, settled } = scripted(
       ok(200, {

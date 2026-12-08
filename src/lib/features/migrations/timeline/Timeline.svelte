@@ -31,6 +31,8 @@
     type StatusFilter,
     type TimelineFilters,
   } from "./filters.ts";
+  import { pendingOnActive } from "#lib/domain/migrations/apply-all.ts";
+  import ApplyAllPanel from "../apply/ApplyAllPanel.svelte";
   import ApplyPanel from "../apply/ApplyPanel.svelte";
   import type { FlowStep } from "../apply/apply-flow.svelte.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
@@ -90,6 +92,32 @@
         if (host.current?.content !== applyPanel) applyingId = null;
       },
     });
+  }
+
+  // Apply all (task 33) works on the pending rows loaded when it opened: what the person saw.
+  const pending = $derived(pendingOnActive(timeline.rows));
+  let applyAllFor = $state.raw<MigrationResponse[] | null>(null);
+
+  function openApplyAll() {
+    if (!host) return;
+    applyAllFor = pending;
+    host.open({
+      id: "migration-apply-all",
+      title: m.migrations_apply_all_title(),
+      content: applyAllPanel,
+      onClose: () => {
+        if (host.current?.content !== applyAllPanel) applyAllFor = null;
+      },
+    });
+  }
+
+  function settledAll(step: FlowStep, ids: string[]) {
+    if (step.kind === "applied") for (const next of step.rows) timeline.patch(next);
+    else if (step.kind === "queued") {
+      onqueued(step.taskId);
+      // The job marks its rows; read them back rather than guess their status (D7).
+      for (const id of ids) void timeline.refetchRow(id).catch(() => {});
+    }
   }
 
   function settled(step: FlowStep, row: MigrationResponse) {
@@ -214,6 +242,19 @@
     </Select.Root>
 
     <TableFilter {workspaceId} {connectionId} value={tableName} onchange={ontablechange} />
+
+    {#if access.apply.allowed || access.apply.presentation === "disabled"}
+      <Button
+        class="ml-auto"
+        disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
+        title={access.apply.allowed ? undefined : access.apply.blocker.label}
+        onclick={openApplyAll}
+        data-testid="apply-all-open"
+      >
+        {m.migrations_apply_all()}
+        {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
+      </Button>
+    {/if}
   </div>
 
   {#if view.hidden > 0}
@@ -406,6 +447,21 @@
         onclose={() => host?.close()}
       />
     {/key}
+  {/if}
+{/snippet}
+
+{#snippet applyAllPanel()}
+  {#if applyAllFor}
+    <ApplyAllPanel
+      {workspaceId}
+      {connectionId}
+      pending={applyAllFor}
+      hasMore={timeline.hasMore}
+      {ctx}
+      {firstPendingId}
+      onsettled={settledAll}
+      onclose={() => host?.close()}
+    />
   {/if}
 {/snippet}
 

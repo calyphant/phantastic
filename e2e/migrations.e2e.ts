@@ -196,3 +196,37 @@ test("a baseline has no down SQL, and an unknown id is a 404", async ({ page, si
   const missing = await page.goto(`${page_}/a0000000-0000-4000-8000-00000000ffff`);
   expect(missing?.status()).toBe(404);
 });
+
+test("applies every pending migration with one confirmation, finished by frames", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(page_);
+  await socketOpen(request);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  await expect(page.getByTestId("load-more")).toHaveCount(0);
+  await page.getByTestId("apply-all-open").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("apply-all-count")).toContainText("13 pending migrations");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/14-apply-all-panel.png` });
+  await panel.getByTestId("apply-all-send").click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("DROP TABLE");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/15-apply-all-confirm.png` });
+  await dialog.getByRole("button", { name: "Apply all" }).click();
+  await expect(panel.getByTestId("apply-all-progress")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("lease-banner")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-apply-all-progress.png` });
+  await expect(panel.getByTestId("apply-done")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId(`row-${migrationId(230)}`)).toHaveAttribute(
+    "data-status",
+    "applied"
+  );
+  await expect(page.getByTestId("apply-all-open")).toBeDisabled();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-apply-all-done.png` });
+});
