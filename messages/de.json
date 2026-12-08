@@ -2751,5 +2751,43 @@
   "schema_change_restaled_hint": "Deine Änderung wurde nicht angewendet. Die Vorschau unten gilt für das Schema, wie es jetzt ist: Prüfe sie und wende sie dann erneut an.",
   "schema_change_epoch_loading": "Der aktuelle Stand des Schemas wird gelesen",
   "schema_change_epoch_failed": "Der aktuelle Stand des Schemas konnte nicht gelesen werden",
-  "schema_change_epoch_hint": "Änderungen warten, bis er bekannt ist, damit keine auf einer alten Kopie des Schemas aufbaut."
+  "schema_change_epoch_hint": "Änderungen warten, bis er bekannt ist, damit keine auf einer alten Kopie des Schemas aufbaut.",
+  "migration_origin_manual": "Von Hand geschrieben",
+  "migration_origin_diff": "Aus einem Vergleich",
+  "migration_origin_ai": "Mit KI geschrieben",
+  "migration_origin_auto": "Automatisch erfasst",
+  "migration_origin_restore": "Aus einer Wiederherstellung",
+  "migration_origin_promotion": "Übertragen",
+  "migration_origin_baseline": "Ausgangsstand",
+  "migration_origin_rewind": "Zurückspulen",
+  "migration_origin_query_editor": "Aus dem Abfrage-Editor",
+  "migration_origin_other": "Sonstige",
+  "migration_series_active": "Aktiv",
+  "migration_series_archived": "Archiviert",
+  "migration_series_merged": "Zusammengeführt",
+  "migration_series_abandoned": "Aufgegeben",
+  "migration_blocker_lease": "Eine Migration wird gerade angewendet",
+  "migration_blocker_lease_named": "Migration {version} wird angewendet (begonnen {time})",
+  "migration_blocker_conflict": "Sie steht im Konflikt mit einer anderen ausstehenden Migration",
+  "migration_blocker_predecessors": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} frühere Migration muss zuerst angewendet werden",
+        "countPlural=other": "{count} frühere Migrationen müssen zuerst angewendet werden"
+      }
+    }
+  ],
+  "migration_blocker_approval": "Freigabe: {status}",
+  "migration_blocker_window": "Außerhalb des Anwendungsfensters",
+  "migration_blocker_window_next": "Außerhalb des Anwendungsfensters; das nächste öffnet {time}",
+  "migration_blocker_backup_missing": "Zuerst ist ein Backup nötig",
+  "migration_blocker_backup_stale": "Das letzte Backup ist zu alt",
+  "migration_blocker_backup_invalid": "Das gewählte Backup kann nicht verwendet werden",
+  "migration_approval_missing": "nicht angefragt",
+  "migration_approval_pending": "wartet auf Prüfer",
+  "migration_approval_rejected": "abgelehnt",
+  "migration_approval_cancelled": "abgebrochen",
+  "migration_approval_expired": "abgelaufen"
 }

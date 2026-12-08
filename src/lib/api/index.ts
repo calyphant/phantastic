@@ -90,6 +90,7 @@ export * from "./migrations-promotion";
 export * from "./schema";
 export * from "./schema-writes";
 export * from "./schema-refusal";
+export * from "./migration-refusal";
 export * from "./schema-intelligence";
 export * from "./extensions";
 export * from "./tables";

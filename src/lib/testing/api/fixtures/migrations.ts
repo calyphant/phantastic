@@ -110,7 +110,7 @@ export const timeline: MigrationResponse[] = [
     series_status: "archived",
     is_active_series: false,
     is_archived_series: true,
-    generated_by: "schema_editor",
+    generated_by: "auto",
   }),
   // A rolled-back row: no Delete (ROLLED_BACK_HISTORY_IMMUTABLE).
   applied(202, {
@@ -129,7 +129,7 @@ export const timeline: MigrationResponse[] = [
     provenance: "external",
     actor_kind: "external",
     is_external_capture: true,
-    generated_by: "drift_adopt",
+    generated_by: "auto",
     label: "Changes made outside Calyphant",
   }),
   // A failed apply, with its error (D6: Retry apply and Delete, no Rollback).
@@ -153,7 +153,7 @@ export const timeline: MigrationResponse[] = [
     received_approvals: 1,
     status: "needs-review",
     status_label: "Needs review",
-    generated_by: "compare",
+    generated_by: "diff",
   }),
   migrationRow(207, {
     label: "Index orders by customer",
@@ -188,7 +188,7 @@ export const timeline: MigrationResponse[] = [
       backup_freshness_minutes: 60,
     },
     pending_predecessor_count: 2,
-    generated_by: "sql_editor",
+    generated_by: "query_editor",
   }),
   migrationRow(209, {
     label: "Rename customers.email",
@@ -228,7 +228,11 @@ export const timeline: MigrationResponse[] = [
     status_label: "Superseded",
     superseded_by_migration_id: migrationId(222),
   }),
-  migrationRow(222, { label: "Split part 1", generated_by: "split", pending_predecessor_count: 5 }),
+  migrationRow(222, {
+    label: "Split part 1",
+    generated_by: "restore",
+    pending_predecessor_count: 5,
+  }),
   migrationRow(223, {
     execution_status: "skipped",
     status: "skipped",

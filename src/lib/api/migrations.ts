@@ -101,6 +101,24 @@ import type {
 import { gatesOf as gates, raw, type GateInput } from "./migration-gates";
 
 export type { GovernancePolicyReadResponse, MigrationResponse };
+export type {
+  AdoptDriftResponse,
+  ApplyBlockedNextActionView,
+  ApplyLeaseStateView,
+  ApplyStatusResponse,
+  ConfirmationChallengeWarning,
+  MigrationApplyBlockedDetail,
+  MigrationApplyQueuedResponse,
+  MigrationBatchApplyQueuedResponse,
+  MigrationErrorResponse,
+  MigrationGovernanceErrorCode,
+  PendingConflict,
+  PendingConflictsResponse,
+  RecordConflictSummaryView,
+  ResolveConflictRequest,
+  RollbackToNotAllowedDetail,
+  SchemaChangeResult,
+} from "./generated/types.gen";
 export type { GateInput, RawAnswer } from "./migration-gates";
 
 // The migrations routes (src/docs/api/migrations.md), one wrapper per route the console calls
