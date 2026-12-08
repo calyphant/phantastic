@@ -15,7 +15,7 @@ import type {
 // component reads a raw body. It decides nothing the server did not say.
 
 /** A confirmation the server issued: the same shape `ConfirmTokenHold.hold` takes (F8). */
-export interface ApplyChallenge {
+interface ApplyChallenge {
   token: string;
   expiresInSeconds: number;
   receivedAt: number;
@@ -24,14 +24,14 @@ export interface ApplyChallenge {
   riskReasons: string[];
 }
 
-export type NextActionCode = ApplyBlockedNextActionView["code"];
+type NextActionCode = ApplyBlockedNextActionView["code"];
 
 /**
  * What the console does with each typed `next_actions` code (D10). Typed over the generated enum,
  * so a code the backend adds fails `pnpm check` until it is placed. `label` shows the server's
  * label only.
  */
-export const NEXT_ACTION_EFFECT = {
+const NEXT_ACTION_EFFECT = {
   provide_confirmation: "confirm",
   provide_backup: "backup",
   retry_with_new_key: "new_key",
@@ -47,15 +47,15 @@ export const NEXT_ACTION_EFFECT = {
   resolve_projected_chain: "label",
 } as const satisfies Record<NextActionCode, string>;
 
-export type NextActionEffect = (typeof NEXT_ACTION_EFFECT)[NextActionCode] | "label";
+type NextActionEffect = (typeof NEXT_ACTION_EFFECT)[NextActionCode] | "label";
 
-export interface NextAction {
+interface NextAction {
   code: string;
   label: string;
   effect: NextActionEffect;
 }
 
-export type BlockedCode = MigrationApplyBlockedDetail["code"];
+type BlockedCode = MigrationApplyBlockedDetail["code"];
 
 export type ApplyAnswer =
   /** `200`: the applied row, or rows for apply all and rollback-to. */

@@ -37,7 +37,7 @@ export function statusBucket(row: Row): Exclude<StatusFilter, "all"> {
   }
 }
 
-export function matches(row: Row, filters: TimelineFilters): boolean {
+function matches(row: Row, filters: TimelineFilters): boolean {
   if (filters.scope === "active" && !onActiveBranch(row)) return false;
   if (filters.status !== "all" && statusBucket(row) !== filters.status) return false;
   if (filters.origin !== "all" && originOf(row.generated_by) !== filters.origin) return false;

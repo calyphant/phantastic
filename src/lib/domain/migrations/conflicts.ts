@@ -1,10 +1,9 @@
-import type { RecordConflictSummaryView, ResolveConflictRequest } from "#lib/api/index.ts";
+import type { ResolveConflictRequest } from "#lib/api/index.ts";
 
 // Which of the server's conflict options are resolve strategies and which are links elsewhere
 // (Phase 6 D16, D17). The order is the server's.
 
 export type ResolveStrategy = ResolveConflictRequest["strategy"];
-export type ConflictOption = RecordConflictSummaryView["options"][number];
 
 const STRATEGIES = new Set<string>([
   "accept",
