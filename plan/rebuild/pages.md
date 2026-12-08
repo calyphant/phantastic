@@ -86,16 +86,16 @@ Every connection page has the AI panel and the connection banners (read-only, ba
 | `/c/[c]/extensions`                     | member or guest | installed and available                   | enable and remove through the flow                              | [extensions.md](./extensions.md)     |
 | `/c/[c]/schema/[schema]/compare`        | member or guest | connections list                          | live diff, diff jobs (bounded), save as migration (editor)      | [schema.md](./schema.md)             |
 | `/c/[c]/query`                          | member or guest | saved queries, history                    | run, stream (SSE), explain, confirm token, chart                | [query-and-ai.md](./query-and-ai.md) |
-| `/c/[c]/migrations`                     | viewer          | timeline, apply status, policy            | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/[migrationId]`       | viewer          | migration, approvals, conflicts           | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations`                     | viewer or guest | timeline, apply status, policy            | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/[migrationId]`       | viewer or guest | migration, approvals, conflicts           | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
 | `/c/[c]/migrations/new`                 | editor          | policy                                    | SQL editor, classify, register                                  | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/approvals`           | viewer          | pending approvals                         | approve, reject                                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/activity`            | viewer          | event log; deliveries (admin)             | verify, retention, dispatch, dead-letter (admin)                | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches`            | viewer          | branches                                  | create, merge, delete                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches/compare`    | viewer          | both branches                             | rebase, merge (admin)                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/governance`          | viewer          | policy, windows; log, diagnostics (admin) | edit policy (owner), windows (admin)                            | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/promote/[runId]`     | viewer          | run                                       | follow, approve steps                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/revert`              | viewer          | rewind and rollback-to options            | simulate, run                                                   | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/approvals`           | viewer or guest | pending approvals                         | approve, reject                                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/activity`            | viewer or guest | event log; deliveries (admin)             | verify, retention, retry, dead-letter (admin)                   | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches`            | viewer or guest | branches                                  | create, merge, delete                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches/compare`    | viewer or guest | both branches                             | rebase, merge (admin)                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/governance`          | viewer or guest | policy, windows; log, diagnostics (admin) | edit policy (owner), windows (admin)                            | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/promote/[runId]`     | viewer or guest | run                                       | follow, approve steps                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/revert`              | viewer or guest | rewind and rollback-to options            | simulate, run                                                   | [migrations.md](./migrations.md)     |
 | `/c/[c]/backups`                        | member or guest | backups, schedule, open restore sessions  | create, delete, download, drill, backup drawer, socket progress | [backups.md](./backups.md)           |
 | `/c/[c]/backups/[backupId]/restore`     | editor          | backup, restore session from `?session=`  | the restore wizard                                              | [backups.md](./backups.md)           |
 | `/c/[c]/monitoring`                     | member or guest | overview                                  | metrics tabs, findings, recommendations                         | [monitoring.md](./monitoring.md)     |
@@ -229,13 +229,13 @@ Sliced in [phase-5.md](./phase-5.md), with the decisions that settle where [sche
 
 ### Phase 6: migrations
 
-Sliced in [phase-6.md](./phase-6.md), with the decisions that settle where [migrations.md](./migrations.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (79 to 89). Split waits for question 81 and the new migration page's AI tab moves to 7.6 (phase-6.md D17, D18).
+Sliced in [phase-6.md](./phase-6.md), with the decisions that settle where [migrations.md](./migrations.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (79 to 89). All eleven were answered on 2026-12-07 and are applied there; the new migration page's AI tab moves to 7.6 (phase-6.md D18).
 
 | #    | Task                                                                   | Done when                                                                                                                |
 | ---- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | 6.1  | Timeline read with branches, statuses and filters                      | Tests: order by `order_index`, display statuses                                                                          |
 | 6.2  | Apply and rollback with the 409 mapping and socket lifecycle           | Fake-socket tests: `migration_apply_started` disables Apply everywhere                                                   |
-| 6.3  | Migration detail, conflicts and resolution (no Split yet)              | Tests per conflict action                                                                                                |
+| 6.3  | Migration detail, conflicts, resolution and split                      | Tests per conflict action                                                                                                |
 | 6.4  | New migration (SQL, validate, register; AI tab in 7.6)                 | Test: unclassified SQL shown as risky (C48)                                                                              |
 | 6.5  | Approvals and governance events                                        | Tests: approve, reject, expiry                                                                                           |
 | 6.6  | Governance: policy, apply windows, diagnostics, drift banner and adopt | Tests: `last_scan_at: null` reads unknown; a failing scan (`consecutive_failures`, `last_error`) is never shown as clean |
