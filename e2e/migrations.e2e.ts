@@ -248,3 +248,35 @@ test("a conflicted migration's Conflicts tab shows the server's report", async (
   await expect(page.getByTestId("sql-tab")).toBeVisible();
   await expect(page.getByRole("link", { name: "Conflicts", exact: true })).toHaveCount(0);
 });
+
+test("resolves a conflict by rebasing onto a pending migration", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(209)}?tab=conflicts`);
+  await page.getByTestId("conflicts-resolve").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("resolve-panel")).toBeVisible();
+  await panel.getByTestId("resolve-target").click();
+  await page.getByRole("option", { name: /Drop legacy carts/ }).click();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/19-resolve-panel.png` });
+  await panel.getByTestId("resolve-send").click();
+  await expect(page.getByText("Conflict resolved for")).toBeVisible();
+  // The row no longer reports a conflict, so its Conflicts tab is gone.
+  await expect(page.getByRole("link", { name: "Conflicts", exact: true })).toHaveCount(0);
+});
+
+test("splits a migration into named parts and opens the first", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(209)}`);
+  await page.getByTestId(`row-actions-${migrationId(209)}`).click();
+  await page.getByTestId("row-split").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByTestId("split-label-0").fill("Add email_address");
+  await panel.getByTestId("split-label-1").fill("Backfill and drop email");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/20-split-panel.png` });
+  await panel.getByTestId("split-send").click();
+  await expect(page.getByText("Split into 2 migrations.")).toBeVisible();
+  await expect(page.getByTestId("migration-header")).toContainText("Add email_address");
+  await expect(page.getByTestId("sql-tab")).toContainText("ADD COLUMN email_address");
+});

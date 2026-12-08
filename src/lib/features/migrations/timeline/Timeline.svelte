@@ -36,6 +36,7 @@
   import ApplyPanel from "../apply/ApplyPanel.svelte";
   import type { FlowStep } from "../apply/apply-flow.svelte.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import { goto } from "$app/navigation";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import RowActions from "./RowActions.svelte";
   import TableFilter from "./TableFilter.svelte";
@@ -75,6 +76,17 @@
       (row) => row.execution_status === "pending" && row.is_active_series !== false
     )?.id ?? null
   );
+
+  // Resolve needs the parsed statements and the conflict report, which the detail page reads.
+  function openConflicts(id: string) {
+    const path = pathOf("/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]", {
+      workspaceId,
+      connectionId,
+      migrationId: id,
+    });
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
+    void goto(`${path}?tab=conflicts`);
+  }
 
   function openApply(id: string) {
     const row = timeline.rows.find((r) => r.id === id);
@@ -340,6 +352,7 @@
                   {actions}
                   ondeleted={(id) => timeline.remove(id)}
                   onapply={openApply}
+                  onresolve={openConflicts}
                 />
               </div>
             </div>

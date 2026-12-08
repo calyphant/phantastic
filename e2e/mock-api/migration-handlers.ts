@@ -3,7 +3,9 @@ import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
 import {
   backupList,
   conflictDiff,
+  conflictedDetail,
   conflictReport,
+  renameSuggestions,
   eventsOf,
   leaseFree,
   leaseHeld,
@@ -166,7 +168,67 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;
       const row = rows.find((r) => r.id === info.params.migration_id);
-      return row ? structuredClone(row) : coded(404, "MIGRATION_NOT_FOUND");
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      // The detail carries the server's parse of the SQL (D17); the conflicted row has three.
+      const detail = conflictedDetail();
+      return structuredClone(
+        row.id === detail.id && row.status !== "superseded"
+          ? { ...row, up_sql: detail.up_sql, statements: detail.statements }
+          : row
+      );
+    }),
+    handle(
+      op.suggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggestRenameResolutionPost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        return { ...renameSuggestions(), migration_id: String(info.params.migration_id) };
+      }
+    ),
+    // Resolve: any strategy clears the row's conflict; split supersedes it with its parts.
+    handle(op.resolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as { strategy: string };
+      if (body.strategy === "split") return coded(400, "INVALID_MIGRATION_SERIES_REQUEST");
+      Object.assign(row, { has_conflict: false, conflicts_summary: null });
+      return structuredClone(row);
+    }),
+    handle(op.splitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const index = rows.findIndex((r) => r.id === info.params.migration_id);
+      const row = rows[index];
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as {
+        groups: { label: string; statement_indexes: number[] }[];
+      };
+      const statements = conflictedDetail().statements ?? [];
+      const parts = body.groups.map((group, i) => ({
+        ...structuredClone(row),
+        id: `a1000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`,
+        version: `${row.version}${i + 1}`,
+        label: group.label,
+        up_sql: group.statement_indexes.map((n) => statements[n]?.sql ?? "").join("\n"),
+        has_conflict: false,
+        conflicts_summary: null,
+      }));
+      Object.assign(row, {
+        status: "superseded",
+        status_label: "Superseded",
+        execution_status: "superseded",
+        derived_status: "superseded",
+        superseded_by_migration_id: parts[0]?.id ?? null,
+      });
+      rows.splice(index + 1, 0, ...parts);
+      return {
+        contract: "migration_split.v1",
+        original_migration_id: row.id,
+        superseded_by_migration_ids: parts.map((part) => part.id),
+        migrations: parts,
+      } as never;
     }),
     // Apply: the gates in the order the server checks them, then a queued job that finishes by
     // frame a moment later (D13). A destructive row asks for confirmation with a token, once.

@@ -9,6 +9,7 @@ import type {
   GovernancePolicyResponse,
   MigrationResponse,
   PendingConflictsResponse,
+  RenameResolutionSuggestionResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { governancePolicy } from "./schema.ts";
 import { CONNECTION_ID } from "./tables.ts";
@@ -592,3 +593,56 @@ export const conflictDiffV1 = (): ConflictDiffResponse => {
     recommended_actions: [],
   };
 };
+
+/** Row 209's rename suggestions: one column rename, high confidence. */
+export const renameSuggestions = (): RenameResolutionSuggestionResponse => ({
+  contract: "migration_rename_resolution_suggestion.v1",
+  migration_id: migrationId(209),
+  connection_id: CONNECTION_ID,
+  required_approval: true,
+  required_confirmation: false,
+  auto_applied: false,
+  risks: ["Queries that read customers.email will break."],
+  suggestions: [
+    {
+      confidence: "high",
+      old_object: {
+        type: "column",
+        schema_name: "public",
+        table_name: "customers",
+        name: "email",
+        data_type: "text",
+        signature: null,
+      },
+      new_object: {
+        type: "column",
+        schema_name: "public",
+        table_name: "customers",
+        name: "email_address",
+        data_type: "text",
+        signature: null,
+      },
+      generated_sql_suggestion:
+        "ALTER TABLE public.customers RENAME COLUMN email TO email_address;",
+      risks: ["Views on customers.email need updating."],
+      required_approval: true,
+      required_confirmation: true,
+      resolution_path: "requires_new_migration",
+      auto_apply: false,
+      statement_indexes: [0, 1],
+    },
+  ],
+});
+
+/** Row 209 as the detail reads it: parsed into three statements (D17). */
+export const conflictedDetail = (): MigrationResponse =>
+  migrationRow(209, {
+    ...timeline[208],
+    up_sql:
+      "ALTER TABLE public.customers ADD COLUMN email_address text;\nUPDATE public.customers SET email_address = email;\nALTER TABLE public.customers DROP COLUMN email;",
+    statements: [
+      { index: 0, sql: "ALTER TABLE public.customers ADD COLUMN email_address text;" },
+      { index: 1, sql: "UPDATE public.customers SET email_address = email;" },
+      { index: 2, sql: "ALTER TABLE public.customers DROP COLUMN email;" },
+    ],
+  });

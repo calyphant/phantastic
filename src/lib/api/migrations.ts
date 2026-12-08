@@ -120,6 +120,7 @@ export type {
   ResolveConflictRequest,
   RollbackToNotAllowedDetail,
   SchemaChangeResult,
+  SplitMigrationResponse,
 } from "./generated/types.gen";
 export type { GateInput, RawAnswer } from "./migration-gates";
 

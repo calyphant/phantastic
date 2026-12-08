@@ -14,9 +14,10 @@
   import { m } from "#paraglide/messages.js";
 
   // A row's menu (Phase 6 task 26, D6). It offers only the actions whose flow this build has:
-  // Apply and Retry (the apply panel, tasks 27 to 30) and Delete. Rollback, Resolve and Split come
-  // with their own flows; until then they are not offered, never a button that goes nowhere. A
-  // disabled action keeps its reasons as visible text, not only a tooltip (C24).
+  // Apply and Retry (the apply panel, tasks 27 to 30), Resolve and Split (task 36, each only when
+  // its page passes a handler) and Delete. Rollback comes with its own flow; until then it is not
+  // offered, never a button that goes nowhere. A disabled action keeps its reasons as visible
+  // text, not only a tooltip (C24).
 
   let {
     workspaceId,
@@ -25,6 +26,8 @@
     actions,
     ondeleted,
     onapply,
+    onresolve,
+    onsplit,
   }: {
     workspaceId: string;
     connectionId: string;
@@ -33,10 +36,16 @@
     ondeleted: (id: string) => void;
     /** Open the apply panel for this row. */
     onapply: (id: string) => void;
+    /** Resolve the row's conflict: a panel on the detail page, the Conflicts tab from the timeline. */
+    onresolve?: (id: string) => void;
+    /** Split the row; the detail page only, which has the parsed statements (D17). */
+    onsplit?: (id: string) => void;
   } = $props();
 
   const remove = $derived(actions.find((action) => action.id === "delete"));
   const apply = $derived(actions.find((action) => action.id === "apply" || action.id === "retry"));
+  const resolve = $derived(onresolve && actions.find((action) => action.id === "resolve"));
+  const split = $derived(onsplit && actions.find((action) => action.id === "split"));
   let confirming = $state(false);
   let problem = $state<string | null>(null);
 
@@ -56,7 +65,18 @@
   }
 </script>
 
-{#if remove || apply}
+{#snippet item(action: RowAction, label: string, testid: string, run: () => void)}
+  <DropdownMenu.Item disabled={!action.enabled} onSelect={run} data-testid={testid}>
+    <span class="grid">
+      <span>{label}</span>
+      {#each action.reasons as reason (reason.code)}
+        <span class="text-xs text-text-secondary">{reason.label}</span>
+      {/each}
+    </span>
+  </DropdownMenu.Item>
+{/snippet}
+
+{#if remove || apply || resolve || split}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class="flex size-7 items-center justify-center rounded hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -80,6 +100,12 @@
             {/each}
           </span>
         </DropdownMenu.Item>
+      {/if}
+      {#if resolve}
+        {@render item(resolve, m.migrations_resolve(), "row-resolve", () => onresolve?.(row.id))}
+      {/if}
+      {#if split}
+        {@render item(split, m.migrations_split(), "row-split", () => onsplit?.(row.id))}
       {/if}
       {#if remove}
         <DropdownMenu.Item

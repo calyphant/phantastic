@@ -3,11 +3,13 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { toast } from "svelte-sonner";
   import {
     browserClient,
     getMigration,
     workspace,
     type MigrationResponse,
+    type SplitMigrationResponse,
   } from "#lib/api/index.ts";
   import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
@@ -25,6 +27,10 @@
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import ApplyPanel from "#lib/features/migrations/apply/ApplyPanel.svelte";
   import type { FlowStep } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
+  import ResolvePanel, {
+    type Resolved,
+  } from "#lib/features/migrations/resolve/ResolvePanel.svelte";
+  import SplitPanel from "#lib/features/migrations/resolve/SplitPanel.svelte";
   import ConflictsTab from "#lib/features/migrations/detail/ConflictsTab.svelte";
   import HistoryTab from "#lib/features/migrations/detail/HistoryTab.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
@@ -130,6 +136,63 @@
     });
   }
 
+  // Resolve and Split (task 36). Each opens its panel for the row as the page holds it now.
+  let resolving = $state<"resolve" | "split" | null>(null);
+  const resolveAction = $derived(actions.find((action) => action.id === "resolve"));
+  function openResolve(kind: "resolve" | "split") {
+    if (!host) return;
+    resolving = kind;
+    const content = kind === "resolve" ? resolvePanel : splitPanel;
+    host.open({
+      id: `migration-${kind}:${row.id}`,
+      title:
+        kind === "resolve"
+          ? m.migrations_resolve_title({ version: row.version })
+          : m.migrations_split_title({ version: row.version }),
+      content,
+      onClose: () => {
+        if (host.current?.content !== content) resolving = null;
+      },
+    });
+  }
+
+  /** A resolve or split changed the branch: the conflict reports and the list are read again. */
+  function refreshConflicts() {
+    for (const resource of ["conflicts", "conflict-diff", "list", "pending"]) {
+      void queryClient.invalidateQueries({
+        queryKey: [...migrationsKeys.connection(scope, data.connection.id), resource],
+      });
+    }
+  }
+
+  function resolved(answer: Resolved) {
+    host?.close();
+    if (answer.kind === "row") {
+      patchRow(queryClient, scope, data.connection.id, answer.row);
+      refreshConflicts();
+      toast.success(m.migrations_resolved({ version: answer.row.version }));
+    } else {
+      afterSplit(answer.result);
+    }
+  }
+
+  function afterSplit(result: SplitMigrationResponse) {
+    host?.close();
+    refreshConflicts();
+    void queryClient.invalidateQueries({
+      queryKey: migrationsKeys.row(scope, data.connection.id, result.original_migration_id),
+    });
+    toast.success(
+      result.idempotent_replay
+        ? m.migrations_split_replayed()
+        : m.migrations_split_done({ count: result.migrations.length })
+    );
+    // The original is superseded; its first part is where the work continues.
+    const first = result.migrations[0];
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
+    if (first) void goto(detailPath(first.id));
+  }
+
   function settled(step: FlowStep, before: MigrationResponse) {
     if (step.kind === "applied") {
       for (const next of step.rows) patchRow(queryClient, scope, data.connection.id, next);
@@ -142,6 +205,28 @@
     }
   }
 </script>
+
+{#snippet resolvePanel()}
+  {#if resolving === "resolve"}
+    <ResolvePanel
+      workspaceId={data.workspaceId}
+      connectionId={data.connection.id}
+      {row}
+      onresolved={resolved}
+    />
+  {/if}
+{/snippet}
+
+{#snippet splitPanel()}
+  {#if resolving === "split" && row.statements}
+    <SplitPanel
+      workspaceId={data.workspaceId}
+      connectionId={data.connection.id}
+      row={{ ...row, statements: row.statements }}
+      onsplit={afterSplit}
+    />
+  {/if}
+{/snippet}
 
 {#snippet applyPanel()}
   {#if applying}
@@ -181,6 +266,8 @@
         {row}
         {actions}
         onapply={openApply}
+        onresolve={() => openResolve("resolve")}
+        onsplit={() => openResolve("split")}
         ondeleted={() => {
           // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
           void goto(timelinePath, { replace: true });
@@ -269,7 +356,18 @@
     </div>
   </section>
 {:else if tab === "conflicts"}
-  <ConflictsTab workspaceId={data.workspaceId} connectionId={data.connection.id} {row} />
+  <ConflictsTab
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    {row}
+    resolve={resolveAction
+      ? {
+          enabled: resolveAction.enabled,
+          reasons: resolveAction.reasons.map((reason) => reason.label),
+          open: () => openResolve("resolve"),
+        }
+      : undefined}
+  />
 {:else}
   <HistoryTab
     workspaceId={data.workspaceId}

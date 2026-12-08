@@ -16,6 +16,7 @@
   import Unknown from "#lib/components/states/Unknown.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import {
@@ -33,13 +34,21 @@
   // schema, offered from the schemas the row's `affected_objects` name. Each conflicting object is
   // a card with its severity and code, the pending change against this one, and their SQL. A
   // partial simulation says so before anything else, since the report may then miss a conflict.
-  // Fields a version 1 report leaves `null` read Unknown (C43). Resolving lands with task 36.
+  // Fields a version 1 report leaves `null` read Unknown (C43). Resolve opens the page's panel
+  // (task 36) when the row's actions allow it.
 
   let {
     workspaceId,
     connectionId,
     row,
-  }: { workspaceId: string; connectionId: string; row: MigrationResponse } = $props();
+    resolve,
+  }: {
+    workspaceId: string;
+    connectionId: string;
+    row: MigrationResponse;
+    /** The row's Resolve action and its handler, when the viewer may resolve (D16). */
+    resolve?: { enabled: boolean; reasons: string[]; open: () => void };
+  } = $props();
 
   const schemas = $derived(schemasOf(row));
   let chosen = $state(untrack(() => schemasOf(row)[0]!));
@@ -56,6 +65,16 @@
 </script>
 
 <section aria-label={m.migrations_tab_conflicts()} class="grid gap-4" data-testid="conflicts-tab">
+  {#if resolve}
+    <div class="flex flex-wrap items-center gap-3">
+      <Button disabled={!resolve.enabled} onclick={resolve.open} data-testid="conflicts-resolve"
+        >{m.migrations_resolve()}</Button
+      >
+      {#each resolve.reasons as reason (reason)}
+        <span class="text-sm text-text-secondary">{reason}</span>
+      {/each}
+    </div>
+  {/if}
   {#if schemas.length > 1}
     <Select.Root type="single" value={schema} onValueChange={(next) => next && (chosen = next)}>
       <Select.Trigger
