@@ -1,12 +1,14 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
 import {
+  backupList,
   conflictReport,
   leaseFree,
   leaseHeld,
   timeline,
 } from "#lib/testing/api/fixtures/migrations.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
+import { emit } from "./socket-hub.ts";
 import { state } from "./state.ts";
 
 // Phase 6 task 19: the migrations routes the Timeline reads and writes, over the 230-row fixture
@@ -25,11 +27,52 @@ const coded = (status: number, code: string, message = code) =>
 
 let rows: MigrationResponse[] = structuredClone(timeline);
 let lease: ApplyStatusResponse = leaseFree;
+let serial = 0;
+/** The queued job's timer, cleared on reset so a finished test cannot apply into the next. */
+let running: ReturnType<typeof setTimeout> | null = null;
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
   lease = leaseFree;
+  if (running) clearTimeout(running);
+  running = null;
 }
+
+/** A gate's refusal, in the server's `MigrationApplyBlockedDetail` shape. */
+function blocked(code: string, message: string, extra: Record<string, unknown> = {}) {
+  return HttpResponse.json(
+    {
+      code,
+      error: message,
+      detail: {
+        status: "blocked",
+        code,
+        message,
+        pending_predecessor_count: 0,
+        sql: [],
+        conflicts: [],
+        next_actions: [],
+        warnings: [],
+        ...extra,
+      },
+      request_id: "mock",
+    } as never,
+    { status: 409 }
+  );
+}
+
+const frameOf = (event: string, row: MigrationResponse, workspaceId: string) => ({
+  event,
+  workspace_id: workspaceId,
+  connection_id: row.connection_id,
+  entity_id: row.id,
+  migration_id: row.id,
+  migration_label: row.label ?? row.version,
+  migration_version: row.version,
+  object_schema_epochs: [],
+  schema_epoch: null,
+  emitted_at: new Date().toISOString(),
+});
 
 const affects = (row: MigrationResponse, table: string) =>
   (row.affected_objects ?? []).some((object) => object.table_name === table);
@@ -74,6 +117,92 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       if (typeof connection !== "string") return connection;
       const row = rows.find((r) => r.id === info.params.migration_id);
       return row ? structuredClone(row) : coded(404, "MIGRATION_NOT_FOUND");
+    }),
+    // Apply: the gates in the order the server checks them, then a queued job that finishes by
+    // frame a moment later (D13). A destructive row asks for confirmation with a token, once.
+    handle(op.applyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as Record<string, unknown>;
+      if (lease.applying) {
+        return blocked("APPLY_LOCK_CONTENTION", "Another migration is being applied.", {
+          apply_lease_state: { applying: true, migration_version: lease.migration_version },
+          next_actions: [{ code: "wait_for_apply", label: "Wait for the running apply to finish" }],
+        });
+      }
+      if ((row.pending_predecessor_count ?? 0) > 0) {
+        return blocked(
+          "PENDING_PREDECESSORS",
+          `${row.pending_predecessor_count} earlier migrations must apply first.`,
+          {
+            pending_predecessor_count: row.pending_predecessor_count,
+            next_actions: [{ code: "apply_predecessors", label: "Apply the earlier migrations" }],
+          }
+        );
+      }
+      if (row.approval_status === "pending") {
+        return blocked("REVIEW_REQUIRED", "This migration is waiting for 1 more approval.", {
+          next_actions: [{ code: "review_blocker", label: "Ask a reviewer to approve it" }],
+        });
+      }
+      if (row.risk_level === "destructive" && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This change drops data. Confirm to apply.", {
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              message: "Confirm",
+              confirm_token: `mock-token-${++serial}`,
+              expires_in_seconds: 300,
+            },
+          ],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      const taskId = `mock-task-${++serial}`;
+      lease = {
+        applying: true,
+        migration_id: row.id,
+        migration_version: row.version,
+        started_at: new Date().toISOString(),
+        task_id: taskId,
+      } as ApplyStatusResponse;
+      emit(workspaceId, {
+        ...frameOf("migration_apply_started", row, workspaceId),
+        affected_objects: row.affected_objects ?? [],
+        migration_status: "applying",
+        risk_level: row.risk_level ?? null,
+        source_action: "apply_registered",
+        source_domain: "migrations",
+        refresh_targets: { extensions: [], policies: [], schemas: [], screens: [], tables: [] },
+      });
+      running = setTimeout(() => {
+        running = null;
+        const at = new Date().toISOString();
+        Object.assign(row, {
+          applied: true,
+          applied_at: at,
+          error: null,
+          execution_status: "applied",
+          status: "applied",
+          status_label: "Applied",
+          derived_status: "applied",
+          apply_lease_state: null,
+        });
+        lease = leaseFree;
+        emit(workspaceId, frameOf("migration_applied", row, workspaceId));
+      }, 3000);
+      return HttpResponse.json(
+        { status: "applying", task_id: taskId, migration_id: row.id, message: "Queued." } as never,
+        { status: 202 }
+      );
+    }),
+    handle(op.listBackupsApiV1BackupsConnectionIdGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return structuredClone(backupList);
     }),
     handle(op.deleteMigrationApiV1MigrationsConnectionIdMigrationIdDelete, (info) => {
       const connection = connectionOf(info);

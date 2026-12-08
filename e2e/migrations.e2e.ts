@@ -113,3 +113,59 @@ test("the timeline at 390 px", async ({ page, signedIn }) => {
   expect(width).toBeLessThanOrEqual(390);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/07-timeline-mobile.png` });
 });
+
+async function socketOpen(request: import("@playwright/test").APIRequestContext) {
+  await expect
+    .poll(async () => {
+      const snapshot = (await (
+        await request.get(`http://localhost:4174/__mock/ws/${WS}`)
+      ).json()) as {
+        open: number;
+      };
+      return snapshot.open;
+    })
+    .toBeGreaterThan(0);
+}
+
+test("retries a failed migration: queued, then applied by its frame", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(page_);
+  await socketOpen(request);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  const id = migrationId(205);
+  await page.getByTestId(`row-actions-${id}`).click();
+  await page.getByTestId("row-apply").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("apply-panel")).toContainText("ALTER TABLE public.orders");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/08-apply-panel.png` });
+  await panel.getByTestId("apply-send").click();
+  await expect(panel.getByTestId("apply-queued")).toBeVisible();
+  await expect(page.getByTestId("lease-banner")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/09-apply-queued.png` });
+  await expect(panel.getByTestId("apply-done")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId(`row-${id}`)).toHaveAttribute("data-status", "applied");
+  await expect(page.getByTestId("lease-banner")).toHaveCount(0);
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-apply-done.png` });
+});
+
+test("names what an apply waits for, in the server's words", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  // Row 207 waits for an earlier migration; the panel lists the gates and the refusal links back.
+  await page.getByTestId(`row-actions-${migrationId(207)}`).click();
+  await page.getByTestId("row-apply").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("apply-gates")).toContainText(
+    "1 earlier migration must apply first"
+  );
+  await expect(panel.getByTestId("apply-send")).toBeDisabled();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/11-apply-gates.png` });
+});

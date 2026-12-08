@@ -65,6 +65,8 @@ export const migrationsKeys = {
   deliveries: (scope: Scope, connectionId: string, filters: DeliveryFilters) =>
     of(scope, connectionId, "deliveries", part(filters)),
   diagnostics: (scope: Scope, connectionId: string) => of(scope, connectionId, "diagnostics"),
+  /** Completed backups of this connection, for the backup step of an apply (D12). */
+  backups: (scope: Scope, connectionId: string) => of(scope, connectionId, "backups"),
   /** The one series tree read the switcher, the canvas and the list share (D23). */
   tree: (scope: Scope, connectionId: string) => of(scope, connectionId, "tree"),
   series: (scope: Scope, connectionId: string, seriesId: string) =>

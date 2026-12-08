@@ -31,6 +31,9 @@
     type StatusFilter,
     type TimelineFilters,
   } from "./filters.ts";
+  import ApplyPanel from "../apply/ApplyPanel.svelte";
+  import type { FlowStep } from "../apply/apply-flow.svelte.ts";
+  import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import RowActions from "./RowActions.svelte";
   import TableFilter from "./TableFilter.svelte";
   import type { TimelineRows } from "./rows.svelte.ts";
@@ -48,6 +51,7 @@
     ontablechange,
     access,
     lease,
+    onqueued,
   }: {
     workspaceId: string;
     connectionId: string;
@@ -56,7 +60,42 @@
     ontablechange: (table: string | null) => void;
     access: { apply: Access; create: Access; revert: Access };
     lease: LeaseView;
+    /** A queued apply's task id, so the lease knows it is this tab's own (D8, D13). */
+    onqueued: (taskId: string) => void;
   } = $props();
+
+  const host = usePanelHost();
+  let applyingId = $state<string | null>(null);
+  const applying = $derived(timeline.rows.find((row) => row.id === applyingId) ?? null);
+  const firstPendingId = $derived(
+    timeline.rows.find(
+      (row) => row.execution_status === "pending" && row.is_active_series !== false
+    )?.id ?? null
+  );
+
+  function openApply(id: string) {
+    const row = timeline.rows.find((r) => r.id === id);
+    if (!host || !row) return;
+    applyingId = id;
+    host.open({
+      id: `migration-apply:${id}`,
+      title:
+        row.execution_status === "failed"
+          ? m.migrations_retry_title({ version: row.version })
+          : m.migrations_apply_title({ version: row.version }),
+      content: applyPanel,
+      // A request in flight is the flow's to stop; leaving loses nothing the server has not kept.
+      onClose: () => {
+        if (host.current?.content !== applyPanel) applyingId = null;
+      },
+    });
+  }
+
+  function settled(step: FlowStep, row: MigrationResponse) {
+    if (step.kind === "applied") for (const next of step.rows) timeline.patch(next);
+    else if (step.kind === "registered") void timeline.refetchRow(step.migrationId ?? row.id);
+    else if (step.kind === "queued") onqueued(step.taskId);
+  }
 
   let filters = $state<TimelineFilters>({ ...DEFAULT_FILTERS });
 
@@ -216,7 +255,8 @@
         {@const waits = waitsFor(row)}
         {@const actions = shown.known ? rowActions(row, ctx) : []}
         <li
-          class="relative flex gap-3 pb-1"
+          id={`migration-${row.id}`}
+          class="relative flex scroll-mt-20 gap-3 pb-1"
           data-testid={`row-${row.id}`}
           data-status={row.execution_status}
         >
@@ -249,6 +289,7 @@
                   {row}
                   {actions}
                   ondeleted={(id) => timeline.remove(id)}
+                  onapply={openApply}
                 />
               </div>
             </div>
@@ -342,6 +383,22 @@
     {/if}
   {/if}
 </section>
+
+{#snippet applyPanel()}
+  {#if applying}
+    {#key applying.id}
+      <ApplyPanel
+        {workspaceId}
+        {connectionId}
+        row={applying}
+        {ctx}
+        {firstPendingId}
+        onsettled={settled}
+        onclose={() => host?.close()}
+      />
+    {/key}
+  {/if}
+{/snippet}
 
 {#snippet here()}
   <li class="my-2 flex items-center gap-3" data-testid="database-here">

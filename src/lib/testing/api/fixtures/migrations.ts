@@ -1,5 +1,6 @@
 import type {
   ApplyStatusResponse,
+  BackupListResponse,
   GovernancePolicyReadResponse,
   GovernancePolicyResponse,
   MigrationResponse,
@@ -353,4 +354,45 @@ export const policyRead: GovernancePolicyReadResponse = {
     connection_id: CONNECTION_ID,
     workspace_id: governancePolicy.workspace_id,
   },
+};
+
+/** The connection's backups, newest first as the server lists them: two completed, one failed. */
+export const backupList: BackupListResponse = {
+  limit: 50,
+  offset: 0,
+  total: 3,
+  backups: [
+    {
+      id: "b0000000-0000-4000-8000-000000000003",
+      label: "Before release 41",
+      status: "completed",
+      format: "calyph",
+      created_at: "2026-12-08T08:40:00.000Z",
+      completed_at: "2026-12-08T08:44:00.000Z",
+      part_count: 1,
+      privilege_warnings: [],
+      schema_order_index: 200,
+    },
+    {
+      id: "b0000000-0000-4000-8000-000000000002",
+      label: "Nightly",
+      status: "failed",
+      format: "calyph",
+      created_at: "2026-12-08T02:00:00.000Z",
+      part_count: 0,
+      privilege_warnings: [],
+      schema_order_index: 200,
+    },
+    {
+      id: "b0000000-0000-4000-8000-000000000001",
+      label: "Nightly",
+      status: "completed",
+      format: "calyph",
+      created_at: "2026-12-07T02:00:00.000Z",
+      completed_at: "2026-12-07T02:06:00.000Z",
+      part_count: 1,
+      privilege_warnings: [],
+      schema_order_index: 198,
+    },
+  ],
 };

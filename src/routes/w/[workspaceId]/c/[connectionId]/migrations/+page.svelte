@@ -102,5 +102,6 @@
     ontablechange={chooseTable}
     {access}
     lease={lease.view}
+    onqueued={(taskId) => lease.claim(taskId)}
   />
 {/if}

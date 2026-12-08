@@ -15,7 +15,7 @@ import type {
 // component reads a raw body. It decides nothing the server did not say.
 
 /** A confirmation the server issued: the same shape `ConfirmTokenHold.hold` takes (F8). */
-interface ApplyChallenge {
+export interface ApplyChallenge {
   token: string;
   expiresInSeconds: number;
   receivedAt: number;

@@ -19,6 +19,8 @@
     lease: LeaseView;
   } = $props();
 
+  // Task ids the flow reported, for specs to read.
+  const queued: string[] = [];
   let tableName = $state<string | null>(null);
   const timeline = timelineRows(() => ({
     workspaceId,
@@ -36,4 +38,5 @@
   ontablechange={(table) => (tableName = table)}
   {access}
   {lease}
+  onqueued={(taskId) => queued.push(taskId)}
 />

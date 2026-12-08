@@ -94,11 +94,26 @@ describe("timeline", () => {
     page.getByTestId(`row-actions-${id}`).element().focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByTestId("row-delete")).toBeVisible();
+    // Retry apply comes first; Delete is the next item.
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByTestId("row-delete")).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     const dialog = page.getByRole("alertdialog");
     await expect.element(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Delete" }).click();
     await expect.element(page.getByTestId(`row-${id}`)).not.toBeInTheDocument();
     expect(deleted).toEqual([id]);
+  });
+
+  it("opens Retry apply in the panel by keyboard, with the row's error", async () => {
+    await show();
+    const id = migrationId(205);
+    page.getByTestId(`row-actions-${id}`).element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByTestId("row-apply")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const panel = page.getByRole("complementary");
+    await expect.element(panel.getByTestId("apply-panel")).toBeVisible();
+    await expect.element(panel.getByTestId("apply-send")).toHaveTextContent("Retry apply");
   });
 });

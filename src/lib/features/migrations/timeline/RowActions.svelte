@@ -14,9 +14,9 @@
   import { m } from "#paraglide/messages.js";
 
   // A row's menu (Phase 6 task 26, D6). It offers only the actions whose flow this build has:
-  // Delete. Apply, Retry, Rollback and Resolve arrive with the apply flow (tasks 27 to 30); until
-  // then their blockers are shown on the row as information, never as a button that goes nowhere.
-  // A disabled action keeps its reasons as visible text, not only a tooltip (C24).
+  // Apply and Retry (the apply panel, tasks 27 to 30) and Delete. Rollback, Resolve and Split come
+  // with their own flows; until then they are not offered, never a button that goes nowhere. A
+  // disabled action keeps its reasons as visible text, not only a tooltip (C24).
 
   let {
     workspaceId,
@@ -24,15 +24,19 @@
     row,
     actions,
     ondeleted,
+    onapply,
   }: {
     workspaceId: string;
     connectionId: string;
     row: MigrationResponse;
     actions: readonly RowAction[];
     ondeleted: (id: string) => void;
+    /** Open the apply panel for this row. */
+    onapply: (id: string) => void;
   } = $props();
 
   const remove = $derived(actions.find((action) => action.id === "delete"));
+  const apply = $derived(actions.find((action) => action.id === "apply" || action.id === "retry"));
   let confirming = $state(false);
   let problem = $state<string | null>(null);
 
@@ -52,7 +56,7 @@
   }
 </script>
 
-{#if remove}
+{#if remove || apply}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class="flex size-7 items-center justify-center rounded hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -62,25 +66,44 @@
       <EllipsisIcon class="size-4" aria-hidden="true" />
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end">
-      <DropdownMenu.Item
-        variant="destructive"
-        disabled={!remove.enabled}
-        onSelect={() => {
-          problem = null;
-          confirming = true;
-        }}
-        data-testid="row-delete"
-      >
-        <span class="grid">
-          <span>{m.migrations_delete()}</span>
-          {#each remove.reasons as reason (reason.code)}
-            <span class="text-xs text-text-secondary">{reason.label}</span>
-          {/each}
-        </span>
-      </DropdownMenu.Item>
+      {#if apply}
+        <!-- Only an access refusal disables it: every other gate is shown in the panel. -->
+        <DropdownMenu.Item
+          disabled={apply.reasons.some((reason) => reason.code === "access")}
+          onSelect={() => onapply(row.id)}
+          data-testid="row-apply"
+        >
+          <span class="grid">
+            <span>{apply.id === "retry" ? m.migrations_retry() : m.migrations_apply()}</span>
+            {#each apply.reasons.filter((reason) => reason.code === "access") as reason (reason.code)}
+              <span class="text-xs text-text-secondary">{reason.label}</span>
+            {/each}
+          </span>
+        </DropdownMenu.Item>
+      {/if}
+      {#if remove}
+        <DropdownMenu.Item
+          variant="destructive"
+          disabled={!remove.enabled}
+          onSelect={() => {
+            problem = null;
+            confirming = true;
+          }}
+          data-testid="row-delete"
+        >
+          <span class="grid">
+            <span>{m.migrations_delete()}</span>
+            {#each remove.reasons as reason (reason.code)}
+              <span class="text-xs text-text-secondary">{reason.label}</span>
+            {/each}
+          </span>
+        </DropdownMenu.Item>
+      {/if}
     </DropdownMenu.Content>
   </DropdownMenu.Root>
+{/if}
 
+{#if remove}
   <ConfirmDialog
     bind:open={confirming}
     title={m.migrations_delete_title()}
