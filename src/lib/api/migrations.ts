@@ -108,6 +108,7 @@ export type {
   ApplyStatusResponse,
   ConfirmationChallengeWarning,
   ConflictDiffResponse,
+  ExplainConflictsResponse,
   MigrationApplyBlockedDetail,
   MigrationApplyQueuedResponse,
   MigrationBatchApplyQueuedResponse,

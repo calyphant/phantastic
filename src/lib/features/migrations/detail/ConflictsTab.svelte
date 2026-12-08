@@ -29,6 +29,7 @@
   import { presentError } from "#lib/features/errors/present.ts";
   import { m } from "#paraglide/messages.js";
   import { migrationsKeys } from "../keys.ts";
+  import ExplainConflicts from "./ExplainConflicts.svelte";
 
   // A migration's Conflicts tab (Phase 6 task 35, D16): the server's `conflict-diff` for one
   // schema, offered from the schemas the row's `affected_objects` name. Each conflicting object is
@@ -98,6 +99,9 @@
       onRetry={() => void query.refetch()}
     />
   {:else if report}
+    {#if resolve}
+      <ExplainConflicts {workspaceId} {connectionId} migrationId={row.id} />
+    {/if}
     {#if isPartial(report)}
       <Alert.Root data-testid="conflicts-partial">
         <TriangleAlertIcon aria-hidden="true" />

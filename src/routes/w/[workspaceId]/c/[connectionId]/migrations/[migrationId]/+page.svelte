@@ -6,7 +6,9 @@
   import { toast } from "svelte-sonner";
   import {
     browserClient,
+    exportMigration,
     getMigration,
+    migrationRefusal,
     workspace,
     type MigrationResponse,
     type SplitMigrationResponse,
@@ -31,6 +33,7 @@
     type Resolved,
   } from "#lib/features/migrations/resolve/ResolvePanel.svelte";
   import SplitPanel from "#lib/features/migrations/resolve/SplitPanel.svelte";
+  import { downloadText } from "#lib/features/migrations/detail/download.ts";
   import ConflictsTab from "#lib/features/migrations/detail/ConflictsTab.svelte";
   import HistoryTab from "#lib/features/migrations/detail/HistoryTab.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
@@ -193,6 +196,24 @@
     if (first) void goto(detailPath(first.id));
   }
 
+  // Export (task 39): the server's file, downloaded as it named it. One request at a time.
+  let exporting = false;
+  async function exportFile() {
+    if (exporting) return;
+    exporting = true;
+    try {
+      const file = await exportMigration(browserClient(scope), data.connection.id, row.id);
+      downloadText(file.filename, file.content);
+    } catch (error) {
+      const refusal = migrationRefusal(error);
+      toast.error(m.migrations_export_failed(), {
+        description: refusal ? refusal.message || refusal.code : m.error_network(),
+      });
+    } finally {
+      exporting = false;
+    }
+  }
+
   function settled(step: FlowStep, before: MigrationResponse) {
     if (step.kind === "applied") {
       for (const next of step.rows) patchRow(queryClient, scope, data.connection.id, next);
@@ -268,6 +289,7 @@
         onapply={openApply}
         onresolve={() => openResolve("resolve")}
         onsplit={() => openResolve("split")}
+        onexport={() => void exportFile()}
         ondeleted={() => {
           // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
           void goto(timelinePath, { replace: true });

@@ -280,3 +280,40 @@ test("splits a migration into named parts and opens the first", async ({ page, s
   await expect(page.getByTestId("migration-header")).toContainText("Add email_address");
   await expect(page.getByTestId("sql-tab")).toContainText("ADD COLUMN email_address");
 });
+
+test("writes a migration: validate, then create, then its page", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("new-migration-link").click();
+  await expect(page.getByTestId("new-migration")).toBeVisible();
+  await page.getByTestId("new-label").fill("Add order priority");
+  const up = page.getByTestId("new-up-sql").getByRole("textbox");
+  await up.click();
+  await page.keyboard.type("ALTR TABLE public.orders ADD COLUMN priority int;");
+  await expect(page.getByTestId("new-create")).toBeDisabled();
+  await page.getByTestId("new-validate").click();
+  await expect(page.getByTestId("new-invalid")).toContainText("syntax error");
+  await up.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("ALTER TABLE public.orders ADD COLUMN priority int;");
+  await page.getByTestId("new-validate").click();
+  await expect(page.getByTestId("new-valid")).toBeVisible();
+  await expect(page.getByTestId("new-no-down")).toBeVisible();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/21-new-migration.png`, fullPage: true });
+  await page.getByTestId("new-create").click();
+  await expect(page.getByTestId("migration-header")).toContainText("Add order priority");
+  await expect(page.getByTestId("no-down-sql")).toBeVisible();
+});
+
+test("exports a migration and explains its conflicts as advisory", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/${migrationId(209)}?tab=conflicts`);
+  await page.getByTestId("explain-send").click();
+  await expect(page.getByTestId("explain-answer")).toContainText("Advisory");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/22-explain.png` });
+  await page.getByTestId(`row-actions-${migrationId(209)}`).click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("row-export").click();
+  expect((await download).suggestedFilename()).toBe("20261101000209_migration.py");
+});

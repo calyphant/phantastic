@@ -1,6 +1,7 @@
 <script lang="ts">
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
+  import PlusIcon from "@lucide/svelte/icons/plus";
   import type { MigrationResponse } from "#lib/api/index.ts";
   import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
@@ -37,7 +38,7 @@
   import type { FlowStep } from "../apply/apply-flow.svelte.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { goto } from "$app/navigation";
-  import { pathOf } from "#lib/features/shell/routes.ts";
+  import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
   import RowActions from "./RowActions.svelte";
   import TableFilter from "./TableFilter.svelte";
   import type { TimelineRows } from "./rows.svelte.ts";
@@ -255,18 +256,33 @@
 
     <TableFilter {workspaceId} {connectionId} value={tableName} onchange={ontablechange} />
 
-    {#if access.apply.allowed || access.apply.presentation === "disabled"}
-      <Button
-        class="ml-auto"
-        disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
-        title={access.apply.allowed ? undefined : access.apply.blocker.label}
-        onclick={openApplyAll}
-        data-testid="apply-all-open"
-      >
-        {m.migrations_apply_all()}
-        {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
-      </Button>
-    {/if}
+    <div class="ml-auto flex flex-wrap gap-2">
+      {#if access.create.allowed && pageExists("/w/[workspaceId]/c/[connectionId]/migrations/new")}
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+        <Button
+          variant="outline"
+          href={pathOf("/w/[workspaceId]/c/[connectionId]/migrations/new", {
+            workspaceId,
+            connectionId,
+          })}
+          data-testid="new-migration-link"
+        >
+          <PlusIcon aria-hidden="true" />
+          {m.migrations_new()}
+        </Button>
+      {/if}
+      {#if access.apply.allowed || access.apply.presentation === "disabled"}
+        <Button
+          disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
+          title={access.apply.allowed ? undefined : access.apply.blocker.label}
+          onclick={openApplyAll}
+          data-testid="apply-all-open"
+        >
+          {m.migrations_apply_all()}
+          {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
+        </Button>
+      {/if}
+    </div>
   </div>
 
   {#if view.hidden > 0}

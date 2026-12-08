@@ -28,6 +28,7 @@
     onapply,
     onresolve,
     onsplit,
+    onexport,
   }: {
     workspaceId: string;
     connectionId: string;
@@ -40,6 +41,8 @@
     onresolve?: (id: string) => void;
     /** Split the row; the detail page only, which has the parsed statements (D17). */
     onsplit?: (id: string) => void;
+    /** Download the migration as a file (task 39); the detail page only. */
+    onexport?: () => void;
   } = $props();
 
   const remove = $derived(actions.find((action) => action.id === "delete"));
@@ -76,7 +79,7 @@
   </DropdownMenu.Item>
 {/snippet}
 
-{#if remove || apply || resolve || split}
+{#if remove || apply || resolve || split || onexport}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class="flex size-7 items-center justify-center rounded hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -106,6 +109,11 @@
       {/if}
       {#if split}
         {@render item(split, m.migrations_split(), "row-split", () => onsplit?.(row.id))}
+      {/if}
+      {#if onexport}
+        <DropdownMenu.Item onSelect={onexport} data-testid="row-export"
+          >{m.migrations_export()}</DropdownMenu.Item
+        >
       {/if}
       {#if remove}
         <DropdownMenu.Item

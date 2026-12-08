@@ -163,6 +163,97 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         return { ...conflictDiff(schema), migration_id: String(info.params.migration_id) };
       }
     ),
+    // Validate: a dry run; the mock calls SQL with a typo in its first keyword invalid.
+    handle(op.validateMigrationApiV1MigrationsConnectionIdValidatePost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const { up_sql } = (await info.request.json()) as { up_sql: string };
+      const ok = /^\s*(ALTER|CREATE|DROP|UPDATE|INSERT|DELETE|COMMENT|GRANT|REVOKE)\b/i.test(
+        up_sql
+      );
+      return ok
+        ? { syntax_valid: true, validation_error: null }
+        : { syntax_valid: false, validation_error: 'syntax error at or near "ALTR"' };
+    }),
+    handle(op.createMigrationApiV1MigrationsConnectionIdPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const body = (await info.request.json()) as {
+        label: string;
+        up_sql: string;
+        down_sql: string | null;
+        generated_by: string;
+      };
+      const last = rows[rows.length - 1]!;
+      const created: MigrationResponse = {
+        ...structuredClone(last),
+        id: `a2000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`,
+        version: String(BigInt(last.version) + 1n),
+        label: body.label,
+        up_sql: body.up_sql,
+        down_sql: body.down_sql,
+        generated_by: body.generated_by,
+        status: "pending",
+        status_label: "Pending",
+        execution_status: "pending",
+        derived_status: "pending",
+        applied: false,
+        applied_at: null,
+        error: null,
+        has_conflict: false,
+        conflicts_summary: null,
+        risk_level: "safe",
+        risk_reasons: [],
+        created_at: new Date().toISOString(),
+      };
+      rows.push(created);
+      return HttpResponse.json(structuredClone(created) as never, { status: 201 });
+    }),
+    handle(
+      op.explainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExplainConflictsPost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const id = String(info.params.migration_id);
+        return {
+          contract: "migration_conflict_ai_explanation.v1",
+          migration_id: id,
+          connection_id: connection,
+          advisory: {
+            advisory_only: true,
+            contract: "migration_conflict_ai_explanation.v1",
+            context_hash: "mock",
+            explanation:
+              "This migration renames customers.email while Billing change 10 changes its type. Whichever runs second fails. Rebase this one after Billing change 10, or convert it to a rename that keeps the new type.",
+            generated_at: new Date().toISOString(),
+            generated_by: "ai",
+            latency_ms: 420,
+            model: null,
+            model_version: null,
+            retained_until: null,
+          },
+          safety: {
+            can_approve: false,
+            can_bypass_deterministic_recommendations: false,
+            can_change_conflict_state: false,
+            can_force_apply: false,
+            can_modify_sql: false,
+            input_sanitized: true,
+            sql_bounded_and_redacted: true,
+          },
+        } as never;
+      }
+    ),
+    handle(op.exportMigrationApiV1MigrationsConnectionIdMigrationIdExportGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      return {
+        filename: `${row.version}_migration.py`,
+        content: `"""${row.label ?? row.version}"""\n\ndef upgrade():\n    op.execute(${JSON.stringify(row.up_sql)})\n`,
+      };
+    }),
     // After the fixed paths, so `conflicts`, `apply-status` and `events` are not read as an id.
     handle(op.getMigrationApiV1MigrationsConnectionIdMigrationIdGet, (info) => {
       const connection = connectionOf(info);
