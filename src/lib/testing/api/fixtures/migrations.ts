@@ -4,8 +4,13 @@ import type {
   ApprovalStatusResponse,
   ApplyFailedEvent,
   ApplyStatusResponse,
+  ApplyWindowListResponse,
+  ApplyWindowResponse,
+  DriftStatusResponse,
+  ForceApplyAuditListResponse,
   LegacyMigrationEvent,
   MigrationEventListResponse,
+  MigrationRolloutDiagnosticsResponse,
   BackupListResponse,
   ConflictDiffResponse,
   GovernancePolicyReadResponse,
@@ -398,6 +403,245 @@ export const policyReadWithExplicit: GovernancePolicyReadResponse = {
     scope_kind: "connection",
     connection_id: CONNECTION_ID,
     workspace_id: governancePolicy.workspace_id,
+  },
+};
+
+/**
+ * The connection's apply windows (Phase 6 tasks 51 and 52, D21): an overnight window on Monday
+ * and Sunday nights, a weekday-morning window, and a workspace-wide weekend window that names no
+ * connection and is inactive.
+ */
+export const applyWindows: ApplyWindowResponse[] = [
+  {
+    id: "b0000000-0000-4000-8000-000000000001",
+    workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    connection_id: CONNECTION_ID,
+    name: "Nightly maintenance",
+    timezone: "Europe/Berlin",
+    days_of_week: [0, 6],
+    start_time: "22:00:00",
+    end_time: "02:00:00",
+    applies_to_risk_levels: ["risky", "destructive"],
+    is_active: true,
+    created_by: "11111111-1111-4111-8111-111111111111",
+    created_at: "2026-12-01T12:00:00.000Z",
+    updated_at: "2026-12-01T12:00:00.000Z",
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000002",
+    workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    connection_id: CONNECTION_ID,
+    name: "Weekday mornings",
+    timezone: "UTC",
+    days_of_week: [0, 1, 2, 3, 4],
+    start_time: "02:00:00",
+    end_time: "06:00:00",
+    applies_to_risk_levels: ["destructive"],
+    is_active: true,
+    created_by: "11111111-1111-4111-8111-111111111111",
+    created_at: "2026-12-01T12:00:00.000Z",
+    updated_at: "2026-12-01T12:00:00.000Z",
+  },
+  {
+    id: "b0000000-0000-4000-8000-000000000003",
+    workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    connection_id: null,
+    name: "Weekend freeze",
+    timezone: "America/New_York",
+    days_of_week: [5, 6],
+    start_time: "00:00:00",
+    end_time: "23:59:00",
+    applies_to_risk_levels: [],
+    is_active: false,
+    created_by: "11111111-1111-4111-8111-111111111111",
+    created_at: "2026-12-01T12:00:00.000Z",
+    updated_at: "2026-12-01T12:00:00.000Z",
+  },
+];
+
+/** The apply windows as the list returns them (Phase 6 task 51, D21). */
+export const applyWindowList: ApplyWindowListResponse = {
+  items: applyWindows,
+  total: 3,
+  limit: 100,
+  offset: 0,
+};
+
+/** Drift that was never scanned: unknown, not clean (Phase 6 task 53, D22). */
+export const driftNeverScanned: DriftStatusResponse = {
+  consecutive_failures: 0,
+  detected_at: null,
+  last_attempt_at: null,
+  last_error: null,
+  last_scan_at: null,
+};
+
+/** Drift scans failing three times in a row, the last one on TLS (Phase 6 task 53, D22). */
+export const driftFailing: DriftStatusResponse = {
+  consecutive_failures: 3,
+  detected_at: null,
+  last_attempt_at: "2026-12-08T09:00:00.000Z",
+  last_error: "TLS_FAILED",
+  last_scan_at: "2026-12-07T09:00:00.000Z",
+};
+
+/** Drift found outside Calyphant and not yet adopted (Phase 6 tasks 53 and 54, D22). */
+export const driftDetected: DriftStatusResponse = {
+  consecutive_failures: 0,
+  detected_at: "2026-12-08T08:30:00.000Z",
+  last_attempt_at: "2026-12-08T08:30:00.000Z",
+  last_error: null,
+  last_scan_at: "2026-12-08T08:30:00.000Z",
+};
+
+/** A clean recent scan: nothing outstanding, nothing failing (Phase 6 task 53, D22). */
+export const driftClean: DriftStatusResponse = {
+  consecutive_failures: 0,
+  detected_at: null,
+  last_attempt_at: "2026-12-08T09:00:00.000Z",
+  last_error: null,
+  last_scan_at: "2026-12-08T09:00:00.000Z",
+};
+
+/** The section's policy read with drift detected (Phase 6 tasks 53 and 54, D22). */
+export const policyReadWithDrift: GovernancePolicyReadResponse = {
+  ...policyRead,
+  drift: driftDetected,
+};
+
+/**
+ * The force-apply log (Phase 6 task 55): one audit with no snapshots recorded, one with both a
+ * conflict and an approval snapshot.
+ */
+export const forceAudits: ForceApplyAuditListResponse = {
+  items: [
+    {
+      id: "f0000000-0000-4000-8000-000000000001",
+      workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      connection_id: CONNECTION_ID,
+      migration_id: migrationId(205),
+      forced_by: "11111111-1111-4111-8111-111111111111",
+      reason: "Emergency hotfix for production outage",
+      risk_level: "destructive",
+      conflict_snapshot: null,
+      approval_snapshot: null,
+      backup_id: null,
+      created_at: "2026-12-08T03:00:00.000Z",
+    },
+    {
+      id: "f0000000-0000-4000-8000-000000000002",
+      workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      connection_id: CONNECTION_ID,
+      migration_id: migrationId(207),
+      forced_by: "11111111-1111-4111-8111-111111111111",
+      reason: "Release train could not wait for the window",
+      risk_level: "risky",
+      conflict_snapshot: {
+        schema_version: 2,
+        has_conflicts: true,
+        severity: "hard_block",
+        conflicts: [
+          {
+            affected_object_path: "public.customers.email",
+            affected_objects: ["public.customers.email"],
+            can_auto_resolve: false,
+            code: "SAME_COLUMN_CONFLICT",
+            conflict_id: "c00000000000000000000000000000001",
+            dependency_edge: null,
+            incoming_migration: null,
+            incoming_object: null,
+            message: "Both migrations change public.customers.email.",
+            operation_pair: null,
+            pending_migration: null,
+            pending_object: null,
+            requires_approval: false,
+            severity: "hard_block",
+            sql_snippets: { incoming: null, pending: null },
+            suggested_actions: ["review"],
+          },
+        ],
+        divergent_heads: null,
+        options: ["rebase", "review"],
+        projection_details: null,
+        summary: "2 pending migrations change public.customers.email.",
+      },
+      approval_snapshot: {
+        migration_id: migrationId(207),
+        approval_required: true,
+        status: "approved",
+        approval_request_id: "d0000000-0000-4000-8000-000000000001",
+        required_approvals: 1,
+        received_approvals: 1,
+        reviewers: [
+          {
+            reviewer_id: "11111111-1111-4111-8111-111111111111",
+            decision: "approved",
+            comment: null,
+            created_at: "2026-12-08T02:00:00.000Z",
+          },
+        ],
+        rejection_reason: null,
+        expires_at: null,
+      },
+      backup_id: "b0000000-0000-4000-8000-000000000003",
+      created_at: "2026-12-08T02:30:00.000Z",
+    },
+  ],
+  total: 2,
+  limit: 50,
+  offset: 0,
+};
+
+/** Rollout diagnostics with two findings (Phase 6 task 55). */
+export const diagnosticsReport: MigrationRolloutDiagnosticsResponse = {
+  contract: "migration_rollout_diagnostics.v1",
+  workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  connection_id: CONNECTION_ID,
+  generated_at: "2026-12-08T09:00:00.000Z",
+  status: "warning",
+  total_findings: 2,
+  checks: {
+    orphaned_series_ids: {
+      count: 1,
+      items: [
+        {
+          id: "g0000000-0000-4000-8000-000000000001",
+          workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          connection_id: CONNECTION_ID,
+          reason: "migration_series_missing",
+          active_series_id: null,
+          series_id: "5e000000-0000-4000-8000-000000000099",
+        },
+      ],
+    },
+    expired_approvals_not_marked_expired: {
+      count: 1,
+      items: [
+        {
+          id: "g0000000-0000-4000-8000-000000000002",
+          workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          connection_id: CONNECTION_ID,
+          approval_request_id: "d0000000-0000-4000-8000-000000000002",
+          expires_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    },
+    malformed_schema_change_metadata: { count: 0, items: [] },
+    missing_approval_records_for_review_required_migrations: { count: 0, items: [] },
+    invalid_parent_chains: { count: 0, items: [] },
+    stale_apply_leases: { count: 0, items: [] },
+    promotion_runs_stuck_non_terminal: { count: 0, items: [] },
+    governance_policies_invalid: { count: 0, items: [] },
+    migration_event_backfill_boundaries: { count: 0, items: [] },
+    notification_outbox_failures_phase7_events: { count: 0, items: [] },
+    projection_cache_stale: { count: 0, items: [] },
+    retention_exceeded: { count: 0, items: [] },
+  },
+  backfill_safety: {
+    migration_series_backfill_required: false,
+    approval_backfill_required: false,
+    event_backfill_required: false,
+    deployment_lifecycle_boundary: "Lifecycle events that cannot be reconstructed start here.",
   },
 };
 
