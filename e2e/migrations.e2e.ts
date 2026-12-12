@@ -420,3 +420,126 @@ test("the governance page at 390 px", async ({ page, signedIn }) => {
   expect(width).toBeLessThanOrEqual(390);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/29-governance-mobile.png` });
 });
+
+// Phase 6 tasks 51 and 52 (D21): the windows grid draws the overnight window on two days, and
+// the editor creates a window through the form.
+test("shows the apply windows grid with the overnight window on two days", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${page_}/governance?tab=windows`);
+  const overnight = "b0000000-0000-4000-8000-000000000001";
+  await expect(page.getByTestId(`window-cell-${overnight}-0-1320`)).toBeVisible();
+  await expect(page.getByTestId(`window-cell-${overnight}-1-0`)).toBeVisible();
+  await expect(page.getByTestId(`window-cell-${overnight}-6-1320`)).toBeVisible();
+  await expect(page.getByTestId(`window-cell-${overnight}-0-0`)).toBeVisible();
+  await expect(page.getByTestId("window-row-b0000000-0000-4000-8000-000000000003")).toContainText(
+    "Workspace-wide"
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/30-windows-grid.png`, fullPage: true });
+});
+
+test("creates an apply window through the editor", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/governance?tab=windows`);
+  await page.getByTestId("window-new").click();
+  await page.getByTestId("window-name").fill("E2E night window");
+  await page.getByTestId("window-start").fill("22:00");
+  await page.getByTestId("window-end").fill("02:00");
+  await page.getByTestId("window-save").click();
+  await expect(page.getByTestId("window-saved")).toContainText("Window saved.");
+  await expect(page.getByText("E2E night window")).toBeVisible();
+  await expectAxeClean(page);
+});
+
+test("the apply windows grid at 390 px", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${page_}/governance?tab=windows`);
+  await expect(page.getByTestId("windows-grid")).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/36-windows-mobile.png` });
+});
+
+// Phase 6 tasks 53 and 54 (D22): the drift banner on the migrations page and the overview, and
+// Adopt walking the adopted answer.
+const setDrift = async (
+  request: import("@playwright/test").APIRequestContext,
+  drift: string,
+  adopt?: string
+) => {
+  const response = await request.post("http://localhost:4174/__mock/migrations/drift", {
+    data: { connection_id: CONN, drift, ...(adopt ? { adopt } : {}) },
+  });
+  expect(response.status()).toBe(204);
+};
+
+test("shows the drift banner and adopts the drift", async ({ page, request, signedIn }) => {
+  void signedIn;
+  await setDrift(request, "detected");
+  await page.goto(page_);
+  await expect(page.getByTestId("drift-banner")).toContainText(
+    "Changes were made outside Calyphant."
+  );
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/31-drift-banner.png` });
+  await page.getByTestId("drift-adopt").click();
+  await expect(page.getByRole("dialog")).toContainText("Adopt outside changes");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/32-adopt-dialog.png` });
+  await page.getByTestId("drift-adopt-label").fill("Emergency index");
+  await page.getByTestId("drift-adopt-submit").click();
+  await expect(page.getByTestId("drift-adopt-result")).toContainText(
+    "Drift adopted as a migration."
+  );
+  await expect(page.getByTestId("drift-adopt-open")).toBeVisible();
+  await page.getByTestId("drift-adopt-done").click();
+  // The adoption cleared the drift, so the banner goes away when the policy is re-read.
+  await expect(page.getByTestId("drift-banner")).toHaveCount(0);
+  await expectAxeClean(page);
+});
+
+test("shows the drift banner on the connection overview", async ({ page, request, signedIn }) => {
+  void signedIn;
+  await setDrift(request, "detected");
+  await page.goto(`/w/${WS}/c/${CONN}`);
+  await expect(page.getByTestId("drift-banner")).toContainText(
+    "Changes were made outside Calyphant."
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/33-overview-drift.png` });
+});
+
+// Phase 6 task 55: the force-apply log with unrecorded snapshots, and the diagnostics.
+test("shows the force-apply log with unrecorded snapshots", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/governance?tab=force`);
+  await expect(page.getByText("Emergency hotfix for production outage")).toBeVisible();
+  await expect(page.getByText("Release train could not wait for the window")).toBeVisible();
+  await expect(page.getByText("Not recorded").first()).toBeVisible();
+  await expect(page.getByText("2 pending migrations change public.customers.email.")).toBeVisible();
+  await expect(page.getByText("approved: 1 of 1 approvals")).toBeVisible();
+  await expect(page.getByTestId("force-showing")).toContainText("Showing 2 of 2.");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/34-force-log.png`, fullPage: true });
+});
+
+test("shows the diagnostics with every check", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/governance?tab=diagnostics`);
+  await expect(page.getByTestId("diagnostics-status")).toContainText("Warning");
+  await expect(page.getByTestId("diagnostics-total")).toContainText("2 findings");
+  await expect(page.getByTestId("diagnostics-check-orphaned_series_ids")).toContainText(
+    "migration_series_missing"
+  );
+  await expect(
+    page.getByTestId("diagnostics-check-expired_approvals_not_marked_expired")
+  ).toContainText("d0000000-0000-4000-8000-000000000002");
+  await expect(page.getByTestId("diagnostics-check-stale_apply_leases")).toContainText("0");
+  await expect(page.getByTestId("diagnostics-backfill")).toContainText(
+    "Lifecycle events that cannot be reconstructed start here."
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/35-diagnostics.png`, fullPage: true });
+});

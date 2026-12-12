@@ -26,7 +26,7 @@ import type {
   TableDetailResponse,
 } from "#lib/api/index.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
-import { explicitPolicy } from "./governance-policy.ts";
+import { driftOf, explicitPolicy } from "./governance-policy.ts";
 import {
   addTable,
   epochOf,
@@ -147,6 +147,8 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
             connection_id: connectionId,
             workspace_id: claims.workspace_id,
           },
+          // The drift block a test put (Phase 6 tasks 53 and 54); absent unless set.
+          drift: driftOf(connectionId) ?? undefined,
         };
       }
     ),

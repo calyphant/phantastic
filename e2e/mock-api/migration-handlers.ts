@@ -1,23 +1,39 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
 import type {
   ApplyStatusResponse,
+  ApplyWindowResponse,
   GovernancePolicyResponse,
   MigrationResponse,
 } from "#lib/api/index.ts";
 import {
+  applyWindows,
   backupList,
   conflictDiff,
   conflictedDetail,
   conflictReport,
+  diagnosticsReport,
+  driftClean,
+  driftDetected,
+  driftFailing,
+  driftNeverScanned,
+  forceAudits,
   renameSuggestions,
   eventsOf,
   leaseFree,
   leaseHeld,
+  migrationRow,
   timeline,
 } from "#lib/testing/api/fixtures/migrations.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import { approvalHandlers, resetApprovals } from "./approval-handlers.ts";
-import { explicitPolicy, resetGovernancePolicy, storeExplicitPolicy } from "./governance-policy.ts";
+import {
+  adoptOutcome,
+  explicitPolicy,
+  resetGovernancePolicy,
+  setAdoptOutcome,
+  storeDrift,
+  storeExplicitPolicy,
+} from "./governance-policy.ts";
 import { emit } from "./socket-hub.ts";
 import { state } from "./state.ts";
 
@@ -40,12 +56,15 @@ let lease: ApplyStatusResponse = leaseFree;
 let serial = 0;
 /** The queued job's timer, cleared on reset so a finished test cannot apply into the next. */
 let running: ReturnType<typeof setTimeout> | null = null;
+/** The apply windows, as created, updated and deleted (Phase 6 tasks 51 and 52). */
+let windows: ApplyWindowResponse[] = structuredClone(applyWindows);
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
   lease = leaseFree;
   if (running) clearTimeout(running);
   running = null;
+  windows = structuredClone(applyWindows);
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -226,6 +245,153 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         return structuredClone(policy);
       }
     ),
+    // Apply windows (Phase 6 tasks 51 and 52): the stored windows, created, updated and deleted.
+    // A delete without confirm_delete is refused, as the editor never sends one.
+    handle(op.listMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const url = new URL(info.request.url);
+      const limit = Number(url.searchParams.get("limit") ?? 100);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const items = windows.filter(
+        (window) => window.connection_id === connection || window.connection_id === null
+      );
+      return {
+        items: structuredClone(items.slice(offset, offset + limit)),
+        total: items.length,
+        limit,
+        offset,
+      };
+    }),
+    handle(
+      op.createMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const body = (await info.request.json()) as Record<string, unknown>;
+        const now = new Date().toISOString();
+        const created: ApplyWindowResponse = {
+          id: `b2000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`,
+          workspace_id: String(h.claimsOf(info.request)?.workspace_id),
+          connection_id: body.connection_scope === "workspace" ? null : connection,
+          name: String(body.name),
+          days_of_week: body.days_of_week as number[],
+          start_time: String(body.start_time),
+          end_time: String(body.end_time),
+          timezone: String(body.timezone),
+          applies_to_risk_levels: body.applies_to_risk_levels as string[],
+          is_active: body.is_active !== false,
+          created_by: h.claimsOf(info.request)?.sub ?? null,
+          created_at: now,
+          updated_at: now,
+        };
+        windows.push(created);
+        return HttpResponse.json(structuredClone(created) as never, { status: 201 });
+      }
+    ),
+    handle(
+      op.updateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdPatch,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const window = windows.find((w) => w.id === info.params.window_id);
+        if (!window) return coded(404, "APPLY_WINDOW_NOT_FOUND");
+        const body = (await info.request.json()) as Record<string, unknown>;
+        for (const [key, value] of Object.entries(body)) {
+          if (key !== "idempotency_key") {
+            (window as Record<string, unknown>)[key] = value;
+          }
+        }
+        window.updated_at = new Date().toISOString();
+        return structuredClone(window);
+      }
+    ),
+    handle(
+      op.deleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWindowIdDelete,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const body = (await info.request.json()) as Record<string, unknown>;
+        if (body.confirm_delete !== true) {
+          return coded(400, "CONFIRMATION_REQUIRED", "Delete needs confirm_delete: true.");
+        }
+        const id = String(info.params.window_id);
+        if (!windows.some((w) => w.id === id)) return coded(404, "APPLY_WINDOW_NOT_FOUND");
+        windows = windows.filter((w) => w.id !== id);
+        return { deleted: true, id };
+      }
+    ),
+    // The force-apply log (Phase 6 task 55): the fixture audits, filtered by risk, paged by the
+    // server's total. Retention echoes the body's hold or date.
+    handle(op.listMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const url = new URL(info.request.url);
+      const risk = url.searchParams.get("risk_level");
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const matching = risk
+        ? forceAudits.items.filter((audit) => audit.risk_level === risk)
+        : forceAudits.items;
+      return {
+        items: structuredClone(matching.slice(offset, offset + limit)),
+        total: matching.length,
+        limit,
+        offset,
+      };
+    }),
+    handle(
+      op.updateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAuditIdRetentionPatch,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const body = (await info.request.json()) as Record<string, unknown>;
+        return {
+          id: String(info.params.audit_id),
+          retained_until: (body.retained_until as string | null) ?? null,
+          retention_hold: (body.retention_hold as boolean | null) ?? false,
+          updated: true,
+        };
+      }
+    ),
+    // Rollout diagnostics (Phase 6 task 55): the fixture report.
+    handle(
+      op.getMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagnosticsGet,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        return structuredClone(diagnosticsReport);
+      }
+    ),
+    // Drift adopt (Phase 6 tasks 53 and 54): the outcome a test set. An adoption clears the
+    // detected drift to clean, so the banner goes away when the page re-reads the policy.
+    handle(op.adoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const outcome = adoptOutcome();
+      if (outcome === "conflict") {
+        return coded(409, "APPLY_LOCK_CONTENTION", "Another schema operation is running.");
+      }
+      if (outcome === "no_drift") {
+        return {
+          status: "no_drift" as const,
+          message: "No drift found.",
+          drift_operations_count: 0,
+        };
+      }
+      const body = (await info.request.json()) as Record<string, unknown>;
+      const migration = migrationRow(301);
+      storeDrift(connection, structuredClone(driftClean));
+      return {
+        status: "adopted" as const,
+        message: "Drift successfully adopted as migration record.",
+        drift_operations_count: 1,
+        migration: {
+          ...migration,
+          label: typeof body.label === "string" && body.label !== "" ? body.label : migration.label,
+        },
+      };
+    }),
     handle(op.listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;
@@ -536,6 +702,32 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
     http.post("*/__mock/migrations/lease", async ({ request }) => {
       const { held } = (await request.json()) as { held: boolean };
       lease = held ? leaseHeld : leaseFree;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Test control: set the drift state a connection reports, and what the next adopt answers.
+    http.post("*/__mock/migrations/drift", async ({ request }) => {
+      const { connection_id, drift, adopt } = (await request.json()) as {
+        connection_id: string;
+        drift?: "never" | "failing" | "detected" | "clean" | null;
+        adopt?: "adopted" | "no_drift" | "conflict";
+      };
+      if (drift !== undefined) {
+        storeDrift(
+          connection_id,
+          drift === null
+            ? null
+            : structuredClone(
+                drift === "never"
+                  ? driftNeverScanned
+                  : drift === "failing"
+                    ? driftFailing
+                    : drift === "detected"
+                      ? driftDetected
+                      : driftClean
+              )
+        );
+      }
+      if (adopt !== undefined) setAdoptOutcome(adopt);
       return new HttpResponse(null, { status: 204 });
     }),
   ];
