@@ -102,12 +102,8 @@ describe("the branch compare page (task 61)", () => {
       .toHaveTextContent(timeline[199]!.version);
     await expect.element(page.getByText("Only in billing-v2")).toBeVisible();
     await expect.element(page.getByText("Only in main")).toBeVisible();
-    await expect
-      .element(page.getByText("public.customers.email", { exact: true }))
-      .toBeVisible();
-    await expect
-      .element(page.getByText("public.orders.note_206", { exact: true }))
-      .toBeVisible();
+    await expect.element(page.getByText("public.customers.email", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("public.orders.note_206", { exact: true })).toBeVisible();
     await expect.element(page.getByTestId("branches-compare-merge-button")).toBeDisabled();
     await expect
       .element(page.getByText("Merging is blocked until the hard-blocked conflicts are resolved."))

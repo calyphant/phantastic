@@ -116,7 +116,13 @@ export class WindowEditor {
     this.#controller = controller;
     try {
       if (this.editing) {
-        await updateApplyWindow(client, connectionId, this.editing.id, this.#updateBody(), controller.signal);
+        await updateApplyWindow(
+          client,
+          connectionId,
+          this.editing.id,
+          this.#updateBody(),
+          controller.signal
+        );
       } else {
         await createApplyWindow(client, connectionId, this.#createBody(), controller.signal);
       }
