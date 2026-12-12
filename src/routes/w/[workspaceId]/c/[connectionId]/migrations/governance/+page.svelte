@@ -7,6 +7,7 @@
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { governanceTabs, type GovernanceTab } from "#lib/domain/migrations/policy.ts";
   import { presentError } from "#lib/features/errors/present.ts";
+  import PolicyForm from "#lib/features/migrations/governance/PolicyForm.svelte";
   import PolicyView from "#lib/features/migrations/governance/PolicyView.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
   import { seedFromLoad } from "#lib/features/query/seed.ts";
@@ -50,6 +51,7 @@
     ...(data.policy.ok ? seedFromLoad(data.policy.data, data.policyLoadedAt) : {}),
   }));
   const read = $derived(query.data ?? (data.policy.ok ? data.policy.data : null));
+  const isOwner = $derived(data.role === "owner");
 </script>
 
 <svelte:head><title>{m.governance_title()}</title></svelte:head>
@@ -88,6 +90,14 @@
   {:else if read}
     <div class="grid gap-8" data-testid="governance-policy">
       <PolicyView {read} />
+      {#if isOwner}
+        <PolicyForm
+          workspaceId={data.workspaceId}
+          connectionId={data.connection.id}
+          {read}
+          onSaved={() => query.refetch()}
+        />
+      {/if}
     </div>
   {/if}
 {:else}

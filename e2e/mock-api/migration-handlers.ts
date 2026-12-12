@@ -1,5 +1,9 @@
 import { http, HttpResponse, type HttpHandler } from "msw";
-import type { ApplyStatusResponse, MigrationResponse } from "#lib/api/index.ts";
+import type {
+  ApplyStatusResponse,
+  GovernancePolicyResponse,
+  MigrationResponse,
+} from "#lib/api/index.ts";
 import {
   backupList,
   conflictDiff,
@@ -13,6 +17,7 @@ import {
 } from "#lib/testing/api/fixtures/migrations.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import { approvalHandlers, resetApprovals } from "./approval-handlers.ts";
+import { explicitPolicy, resetGovernancePolicy, storeExplicitPolicy } from "./governance-policy.ts";
 import { emit } from "./socket-hub.ts";
 import { state } from "./state.ts";
 
@@ -42,6 +47,7 @@ export function resetMigrations(): void {
   if (running) clearTimeout(running);
   running = null;
   resetApprovals();
+  resetGovernancePolicy();
 }
 
 /** A gate's refusal, in the server's `MigrationApplyBlockedDetail` shape. */
@@ -155,6 +161,71 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       if (typeof connection !== "string") return connection;
       return structuredClone(lease);
     }),
+    // The governance policy (Phase 6 task 50, D20): only the changed fields arrive, with the
+    // version the form read. A stale version answers 409 and keeps the stored policy, so the
+    // form can reload and reapply its edits; a fresh one stores the explicit policy.
+    handle(
+      op.putMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePolicyPut,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const body = (await info.request.json()) as Record<string, unknown>;
+        const stored = explicitPolicy(connection);
+        const current = stored?.version ?? 1;
+        if (body.expected_version !== current) {
+          return coded(
+            409,
+            "OPTIMISTIC_CONCURRENCY_VERSION_MISMATCH",
+            "The policy changed since it was read."
+          );
+        }
+        const changed = { ...body };
+        delete changed.expected_version;
+        delete changed.idempotency_key;
+        const updated = {
+          ...(stored ?? {
+            active_series_switch_allowed_roles: ["owner", "admin"],
+            ai_advisory_retention_days: null,
+            apply_window_required_risk_levels: [],
+            backup_freshness_minutes: null,
+            backup_required_risk_levels: [],
+            bundle_retention_days: null,
+            connection_id: connection,
+            created_at: null,
+            created_by: null,
+            emergency_force_apply_allowed: false,
+            environment_id: null,
+            event_retention_days: null,
+            force_apply_allowed_roles: ["owner"],
+            force_apply_bypass_apply_windows: false,
+            id: null,
+            min_approvals_by_risk: { destructive: 1, security_sensitive: 1 },
+            review_required_risk_levels: ["security_sensitive"],
+            scope_kind: "connection",
+            self_approval_allowed: false,
+            sql_preview_redaction_policy: {
+              additional_patterns: null,
+              literal_replacement: null,
+              max_length: null,
+              redact_all_sql: null,
+              redact_literals: null,
+              replacement: null,
+              sensitive_keywords: null,
+            },
+            updated_at: null,
+            version: current,
+            workspace_id: h.claimsOf(info.request)?.workspace_id ?? "",
+          }),
+          ...changed,
+          connection_id: connection,
+          scope_kind: "connection",
+          version: current + 1,
+        };
+        const policy = updated as unknown as GovernancePolicyResponse;
+        storeExplicitPolicy(connection, policy);
+        return structuredClone(policy);
+      }
+    ),
     handle(op.listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;

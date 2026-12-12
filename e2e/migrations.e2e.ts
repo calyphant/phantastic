@@ -393,6 +393,24 @@ test("shows the governance policy, inherited from the workspace", async ({ page,
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/27-governance-policy.png`, fullPage: true });
 });
 
+test("edits the policy as owner and the view stops calling it inherited", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(`${page_}/governance`);
+  await page
+    .getByTestId("policy-edit-review_required_risk_levels")
+    .getByRole("checkbox", { name: "Security sensitive" })
+    .click();
+  await page.getByTestId("policy-save").click();
+  await expect(page.getByTestId("policy-saved")).toContainText("Policy saved.");
+  await expect(page.getByTestId("policy-inherited-review_required_risk_levels")).toHaveCount(0);
+  await expect(page.getByTestId("policy-field-review_required_risk_levels")).toContainText("None");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/28-governance-saved.png`, fullPage: true });
+});
+
 test("the governance page at 390 px", async ({ page, signedIn }) => {
   void signedIn;
   await page.setViewportSize({ width: 390, height: 844 });
