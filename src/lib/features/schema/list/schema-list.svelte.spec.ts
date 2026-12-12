@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { RouteId } from "#lib/features/shell/routes.ts";
+import { SERIES } from "#lib/testing/api/fixtures/migrations.ts";
 import { projectedOf, tableListOf } from "#lib/testing/api/fixtures/schema.ts";
 import { CONNECTION_ID } from "#lib/testing/api/fixtures/tables.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
@@ -28,6 +29,7 @@ vi.mock("$app/navigation", () => ({ goto: nav.goto }));
 const TABLE_PAGE: RouteId = "/w/[workspaceId]/c/[connectionId]/schema/[schema]/tables/[table]";
 const props = { workspaceId: workspaces.owner.id, connectionId: CONNECTION_ID, schema: "public" };
 let projectedReads = 0;
+let projectedUrls: string[] = [];
 
 const answers = () => [
   sessionFresh(),
@@ -36,6 +38,7 @@ const answers = () => [
   ),
   handle(op.getProjectedSchemaApiV1SchemaConnectionIdProjectedGet, ({ request }) => {
     projectedReads += 1;
+    projectedUrls.push(request.url);
     return projectedOf(new URL(request.url).searchParams.get("schema_name") ?? "");
   }),
 ];
@@ -44,6 +47,7 @@ beforeEach(() => {
   nav.url = new URL("http://localhost/w/x/c/y/schema/public");
   nav.goto.mockClear();
   projectedReads = 0;
+  projectedUrls = [];
 });
 
 describe("SchemaList", () => {
@@ -124,6 +128,23 @@ describe("SchemaList", () => {
     await render(Fixture, props);
     await expect.element(page.getByTestId("changed-by-pending")).toBeVisible();
     expect(projectedReads).toBe(1);
+  });
+
+  it("sends series_id on the projected read only when ?series= is set (Phase 6 task 62, D26)", async () => {
+    worker.use(...answers());
+    nav.url = new URL(
+      `http://localhost/w/x/c/y/schema/public?view=projected&series=${SERIES.billing.id}`
+    );
+    const screen = await render(Fixture, props);
+    await expect.element(page.getByTestId("changed-by-pending")).toBeVisible();
+    expect(projectedUrls).toHaveLength(1);
+    expect(new URL(projectedUrls[0]!).searchParams.get("series_id")).toBe(SERIES.billing.id);
+    await screen.unmount();
+    nav.url = new URL("http://localhost/w/x/c/y/schema/public?view=projected");
+    await render(Fixture, props);
+    await expect.element(page.getByTestId("changed-by-pending")).toBeVisible();
+    expect(projectedUrls).toHaveLength(2);
+    expect(new URL(projectedUrls[1]!).searchParams.get("series_id")).toBeNull();
   });
 
   it("disables the toggle with Nothing pending when the schema has none", async () => {

@@ -14,8 +14,16 @@ export const schemaKeys = {
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "tables"),
   snapshot: (scope: Scope, connectionId: string, schema: string) =>
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "snapshot"),
-  projected: (scope: Scope, connectionId: string, schema: string) =>
-    scopedKey(scope, "schema", "by-schema", connectionId, schema, "projected"),
+  projected: (scope: Scope, connectionId: string, schema: string, seriesId?: string | null) =>
+    scopedKey(
+      scope,
+      "schema",
+      "by-schema",
+      connectionId,
+      schema,
+      "projected",
+      seriesId ?? "default"
+    ),
   epochs: (scope: Scope, connectionId: string, schema: string) =>
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "epochs"),
   sequences: (scope: Scope, connectionId: string, schema: string) =>

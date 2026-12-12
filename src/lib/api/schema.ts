@@ -174,19 +174,21 @@ export async function getSchemaSnapshot(
 
 /**
  * `GET /schema/{id}/projected?schema_name=`: the schema with its pending migrations applied (D5).
- * No `series_id`: the branch switcher is Phase 6.7.
+ * `series_id` names the branch to project (Phase 6 task 62, D26); without it the server's
+ * default applies.
  */
 export async function getProjectedSchema(
   client: Client,
   connectionId: string,
   schemaName: string,
+  seriesId?: string | null,
   signal?: AbortSignal
 ): Promise<ProjectedSchemaResponse> {
   const { data } = await getProjectedSchemaApiV1SchemaConnectionIdProjectedGet({
     client,
     throwOnError: true,
     path: { connection_id: connectionId },
-    query: { schema_name: schemaName },
+    query: { schema_name: schemaName, series_id: seriesId ?? undefined },
     signal,
   });
   return data;
