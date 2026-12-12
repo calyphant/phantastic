@@ -158,8 +158,12 @@ const MAP = {
   connection_capabilities_changed: [CONNECTION_LIST, CONNECTION, "extensions"],
   connection_lifecycle_changed: [CONNECTION_LIST, CONNECTION, BOARD],
   // The role gained or lost write access (connections.md, "capabilities.access"); it is also a
-  // governance event with a notification.
-  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, ...DRIFT],
+  // governance event with a notification. Write access gates apply, force-apply and approvals
+  // across the migrations area, and the timeline shows apply state and blockers that depend on
+  // it, so the area reads again whole; the policy and events reads are covered by that prefix.
+  // Before Phase 6 task 10 this entry spread GOVERNANCE (the whole area); narrowing it to
+  // DRIFT in a4e27b0 dropped the list and broke connections/realtime.spec.ts.
+  connection_access_changed: [CONNECTION_LIST, CONNECTION, BOARD, "migrations", NOTIFICATIONS],
   backup_progress: ["backups", BOARD, NOTIFICATIONS],
   restore_session_progress: ["backups"],
   drill_progress: ["backups"],
