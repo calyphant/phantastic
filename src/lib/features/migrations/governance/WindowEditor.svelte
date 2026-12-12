@@ -7,6 +7,7 @@
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import { riskEntry } from "#lib/components/badges/risk.ts";
   import { RISK_LEVELS } from "#lib/domain/migrations/vocab.ts";
   import { weekdayNames } from "#lib/domain/migrations/windows.ts";
   import { SvelteSet } from "svelte/reactivity";
@@ -88,12 +89,12 @@
   </h3>
 
   {#if editor.saved}
-    <p class="text-sm text-green-700" data-testid="window-saved" role="status">
+    <p class="text-sm text-success" data-testid="window-saved" role="status">
       {m.governance_window_saved()}
     </p>
   {/if}
   {#if editor.deleted}
-    <p class="text-sm text-green-700" data-testid="window-deleted" role="status">
+    <p class="text-sm text-success" data-testid="window-deleted" role="status">
       {m.governance_window_deleted()}
     </p>
   {/if}
@@ -165,7 +166,7 @@
             onCheckedChange={() => toggle(editor.risks, level)}
             data-testid={`window-risk-${level}`}
           />
-          {level}
+          {riskEntry(level).entry.label()}
         </label>
       {/each}
     </div>
