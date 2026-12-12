@@ -2947,6 +2947,7 @@
   "governance_adopt_busy": "Another schema operation is running. Try again when it finishes.",
   "governance_adopt_failed": "The outside changes could not be adopted.",
   "governance_adopt_open": "Open the adopted migration",
+  "governance_adopt_done": "Done",
   "governance_force_empty_list": "No force-apply audits yet.",
   "governance_force_risk_filter": "Risk level",
   "governance_force_all_risks": "All risk levels",

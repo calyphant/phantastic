@@ -23,9 +23,11 @@
   } from "#lib/features/connections/labels.ts";
   import BaselinePanel from "#lib/features/connections/overview/BaselinePanel.svelte";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
+  import DriftBanner from "#lib/features/migrations/governance/DriftBanner.svelte";
   import RefreshButton from "#lib/features/connections/overview/RefreshButton.svelte";
   import SslAdvisoryBanner from "#lib/features/connections/SslAdvisoryBanner.svelte";
   import WakeButton from "#lib/features/connections/WakeButton.svelte";
+  import { invalidateAll } from "$app/navigation";
   import { cn } from "#lib/utils.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
@@ -49,6 +51,7 @@
     connection: access,
   });
   const allowed = (action: Parameters<typeof can>[0]) => can(action, ctx).allowed;
+  const createAccess = $derived(can("migration.create", ctx));
 
   const caps = $derived(connection.capabilities);
   const privileges = $derived(caps?.privileges ?? null);
@@ -84,6 +87,14 @@
 </PageHeader>
 
 <div class="flex flex-col gap-4">
+  <DriftBanner
+    workspaceId={data.workspaceId}
+    connectionId={connection.id}
+    drift={data.policy.ok ? data.policy.data.drift : null}
+    access={createAccess}
+    onAdopted={() => void invalidateAll()}
+  />
+
   <BaselinePanel {connection} canRetry={allowed("connections.baseline")} />
 
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">

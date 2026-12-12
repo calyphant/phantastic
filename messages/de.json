@@ -2947,6 +2947,7 @@
   "governance_adopt_busy": "Eine andere Schema-Operation läuft gerade. Versuchen Sie es später erneut.",
   "governance_adopt_failed": "Die externen Änderungen konnten nicht übernommen werden.",
   "governance_adopt_open": "Übernommene Migration öffnen",
+  "governance_adopt_done": "Fertig",
   "governance_force_empty_list": "Noch keine Force-Apply-Protokolle.",
   "governance_force_risk_filter": "Risikostufe",
   "governance_force_all_risks": "Alle Risikostufen",

@@ -96,6 +96,8 @@ export * from "./extensions";
 export * from "./tables";
 export type {
   InsufficientRoleDetail,
+  AdoptDriftRequest,
+  AdoptDriftResponse,
   ApplyMode,
   ApplyWindowCreateRequest,
   ApplyWindowDeleteResponse,
