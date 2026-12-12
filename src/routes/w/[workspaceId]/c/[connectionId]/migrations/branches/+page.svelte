@@ -4,11 +4,12 @@
   import { buildBranchGraph } from "#lib/domain/migrations/branches.ts";
   import BranchList from "#lib/features/migrations/branches/BranchList.svelte";
   import BranchPanel from "#lib/features/migrations/branches/BranchPanel.svelte";
+  import NewBranchDialog from "#lib/features/migrations/branches/NewBranchDialog.svelte";
   import { createBranchTree } from "#lib/features/migrations/branches/tree.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { PageProps } from "./$types";
 
-  // The Branches page (Phase 6 tasks 58 and 59, D23, D24): the canvas and the list beside it,
+  // The Branches page (Phase 6 tasks 58, 59 and 60, D23, D24): the canvas and the list beside it,
   // both reading the one tree query, and the selected branch's panel. The canvas is loaded on
   // demand, so the Timeline's bundle carries neither the flow nor ELK; its worker is terminated
   // when the canvas leaves (the canvas owns its layout).
@@ -46,6 +47,18 @@
     >
       {m.branches_view_list()}
     </Button>
+    <div class="ml-auto">
+      <NewBranchDialog
+        workspaceId={data.workspaceId}
+        connectionId={data.connection.id}
+        tree={tree.data ?? null}
+        role={data.role}
+        policy={data.policy.ok ? data.policy.data.effective_policy : undefined}
+        onCreated={(created) => {
+          selectedId = created.id;
+        }}
+      />
+    </div>
   </div>
 
   <AsyncView query={tree}>
