@@ -1416,6 +1416,42 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
         parser_fallback_objects: [],
       };
     }),
+    // History diff (Phase 6 task 63): one column added between the two versions; semantic mode
+    // counts changes, structural counts migrations.
+    handle(op.migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost, async (info) => {
+      const t = diffReadFor(info);
+      if (t instanceof Response) return t;
+      const body = (await info.request.json()) as {
+        from_version: string;
+        to_version: string;
+        semantic?: boolean;
+      };
+      return {
+        from_version: body.from_version,
+        to_version: body.to_version,
+        migration_count: body.semantic ? 5 : 1,
+        changes: [
+          {
+            kind: "column_added" as const,
+            object_type: "column" as const,
+            object_name: "note_206",
+            table_name: "public.orders",
+            is_destructive: false,
+            detail: "Column note_206 added to public.orders.",
+            migration_label: null,
+            migration_order_index: null,
+            migration_version: body.to_version,
+            sql: null,
+          },
+        ],
+        up_sql: "ALTER TABLE public.orders ADD COLUMN note_206 text;",
+        down_sql: null,
+        has_destructive_changes: false,
+        summary: body.semantic
+          ? "5 changes between these points: 5 columns added."
+          : "1 change between the two points: 1 column added.",
+      };
+    }),
   ];
 }
 

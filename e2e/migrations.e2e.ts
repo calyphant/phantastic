@@ -1,5 +1,5 @@
 import { readWriteConnection } from "#lib/testing/api/fixtures/connections.ts";
-import { migrationId } from "#lib/testing/api/fixtures/migrations.ts";
+import { migrationId, SERIES } from "#lib/testing/api/fixtures/migrations.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
@@ -565,4 +565,57 @@ test("shows the branches canvas with series status badges", async ({ page, signe
   await expect(canvas.getByText("Active").first()).toBeVisible();
   await expectAxeClean(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/37-branches-canvas.png`, fullPage: true });
+});
+
+// Phase 6 task 60: the new-branch dialog, from the branches page.
+test("creates a branch through the new-branch dialog", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/branches`);
+  await expect(page.getByTestId("branches-page")).toBeVisible();
+  await page.getByRole("button", { name: "New branch" }).click();
+  await expect(page.getByTestId("branches-new")).toBeVisible();
+  await page.getByTestId("new-branch-name").fill("release-2");
+  await page.getByTestId("new-branch-description").fill("The release branch.");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/38-new-branch-dialog.png` });
+  await page.getByTestId("new-branch-create").click();
+  // The dialog closes; its name field is gone (branches-new is the trigger button, which stays).
+  await expect(page.getByTestId("new-branch-name")).toHaveCount(0);
+});
+
+// Phase 6 task 61, D25: billing into main, hard-blocked until every conflict is resolved.
+test("compares two branches and keeps Merge blocked", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/branches/compare?source=${SERIES.billing.id}&target=${SERIES.main.id}`);
+  await expect(page.getByTestId("branches-compare")).toBeVisible();
+  await expect(page.getByTestId("branches-compare-merge-button")).toBeDisabled();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/39-branches-compare.png`, fullPage: true });
+});
+
+test("the branch compare page at 390 px", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${page_}/branches/compare?source=${SERIES.billing.id}&target=${SERIES.main.id}`);
+  await expect(page.getByTestId("branches-compare")).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/40-branches-compare-mobile.png` });
+});
+
+// Phase 6 task 63: pick two timeline rows and the history-diff panel opens.
+test("compares schema at two timeline points", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  await page.getByTestId(`row-actions-${migrationId(200)}`).click();
+  await page.getByRole("menuitem", { name: "Compare schema at these points" }).click();
+  await page.getByTestId(`row-actions-${migrationId(205)}`).click();
+  await page.getByRole("menuitem", { name: "Compare schema at these points" }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("history-diff-panel")).toBeVisible();
+  await expect(panel.getByText("1 change between the two points: 1 column added.")).toBeVisible();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/41-history-diff-panel.png` });
 });

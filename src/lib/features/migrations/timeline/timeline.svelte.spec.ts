@@ -170,6 +170,8 @@ describe("timeline", () => {
     await expect
       .element(panel.getByText("1 change between the two points: 1 column added."))
       .toBeVisible();
+    // The change's bare object name is shown once, under its table — never doubled.
+    await expect.element(panel.getByText("users.bio")).toBeVisible();
     expect(historyDiffBodies).toHaveLength(1);
     expect(historyDiffBodies[0]).toEqual({
       from_version: V200,
