@@ -12,7 +12,7 @@ import type {
 
 export type BranchNodeKind = "series" | "migration";
 
-export interface BranchNode {
+export type BranchNode = {
   id: string;
   kind: BranchNodeKind;
   label: string;
@@ -24,11 +24,11 @@ export interface BranchNode {
   /** Archived, merged and abandoned branches render dimmed (D23). */
   dimmed: boolean;
   isActive: boolean;
-}
+};
 
 export type BranchEdgeKind = "chain" | "fork" | "merge" | "conflict" | "lineage";
 
-export interface BranchEdge {
+export type BranchEdge = {
   id: string;
   kind: BranchEdgeKind;
   source: string;
@@ -36,7 +36,7 @@ export interface BranchEdge {
   severity?: ConflictEdgeResponse["severity"];
   /** Lineage edges are dashed. */
   dashed?: boolean;
-}
+};
 
 export interface BranchGraph {
   nodes: BranchNode[];

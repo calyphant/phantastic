@@ -18,11 +18,15 @@ import {
   driftFailing,
   driftNeverScanned,
   forceAudits,
+  mergeConflictsBlocked,
   renameSuggestions,
   eventsOf,
   leaseFree,
   leaseHeld,
   migrationRow,
+  SERIES,
+  seriesCompare,
+  seriesSimulation,
   seriesTree,
   timeline,
 } from "#lib/testing/api/fixtures/migrations.ts";
@@ -201,6 +205,267 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           previous_series: previous ? structuredClone(previous) : null,
           pending_count: target.pending_count ?? 0,
           warnings: [`New migrations will join ${target.name} for everyone on this connection.`],
+        };
+      }
+    ),
+    // Create (Phase 6 task 60): a duplicate name is refused; `activate` flips the active id.
+    handle(op.createMigrationSeriesApiV1MigrationsConnectionIdSeriesPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const body = (await info.request.json()) as {
+        name: string;
+        description?: string | null;
+        base_migration_id?: string | null;
+        copy_pending_changes?: boolean;
+        activate?: boolean;
+      };
+      if (series.some((item) => item.name === body.name)) {
+        return coded(409, "SERIES_NAME_NOT_UNIQUE");
+      }
+      const template = structuredClone(series[1] ?? series[0]!);
+      const copied = body.copy_pending_changes
+        ? (series.find((item) => item.id === activeSeriesId)?.migrations ?? []).filter(
+            (migration) => migration.execution_status === "pending"
+          )
+        : [];
+      const created: MigrationSeriesResponse = {
+        ...template,
+        id: crypto.randomUUID(),
+        name: body.name,
+        status: "active",
+        is_active: body.activate ?? false,
+        description: body.description ?? null,
+        base_migration_id: body.base_migration_id ?? null,
+        archived_at: null,
+        merged_into_series_id: null,
+        merged_into_migration_id: null,
+        merged_at: null,
+        migrations: copied.map((migration) => ({
+          ...migration,
+          series_name: body.name,
+          series_status: "active",
+        })),
+        head_migration: copied.at(-1) ?? null,
+        tail_migration: copied[0] ?? null,
+        applied_count: 0,
+        pending_count: copied.length,
+        failed_count: 0,
+        last_activity_at: new Date().toISOString(),
+        retention_hold: false,
+      };
+      if (body.activate) {
+        for (const item of series) item.is_active = false;
+        activeSeriesId = created.id;
+      }
+      series.push(created);
+      return HttpResponse.json(structuredClone(created) as never, { status: 201 });
+    }),
+    // Rename, description, retention hold (Phase 6 task 59): only the fields sent change.
+    handle(op.updateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatch, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const target = series.find((item) => item.id === info.params.series_id);
+      if (!target) return coded(404, "SERIES_NOT_FOUND");
+      const body = (await info.request.json()) as {
+        name?: string;
+        description?: string | null;
+        retention_hold?: boolean;
+      };
+      if (
+        body.name !== undefined &&
+        series.some((item) => item.id !== target.id && item.name === body.name)
+      ) {
+        return coded(409, "SERIES_NAME_NOT_UNIQUE");
+      }
+      if (body.name !== undefined) target.name = body.name;
+      if (body.description !== undefined) target.description = body.description;
+      if (body.retention_hold !== undefined) {
+        target.retention_hold = body.retention_hold;
+        target.retention_policy_state = {
+          ...target.retention_policy_state,
+          retention_hold: body.retention_hold,
+          retained: body.retention_hold,
+          reason: body.retention_hold ? "retention_hold" : null,
+        };
+      }
+      return structuredClone(target);
+    }),
+    // Delete (Phase 6 task 59): the active branch and one with applied migrations are refused.
+    handle(op.deleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const target = series.find((item) => item.id === info.params.series_id);
+      if (!target) return coded(404, "SERIES_NOT_FOUND");
+      if (target.is_active) return coded(409, "ACTIVE_SERIES_CANNOT_BE_DELETED");
+      if ((target.applied_count ?? 0) > 0) {
+        return coded(409, "SERIES_HAS_APPLIED_MIGRATIONS");
+      }
+      series = series.filter((item) => item.id !== target.id);
+      return { series_id: target.id, series_name: target.name, status: "deleted" as const };
+    }),
+    // Archive and restore (Phase 6 task 59): a status flip, nothing else.
+    handle(
+      op.archiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchivePost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const target = series.find((item) => item.id === info.params.series_id);
+        if (!target) return coded(404, "SERIES_NOT_FOUND");
+        target.status = "archived";
+        target.archived_at = new Date().toISOString();
+        return structuredClone(target);
+      }
+    ),
+    handle(
+      op.restoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdRestorePost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const target = series.find((item) => item.id === info.params.series_id);
+        if (!target) return coded(404, "SERIES_NOT_FOUND");
+        target.status = "active";
+        target.archived_at = null;
+        return structuredClone(target);
+      }
+    ),
+    // Simulate (Phase 6 task 59, D26): billing's fixture is partial; any other branch simulates
+    // its pending migrations completely.
+    handle(
+      op.simulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const target = series.find((item) => item.id === info.params.series_id);
+        if (!target) return coded(404, "SERIES_NOT_FOUND");
+        if (target.id === SERIES.billing.id) return structuredClone(seriesSimulation);
+        const items = (target.migrations ?? [])
+          .filter((migration) => migration.execution_status === "pending")
+          .map((migration) => ({
+            checksum: "sha256:00000000",
+            generated_by: "manual",
+            has_conflict: false,
+            id: migration.id,
+            label: migration.label,
+            order_index: migration.order_index,
+            parent_id: migration.parent_id ?? null,
+            series_id: target.id,
+            source_action: "add_column" as const,
+            source_domain: "migrations",
+            syntax_valid: true,
+            version: migration.version,
+          }));
+        return {
+          ...structuredClone(seriesSimulation),
+          ordered_migrations_included: items,
+          pending_head_migration_used: items.at(-1) ?? null,
+          projection_complete: true,
+          projection_completeness: {
+            complete: true,
+            confidence: "complete" as const,
+            reason_codes: [],
+            uncertain_state_present: false,
+            unsupported_sql_present: false,
+          },
+          projection_confidence: "complete" as const,
+          simulation_errors: [],
+          unsupported_sql_fragments: [],
+          unsupported_or_uncertain_state: false,
+          validation_summary: { checks: [], valid: true },
+          warnings: [],
+        };
+      }
+    ),
+    // Compare (Phase 6 task 61, D25): the billing-into-main fixture; any other pair has no
+    // overlap and no common ancestor in this mock.
+    handle(
+      op.compareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdCompareTargetSeriesIdGet,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const source = series.find((item) => item.id === info.params.source_series_id);
+        const target = series.find((item) => item.id === info.params.target_series_id);
+        if (!source || !target) return coded(404, "SERIES_NOT_FOUND");
+        if (source.id === SERIES.billing.id && target.id === SERIES.main.id) {
+          return structuredClone(seriesCompare);
+        }
+        return {
+          ...structuredClone(seriesCompare),
+          source_series_id: source.id,
+          target_series_id: target.id,
+          common_ancestor: null,
+          common_ancestor_status: "COMMON_ANCESTOR_NOT_FOUND" as const,
+          migrations_only_in_source: [],
+          migrations_only_in_target: [],
+          affected_object_overlap: [],
+          sql_checksum_overlap: [],
+          conflict_severity_summary: {
+            affected_object_overlap_count: 0,
+            destructive_overlap: false,
+            severity: "none" as const,
+            sql_checksum_overlap_count: 0,
+            warning_count: 0,
+          },
+          merge_status: "safe" as const,
+          warnings: [],
+        };
+      }
+    ),
+    // Merge conflicts (Phase 6 task 61, D25): hard-blocked until each conflict has a resolution.
+    handle(
+      op.getSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergeConflictsTargetSeriesIdGet,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const source = series.find((item) => item.id === info.params.source_series_id);
+        const target = series.find((item) => item.id === info.params.target_series_id);
+        if (!source || !target) return coded(404, "SERIES_NOT_FOUND");
+        return structuredClone(mergeConflictsBlocked);
+      }
+    ),
+    // Rebase and merge (Phase 6 task 61, D25): the moved ids, or the squashed id.
+    handle(
+      op.rebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const source = series.find((item) => item.id === info.params.source_series_id);
+        const body = (await info.request.json()) as { target_series_id: string };
+        const target = series.find((item) => item.id === body.target_series_id);
+        if (!source || !target) return coded(404, "SERIES_NOT_FOUND");
+        return {
+          comparison: structuredClone(seriesCompare),
+          moved_migration_ids: (source.migrations ?? [])
+            .filter((migration) => migration.execution_status === "pending")
+            .map((migration) => migration.id),
+          source_series: structuredClone(source),
+          target_series: structuredClone(target),
+          warnings: [],
+        };
+      }
+    ),
+    handle(
+      op.mergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdMergePost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const source = series.find((item) => item.id === info.params.source_series_id);
+        const body = (await info.request.json()) as {
+          target_series_id: string;
+          mode?: "move" | "squash";
+        };
+        const target = series.find((item) => item.id === body.target_series_id);
+        if (!source || !target) return coded(404, "SERIES_NOT_FOUND");
+        const moved = (source.migrations ?? [])
+          .filter((migration) => migration.execution_status === "pending")
+          .map((migration) => migration.id);
+        return {
+          comparison: structuredClone(seriesCompare),
+          ...(body.mode === "squash"
+            ? { squashed_migration_id: crypto.randomUUID() }
+            : { moved_migration_ids: moved }),
+          source_series: structuredClone(source),
+          target_series: structuredClone(target),
+          warnings: [],
         };
       }
     ),

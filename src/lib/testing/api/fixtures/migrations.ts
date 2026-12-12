@@ -1124,6 +1124,21 @@ const featureMigrations: MigrationSeriesMigrationResponse[] = [
 const mainSeries = seriesResponse(SERIES.main, chained(seriesRows(SERIES.main.id)), {
   is_active: true,
   description: "The main line every new migration joins.",
+  conflict_summary: {
+    codes: ["SAME_COLUMN_CONFLICT"],
+    count: 1,
+    has_conflicts: true,
+    severities: ["hard_block"],
+  },
+  approval_summary: {
+    approved_count: 0,
+    by_status: { pending: 1 },
+    expired_count: 0,
+    pending_count: 1,
+    rejected_count: 0,
+    request_count: 1,
+    required_approvals: 2,
+  },
 });
 const billingSeries = seriesResponse(SERIES.billing, chained(seriesRows(SERIES.billing.id)), {
   base_migration_id: migrationId(200),

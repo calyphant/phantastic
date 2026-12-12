@@ -187,6 +187,7 @@ export type {
   RewindApprovalRoleMinimum,
   RiskLevel,
   SchemaChangeApplyResponse,
+  SeriesSimulationResponse,
   SqlRedactionPolicyInput,
   SqlPreviewResponse,
   WorkspaceRole,
