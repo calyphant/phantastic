@@ -26,6 +26,7 @@ import type {
   TableDetailResponse,
 } from "#lib/api/index.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
+import { explicitPolicy } from "./governance-policy.ts";
 import {
   addTable,
   epochOf,
@@ -121,17 +122,29 @@ export function schemaHandlers(h: Helpers): HttpHandler[] {
       (info) => {
         const claims = h.claimsOf(info.request);
         if (!claims?.sub || !claims.workspace_id) return h.unauthorized();
-        const effective = {
+        const connectionId = String(info.params.connection_id);
+        const base = {
           ...governancePolicy,
           workspace_id: claims.workspace_id,
           review_required_risk_levels: ["security_sensitive"],
         };
+        const stored = explicitPolicy(connectionId);
+        // An explicit field the connection set wins; one it left null inherits the workspace
+        // default, so the effective policy never reads null where the workspace sets a value.
+        const effective = { ...base };
+        if (stored) {
+          for (const [key, value] of Object.entries(stored)) {
+            if (value !== null && value !== undefined) {
+              (effective as Record<string, unknown>)[key] = value;
+            }
+          }
+        }
         return {
-          policy: null,
+          policy: stored,
           effective_policy: effective,
           requested_scope: {
             scope_kind: "connection" as const,
-            connection_id: String(info.params.connection_id),
+            connection_id: connectionId,
             workspace_id: claims.workspace_id,
           },
         };

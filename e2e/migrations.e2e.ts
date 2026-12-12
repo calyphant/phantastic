@@ -374,3 +374,31 @@ test("requests approval for a migration that needs one", async ({ page, signedIn
   await expect(page.getByTestId("approval-self-hidden")).toBeVisible();
   await expect(page.getByTestId("approval-approve")).toHaveCount(0);
 });
+
+test("shows the governance policy, inherited from the workspace", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/governance`);
+  const tabs = page.getByTestId("governance-tabs");
+  await expect(tabs.getByRole("link", { name: "Policy" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Apply windows" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Force-apply log" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Diagnostics" })).toBeVisible();
+  await expect(page.getByTestId("policy-field-review_required_risk_levels")).toContainText(
+    "Security sensitive"
+  );
+  await expect(page.getByTestId("policy-inherited-review_required_risk_levels")).toContainText(
+    "Inherited"
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/27-governance-policy.png`, fullPage: true });
+});
+
+test("the governance page at 390 px", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${page_}/governance`);
+  await expect(page.getByTestId("policy-view")).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/29-governance-mobile.png` });
+});

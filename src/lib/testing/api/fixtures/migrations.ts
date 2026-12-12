@@ -365,6 +365,42 @@ export const policyRead: GovernancePolicyReadResponse = {
   },
 };
 
+/**
+ * The section's policy read with an explicit connection policy: review and backups are set by
+ * this connection, the rest is inherited from the workspace default (Phase 6 task 49, D20).
+ */
+export const policyReadWithExplicit: GovernancePolicyReadResponse = {
+  policy: {
+    ...governancePolicy,
+    connection_id: CONNECTION_ID,
+    scope_kind: "connection",
+    version: 3,
+    review_required_risk_levels: ["destructive"],
+    min_approvals_by_risk: { destructive: 2 },
+    self_approval_allowed: true,
+    backup_required_risk_levels: ["destructive", "security_sensitive"],
+    backup_freshness_minutes: 60,
+    event_retention_days: null,
+  },
+  effective_policy: {
+    ...governancePolicy,
+    connection_id: CONNECTION_ID,
+    scope_kind: "connection",
+    version: 3,
+    review_required_risk_levels: ["destructive"],
+    min_approvals_by_risk: { destructive: 2 },
+    self_approval_allowed: true,
+    backup_required_risk_levels: ["destructive", "security_sensitive"],
+    backup_freshness_minutes: 60,
+    event_retention_days: 90,
+  },
+  requested_scope: {
+    scope_kind: "connection",
+    connection_id: CONNECTION_ID,
+    workspace_id: governancePolicy.workspace_id,
+  },
+};
+
 /** The connection's backups, newest first as the server lists them: two completed, one failed. */
 export const backupList: BackupListResponse = {
   limit: 50,
