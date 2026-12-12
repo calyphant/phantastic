@@ -1,6 +1,12 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
-  import { browserClient, listApplyWindows, workspace, type ApplyWindowResponse, type WorkspaceRole } from "#lib/api/index.ts";
+  import {
+    browserClient,
+    listApplyWindows,
+    workspace,
+    type ApplyWindowResponse,
+    type WorkspaceRole,
+  } from "#lib/api/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
@@ -91,8 +97,10 @@
             {#if isAdmin}
               <button
                 type="button"
-                class="min-w-0 overflow-hidden rounded-sm bg-primary/70 px-1 text-left text-[10px] leading-3.5 text-white hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                style="grid-column: {segment.day + 1}; grid-row: {Math.floor(segment.startMinutes / 30) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
+                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-left text-[10px] leading-3.5 text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+                style="grid-column: {segment.day + 1}; grid-row: {Math.floor(
+                  segment.startMinutes / 30
+                ) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
                 aria-label={segmentLabel(window, segment.day)}
                 data-testid={`window-cell-${window.id}-${segment.day}-${segment.startMinutes}`}
                 onclick={() => (editing = window)}
@@ -101,8 +109,10 @@
               </button>
             {:else}
               <div
-                class="min-w-0 overflow-hidden rounded-sm bg-primary/70 px-1 text-[10px] leading-3.5 text-white"
-                style="grid-column: {segment.day + 1}; grid-row: {Math.floor(segment.startMinutes / 30) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
+                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-[10px] leading-3.5 text-white"
+                style="grid-column: {segment.day + 1}; grid-row: {Math.floor(
+                  segment.startMinutes / 30
+                ) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
                 data-testid={`window-cell-${window.id}-${segment.day}-${segment.startMinutes}`}
               >
                 {window.name}
@@ -133,7 +143,9 @@
             {window.days_of_week.map((day) => days[day]).join(", ")} ·
             {shortTime(window.start_time)}–{shortTime(window.end_time)}
           </p>
-          <p class="text-sm text-text-secondary">{windowRiskLabel(window.applies_to_risk_levels)}</p>
+          <p class="text-sm text-text-secondary">
+            {windowRiskLabel(window.applies_to_risk_levels)}
+          </p>
           {#if isAdmin}
             <div>
               <Button

@@ -450,7 +450,7 @@ test("creates an apply window through the editor", async ({ page, signedIn }) =>
   await page.getByTestId("window-end").fill("02:00");
   await page.getByTestId("window-save").click();
   await expect(page.getByTestId("window-saved")).toContainText("Window saved.");
-  await expect(page.getByText("E2E night window")).toBeVisible();
+  await expect(page.getByTestId("apply-windows-list").getByText("E2E night window")).toBeVisible();
   await expectAxeClean(page);
 });
 
@@ -458,7 +458,7 @@ test("the apply windows grid at 390 px", async ({ page, signedIn }) => {
   void signedIn;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${page_}/governance?tab=windows`);
-  await expect(page.getByTestId("windows-grid")).toBeVisible();
+  await expect(page.getByTestId("apply-windows-grid")).toBeVisible();
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/36-windows-mobile.png` });
