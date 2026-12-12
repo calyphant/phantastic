@@ -70,7 +70,10 @@ describe("force-apply log and diagnostics", () => {
     await expect
       .element(page.getByText("2 pending migrations change public.customers.email."))
       .toBeVisible();
-    await expect.element(page.getByText("approved: 1 of 1 approvals")).toBeVisible();
+    await expect.element(page.getByText("Approved: 1 of 1 approvals")).toBeVisible();
+    // Each audit's risk is a labelled badge with an icon, never the wire value.
+    await expect.element(page.getByText("Destructive")).toBeVisible();
+    await expect.element(page.getByText("Risky")).toBeVisible();
     await expect.element(page.getByTestId("force-showing")).toHaveTextContent("Showing 2 of 2.");
     await expect.element(page.getByTestId("diagnostics-status")).toHaveTextContent("Warning");
     await expect.element(page.getByTestId("diagnostics-total")).toHaveTextContent("2 findings");
@@ -81,7 +84,7 @@ describe("force-apply log and diagnostics", () => {
     await show();
     await expect.element(page.getByText("Emergency hotfix for production outage")).toBeVisible();
     await page.getByTestId("force-risk-filter").click();
-    await page.getByRole("option", { name: "destructive", exact: true }).click();
+    await page.getByRole("option", { name: "Destructive", exact: true }).click();
     await expect
       .element(page.getByText("Release train could not wait for the window"))
       .not.toBeInTheDocument();

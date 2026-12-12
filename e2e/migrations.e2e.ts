@@ -518,8 +518,11 @@ test("shows the force-apply log with unrecorded snapshots", async ({ page, signe
   await expect(page.getByText("Emergency hotfix for production outage")).toBeVisible();
   await expect(page.getByText("Release train could not wait for the window")).toBeVisible();
   await expect(page.getByText("Not recorded").first()).toBeVisible();
+  // Each audit's risk is a labelled badge, never the wire value.
+  await expect(page.getByText("Destructive")).toBeVisible();
+  await expect(page.getByText("Risky")).toBeVisible();
   await expect(page.getByText("2 pending migrations change public.customers.email.")).toBeVisible();
-  await expect(page.getByText("approved: 1 of 1 approvals")).toBeVisible();
+  await expect(page.getByText("Approved: 1 of 1 approvals")).toBeVisible();
   await expect(page.getByTestId("force-showing")).toContainText("Showing 2 of 2.");
   await expectAxeClean(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/34-force-log.png`, fullPage: true });

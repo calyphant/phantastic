@@ -8,13 +8,15 @@
     type ForceAuditFilters,
     type MigrationRiskLevel,
   } from "#lib/api/index.ts";
-  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
+  import { riskEntry } from "#lib/components/badges/risk.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Select from "#lib/components/ui/select/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
+  import { approvalView } from "#lib/domain/migrations/approvals.ts";
   import { RISK_LEVELS } from "#lib/domain/migrations/vocab.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
@@ -61,7 +63,8 @@
   }));
   const audits = $derived(query.data?.pages.flatMap((page) => page.items) ?? []);
   const total = $derived(query.data?.pages[0]?.total ?? 0);
-  const riskLabel = (level: string | null) => level ?? m.governance_windows_all_risks();
+  const riskLabel = (level: string | null) =>
+    level === null ? m.governance_windows_all_risks() : riskEntry(level).entry.label();
 </script>
 
 <div class="grid gap-4" data-testid="force-log">
@@ -78,7 +81,9 @@
           >{m.governance_force_all_risks()}</Select.Item
         >
         {#each RISK_LEVELS as level (level)}
-          <Select.Item value={level} label={level}>{level}</Select.Item>
+          <Select.Item value={level} label={riskEntry(level).entry.label()}
+            >{riskEntry(level).entry.label()}</Select.Item
+          >
         {/each}
       </Select.Content>
     </Select.Root>
@@ -101,7 +106,7 @@
         <li class="rounded-lg border border-border bg-card p-4" data-testid="force-audit">
           <div class="flex flex-wrap items-baseline gap-2">
             <p class="font-medium">{audit.reason}</p>
-            {#if audit.risk_level}<Badge variant="outline">{audit.risk_level}</Badge>{/if}
+            {#if audit.risk_level}<RiskBadge level={audit.risk_level} />{/if}
             <span class="text-xs text-text-secondary">
               <time datetime={audit.created_at}
                 >{formatAbsolute(audit.created_at, undefined, locale)}</time
@@ -142,7 +147,7 @@
               <dd>
                 {#if audit.approval_snapshot}
                   {m.governance_force_approval_state({
-                    status: audit.approval_snapshot.status,
+                    status: approvalView(audit.approval_snapshot.status).label,
                     received: audit.approval_snapshot.received_approvals,
                     required: audit.approval_snapshot.required_approvals,
                   })}
