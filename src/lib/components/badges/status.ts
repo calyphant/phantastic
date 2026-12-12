@@ -1,3 +1,4 @@
+import ArchiveIcon from "@lucide/svelte/icons/archive";
 import BanIcon from "@lucide/svelte/icons/ban";
 import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
 import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
@@ -24,6 +25,7 @@ import type {
   ConnectionStatus,
   DiffJobStatus,
   MigrationResponse,
+  MigrationSeriesResponse,
   RestoreJobResponse,
   RestoreSessionState,
 } from "#lib/api/index.ts";
@@ -45,6 +47,7 @@ export interface StatusEntry {
 
 type MigrationStatus = NonNullable<MigrationResponse["status"]>;
 type JobStatus = DiffJobStatus | RestoreJobResponse["status"];
+type SeriesStatus = MigrationSeriesResponse["status"];
 
 const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
 const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
@@ -118,7 +121,14 @@ const job = {
   TIMEOUT: { label: m.status_timeout, icon: HourglassIcon, tone: "danger" },
 } satisfies Record<JobStatus, StatusEntry>;
 
-const MAPS = { connection, baseline, migration, backup, restore, job } as const;
+const series = {
+  active: { label: m.branches_status_active, icon: CircleCheckIcon, tone: "success" },
+  archived: { label: m.branches_status_archived, icon: ArchiveIcon, tone: "neutral" },
+  merged: { label: m.branches_status_merged, icon: GitMergeIcon, tone: "neutral" },
+  abandoned: { label: m.branches_status_abandoned, icon: BanIcon, tone: "neutral" },
+} satisfies Record<SeriesStatus, StatusEntry>;
+
+const MAPS = { connection, baseline, migration, backup, restore, job, series } as const;
 
 export type StatusKind = keyof typeof MAPS;
 

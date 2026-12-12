@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { Handle, Position, type Node, type NodeProps } from "@xyflow/svelte";
+  import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import { cn } from "#lib/utils.ts";
 
   // One branch or migration on the canvas (Phase 6 task 58, D24): a button, so Tab moves through
@@ -56,7 +57,7 @@
   {#if data.kind === "migration" && data.version}
     <span class="truncate text-[10px] text-text-secondary">{data.version}</span>
   {:else if data.kind === "series"}
-    <span class="text-[10px] text-text-secondary capitalize">{data.status}</span>
+    <span class="flex"><StatusBadge kind="series" value={data.status} /></span>
   {/if}
 </button>
 <Handle type="source" position={Position.Right} class="!opacity-0" isConnectable={false} />

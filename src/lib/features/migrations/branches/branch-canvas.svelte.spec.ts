@@ -77,6 +77,10 @@ describe("the canvas (task 58)", () => {
     await expect
       .element(page.getByTestId(`branch-canvas-node-${migrationNodeId(migrationId(211))}`))
       .toHaveTextContent("Billing change 1");
+    // A series node shows its status as a badge, never a capitalised wire value.
+    await expect
+      .element(page.getByTestId(`branch-canvas-node-${seriesNodeId(SERIES.main.id)}`))
+      .toHaveTextContent("Active");
     // Svelte Flow draws edges only after it has measured the nodes, so the routes are waited
     // for, not read once.
     const routeOf = (edge: string) =>

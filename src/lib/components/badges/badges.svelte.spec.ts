@@ -35,6 +35,14 @@ describe("StatusBadge", () => {
     await render(StatusBadge, { kind: "restore", value: "toString" });
     await expect.element(page.getByRole("button", { name: "Unknown" })).toBeVisible();
   });
+
+  it("names a series state in words, with an icon", async () => {
+    await render(StatusBadge, { kind: "series", value: "archived" });
+    const badge = page.getByText("Archived");
+    await expect.element(badge).toBeVisible();
+    expect(badge.element().querySelector("svg")).not.toBeNull();
+    await expectNoAxeViolations(document.body);
+  });
 });
 
 describe("RiskBadge", () => {
