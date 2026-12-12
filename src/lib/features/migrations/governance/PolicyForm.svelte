@@ -8,7 +8,11 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { roleName } from "#lib/domain/access/can.ts";
-  import { APPROVAL_RISK_LEVELS, POLICY_GROUPS, severityLabel } from "#lib/domain/migrations/policy.ts";
+  import {
+    APPROVAL_RISK_LEVELS,
+    POLICY_GROUPS,
+    severityLabel,
+  } from "#lib/domain/migrations/policy.ts";
   import { riskEntry } from "#lib/components/badges/risk.ts";
   import { PolicyEditor } from "#lib/features/migrations/governance/policy-form.svelte.ts";
   import { m } from "#paraglide/messages.js";

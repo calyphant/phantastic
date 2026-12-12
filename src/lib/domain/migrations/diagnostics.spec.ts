@@ -85,7 +85,10 @@ describe("findingDetails", () => {
   });
 
   it("keeps an unknown field's wire name, never a guessed label", () => {
-    const details = findingDetails({ id: "f0000000-0000-4000-8000-000000000003", new_field: "x" }, "en");
+    const details = findingDetails(
+      { id: "f0000000-0000-4000-8000-000000000003", new_field: "x" },
+      "en"
+    );
     expect(details[1]).toEqual({
       key: "new_field",
       label: "new_field",

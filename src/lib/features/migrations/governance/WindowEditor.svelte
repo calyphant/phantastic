@@ -107,12 +107,7 @@
 
   <div class="grid gap-1.5">
     <Label for={`${id}-name`}>{m.governance_window_name()}</Label>
-    <Input
-      id={`${id}-name`}
-      bind:value={editor.name}
-      maxlength={120}
-      data-testid="window-name"
-    />
+    <Input id={`${id}-name`} bind:value={editor.name} maxlength={120} data-testid="window-name" />
   </div>
 
   <fieldset class="grid gap-2">

@@ -110,9 +110,7 @@ describe("apply windows", () => {
     await show();
     await page.getByTestId("window-new").click();
     // The risk checkboxes are worded, never the wire values.
-    await expect
-      .element(page.getByRole("checkbox", { name: "Security sensitive" }))
-      .toBeVisible();
+    await expect.element(page.getByRole("checkbox", { name: "Security sensitive" })).toBeVisible();
     await page.getByTestId("window-name").fill("Nightly");
     await page.getByTestId("window-start").fill("02:00");
     await page.getByTestId("window-end").fill("02:00");

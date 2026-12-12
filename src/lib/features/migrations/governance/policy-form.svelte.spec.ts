@@ -73,9 +73,7 @@ describe("policy form", () => {
     const severity = page.getByTestId("policy-edit-restore_reconcile_max_severity");
     await expect.element(severity.getByRole("option", { name: "Safe" })).toBeInTheDocument();
     await expect.element(severity.getByRole("option", { name: "Lossy" })).toBeInTheDocument();
-    await expect
-      .element(severity.getByRole("option", { name: "Destructive" }))
-      .toBeInTheDocument();
+    await expect.element(severity.getByRole("option", { name: "Destructive" })).toBeInTheDocument();
   });
 
   it("refuses to save with every force role unchecked", async () => {

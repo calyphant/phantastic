@@ -118,10 +118,7 @@ function conflictSeverityLabel(severity: string): string {
   return severity;
 }
 
-export function findingDetails(
-  item: Record<string, unknown>,
-  locale: string
-): FindingDetail[] {
+export function findingDetails(item: Record<string, unknown>, locale: string): FindingDetail[] {
   const shown: FindingDetail[] = [];
   for (const [key, value] of Object.entries(item)) {
     if (key === "workspace_id" || key === "connection_id") continue;

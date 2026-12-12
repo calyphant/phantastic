@@ -10,9 +10,7 @@ import { m } from "#paraglide/messages.js";
 /** Monday-first weekday names in the viewer's locale (2026-01-05 was a Monday). */
 export function weekdayNames(): string[] {
   const format = new Intl.DateTimeFormat(getLocale(), { weekday: "short" });
-  return Array.from({ length: 7 }, (_, day) =>
-    format.format(new Date(Date.UTC(2026, 0, 5 + day)))
-  );
+  return Array.from({ length: 7 }, (_, day) => format.format(new Date(Date.UTC(2026, 0, 5 + day))));
 }
 
 /** "02:00:00" reads "02:00"; a value the server did not shape is shown as given. */
