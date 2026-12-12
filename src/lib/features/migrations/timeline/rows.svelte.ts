@@ -60,8 +60,12 @@ export function patchRow(
   connectionId: string,
   row: MigrationResponse
 ): void {
-  const prefix = migrationsKeys.list(scope, connectionId).slice(0, -1);
-  queryClient.setQueriesData<Pages>({ queryKey: prefix }, (data) => patchPages(data, row));
+  // The list key ends with its table-name filter, so the prefix without it covers every list
+  // variant of the connection.
+  queryClient.setQueriesData<Pages>(
+    { queryKey: migrationsKeys.list(scope, connectionId).slice(0, -1) },
+    (data) => patchPages(data, row)
+  );
   queryClient.setQueryData(migrationsKeys.row(scope, connectionId, row.id), row);
 }
 
@@ -182,11 +186,14 @@ export function timelineRows(
     },
     refetchRow,
     remove(id) {
-      const prefix = migrationsKeys.list(scope, input().connectionId).slice(0, -1);
-      queryClient.setQueriesData<Pages>({ queryKey: prefix }, (data) =>
-        data
-          ? { ...data, pages: data.pages.map((page) => page.filter((row) => row.id !== id)) }
-          : data
+      // The list key ends with its table-name filter, so the prefix without it covers every
+      // list variant of the connection.
+      queryClient.setQueriesData<Pages>(
+        { queryKey: migrationsKeys.list(scope, input().connectionId).slice(0, -1) },
+        (data) =>
+          data
+            ? { ...data, pages: data.pages.map((page) => page.filter((row) => row.id !== id)) }
+            : data
       );
     },
     reload() {

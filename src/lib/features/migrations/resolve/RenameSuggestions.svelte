@@ -36,7 +36,7 @@
   const scope = $derived(workspace(workspaceId));
   // A POST that only reads: it is keyed like a read so it is asked once per open panel.
   const query = createQuery(() => ({
-    queryKey: [...migrationsKeys.row(scope, connectionId, migrationId), "rename-suggestions"],
+    queryKey: migrationsKeys.row(scope, connectionId, migrationId).concat("rename-suggestions"),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       suggestRenameResolution(browserClient(scope), connectionId, migrationId, signal),
     staleTime: Infinity,

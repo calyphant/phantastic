@@ -84,7 +84,7 @@
     if (!ok) return;
     draft = "";
     void queryClient.invalidateQueries({
-      queryKey: [...migrationsKeys.connection(scope, connectionId), "comments", migrationId],
+      queryKey: migrationsKeys.connection(scope, connectionId).concat("comments", migrationId),
     });
   }
 </script>

@@ -170,7 +170,7 @@
   function refreshConflicts() {
     for (const resource of ["conflicts", "conflict-diff", "list", "pending"]) {
       void queryClient.invalidateQueries({
-        queryKey: [...migrationsKeys.connection(scope, data.connection.id), resource],
+        queryKey: migrationsKeys.connection(scope, data.connection.id).concat(resource),
       });
     }
   }

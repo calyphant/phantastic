@@ -102,7 +102,7 @@
   function refetch() {
     for (const resource of ["approval", "approvals", "row"]) {
       void queryClient.invalidateQueries({
-        queryKey: [...migrationsKeys.connection(scope, connectionId), resource],
+        queryKey: migrationsKeys.connection(scope, connectionId).concat(resource),
       });
     }
   }
