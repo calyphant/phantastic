@@ -34,6 +34,25 @@ export const schemaKeys = {
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "types"),
   projectedTable: (scope: Scope, connectionId: string, schema: string, table: string) =>
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "projected-table", table),
+  /** The history diff between two migration versions (Phase 6 task 63): the semantic flag is
+   * part of the key, so flipping it refetches instead of showing the other mode's answer. */
+  historyDiff: (
+    scope: Scope,
+    connectionId: string,
+    fromVersion: string,
+    toVersion: string,
+    semantic: boolean
+  ) =>
+    scopedKey(
+      scope,
+      "schema",
+      "by-schema",
+      connectionId,
+      "history-diff",
+      fromVersion,
+      toVersion,
+      semantic ? "semantic" : "structural"
+    ),
   constraints: (scope: Scope, connectionId: string, schema: string, table: string) =>
     scopedKey(scope, "schema", "by-schema", connectionId, schema, "constraints", table),
   incoming: (scope: Scope, connectionId: string, schema: string, table: string) =>

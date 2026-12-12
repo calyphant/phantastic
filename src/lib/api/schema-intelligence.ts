@@ -8,6 +8,7 @@ import {
   requestSchemaDiffApiV1SchemaDiffPost,
 } from "./generated/sdk.gen";
 import type {
+  ChangeKind,
   DiffJobResponse,
   DiffMigrationResponse,
   DiffResult,
@@ -17,6 +18,7 @@ import type {
 } from "./generated/types.gen";
 
 export type {
+  ChangeKind,
   DiffJobResponse,
   DiffMigrationResponse,
   DiffResult,

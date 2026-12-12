@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type DiffJobResponse } from "#lib/api/index.ts";
+import { DiffPause } from "./diff-pause.svelte.ts";
 import { DIFF_DEADLINE_MS, DIFF_INTERVAL_MS, DiffRun } from "./diff-run.svelte.ts";
 
 // Phase 5 task 77 (D28): the job read every 2.5 seconds until it settles, the 5-minute deadline,
@@ -27,7 +28,8 @@ afterEach(() => vi.useRealTimers());
 
 function runWith(read: (jobId: string, signal: AbortSignal) => Promise<DiffJobResponse>) {
   const spy = vi.fn(read);
-  return { run: new DiffRun(spy, { now: () => now }), read: spy };
+  const pause = new DiffPause(() => now);
+  return { run: new DiffRun(spy, { now: () => now, pause }), read: spy, pause };
 }
 
 describe("DiffRun", () => {
@@ -105,6 +107,29 @@ describe("DiffRun", () => {
     });
     expect(run.pausedUntil).toBe(60_000);
     run.destroy();
+  });
+
+  it("shares one pause between runs: a 429 on one refuses a start on the other", async () => {
+    const pause = new DiffPause(() => now);
+    const first = new DiffRun(async () => job("COMPLETED", { result }), {
+      now: () => now,
+      pause,
+    });
+    const second = new DiffRun(async () => job("COMPLETED", { result }), {
+      now: () => now,
+      pause,
+    });
+    await first.start("sql", async () => {
+      throw new ApiError({ status: 429, code: "RATE_LIMITED", retryAfter: 7 });
+    });
+    expect(second.pausedUntil).toBe(7_000);
+    const begin = vi.fn(async () => job("PENDING"));
+    await second.start("connection", begin);
+    expect(begin).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(second.pausedUntil).toBeNull();
+    first.destroy();
+    second.destroy();
   });
 
   it("abandons a start when a newer one begins, and stops reading on destroy", async () => {

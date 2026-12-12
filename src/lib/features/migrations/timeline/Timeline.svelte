@@ -39,6 +39,7 @@
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { goto } from "$app/navigation";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
+  import HistoryDiffPanel from "./HistoryDiffPanel.svelte";
   import RowActions from "./RowActions.svelte";
   import TableFilter from "./TableFilter.svelte";
   import type { TimelineRows } from "./rows.svelte.ts";
@@ -110,6 +111,44 @@
   // Apply all (task 33) works on the pending rows loaded when it opened: what the person saw.
   const pending = $derived(pendingOnActive(timeline.rows));
   let applyAllFor = $state.raw<MigrationResponse[] | null>(null);
+
+  // "Compare schema at these points" (Phase 6 task 63): the menu picks the first row, then
+  // the second, and the panel opens. The earlier row in the timeline is `from`, whichever
+  // order they were picked in, so the diff always runs forward.
+  let compareFrom = $state<MigrationResponse | null>(null);
+  let historyDiffFor = $state<{ from: MigrationResponse; to: MigrationResponse } | null>(null);
+
+  function pickComparePoint(id: string): void {
+    const row = timeline.rows.find((candidate) => candidate.id === id);
+    if (!row) return;
+    if (compareFrom?.id === row.id) {
+      compareFrom = null;
+      return;
+    }
+    if (!compareFrom) {
+      compareFrom = row;
+      return;
+    }
+    const order = (candidate: MigrationResponse) =>
+      timeline.rows.findIndex((other) => other.id === candidate.id);
+    const [from, to] = order(compareFrom) <= order(row) ? [compareFrom, row] : [row, compareFrom];
+    historyDiffFor = { from, to };
+    compareFrom = null;
+    openHistoryDiff();
+  }
+
+  function openHistoryDiff(): void {
+    if (!host || !historyDiffFor) return;
+    const { from, to } = historyDiffFor;
+    host.open({
+      id: `migration-history-diff:${from.id}:${to.id}`,
+      title: m.migrations_compare_points(),
+      content: historyDiffPanel,
+      onClose: () => {
+        if (host.current?.content !== historyDiffPanel) historyDiffFor = null;
+      },
+    });
+  }
 
   function openApplyAll() {
     if (!host) return;
@@ -360,6 +399,11 @@
                 })}>{row.label ?? row.version}</a
               >
               <span class="font-mono text-xs text-text-secondary">{row.version}</span>
+              {#if compareFrom?.id === row.id}
+                <Badge variant="outline" data-testid="compare-first-point"
+                  >{m.migrations_compare_first_point()}</Badge
+                >
+              {/if}
               <div class="ml-auto">
                 <RowActions
                   {workspaceId}
@@ -369,6 +413,8 @@
                   ondeleted={(id) => timeline.remove(id)}
                   onapply={openApply}
                   onresolve={openConflicts}
+                  oncompare={pickComparePoint}
+                  comparePicked={compareFrom?.id === row.id}
                 />
               </div>
             </div>
@@ -462,6 +508,19 @@
     {/if}
   {/if}
 </section>
+
+{#snippet historyDiffPanel()}
+  {#if historyDiffFor}
+    {#key `${historyDiffFor.from.id}:${historyDiffFor.to.id}`}
+      <HistoryDiffPanel
+        {workspaceId}
+        {connectionId}
+        fromVersion={historyDiffFor.from.version}
+        toVersion={historyDiffFor.to.version}
+      />
+    {/key}
+  {/if}
+{/snippet}
 
 {#snippet applyPanel()}
   {#if applying}

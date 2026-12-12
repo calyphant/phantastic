@@ -119,6 +119,10 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 32. **A blocked host on the connection test**: `POST /test` answers `200` with `success: false` and `error_code` `UNRESOLVABLE_HOST` or `BLOCKED_HOST`; `POST /` answers `422 CONNECTION_TEST_FAILED`. The console reads the codes and reports every `500`. Applied in [phase-3.md](./phase-3.md) D18.
 33. **The re-onboard `409`**: declared, with `ConnectionResponse` as its body. The console reads it. Applied in phase-3.md D9.
 
+## Unanswered (raised 2026-12-12, Phase 6 task 63)
+
+90. **Semantic history-diff and the scratch database**: `src/docs/api/schema-intelligence.md` says semantic history-diff requires a `scratch_url` and answers `400` when `semantic=true` without one, but the console's `HistoryDiffRequest` has no `scratch_url` field — the timeline's "Compare schema at these points" panel sends `{from_version, to_version, semantic: true}` only. Does the server provision the scratch database for a history-diff, or is semantic expected to fail `400` from the timeline? Meanwhile the panel sends the flag and surfaces the server's `400` honestly in the error state; no `scratch_url` is invented.
+
 ## Answered on 2026-12-05 (10f6b0c)
 
 74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.

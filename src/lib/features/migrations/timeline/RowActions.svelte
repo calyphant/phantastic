@@ -15,7 +15,8 @@
 
   // A row's menu (Phase 6 task 26, D6). It offers only the actions whose flow this build has:
   // Apply and Retry (the apply panel, tasks 27 to 30), Resolve and Split (task 36, each only when
-  // its page passes a handler) and Delete. Rollback comes with its own flow; until then it is not
+  // its page passes a handler), "Compare schema at these points" (task 63, only when the
+  // timeline passes a handler) and Delete. Rollback comes with its own flow; until then it is not
   // offered, never a button that goes nowhere. A disabled action keeps its reasons as visible
   // text, not only a tooltip (C24).
 
@@ -29,6 +30,8 @@
     onresolve,
     onsplit,
     onexport,
+    oncompare,
+    comparePicked = false,
   }: {
     workspaceId: string;
     connectionId: string;
@@ -43,6 +46,10 @@
     onsplit?: (id: string) => void;
     /** Download the migration as a file (task 39); the detail page only. */
     onexport?: () => void;
+    /** Pick this row as a point for "Compare schema at these points" (task 63); the timeline only. */
+    oncompare?: (id: string) => void;
+    /** This row is the first point picked. */
+    comparePicked?: boolean;
   } = $props();
 
   const remove = $derived(actions.find((action) => action.id === "delete"));
@@ -79,7 +86,7 @@
   </DropdownMenu.Item>
 {/snippet}
 
-{#if remove || apply || resolve || split || onexport}
+{#if remove || apply || resolve || split || onexport || (oncompare && actions.length > 0)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class="flex size-7 items-center justify-center rounded hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -109,6 +116,16 @@
       {/if}
       {#if split}
         {@render item(split, m.migrations_split(), "row-split", () => onsplit?.(row.id))}
+      {/if}
+      {#if oncompare && actions.length > 0}
+        <DropdownMenu.Item onSelect={() => oncompare?.(row.id)} data-testid="row-compare-points">
+          <span class="grid">
+            <span>{m.migrations_compare_points()}</span>
+            {#if comparePicked}
+              <span class="text-xs text-text-secondary">{m.migrations_compare_first_point()}</span>
+            {/if}
+          </span>
+        </DropdownMenu.Item>
       {/if}
       {#if onexport}
         <DropdownMenu.Item onSelect={onexport} data-testid="row-export"
