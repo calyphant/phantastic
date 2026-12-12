@@ -15,9 +15,16 @@ import type {
   ConflictDiffResponse,
   GovernancePolicyReadResponse,
   GovernancePolicyResponse,
+  MergeConflictsResponse,
+  MigrationProjectionItem,
   MigrationResponse,
+  MigrationSeriesCompareResponse,
+  MigrationSeriesMigrationResponse,
+  MigrationSeriesResponse,
+  MigrationSeriesTreeResponse,
   PendingConflictsResponse,
   RenameResolutionSuggestionResponse,
+  SeriesSimulationResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { governancePolicy } from "./schema.ts";
 import { people } from "./teams.ts";
@@ -31,6 +38,8 @@ export const SERIES = {
   main: { id: "5e000000-0000-4000-8000-000000000001", name: "main" },
   billing: { id: "5e000000-0000-4000-8000-000000000002", name: "billing-v2" },
   archived: { id: "5e000000-0000-4000-8000-000000000003", name: "spike-search" },
+  /** A merged branch: forked from main, merged back into it (Phase 6 task 56). */
+  feature: { id: "5e000000-0000-4000-8000-000000000004", name: "feature-x" },
 } as const;
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -994,3 +1003,398 @@ export const approvalComment = (
   created_at: "2026-12-07T09:35:00Z",
   ...overrides,
 });
+
+/**
+ * Branches (Phase 6 tasks 56–63, D23–D26): the series tree, one compare, the merge conflicts
+ * and one simulation, typed against the generated shapes. The tree's `migrations` arrays are the
+ * timeline rows grouped by series, chained by `parent_id` in the server's order, so the canvas
+ * can draw chain, fork, merge, conflict and lineage edges from this one read. The merged
+ * `feature-x` branch is not in the timeline: its two migrations exist only as tree nodes.
+ */
+
+/** A timeline row as a tree node, chained after `parentId` in its series. */
+export function seriesMigration(
+  row: MigrationResponse,
+  parentId: string | null
+): MigrationSeriesMigrationResponse {
+  return {
+    id: row.id,
+    label: row.label,
+    version: row.version,
+    order_index: row.order_index,
+    parent_id: parentId,
+    applied: row.applied,
+    execution_status: row.execution_status,
+    superseded_by_migration_id: row.superseded_by_migration_id ?? null,
+    series_name: row.series_name,
+    series_status: row.series_status,
+    approval_status: row.approval_status,
+    is_active_series: row.is_active_series,
+    is_archived_series: row.is_archived_series,
+  };
+}
+
+const seriesRows = (seriesId: string): MigrationResponse[] =>
+  timeline.filter((row) => row.series_id === seriesId);
+
+const chained = (rows: MigrationResponse[]): MigrationSeriesMigrationResponse[] =>
+  rows.map((row, index) =>
+    seriesMigration(row, index === 0 ? null : (rows[index - 1]?.id ?? null))
+  );
+
+const emptySummaries: Pick<
+  MigrationSeriesResponse,
+  "approval_summary" | "conflict_summary" | "deletion_policy_state" | "retention_policy_state"
+> = {
+  approval_summary: {
+    approved_count: 0,
+    by_status: {},
+    expired_count: 0,
+    pending_count: 0,
+    rejected_count: 0,
+    request_count: 0,
+    required_approvals: 0,
+  },
+  conflict_summary: { codes: [], count: 0, has_conflicts: false, severities: [] },
+  deletion_policy_state: { blocked_reasons: [], eligible: true },
+  retention_policy_state: { reason: null, retained: false, retention_hold: false },
+};
+
+function seriesResponse(
+  series: (typeof SERIES)[keyof typeof SERIES],
+  migrations: MigrationSeriesMigrationResponse[],
+  overrides: Partial<MigrationSeriesResponse> = {}
+): MigrationSeriesResponse {
+  const applied = migrations.filter((m) => m.execution_status === "applied").length;
+  const failed = migrations.filter((m) => m.execution_status === "failed").length;
+  const pending = migrations.filter((m) => m.execution_status === "pending").length;
+  const last = migrations[migrations.length - 1];
+  return {
+    ...emptySummaries,
+    id: series.id,
+    name: series.name,
+    status: "active",
+    is_active: false,
+    connection_id: CONNECTION_ID,
+    workspace_id: governancePolicy.workspace_id,
+    applied_count: applied,
+    pending_count: pending,
+    failed_count: failed,
+    migrations,
+    head_migration: last ?? null,
+    tail_migration: migrations[0] ?? null,
+    last_activity_at: "2026-12-08T09:00:00.000Z",
+    retention_hold: false,
+    ...overrides,
+  };
+}
+
+/** The merged branch's two migrations: 231 applied, 232 pending, forked from main row 200. */
+const featureMigrations: MigrationSeriesMigrationResponse[] = [
+  {
+    id: migrationId(231),
+    label: "Feature change 1",
+    version: "20261101000231",
+    order_index: 231,
+    parent_id: null,
+    applied: true,
+    execution_status: "applied",
+    superseded_by_migration_id: null,
+    series_name: SERIES.feature.name,
+    series_status: "merged",
+    is_active_series: false,
+    is_archived_series: false,
+  },
+  {
+    id: migrationId(232),
+    label: "Feature change 2",
+    version: "20261101000232",
+    order_index: 232,
+    parent_id: migrationId(231),
+    applied: false,
+    execution_status: "pending",
+    superseded_by_migration_id: null,
+    series_name: SERIES.feature.name,
+    series_status: "merged",
+    is_active_series: false,
+    is_archived_series: false,
+  },
+];
+
+const mainSeries = seriesResponse(SERIES.main, chained(seriesRows(SERIES.main.id)), {
+  is_active: true,
+  description: "The main line every new migration joins.",
+});
+const billingSeries = seriesResponse(SERIES.billing, chained(seriesRows(SERIES.billing.id)), {
+  base_migration_id: migrationId(200),
+  description: "Billing changes, forked from main.",
+});
+const archivedSeries = seriesResponse(SERIES.archived, chained(seriesRows(SERIES.archived.id)), {
+  status: "archived",
+  archived_at: "2026-11-20T08:00:00.000Z",
+  description: "Spike: search ranking experiment.",
+});
+const featureSeries = seriesResponse(SERIES.feature, featureMigrations, {
+  status: "merged",
+  base_migration_id: migrationId(200),
+  merged_into_series_id: SERIES.main.id,
+  merged_into_migration_id: migrationId(200),
+  merged_at: "2026-11-25T08:00:00.000Z",
+  description: "Feature work merged back into main.",
+});
+
+/** The one tree read (D23): four series, one conflict edge, main active. */
+export const seriesTree: MigrationSeriesTreeResponse = {
+  active_series_id: SERIES.main.id,
+  conflict_edges: [
+    {
+      migration_id: migrationId(209),
+      blocker_migration_id: migrationId(211),
+      severity: "hard_block",
+      code: "SAME_COLUMN_CONFLICT",
+    },
+  ],
+  contract: "migration_series_tree.v1",
+  items: [mainSeries, billingSeries, archivedSeries, featureSeries],
+  limit: 500,
+  offset: 0,
+  total: 4,
+};
+
+/** A tree item by id, as `GET .../series/{series_id}` answers it. */
+export const seriesById = (id: string): MigrationSeriesResponse =>
+  seriesTree.items.find((item) => item.id === id) ?? mainSeries;
+
+/** A compare migration: the tree node's id, label, version, order and checksum. */
+const compareMigration = (row: MigrationResponse) => ({
+  applied: row.applied,
+  checksum: row.checksum,
+  id: row.id,
+  label: row.label,
+  order_index: row.order_index,
+  parent_id: null,
+  version: row.version,
+});
+
+/** `billing-v2` against `main`: one overlap on `public.customers.email`, review needed. */
+export const seriesCompare: MigrationSeriesCompareResponse = {
+  source_series_id: SERIES.billing.id,
+  target_series_id: SERIES.main.id,
+  common_ancestor: compareMigration(timeline[199]!),
+  common_ancestor_status: "found",
+  migrations_only_in_source: seriesRows(SERIES.billing.id).map(compareMigration),
+  migrations_only_in_target: seriesRows(SERIES.main.id)
+    .filter((row) => row.order_index >= 206 && row.order_index <= 210)
+    .map(compareMigration),
+  affected_object_overlap: [
+    {
+      conflict_id: "c0000000-0000-4000-8000-000000000001",
+      is_destructive: false,
+      name: "public.customers.email",
+      schema_name: "public",
+      severity: "review",
+      source_migrations: [
+        {
+          migration_id: migrationId(209),
+          operation: "rename",
+          source: "sql_parser",
+          version: timeline[208]!.version,
+        },
+      ],
+      suggested_strategies: ["rebase", "squash", "rename", "accept"],
+      table_name: "customers",
+      type: "column",
+      target_migrations: [
+        {
+          migration_id: migrationId(211),
+          operation: "add",
+          source: "sql_parser",
+          version: timeline[210]!.version,
+        },
+      ],
+    },
+  ],
+  sql_checksum_overlap: [],
+  conflict_severity_summary: {
+    affected_object_overlap_count: 1,
+    destructive_overlap: false,
+    severity: "review",
+    sql_checksum_overlap_count: 0,
+    warning_count: 1,
+  },
+  projected_validation: {
+    base_schema_epoch: 42,
+    checks: [],
+    codes: [],
+    error_codes: [],
+    full_projection_ran: true,
+    governance_policy_checks: [],
+    governance_policy_error_codes: [],
+    projected_schema_epoch_marker: "epoch-43",
+    projection_complete: false,
+    projection_confidence: "partial",
+    projection_error_codes: null,
+    projection_errors: null,
+    projection_lookup_warning: null,
+    valid: true,
+  },
+  projection_uncertainty: {
+    codes: [],
+    fallback: null,
+    uncertain: false,
+    unsupported_sql_fragments: null,
+  },
+  merge_status: "requires_review",
+  warnings: ["One overlap needs review before merging."],
+};
+
+type MergeConflict = NonNullable<MergeConflictsResponse["conflicts"]>[number];
+const mergeConflict = (conflict: MergeConflict): MergeConflict => conflict;
+
+/** Two conflicts on `billing-v2` into `main`, with merging hard-blocked (D25). */
+export const mergeConflictsBlocked: MergeConflictsResponse = {
+  can_merge: false,
+  source_series_id: SERIES.billing.id,
+  target_series_id: SERIES.main.id,
+  merge_status: "hard_blocked",
+  total_conflicts: 2,
+  conflicts: [
+    mergeConflict({
+      conflict_id: "c0000000-0000-4000-8000-000000000001",
+      name: "public.customers.email",
+      schema_name: "public",
+      table_name: "customers",
+      type: "column",
+      severity: "hard_block",
+      is_destructive: false,
+      suggested_strategies: ["rebase", "rename", "accept"],
+      source_migrations: [
+        {
+          migration_id: migrationId(209),
+          operation: "rename",
+          source: "sql_parser",
+          version: timeline[208]!.version,
+        },
+      ],
+      target_migrations: [
+        {
+          migration_id: migrationId(211),
+          operation: "add",
+          source: "sql_parser",
+          version: timeline[210]!.version,
+        },
+      ],
+    }),
+    mergeConflict({
+      conflict_id: "c0000000-0000-4000-8000-000000000002",
+      name: "public.orders.note_206",
+      schema_name: "public",
+      table_name: "orders",
+      type: "column",
+      severity: "review_required",
+      is_destructive: false,
+      suggested_strategies: ["squash", "accept"],
+      source_migrations: [
+        {
+          migration_id: migrationId(212),
+          operation: "add",
+          source: "sql_parser",
+          version: timeline[211]!.version,
+        },
+      ],
+      target_migrations: [
+        {
+          migration_id: migrationId(206),
+          operation: "add",
+          source: "sql_parser",
+          version: timeline[205]!.version,
+        },
+      ],
+    }),
+  ],
+};
+
+/** The same two conflicts, but with merging allowed once each has a resolution. */
+export const mergeConflictsReady: MergeConflictsResponse = {
+  ...mergeConflictsBlocked,
+  can_merge: true,
+  merge_status: "requires_review",
+};
+
+/** A billing projection item, from its timeline row. */
+const projectionItem = (row: MigrationResponse): MigrationProjectionItem => ({
+  checksum: row.checksum,
+  generated_by: row.generated_by,
+  has_conflict: false,
+  id: row.id,
+  label: row.label,
+  order_index: row.order_index,
+  parent_id: null,
+  series_id: SERIES.billing.id,
+  source_action: "add_column",
+  source_domain: "migrations",
+  syntax_valid: true,
+  version: row.version,
+});
+
+/**
+ * Simulating `billing-v2` (D26): partial confidence — one `CREATE EXTENSION` statement cannot be
+ * projected, so the result says so instead of claiming a complete projection.
+ */
+export const seriesSimulation: SeriesSimulationResponse = {
+  base_schema_epoch_used: 42,
+  contract: "migration_series_simulation.v1",
+  dependency_graph: { edges: [], nodes: [] },
+  live_state: {},
+  ordered_migrations_included: seriesRows(SERIES.billing.id).map(projectionItem),
+  pending_head_migration_used: projectionItem(seriesRows(SERIES.billing.id).at(-1)!),
+  pending_projected_state: {
+    database: null,
+    enums: [],
+    extensions: [],
+    pg_version: null,
+    schemas: [],
+    tables: [],
+  },
+  projected_schema_epoch_marker: "epoch-43",
+  projection_complete: false,
+  projection_completeness: {
+    complete: false,
+    confidence: "partial",
+    reason_codes: ["UNSUPPORTED_SQL"],
+    uncertain_state_present: false,
+    unsupported_sql_present: true,
+  },
+  projection_confidence: "partial",
+  simulation_errors: [],
+  source_mappings: [],
+  unsupported_or_uncertain_state: true,
+  unsupported_sql_fragments: [
+    {
+      migration_id: migrationId(215),
+      reason: "CREATE EXTENSION is not projected",
+      redacted_sql_snippet: "CREATE EXTENSION ...",
+      statement_index: 0,
+    },
+  ],
+  validation_summary: {
+    checks: [
+      {
+        code: "SIMULATION_PARTIAL",
+        message: "One statement could not be projected; the result is partial.",
+        passed: false,
+        severity: "warning",
+      },
+    ],
+    valid: false,
+  },
+  warnings: [
+    {
+      code: "PARTIAL_PROJECTION",
+      message: "One statement could not be projected; the result is partial.",
+      migration_id: migrationId(215),
+      object_ref: null,
+      severity: "warning",
+    },
+  ],
+};

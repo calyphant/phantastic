@@ -4,6 +4,7 @@
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import DriftBanner from "#lib/features/migrations/governance/DriftBanner.svelte";
+  import BranchSwitcher from "#lib/features/migrations/branches/BranchSwitcher.svelte";
   import MigrationsTabs from "#lib/features/migrations/MigrationsTabs.svelte";
   import { m } from "#paraglide/messages.js";
   import type { LayoutProps } from "./$types";
@@ -28,6 +29,16 @@
 <PageHeader title={m.migrations_title()} lead={m.migrations_lead()} />
 
 <MigrationsTabs workspaceId={data.workspaceId} connectionId={data.connection.id} />
+
+<div class="mt-4">
+  <BranchSwitcher
+    workspaceId={data.workspaceId}
+    connectionId={data.connection.id}
+    role={data.role}
+    policy={data.policy.ok ? data.policy.data.effective_policy : undefined}
+    onActivated={() => void invalidateAll()}
+  />
+</div>
 
 <div class="mt-4">
   <DriftBanner

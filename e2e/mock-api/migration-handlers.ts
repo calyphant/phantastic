@@ -4,6 +4,7 @@ import type {
   ApplyWindowResponse,
   GovernancePolicyResponse,
   MigrationResponse,
+  MigrationSeriesResponse,
 } from "#lib/api/index.ts";
 import {
   applyWindows,
@@ -22,6 +23,7 @@ import {
   leaseFree,
   leaseHeld,
   migrationRow,
+  seriesTree,
   timeline,
 } from "#lib/testing/api/fixtures/migrations.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
@@ -58,6 +60,9 @@ let serial = 0;
 let running: ReturnType<typeof setTimeout> | null = null;
 /** The apply windows, as created, updated and deleted (Phase 6 tasks 51 and 52). */
 let windows: ApplyWindowResponse[] = structuredClone(applyWindows);
+/** The series, as activated (Phase 6 tasks 56 and 57): activation flips `is_active` and the id. */
+let series: MigrationSeriesResponse[] = structuredClone(seriesTree.items);
+let activeSeriesId: string | null = seriesTree.active_series_id ?? null;
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
@@ -65,6 +70,8 @@ export function resetMigrations(): void {
   if (running) clearTimeout(running);
   running = null;
   windows = structuredClone(applyWindows);
+  series = structuredClone(seriesTree.items);
+  activeSeriesId = seriesTree.active_series_id ?? null;
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -159,6 +166,44 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       subOf: (info) => h.claimsOf(info.request)?.sub ?? null,
       rowOf: (id) => rows.find((row) => row.id === id),
     }),
+    // The series tree (Phase 6 task 56, D23): one read, the server's order, the active id.
+    handle(op.getMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return {
+        ...structuredClone(seriesTree),
+        items: structuredClone(series),
+        active_series_id: activeSeriesId,
+        total: series.length,
+      };
+    }),
+    handle(op.getMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const found = series.find((item) => item.id === info.params.series_id);
+      if (!found) return coded(404, "SERIES_NOT_FOUND");
+      return structuredClone(found);
+    }),
+    // Activation (Phase 6 task 57): the key arrives in the query; the answer carries the
+    // previous and new series, the pending count and the warnings.
+    handle(
+      op.activateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActivatePost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const target = series.find((item) => item.id === info.params.series_id);
+        if (!target) return coded(404, "SERIES_NOT_FOUND");
+        const previous = series.find((item) => item.id === activeSeriesId) ?? null;
+        for (const item of series) item.is_active = item.id === target.id;
+        activeSeriesId = target.id;
+        return {
+          new_series: structuredClone(target),
+          previous_series: previous ? structuredClone(previous) : null,
+          pending_count: target.pending_count ?? 0,
+          warnings: [`New migrations will join ${target.name} for everyone on this connection.`],
+        };
+      }
+    ),
     handle(op.listMigrationsApiV1MigrationsConnectionIdGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;
