@@ -132,6 +132,10 @@ describe("force-apply log and diagnostics", () => {
     const expired = page.getByTestId("diagnostics-check-expired_approvals_not_marked_expired");
     await expect.element(expired).toHaveTextContent("Expired approvals not marked expired");
     await expect.element(expired).toHaveTextContent("d0000000-0000-4000-8000-000000000002");
+    // The expiry is a formatted date with a human label, never the raw ISO string.
+    await expect.element(expired).toHaveTextContent("Expires");
+    await expect.element(expired).toHaveTextContent("Dec 1, 2026");
+    await expect.element(expired).not.toHaveTextContent("2026-12-01T00:00:00.000Z");
     const clean = page.getByTestId("diagnostics-check-stale_apply_leases");
     await expect.element(clean).toHaveTextContent("Stale apply leases");
     await expect.element(clean).toHaveTextContent("0");

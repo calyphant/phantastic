@@ -85,10 +85,14 @@
                   data-testid="diagnostics-finding"
                 >
                   <dl class="grid gap-1">
-                    {#each findingDetails(item as Record<string, unknown>) as [key, value] (key)}
+                    {#each findingDetails(item as Record<string, unknown>, locale) as detail (detail.key)}
                       <div class="flex gap-2">
-                        <dt class="text-text-secondary">{key}</dt>
-                        <dd class="min-w-0 break-all">{value}</dd>
+                        <dt class="shrink-0 text-text-secondary">{detail.label}</dt>
+                        <dd class="min-w-0 break-all {detail.mono ? 'font-mono text-[13px]' : ''}">
+                          {#if detail.datetime}
+                            <time datetime={detail.datetime}>{detail.value}</time>
+                          {:else}{detail.value}{/if}
+                        </dd>
                       </div>
                     {/each}
                   </dl>

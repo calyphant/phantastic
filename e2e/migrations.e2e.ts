@@ -539,6 +539,13 @@ test("shows the diagnostics with every check", async ({ page, signedIn }) => {
   await expect(
     page.getByTestId("diagnostics-check-expired_approvals_not_marked_expired")
   ).toContainText("d0000000-0000-4000-8000-000000000002");
+  // The expiry is a formatted date with a human label, never the raw ISO string.
+  await expect(
+    page.getByTestId("diagnostics-check-expired_approvals_not_marked_expired")
+  ).toContainText("Dec 1, 2026");
+  await expect(
+    page.getByTestId("diagnostics-check-expired_approvals_not_marked_expired")
+  ).not.toContainText("2026-12-01T00:00:00.000Z");
   await expect(page.getByTestId("diagnostics-check-stale_apply_leases")).toContainText("0");
   await expect(page.getByTestId("diagnostics-backfill")).toContainText(
     "Lifecycle events that cannot be reconstructed start here."
