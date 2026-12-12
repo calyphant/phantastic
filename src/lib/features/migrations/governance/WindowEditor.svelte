@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { browserClient, workspace, type ApplyWindowResponse } from "#lib/api/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
@@ -89,12 +90,14 @@
   </h3>
 
   {#if editor.saved}
-    <p class="text-sm text-success" data-testid="window-saved" role="status">
+    <p class="flex items-center gap-1.5 text-sm" data-testid="window-saved" role="status">
+      <CheckCircleIcon class="size-4 shrink-0 text-success" aria-hidden="true" />
       {m.governance_window_saved()}
     </p>
   {/if}
   {#if editor.deleted}
-    <p class="text-sm text-success" data-testid="window-deleted" role="status">
+    <p class="flex items-center gap-1.5 text-sm" data-testid="window-deleted" role="status">
+      <CheckCircleIcon class="size-4 shrink-0 text-success" aria-hidden="true" />
       {m.governance_window_deleted()}
     </p>
   {/if}

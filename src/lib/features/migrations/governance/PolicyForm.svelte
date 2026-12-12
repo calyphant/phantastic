@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { browserClient, workspace, type GovernancePolicyReadResponse } from "#lib/api/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
@@ -79,7 +80,8 @@
     </Alert.Root>
   {/if}
   {#if editor.saved}
-    <p class="text-sm text-success" data-testid="policy-saved" role="status">
+    <p class="flex items-center gap-1.5 text-sm" data-testid="policy-saved" role="status">
+      <CheckCircleIcon class="size-4 shrink-0 text-success" aria-hidden="true" />
       {m.governance_saved()}
     </p>
   {/if}
