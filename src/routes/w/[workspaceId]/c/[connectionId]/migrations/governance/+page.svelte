@@ -8,6 +8,8 @@
   import { governanceTabs, type GovernanceTab } from "#lib/domain/migrations/policy.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import ApplyWindows from "#lib/features/migrations/governance/ApplyWindows.svelte";
+  import Diagnostics from "#lib/features/migrations/governance/Diagnostics.svelte";
+  import ForceLog from "#lib/features/migrations/governance/ForceLog.svelte";
   import PolicyForm from "#lib/features/migrations/governance/PolicyForm.svelte";
   import PolicyView from "#lib/features/migrations/governance/PolicyView.svelte";
   import { migrationsKeys } from "#lib/features/migrations/keys.ts";
@@ -19,7 +21,7 @@
   // Diagnostics, the open one in `?tab=` so a link opens it. Viewers and editors see Policy and
   // Apply windows; the admin tabs join for owners and admins. The policy itself is the layout's
   // one shared read, seeded into the page's query; a save refetches it (tasks 49 and 50). The
-  // windows tab is tasks 51 and 52; the force log and diagnostics tabs land with task 55.
+  // windows tab is tasks 51 and 52; the force log and diagnostics tabs are task 55.
 
   let { data }: PageProps = $props();
 
@@ -96,6 +98,8 @@
   {/if}
 {:else if tab === "windows"}
   <ApplyWindows workspaceId={data.workspaceId} connectionId={data.connection.id} role={data.role} />
+{:else if tab === "force"}
+  <ForceLog workspaceId={data.workspaceId} connectionId={data.connection.id} />
 {:else}
-  <EmptyState title={tabLabel(tab)} />
+  <Diagnostics workspaceId={data.workspaceId} connectionId={data.connection.id} />
 {/if}
