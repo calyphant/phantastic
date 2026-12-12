@@ -17,6 +17,8 @@ import {
 import type {
   CreateMigrationSeriesRequest,
   DeleteMigrationSeriesResponse,
+  MergeConflictItem,
+  MergeConflictResolution,
   MergeConflictsResponse,
   MergeMigrationSeriesRequest,
   MigrationSeriesActivateResponse,
@@ -30,7 +32,17 @@ import type {
   UpdateMigrationSeriesRequest,
 } from "./generated/types.gen";
 
-export type { MigrationSeriesResponse, MigrationSeriesTreeResponse };
+export type {
+  MergeConflictItem,
+  MergeConflictResolution,
+  MergeConflictsResponse,
+  MergeMigrationSeriesRequest,
+  MigrationSeriesCompareResponse,
+  MigrationSeriesOperationResponse,
+  MigrationSeriesResponse,
+  MigrationSeriesTreeResponse,
+  RebaseMigrationSeriesRequest,
+};
 
 // The branch (series) routes (src/docs/api/migrations.md, "Series"), Phase 6 task 7. Series keys
 // are 8 to 128 characters, shorter than the migration routes' 160; a UUID fits both (D15).

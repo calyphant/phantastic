@@ -25,6 +25,7 @@ import type {
   ConnectionStatus,
   DiffJobStatus,
   MigrationResponse,
+  MigrationSeriesCompareResponse,
   MigrationSeriesResponse,
   RestoreJobResponse,
   RestoreSessionState,
@@ -48,6 +49,7 @@ export interface StatusEntry {
 type MigrationStatus = NonNullable<MigrationResponse["status"]>;
 type JobStatus = DiffJobStatus | RestoreJobResponse["status"];
 type SeriesStatus = MigrationSeriesResponse["status"];
+type MergeStatus = NonNullable<MigrationSeriesCompareResponse["merge_status"]>;
 
 const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
 const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
@@ -128,7 +130,16 @@ const series = {
   abandoned: { label: m.branches_status_abandoned, icon: BanIcon, tone: "neutral" },
 } satisfies Record<SeriesStatus, StatusEntry>;
 
-const MAPS = { connection, baseline, migration, backup, restore, job, series } as const;
+// The merge readiness of a compare read (Phase 6 task 61, D25): the doc's "clean, conflicts,
+// blocked" badge text is stale against the enum, so this map is the verdict the page shows.
+const merge = {
+  safe: { label: m.branches_compare_merge_safe, icon: CircleCheckIcon, tone: "success" },
+  requires_review: { label: m.branches_compare_merge_review, icon: EyeIcon, tone: "warning" },
+  hard_blocked: { label: m.branches_compare_merge_blocked, icon: BanIcon, tone: "danger" },
+  resolved: { label: m.branches_compare_merge_resolved, icon: CircleCheckIcon, tone: "success" },
+} satisfies Record<MergeStatus, StatusEntry>;
+
+const MAPS = { connection, baseline, migration, backup, restore, job, series, merge } as const;
 
 export type StatusKind = keyof typeof MAPS;
 
