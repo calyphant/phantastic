@@ -7,6 +7,7 @@
     POLICY_GROUPS,
     effectivePolicy,
     isInherited,
+    severityLabel,
     type PolicyField,
   } from "#lib/domain/migrations/policy.ts";
   import { m } from "#paraglide/messages.js";
@@ -69,7 +70,7 @@
       case "role-min":
         return typeof value === "string" ? roleName(value as never) : m.governance_not_set();
       case "severity":
-        return typeof value === "string" ? value : m.governance_not_set();
+        return typeof value === "string" ? severityLabel(value) : m.governance_not_set();
     }
   }
 </script>

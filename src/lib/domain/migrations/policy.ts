@@ -250,6 +250,17 @@ export const POLICY_GROUPS: PolicyGroup[] = [
 export const APPROVAL_RISK_LEVELS = RISK_LEVELS;
 
 /**
+ * A restore-reconcile severity's words ("safe" | "lossy" | "destructive"). A value this build
+ * does not know is shown as given, never guessed (C43).
+ */
+export function severityLabel(severity: string): string {
+  if (severity === "safe") return m.governance_severity_safe();
+  if (severity === "lossy") return m.governance_severity_lossy();
+  if (severity === "destructive") return m.governance_severity_destructive();
+  return severity;
+}
+
+/**
  * Whether the explicit policy leaves a field unset, so the view reads "Inherited": no explicit
  * policy at all, or the field itself is `null` or `undefined`. An empty list is a set value
  * (nothing needs review), not an unset one.

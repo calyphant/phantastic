@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { governancePolicy } from "#lib/testing/api/fixtures/schema.ts";
-import { POLICY_GROUPS, governanceTabs, isInherited } from "./policy.ts";
+import { POLICY_GROUPS, governanceTabs, isInherited, severityLabel } from "./policy.ts";
 
 // Phase 6 tasks 48 to 50 (D20): the admin tabs join for owners and admins only; a field the
 // explicit policy leaves silent reads Inherited, while an empty list is a set value.
@@ -27,6 +27,15 @@ describe("isInherited", () => {
     expect(isInherited(governancePolicy, [])).toBe(false);
     expect(isInherited(governancePolicy, false)).toBe(false);
     expect(isInherited(governancePolicy, 0)).toBe(false);
+  });
+});
+
+describe("severityLabel", () => {
+  it("words each severity and shows an unknown one as given, never guessed", () => {
+    expect(severityLabel("safe")).toBe("Safe");
+    expect(severityLabel("lossy")).toBe("Lossy");
+    expect(severityLabel("destructive")).toBe("Destructive");
+    expect(severityLabel("total")).toBe("total");
   });
 });
 

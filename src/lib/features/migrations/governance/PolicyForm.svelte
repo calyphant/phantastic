@@ -8,7 +8,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { roleName } from "#lib/domain/access/can.ts";
-  import { APPROVAL_RISK_LEVELS, POLICY_GROUPS } from "#lib/domain/migrations/policy.ts";
+  import { APPROVAL_RISK_LEVELS, POLICY_GROUPS, severityLabel } from "#lib/domain/migrations/policy.ts";
   import { riskEntry } from "#lib/components/badges/risk.ts";
   import { PolicyEditor } from "#lib/features/migrations/governance/policy-form.svelte.ts";
   import { m } from "#paraglide/messages.js";
@@ -75,7 +75,7 @@
     </Alert.Root>
   {/if}
   {#if editor.saved}
-    <p class="text-sm text-green-700" data-testid="policy-saved" role="status">
+    <p class="text-sm text-success" data-testid="policy-saved" role="status">
       {m.governance_saved()}
     </p>
   {/if}
@@ -305,7 +305,7 @@
             >
               <option value="">{m.governance_not_set()}</option>
               {#each ["safe", "lossy", "destructive"] as severity (severity)}
-                <option value={severity}>{severity}</option>
+                <option value={severity}>{severityLabel(severity)}</option>
               {/each}
             </select>
           {/if}
