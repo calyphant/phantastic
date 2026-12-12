@@ -100,6 +100,10 @@ describe("apply windows", () => {
     await expect
       .element(page.getByTestId(`window-row-${WEEKDAY.id}`))
       .toHaveTextContent("02:00–06:00");
+    // The overnight window governs Risky and Destructive, worded, never the wire values.
+    await expect
+      .element(page.getByTestId(`window-row-${OVERNIGHT.id}`))
+      .toHaveTextContent("Risky, Destructive");
   });
 
   it("refuses equal times without a request, then creates a workspace window", async () => {

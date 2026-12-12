@@ -5,6 +5,7 @@ import {
   minutesOf,
   shortTime,
   weekdayNames,
+  windowRiskLabel,
   windowSegments,
   windowTimeProblem,
 } from "./windows.ts";
@@ -59,6 +60,14 @@ describe("isWorkspaceWindow", () => {
     expect(isWorkspaceWindow(applyWindows[2])).toBe(true);
     expect(isWorkspaceWindow(applyWindows[0])).toBe(false);
     expect(isWorkspaceWindow(applyWindows[1])).toBe(false);
+  });
+});
+
+describe("windowRiskLabel", () => {
+  it("words the levels it governs, and says all when it governs every level", () => {
+    expect(windowRiskLabel(["risky", "destructive"])).toBe("Risky, Destructive");
+    expect(windowRiskLabel(["security_sensitive"])).toBe("Security sensitive");
+    expect(windowRiskLabel([])).toBe("All risk levels");
   });
 });
 

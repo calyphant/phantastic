@@ -1,4 +1,5 @@
 import type { ApplyWindowResponse } from "#lib/api/index.ts";
+import { riskEntry } from "#lib/components/badges/risk.ts";
 import { getLocale } from "#paraglide/runtime.js";
 import { m } from "#paraglide/messages.js";
 
@@ -71,9 +72,11 @@ export function isWorkspaceWindow(window: ApplyWindowResponse): boolean {
   return window.connection_id === null;
 }
 
-/** The risk levels a window governs, or null when it governs every level. */
+/** The risk levels a window governs, worded, or null when it governs every level. */
 export function windowRiskLabel(levels: ApplyWindowResponse["applies_to_risk_levels"]): string {
-  return levels.length === 0 ? m.governance_windows_all_risks() : levels.join(", ");
+  return levels.length === 0
+    ? m.governance_windows_all_risks()
+    : levels.map((level) => riskEntry(level).entry.label()).join(", ");
 }
 
 /** Why the editor cannot send these times, or null when they can be sent. */

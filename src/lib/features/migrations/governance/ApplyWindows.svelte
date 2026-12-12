@@ -97,7 +97,7 @@
             {#if isAdmin}
               <button
                 type="button"
-                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-left text-[10px] leading-3.5 text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-left text-[10px] leading-3.5 text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
                 style="grid-column: {segment.day + 1}; grid-row: {Math.floor(
                   segment.startMinutes / 30
                 ) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
@@ -109,7 +109,7 @@
               </button>
             {:else}
               <div
-                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-[10px] leading-3.5 text-white"
+                class="min-w-0 overflow-hidden rounded-sm bg-primary px-1 text-[10px] leading-3.5 text-primary-foreground"
                 style="grid-column: {segment.day + 1}; grid-row: {Math.floor(
                   segment.startMinutes / 30
                 ) + 1} / {Math.ceil(segment.endMinutes / 30) + 1};"
