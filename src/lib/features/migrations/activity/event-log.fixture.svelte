@@ -3,12 +3,21 @@
   import { createQueryClient } from "#lib/features/query/client.ts";
   import EventLog from "./EventLog.svelte";
 
-  // The event log alone, with a query client. The spec's handlers answer `GET .../events`.
+  // The event log alone, with a query client. The spec's handlers answer `GET .../events` and
+  // `GET .../events/verify`.
 
-  let { workspaceId, connectionId }: { workspaceId: string; connectionId: string } = $props();
+  let {
+    workspaceId,
+    connectionId,
+    role,
+  }: {
+    workspaceId: string;
+    connectionId: string;
+    role: "owner" | "admin" | "editor" | "viewer";
+  } = $props();
   const client = createQueryClient();
 </script>
 
 <QueryClientProvider {client}>
-  <EventLog {workspaceId} {connectionId} />
+  <EventLog {workspaceId} {connectionId} {role} />
 </QueryClientProvider>

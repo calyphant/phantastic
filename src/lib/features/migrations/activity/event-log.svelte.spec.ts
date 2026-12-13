@@ -32,7 +32,8 @@ beforeEach(async () => {
   );
 });
 
-const show = () => render(Fixture, { workspaceId: WS, connectionId: CONNECTION_ID });
+const show = (role: "owner" | "viewer" = "owner") =>
+  render(Fixture, { workspaceId: WS, connectionId: CONNECTION_ID, role });
 
 describe("EventLog", () => {
   it("renders each union member in the fixture", async () => {
@@ -113,5 +114,53 @@ describe("EventLog", () => {
     await page.getByTestId("event-load-more").click();
     await expect.element(page.getByTestId("event-showing")).toHaveTextContent("4 of 46 events");
     expect(lastQuery?.get("offset")).toBe("2");
+  });
+});
+
+describe("EventLog verify chain", () => {
+  it("renders a broken chain with each break", async () => {
+    worker.use(
+      handle(op.verifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGet, () => ({
+        verified: false,
+        events_checked: 46,
+        breaks: [
+          { event_id: "e0000000-0000-4000-8000-000000000002", code: "HASH_MISMATCH" as const },
+          { event_id: "e0000000-0000-4000-8000-000000000005", code: "BROKEN_LINK" as const },
+        ],
+      }))
+    );
+    await show();
+    await page.getByTestId("activity-verify-button").click();
+    await expect.element(page.getByTestId("activity-verify-broken")).toBeVisible();
+    await expect
+      .element(page.getByTestId("activity-verify-checked"))
+      .toHaveTextContent("46 events checked");
+    await expect
+      .element(page.getByTestId("activity-verify-break-e0000000-0000-4000-8000-000000000002"))
+      .toHaveTextContent("Hash mismatch");
+    await expect
+      .element(page.getByTestId("activity-verify-break-e0000000-0000-4000-8000-000000000005"))
+      .toHaveTextContent("Broken link");
+  });
+
+  it("renders a verified chain", async () => {
+    worker.use(
+      handle(op.verifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGet, () => ({
+        verified: true,
+        events_checked: 46,
+        breaks: [],
+      }))
+    );
+    await show();
+    await page.getByTestId("activity-verify-button").click();
+    await expect.element(page.getByTestId("activity-verify-verified")).toBeVisible();
+    await expect
+      .element(page.getByTestId("activity-verify-checked"))
+      .toHaveTextContent("46 events checked");
+  });
+
+  it("offers no verify action to a viewer", async () => {
+    await show("viewer");
+    await expect.element(page.getByTestId("activity-verify")).not.toBeInTheDocument();
   });
 });

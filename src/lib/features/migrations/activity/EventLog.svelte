@@ -1,14 +1,19 @@
 <script lang="ts">
-  import { createInfiniteQuery } from "@tanstack/svelte-query";
+  import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
   import {
     browserClient,
     listEvents,
+    verifyEvents,
     workspace,
     type MigrationEventListResponse,
+    type WorkspaceRole,
   } from "#lib/api/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
+  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import HistoryIcon from "@lucide/svelte/icons/history";
+  import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
@@ -25,12 +30,19 @@
   // first, paged by the server's `total`. Filters and sort are sent to the server (the client
   // never sorts the events itself, guide rule 1); text and date filters apply on submit, so a
   // keystroke never fires a request. A legacy row shows its stored payload as recorded (C39).
+  // Verify chain is admin only (task 77): it runs on demand and shows `verified`,
+  // `events_checked` and each break.
 
-  let { workspaceId, connectionId }: { workspaceId: string; connectionId: string } = $props();
+  let {
+    workspaceId,
+    connectionId,
+    role,
+  }: { workspaceId: string; connectionId: string; role: WorkspaceRole | null } = $props();
 
   const LIMIT = 50;
   const id = $props.id();
   const scope = $derived(workspace(workspaceId));
+  const isAdmin = $derived(role === "owner" || role === "admin");
 
   interface Draft {
     type: string;
@@ -67,6 +79,20 @@
   const events = $derived(query.data?.pages.flatMap((page) => page.items.map(activityEntry)) ?? []);
   const total = $derived(query.data?.pages[0]?.total ?? 0);
   const locale = getLocale();
+
+  // Verify chain runs on demand, not on mount: the check is an admin action, not a read.
+  let verifyAsked = $state(false);
+  const verify = createQuery(() => ({
+    queryKey: migrationsKeys.verify(scope, connectionId),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      verifyEvents(browserClient(scope), connectionId, signal),
+    enabled: verifyAsked,
+  }));
+
+  function runVerify() {
+    if (!verifyAsked) verifyAsked = true;
+    else void verify.refetch();
+  }
 
   function applyFilters(event: SubmitEvent) {
     event.preventDefault();
@@ -174,6 +200,69 @@
       </Button>
     </div>
   </form>
+
+  {#if isAdmin}
+    <div class="mb-4 flex flex-wrap items-center gap-3" data-testid="activity-verify">
+      <Button
+        variant="outline"
+        disabled={verify.isFetching}
+        onclick={runVerify}
+        data-testid="activity-verify-button"
+      >
+        {verify.data ? m.migrations_activity_verify_again() : m.migrations_activity_verify()}
+      </Button>
+      {#if verify.status === "pending" && verifyAsked}
+        <Skeleton class="h-6 w-48" />
+      {:else if verify.status === "error"}
+        <ErrorState
+          error={presentError(verify.error, {}, { operation: "read" })}
+          onRetry={() => void verify.refetch()}
+        />
+      {:else if verify.data}
+        {#if verify.data.verified}
+          <Badge
+            variant="outline"
+            class="border-success text-success"
+            data-testid="activity-verify-verified"
+          >
+            <CircleCheckIcon aria-hidden="true" />
+            {m.migrations_activity_verify_verified()}
+          </Badge>
+        {:else}
+          <Badge
+            variant="outline"
+            class="border-error text-error"
+            data-testid="activity-verify-broken"
+          >
+            <TriangleAlertIcon aria-hidden="true" />
+            {m.migrations_activity_verify_broken()}
+          </Badge>
+        {/if}
+        <span class="text-sm text-text-secondary" data-testid="activity-verify-checked">
+          {m.migrations_activity_verify_checked({ count: verify.data.events_checked })}
+        </span>
+      {/if}
+    </div>
+    {#if verify.data && !verify.data.verified}
+      <ol class="mb-4 grid gap-2">
+        {#each verify.data.breaks as failure (failure.event_id)}
+          <li
+            class="rounded-lg border border-error-border bg-error-subtle p-3"
+            data-testid={`activity-verify-break-${failure.event_id}`}
+          >
+            <span class="font-medium">
+              {failure.code === "HASH_MISMATCH"
+                ? m.migrations_activity_verify_hash_mismatch()
+                : m.migrations_activity_verify_broken_link()}
+            </span>
+            <p class="mt-1 font-mono text-xs break-all">
+              {m.migrations_activity_verify_break({ event: failure.event_id })}
+            </p>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+  {/if}
 
   {#if query.status === "pending"}
     <div class="grid gap-2" aria-busy="true">
