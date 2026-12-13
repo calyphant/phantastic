@@ -234,6 +234,18 @@ export const timeline: MigrationResponse[] = [
     // No predecessors (Phase 6 task 83): the missing backup is this row's only gate, so the
     // backup-step e2e reaches it instead of the ordering gate.
     pending_predecessor_count: 0,
+    // Force-applyable (Phase 6 task 83, D14): the backup gate is not blocking, so the panel
+    // sends and the server's refusal offers force; the backup step follows the force.
+    force_apply_allowed: true,
+    force_apply_requirements: {
+      allowed_roles: ["owner", "admin"],
+      backup_id_required: false,
+      backup_required: true,
+      confirmation_required: false,
+      emergency_force_apply_allowed: false,
+      reason_required: true,
+      role_allowed: true,
+    },
     generated_by: "query_editor",
   }),
   migrationRow(209, {

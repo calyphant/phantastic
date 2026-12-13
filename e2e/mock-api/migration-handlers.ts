@@ -78,6 +78,8 @@ let outbox: typeof deliveries = structuredClone(deliveries);
 let verifyBroken = false;
 /** The merge-conflicts read answers mergeable while a test set it (Phase 6 task 86). */
 let mergeReady = false;
+/** The next single apply answers this refusal once, then clears (Phase 6 task 83, D14). */
+let applyRefusal: string | null = null;
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
@@ -91,6 +93,7 @@ export function resetMigrations(): void {
   outbox = structuredClone(deliveries);
   verifyBroken = false;
   mergeReady = false;
+  applyRefusal = null;
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -501,6 +504,13 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
     http.post("*/__mock/migrations/merge-ready", async ({ request }) => {
       const { ready } = (await request.json()) as { ready: boolean };
       mergeReady = ready;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Test control: the next single apply answers OUTSIDE_APPLY_WINDOW once (Phase 6 task 83,
+    // D14), so a gate-free row reaches the force step.
+    http.post("*/__mock/migrations/apply-refusal", async ({ request }) => {
+      const { code } = (await request.json()) as { code: string };
+      applyRefusal = code;
       return new HttpResponse(null, { status: 204 });
     }),
     // Rebase and merge (Phase 6 task 61, D25): the moved ids, or the squashed id.
@@ -1093,6 +1103,14 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           apply_lease_state: { applying: true, migration_version: lease.migration_version },
           next_actions: [{ code: "wait_for_apply", label: "Wait for the running apply to finish" }],
         });
+      }
+      // Test control (Phase 6 task 83, D14): the next apply answers this refusal once, so a
+      // gate-free row reaches the force step. A force apply cannot be reached from a row
+      // whose own gates block the send, so the refusal has to come from the server.
+      if (applyRefusal !== null) {
+        const code = applyRefusal;
+        applyRefusal = null;
+        return blocked(code, "Outside the apply window.");
       }
       // Force (Phase 6 task 83, D14): a force apply skips the ordering and review gates the
       // refusal named. The lease still holds, and the backup and confirmation steps still
