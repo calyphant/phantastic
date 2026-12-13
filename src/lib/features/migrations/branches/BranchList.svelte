@@ -41,7 +41,6 @@
             aria-current={item.id === selectedId ? "true" : undefined}
             class={cn(
               "grid w-full gap-1 rounded-md border bg-surface px-3 py-2 text-left text-sm",
-              item.status !== "active" && "opacity-50",
               item.id === selectedId && "border-primary ring-1 ring-primary"
             )}
             data-testid={`branch-list-row-${item.id}`}

@@ -87,7 +87,9 @@ const itemFrame = () =>
     actor_id: null,
     connection_id: CONN,
     data: {
-      bundle_checksum: "sha256:00000000",
+      // The frame's checksum is the raw 64-hex digest (`zPromotionItemData`), not the run's
+      // `sha256:`-prefixed field: the socket drops a frame that fails the schema.
+      bundle_checksum: "0".repeat(64),
       item_id: promotionItem().id,
       promotion_run_id: RUN_ID,
       target_migration_id: TARGET_ID,

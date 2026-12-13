@@ -6,14 +6,16 @@ import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Fixture from "./branch-list.fixture.svelte";
 
 // Phase 6 task 58 (D23, D24): the list is the tree's order with counts and last activity, the
-// inactive branches dimmed, the "N not shown" count, and every row reachable by keyboard.
+// inactive branches badged (never dimmed: `opacity-50` on the row drops its text below the
+// contrast floor, which the promotion e2e caught), the "N not shown" count, and every row
+// reachable by keyboard.
 
 beforeEach(async () => {
   await page.viewport(1440, 900);
 });
 
 describe("the list (task 58)", () => {
-  it("is in the tree's order, with counts, activity and dimmed inactive branches", async () => {
+  it("is in the tree's order, with counts, activity and badged inactive branches", async () => {
     const screen = await render(Fixture, { tree: seriesTree });
     const labels = page
       .getByTestId(/^branch-list-row-/)
@@ -26,12 +28,13 @@ describe("the list (task 58)", () => {
     await expect
       .element(page.getByTestId(`branch-list-row-${SERIES.billing.id}`))
       .toHaveTextContent("Last activity");
+    // The state is the badge's word, not dimmed text: dimming fails the contrast floor.
     await expect
       .element(page.getByTestId(`branch-list-row-${SERIES.archived.id}`))
-      .toHaveClass(/(?:^| )opacity-50(?: |$)/);
+      .toHaveTextContent("Archived");
     await expect
       .element(page.getByTestId(`branch-list-row-${SERIES.main.id}`))
-      .not.toHaveClass(/(?:^| )opacity-50(?: |$)/);
+      .toHaveTextContent("Active");
     await expectNoAxeViolations(screen.container);
   });
 

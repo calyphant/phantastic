@@ -33,3 +33,8 @@ failing path.
   patterns (`entity_id`, ids, enums) before trusting a hand-made frame.
 - A spec that asserts a frame "arrived" proves nothing about dispatch; assert the effect (a
   refetch, a mark), as the grid and realtime e2e specs do.
+- Promotion frames (`migration_promotion_item_applied`): `data.bundle_checksum` is the raw 64-hex
+  digest (`zPromotionItemData`), not the run's `sha256:`-prefixed checksum — the prefixed value
+  fails the schema and the apply stalls at "Applying" with no error. The promotion-run socket
+  spec's frame carried the prefixed value too and passed, because the fake transport never runs
+  `parseServerMessage`.
