@@ -140,6 +140,14 @@ function markApplied(row: MigrationResponse): void {
   });
 }
 
+function markRolledBack(row: MigrationResponse): void {
+  Object.assign(row, {
+    applied: false,
+    rolled_back_at: new Date().toISOString(),
+    error: null,
+  });
+}
+
 const leaseOn = (row: MigrationResponse, taskId: string) =>
   ({
     applying: true,
@@ -931,6 +939,64 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         { status: "applying", task_id: taskId, migration_id: row.id, message: "Queued." } as never,
         { status: 202 }
       );
+    }),
+    // Rollback (Phase 6 task 72, D29): baseline and head-first refusals first, then the
+    // confirmation challenge for a destructive row, then the rolled-back row itself.
+    handle(op.rollbackMigrationApiV1MigrationsConnectionIdMigrationIdRollbackPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const row = rows.find((r) => r.id === info.params.migration_id);
+      if (!row) return coded(404, "MIGRATION_NOT_FOUND");
+      const body = (await info.request.json()) as Record<string, unknown>;
+      if (lease.applying) {
+        return blocked("APPLY_LOCK_CONTENTION", "Another migration is being applied.", {
+          apply_lease_state: { applying: true, migration_version: lease.migration_version },
+          next_actions: [{ code: "wait_for_apply", label: "Wait for the running apply to finish" }],
+        });
+      }
+      if (row.is_baseline) {
+        return coded(
+          409,
+          "BASELINE_ROLLBACK_FORBIDDEN",
+          "Baseline migrations cannot be rolled back"
+        );
+      }
+      // Head-first: a later migration still applied blocks the rollback, but only one that
+      // could itself roll back. A baseline has no down SQL and can never roll back, so counting
+      // it would strand every earlier row behind it.
+      const later = rows.find(
+        (candidate) =>
+          candidate.series_id === row.series_id &&
+          candidate.order_index > row.order_index &&
+          candidate.applied &&
+          !candidate.rolled_back_at &&
+          !candidate.is_baseline &&
+          candidate.down_sql != null
+      );
+      if (later) {
+        return blocked("ROLLBACK_ORDER_VIOLATION", "A later migration is still applied.", {
+          next_actions: [
+            { code: "rollback_head_first", label: `Roll back ${later.version} first, then retry` },
+          ],
+        });
+      }
+      if (row.risk_level === "destructive" && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This change drops data. Confirm to roll back.", {
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              message: "Confirm",
+              confirm_token: `mock-token-${++serial}`,
+              expires_in_seconds: 300,
+            },
+          ],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      markRolledBack(row);
+      emit(workspaceId, frameOf("migration_rolled_back", row, workspaceId));
+      return HttpResponse.json(structuredClone(row) as never, { status: 200 });
     }),
     // Apply all: the lease, then one token for the set when any of it is destructive (D11), then a
     // queued job that applies the pending rows of the active branch one by one, each by frame.

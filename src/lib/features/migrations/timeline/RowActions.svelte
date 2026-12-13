@@ -13,12 +13,12 @@
   import type { RowAction } from "#lib/domain/migrations/actions.ts";
   import { m } from "#paraglide/messages.js";
 
-  // A row's menu (Phase 6 task 26, D6). It offers only the actions whose flow this build has:
-  // Apply and Retry (the apply panel, tasks 27 to 30), Resolve and Split (task 36, each only when
-  // its page passes a handler), "Compare schema at these points" (task 63, only when the
-  // timeline passes a handler) and Delete. Rollback comes with its own flow; until then it is not
-  // offered, never a button that goes nowhere. A disabled action keeps its reasons as visible
-  // text, not only a tooltip (C24).
+  // A row's menu (Phase 6 task 26, D6; task 72 adds Rollback). It offers only the actions whose
+  // flow this build has: Apply and Retry (the apply panel, tasks 27 to 30), Rollback (the
+  // rollback panel, task 72), Resolve and Split (task 36, each only when its page passes a
+  // handler), "Compare schema at these points" (task 63, only when the timeline passes a
+  // handler) and Delete. A disabled action keeps its reasons as visible text, not only a
+  // tooltip (C24).
 
   let {
     workspaceId,
@@ -27,6 +27,7 @@
     actions,
     ondeleted,
     onapply,
+    onrollback,
     onresolve,
     onsplit,
     onexport,
@@ -40,6 +41,8 @@
     ondeleted: (id: string) => void;
     /** Open the apply panel for this row. */
     onapply: (id: string) => void;
+    /** Open the rollback panel for this row (task 72). */
+    onrollback?: (id: string) => void;
     /** Resolve the row's conflict: a panel on the detail page, the Conflicts tab from the timeline. */
     onresolve?: (id: string) => void;
     /** Split the row; the detail page only, which has the parsed statements (D17). */
@@ -54,6 +57,7 @@
 
   const remove = $derived(actions.find((action) => action.id === "delete"));
   const apply = $derived(actions.find((action) => action.id === "apply" || action.id === "retry"));
+  const rollback = $derived(onrollback && actions.find((action) => action.id === "rollback"));
   const resolve = $derived(onresolve && actions.find((action) => action.id === "resolve"));
   const split = $derived(onsplit && actions.find((action) => action.id === "split"));
   let confirming = $state(false);
@@ -86,7 +90,7 @@
   </DropdownMenu.Item>
 {/snippet}
 
-{#if remove || apply || resolve || split || onexport || (oncompare && actions.length > 0)}
+{#if remove || apply || rollback || resolve || split || onexport || (oncompare && actions.length > 0)}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
       class="flex size-7 items-center justify-center rounded hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -110,6 +114,11 @@
             {/each}
           </span>
         </DropdownMenu.Item>
+      {/if}
+      {#if rollback}
+        {@render item(rollback, m.revert_rollback_run(), "row-rollback", () =>
+          onrollback?.(row.id)
+        )}
       {/if}
       {#if resolve}
         {@render item(resolve, m.migrations_resolve(), "row-resolve", () => onresolve?.(row.id))}

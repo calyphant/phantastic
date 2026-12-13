@@ -28,6 +28,7 @@
   } from "#lib/domain/migrations/vocab.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import ApplyPanel from "#lib/features/migrations/apply/ApplyPanel.svelte";
+  import RollbackPanel from "#lib/features/migrations/revert/RollbackPanel.svelte";
   import type { FlowStep } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
   import ResolvePanel, {
     type Resolved,
@@ -148,6 +149,21 @@
 
   // Resolve and Split (task 36). Each opens its panel for the row as the page holds it now.
   let resolving = $state<"resolve" | "split" | null>(null);
+
+  // Roll back this row (Phase 6 task 72): the same slide-in panel as apply.
+  let rollingBack = $state(false);
+  function openRollback() {
+    if (!host) return;
+    rollingBack = true;
+    host.open({
+      id: `migration-rollback:${row.id}`,
+      title: m.revert_rollback_title({ version: row.version }),
+      content: rollbackPanel,
+      onClose: () => {
+        if (host.current?.content !== rollbackPanel) rollingBack = false;
+      },
+    });
+  }
   const resolveAction = $derived(actions.find((action) => action.id === "resolve"));
   function openResolve(kind: "resolve" | "split") {
     if (!host) return;
@@ -256,6 +272,18 @@
   {/if}
 {/snippet}
 
+{#snippet rollbackPanel()}
+  {#if rollingBack}
+    <RollbackPanel
+      workspaceId={data.workspaceId}
+      connectionId={data.connection.id}
+      {row}
+      onsettled={settled}
+      onclose={() => host?.close()}
+    />
+  {/if}
+{/snippet}
+
 {#snippet applyPanel()}
   {#if applying}
     <ApplyPanel
@@ -294,6 +322,7 @@
         {row}
         {actions}
         onapply={openApply}
+        onrollback={openRollback}
         onresolve={() => openResolve("resolve")}
         onsplit={() => openResolve("split")}
         onexport={() => void exportFile()}

@@ -36,6 +36,7 @@
   import ApplyAllPanel from "../apply/ApplyAllPanel.svelte";
   import ApplyPanel from "../apply/ApplyPanel.svelte";
   import type { FlowStep } from "../apply/apply-flow.svelte.ts";
+  import RollbackPanel from "../revert/RollbackPanel.svelte";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { goto } from "$app/navigation";
   import { pageExists, pathOf } from "#lib/features/shell/routes.ts";
@@ -104,6 +105,24 @@
       // A request in flight is the flow's to stop; leaving loses nothing the server has not kept.
       onClose: () => {
         if (host.current?.content !== applyPanel) applyingId = null;
+      },
+    });
+  }
+
+  // Roll back one row (Phase 6 task 72): the same slide-in panel as apply, with the rollback
+  // panel for the row as the timeline holds it now.
+  let rollingBackId = $state<string | null>(null);
+  const rollingBack = $derived(timeline.rows.find((row) => row.id === rollingBackId) ?? null);
+  function openRollback(id: string) {
+    const row = timeline.rows.find((r) => r.id === id);
+    if (!host || !row) return;
+    rollingBackId = id;
+    host.open({
+      id: `migration-rollback:${id}`,
+      title: m.revert_rollback_title({ version: row.version }),
+      content: rollbackPanel,
+      onClose: () => {
+        if (host.current?.content !== rollbackPanel) rollingBackId = null;
       },
     });
   }
@@ -425,6 +444,7 @@
                   {actions}
                   ondeleted={(id) => timeline.remove(id)}
                   onapply={openApply}
+                  onrollback={openRollback}
                   onresolve={openConflicts}
                   oncompare={pickComparePoint}
                   comparePicked={compareFrom?.id === row.id}
@@ -544,6 +564,20 @@
         row={applying}
         {ctx}
         {firstPendingId}
+        onsettled={settled}
+        onclose={() => host?.close()}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet rollbackPanel()}
+  {#if rollingBack}
+    {#key rollingBack.id}
+      <RollbackPanel
+        {workspaceId}
+        {connectionId}
+        row={rollingBack}
         onsettled={settled}
         onclose={() => host?.close()}
       />

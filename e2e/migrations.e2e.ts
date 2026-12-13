@@ -154,6 +154,51 @@ test("retries a failed migration: queued, then applied by its frame", async ({
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-apply-done.png` });
 });
 
+test("rolls back an applied row from its menu, then shows it rolled back", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  // Row 204 is the applied head on main: nothing rollback-able sits above it.
+  const id = migrationId(204);
+  await page.getByTestId(`row-actions-${id}`).click();
+  await page.getByTestId("row-rollback").click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByTestId("rollback-panel")).toContainText("DROP COLUMN note_204");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/52-rollback-panel.png` });
+  await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
+  await panel.getByTestId("rollback-run").click();
+  await expect(panel.getByTestId("revert-done")).toBeVisible();
+  await expect(page.getByTestId(`row-${id}`)).toContainText("Rolled back");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/53-rollback-done.png` });
+});
+
+test("refuses an out-of-order rollback, naming the head to roll back first", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  // Row 199 sits below applied rows on main; the head it must clear first is row 200.
+  const id = migrationId(199);
+  await page.getByTestId(`row-actions-${id}`).click();
+  await page.getByTestId("row-rollback").click();
+  const panel = page.getByRole("complementary");
+  await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
+  await panel.getByTestId("rollback-run").click();
+  const alert = panel.getByTestId("revert-blocked");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("A later migration is still applied.");
+  await expect(alert).toContainText("Roll back 20261101000200 first, then retry");
+  await expectAxeClean(page);
+});
+
 test("names what an apply waits for, in the server's words", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(page_);

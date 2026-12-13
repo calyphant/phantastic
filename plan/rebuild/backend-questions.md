@@ -127,6 +127,10 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 
 91. **The run's status after `PROMOTION_DRIFT_STALE`**: `src/docs/api/migrations.md` says promotion apply answers `409 PROMOTION_DRIFT_STALE` when the target schema changed since the drift check, and the console must re-run the drift check before retrying — but it does not say whether the run's `status` moves (for example back to `draft`) or stays `ready` with its items. The console's wizard step comes from the run, so a run that stays `ready` keeps the wizard on Apply; the console holds the wizard on the drift check locally until the drift report is re-run, then returns to Apply with the fresh epoch and checksum. Does the server reset the run on stale drift, or leave it `ready`?
 
+## Unanswered (raised 2026-12-13, Phase 6 task 72)
+
+92. **Does the head-first rollback check count a later baseline?**: `src/docs/api/migrations.md` says rollback answers `409 ROLLBACK_ORDER_VIOLATION` when a later migration is still applied, and `409 BASELINE_ROLLBACK_FORBIDDEN` for a baseline row — but it does not say whether a later baseline counts as "still applied" for the order check. A baseline has no down SQL and can never roll back, so counting it would strand every earlier row behind it: rolling back row 200 would require rolling back baseline 203 first, which the server forbids. Meanwhile the mock's order check counts only later rows that could themselves roll back (applied, not rolled back, not a baseline, with down SQL), and the console surfaces whatever the server answers. Does the server's order check skip baselines, or count them?
+
 ## Answered on 2026-12-05 (10f6b0c)
 
 74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.
