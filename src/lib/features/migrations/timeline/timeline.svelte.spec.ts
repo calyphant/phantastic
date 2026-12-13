@@ -123,6 +123,26 @@ describe("timeline", () => {
     expect(page.getByTestId(`row-actions-${migrationId(202)}`).elements()).toHaveLength(0);
   });
 
+  it("shows Unknown for an unknown status the server gave no label for, never the raw value", async () => {
+    const unlabeled = structuredClone(seed);
+    unlabeled.find((item) => item.id === migrationId(210))!.status_label = null;
+    worker.use(
+      handle(op.listMigrationsApiV1MigrationsConnectionIdGet, () => structuredClone(unlabeled))
+    );
+    const screen = await render(Fixture, {
+      workspaceId: WS,
+      connectionId: CONNECTION_ID,
+      seed: unlabeled,
+      access: { apply: ALLOWED, create: ALLOWED, revert: ALLOWED },
+      lease: { applying: false },
+    });
+    await expect.element(page.getByTestId("timeline-rows")).toBeVisible();
+    const row = page.getByTestId(`row-${migrationId(210)}`);
+    await expect.element(row.getByText("Unknown")).toBeVisible();
+    expect(row.element().textContent).not.toContain("quarantined");
+    await expectNoAxeViolations(screen.container);
+  });
+
   it("deletes a failed migration by keyboard, through the confirmation", async () => {
     await show();
     const id = migrationId(205);

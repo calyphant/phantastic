@@ -6,6 +6,7 @@
   import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
+  import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
@@ -416,10 +417,11 @@
             <div class="flex flex-wrap items-center gap-2">
               {#if shown.known}
                 <StatusBadge kind="migration" value={shown.status} />
+              {:else if shown.label}
+                <Badge variant="outline" data-testid="unknown-status">{shown.label}</Badge>
               {:else}
-                <Badge variant="outline" data-testid="unknown-status"
-                  >{shown.label ?? row.status ?? "?"}</Badge
-                >
+                <!-- No label from the server: Unknown, never the raw value or "?" (D5, C43). -->
+                <Unknown />
               {/if}
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
               <a

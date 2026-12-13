@@ -16,6 +16,7 @@
   import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import CodeView from "#lib/components/code/CodeView.svelte";
+  import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
@@ -311,8 +312,11 @@
   <div class="flex flex-wrap items-center gap-2">
     {#if shown.known}
       <StatusBadge kind="migration" value={shown.status} />
+    {:else if shown.label}
+      <Badge variant="outline">{shown.label}</Badge>
     {:else}
-      <Badge variant="outline">{shown.label ?? row.status ?? "?"}</Badge>
+      <!-- No label from the server: Unknown, never the raw value or "?" (D5, C43). -->
+      <Unknown />
     {/if}
     <h2 class="min-w-0 text-lg font-semibold break-words">{row.label ?? row.version}</h2>
     <div class="ml-auto">
