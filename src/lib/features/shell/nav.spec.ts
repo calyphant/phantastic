@@ -123,6 +123,11 @@ describe("NAV", () => {
     ]);
   });
 
+  it("shows Environments to a viewer, since a viewer reads it (task 64, D28)", () => {
+    expect(ids("workspace_settings", owner)).toContain("environments");
+    expect(ids("workspace_settings", viewer)).toContain("environments");
+  });
+
   it("never shows an entry with an action when there is no one to ask about", () => {
     expect(ids("workspace", null)).toEqual([]);
   });

@@ -619,3 +619,63 @@ test("compares schema at two timeline points", async ({ page, signedIn }) => {
   await expectAxeClean(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/41-history-diff-panel.png` });
 });
+
+// Phase 6 task 64, D28: the environments page creates, renames and deletes, in the order
+// returned, and a viewer reads it with no controls.
+const environmentsPage = `/w/${WS}/settings/environments`;
+
+test("manages environments: create, rename and delete", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(environmentsPage);
+  await expect(page.getByTestId("environments-page")).toBeVisible();
+  const list = page.getByTestId("environments-list");
+  await expect(list).toContainText("Staging");
+  await expect(list).toContainText("Production");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/42-environments.png`, fullPage: true });
+
+  await page.getByTestId("environments-add").click();
+  await page.getByTestId("environment-name").fill("QA");
+  await page.getByTestId("environment-order").fill("3");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/43-environments-create.png` });
+  await page.getByTestId("environment-save").click();
+  await expect(page.getByTestId("environments-notice")).toHaveText("Environment added.");
+  await expect(list).toContainText("QA");
+
+  const row = list.locator("li", { hasText: "QA" });
+  await row.getByRole("button", { name: "Edit environment" }).click();
+  await page.getByTestId("environment-name").fill("QA 2");
+  await page.getByTestId("environment-save").click();
+  await expect(page.getByTestId("environments-notice")).toHaveText("Environment saved.");
+  await expect(list).toContainText("QA 2");
+
+  await row.getByRole("button", { name: "Delete environment" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Promotion runs keep the id for audit only."
+  );
+  await page.getByTestId("environment-delete-confirm").click();
+  await expect(page.getByTestId("environments-notice")).toHaveText("Environment deleted.");
+  await expect(list).not.toContainText("QA 2");
+});
+
+test("the environments page at 390 px", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(environmentsPage);
+  await expect(page.getByTestId("environments-page")).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(390);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/44-environments-mobile.png` });
+});
+
+test("a viewer reads the environments page and sees no controls", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`/w/${workspaces.viewer.id}/settings/environments`);
+  await expect(page.getByTestId("environments-page")).toBeVisible();
+  await expect(page.getByTestId("environments-list")).toContainText("Staging");
+  await expect(page.getByTestId("environments-add")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit environment" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete environment" })).toHaveCount(0);
+  await expectAxeClean(page);
+});

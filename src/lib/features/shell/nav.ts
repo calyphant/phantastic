@@ -212,7 +212,9 @@ export const NAV: Readonly<Record<NavLevel, NavGroup[]>> = {
           label: m.settings_environments,
           icon: GitBranchIcon,
           route: `${WS}/settings/environments`,
-          action: "migration.governance",
+          // D28: admin to change, viewer to read — the tab is a read, so every member sees it
+          // and the page itself gates the write controls.
+          action: "migration.read",
         },
         {
           id: "backup-storage",

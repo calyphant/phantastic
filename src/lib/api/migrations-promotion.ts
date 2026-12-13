@@ -25,7 +25,11 @@ import type {
 } from "./generated/types.gen";
 import { gatesOf, raw, type GateInput } from "./migration-gates";
 
-export type { MigrationEnvironmentResponse, PromotionRunResponse };
+export type {
+  MigrationEnvironmentListResponse,
+  MigrationEnvironmentResponse,
+  PromotionRunResponse,
+};
 
 // Environments and promotion runs (src/docs/api/migrations.md, "Promotion"), Phase 6 task 7.
 
