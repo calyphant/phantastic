@@ -121,6 +121,8 @@ export type {
   MigrationErrorResponse,
   MigrationEventListResponse,
   MigrationGovernanceErrorCode,
+  NotificationOutboxListResponse,
+  NotificationOutboxStatus,
   PendingConflict,
   PendingConflictsResponse,
   RecordConflictSummaryView,

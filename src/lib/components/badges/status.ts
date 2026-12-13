@@ -27,6 +27,7 @@ import type {
   MigrationResponse,
   MigrationSeriesCompareResponse,
   MigrationSeriesResponse,
+  NotificationOutboxStatus,
   PromotionDriftReport,
   PromotionRunResponse,
   RestoreJobResponse,
@@ -191,6 +192,15 @@ const finding = {
   warning: { label: m.status_finding_warning, icon: TriangleAlertIcon, tone: "warning" },
 } satisfies Record<FindingSeverity, StatusEntry>;
 
+// A delivery outbox row's status (Phase 6 task 78, D30): failed and dead-lettered need a person.
+const delivery = {
+  pending,
+  sent: { label: m.status_sent, icon: CircleCheckIcon, tone: "success" },
+  failed,
+  dead_lettered: { label: m.status_dead_lettered, icon: ArchiveIcon, tone: "warning" },
+  cancelled: { label: m.status_cancelled, icon: BanIcon, tone: "neutral" },
+} satisfies Record<NotificationOutboxStatus, StatusEntry>;
+
 const MAPS = {
   connection,
   baseline,
@@ -203,6 +213,7 @@ const MAPS = {
   promotion,
   drift,
   finding,
+  delivery,
 } as const;
 
 export type StatusKind = keyof typeof MAPS;
