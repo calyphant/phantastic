@@ -127,14 +127,15 @@
 
   <div data-testid="promotion-step-body">
     {#if step === "drift"}
-      <DriftStep {workspaceId} {run} {targetSchema} {onChanged} />
+      <DriftStep {workspaceId} {run} {targetSchema} {role} {onChanged} />
     {:else if step === "import"}
-      <ImportStep {workspaceId} {run} {targetSchema} {onChanged} />
+      <ImportStep {workspaceId} {run} {targetSchema} {role} {onChanged} />
     {:else if step === "apply"}
       <ApplyStep
         {workspaceId}
         {run}
         {targetSchema}
+        {role}
         {onChanged}
         onStaleDrift={() => {
           staleFor = reportStamp;

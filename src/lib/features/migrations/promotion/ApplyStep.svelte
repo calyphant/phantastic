@@ -5,7 +5,13 @@
   import ShieldAlertIcon from "@lucide/svelte/icons/shield-alert";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { untrack } from "svelte";
-  import { applyRun, browserClient, workspace, type PromotionRunResponse } from "#lib/api/index.ts";
+  import {
+    applyRun,
+    browserClient,
+    workspace,
+    type PromotionRunResponse,
+    type WorkspaceRole,
+  } from "#lib/api/index.ts";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -26,6 +32,7 @@
     workspaceId,
     run,
     targetSchema,
+    role,
     onChanged,
     onStaleDrift,
   }: {
@@ -33,6 +40,8 @@
     run: PromotionRunResponse;
     /** The schema from `?schema=`, chosen at the drift check (D27). */
     targetSchema: string | null;
+    /** Who is reading: the apply needs an admin (C12). */
+    role: WorkspaceRole | null;
     /** After a step mutates the run, so the page re-reads it. */
     onChanged: () => Promise<unknown>;
     /** After `PROMOTION_DRIFT_STALE`, so the wizard returns to the drift check. */
@@ -40,6 +49,7 @@
   } = $props();
 
   const scope = $derived(workspace(workspaceId));
+  const isAdmin = $derived(role === "owner" || role === "admin");
   const items = $derived(run.items ?? []);
   const counts = $derived(promotionItemCounts(run));
   // The target's state as the drift check last saw it; apply names it for optimistic
@@ -105,14 +115,16 @@
   {/if}
 
   {#if run.status === "ready" && (step.kind === "ready" || step.kind === "sending")}
-    <Button
-      disabled={items.length === 0 || flow.busy}
-      onclick={() => void flow.start()}
-      data-testid="promotion-apply-run"
-    >
-      {#if flow.busy}<LoaderIcon class="motion-safe:animate-spin" aria-hidden="true" />{/if}
-      {m.promote_apply_send()}
-    </Button>
+    {#if isAdmin}
+      <Button
+        disabled={items.length === 0 || flow.busy}
+        onclick={() => void flow.start()}
+        data-testid="promotion-apply-run"
+      >
+        {#if flow.busy}<LoaderIcon class="motion-safe:animate-spin" aria-hidden="true" />{/if}
+        {m.promote_apply_send()}
+      </Button>
+    {/if}
   {:else if step.kind === "confirm"}
     <p class="text-sm text-text-secondary">{m.promote_apply_confirming()}</p>
   {:else if step.kind === "confirm_unavailable"}

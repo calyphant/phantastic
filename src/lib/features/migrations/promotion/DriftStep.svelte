@@ -10,6 +10,7 @@
     listSchemas,
     workspace,
     type PromotionRunResponse,
+    type WorkspaceRole,
   } from "#lib/api/index.ts";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -32,17 +33,21 @@
     workspaceId,
     run,
     targetSchema,
+    role,
     onChanged,
   }: {
     workspaceId: string;
     run: PromotionRunResponse;
     /** The schema from `?schema=`, if the drift check already chose one. */
     targetSchema: string | null;
+    /** Who is reading: the drift check needs an admin (C12). */
+    role: WorkspaceRole | null;
     /** After the check, so the page re-reads the run. */
     onChanged: () => Promise<unknown>;
   } = $props();
 
   const scope = $derived(workspace(workspaceId));
+  const isAdmin = $derived(role === "owner" || role === "admin");
   const locale = $derived(getLocale());
   const report = $derived(run.drift_report ?? null);
   const blocked = $derived(report?.status === "hard_block");
@@ -120,13 +125,15 @@
   </div>
 
   <div>
-    <Button
-      onclick={() => void runCheck()}
-      disabled={check.pending}
-      data-testid="promotion-drift-run"
-    >
-      {check.pending ? m.promote_drift_running() : m.promote_drift_run()}
-    </Button>
+    {#if isAdmin}
+      <Button
+        onclick={() => void runCheck()}
+        disabled={check.pending}
+        data-testid="promotion-drift-run"
+      >
+        {check.pending ? m.promote_drift_running() : m.promote_drift_run()}
+      </Button>
+    {/if}
   </div>
 
   {#if error}

@@ -123,6 +123,10 @@ The full map of this sync is in [contract-sync-c79dc60.md](./contract-sync-c79dc
 
 90. **Semantic history-diff and the scratch database**: `src/docs/api/schema-intelligence.md` says semantic history-diff requires a `scratch_url` and answers `400` when `semantic=true` without one, but the console's `HistoryDiffRequest` has no `scratch_url` field — the timeline's "Compare schema at these points" panel sends `{from_version, to_version, semantic: true}` only. Does the server provision the scratch database for a history-diff, or is semantic expected to fail `400` from the timeline? Meanwhile the panel sends the flag and surfaces the server's `400` honestly in the error state; no `scratch_url` is invented.
 
+## Unanswered (raised 2026-12-13, Phase 6 task 69)
+
+91. **The run's status after `PROMOTION_DRIFT_STALE`**: `src/docs/api/migrations.md` says promotion apply answers `409 PROMOTION_DRIFT_STALE` when the target schema changed since the drift check, and the console must re-run the drift check before retrying — but it does not say whether the run's `status` moves (for example back to `draft`) or stays `ready` with its items. The console's wizard step comes from the run, so a run that stays `ready` keeps the wizard on Apply; the console holds the wizard on the drift check locally until the drift report is re-run, then returns to Apply with the fresh epoch and checksum. Does the server reset the run on stale drift, or leave it `ready`?
+
 ## Answered on 2026-12-05 (10f6b0c)
 
 74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.

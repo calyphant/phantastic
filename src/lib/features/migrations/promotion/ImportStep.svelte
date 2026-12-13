@@ -7,6 +7,7 @@
     migrationRefusal,
     workspace,
     type PromotionRunResponse,
+    type WorkspaceRole,
   } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
@@ -25,17 +26,21 @@
     workspaceId,
     run,
     targetSchema,
+    role,
     onChanged,
   }: {
     workspaceId: string;
     run: PromotionRunResponse;
     /** The schema from `?schema=`, chosen at the drift check. */
     targetSchema: string | null;
+    /** Who is reading: the import needs an admin (C12). */
+    role: WorkspaceRole | null;
     /** After the import, so the page re-reads the run. */
     onChanged: () => Promise<unknown>;
   } = $props();
 
   const scope = $derived(workspace(workspaceId));
+  const isAdmin = $derived(role === "owner" || role === "admin");
   const items = $derived(run.items ?? []);
 
   const environments = createQuery(() => ({
@@ -167,13 +172,15 @@
     {/if}
 
     <div>
-      <Button
-        onclick={() => void runImport()}
-        disabled={!canImport}
-        data-testid="promotion-import-run"
-      >
-        {importing.pending ? m.promote_import_running() : m.promote_import_run()}
-      </Button>
+      {#if isAdmin}
+        <Button
+          onclick={() => void runImport()}
+          disabled={!canImport}
+          data-testid="promotion-import-run"
+        >
+          {importing.pending ? m.promote_import_running() : m.promote_import_run()}
+        </Button>
+      {/if}
     </div>
 
     {#if error}

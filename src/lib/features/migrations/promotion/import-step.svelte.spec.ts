@@ -82,11 +82,12 @@ beforeEach(async () => {
   await page.viewport(1440, 900);
 });
 
-const show = (run: PromotionRunResponse) =>
+const show = (run: PromotionRunResponse, role: "admin" | "viewer" = "admin") =>
   render(Fixture, {
     workspaceId: WS,
     run,
     targetSchema: "public",
+    role,
     onChanged: async () => {
       changed += 1;
     },
@@ -108,7 +109,8 @@ describe("the import step (task 68)", () => {
       target_environment_id: STAGING_ID,
       target_schema: "public",
     });
-    expect(changed).toBe(1);
+    // The body's capture runs in the handler, ahead of the mutation's `onSuccess`; poll for it.
+    await expect.poll(() => changed).toBe(1);
     await expectNoAxeViolations(screen.container);
   });
 
@@ -133,6 +135,11 @@ describe("the import step (task 68)", () => {
     await page.getByTestId("promotion-import-run").click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ target_environment_id: null, target_schema: "public" });
+  });
+
+  it("a viewer sees no Import button (task 69 review, C12)", async () => {
+    await show(promotionRun({ status: "ready", items: [promotionItem()] }), "viewer");
+    expect(page.getByTestId("promotion-import-run").elements()).toHaveLength(0);
   });
 
   it("words PROMOTION_ENVIRONMENT_CONFLICT and PROMOTION_ENVIRONMENT_NOT_FOUND", async () => {

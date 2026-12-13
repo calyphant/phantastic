@@ -65,13 +65,14 @@ beforeEach(async () => {
   await page.viewport(1440, 900);
 });
 
-const show = (run: PromotionRunResponse) =>
+const show = (run: PromotionRunResponse, role: "admin" | "viewer" = "admin") =>
   render(Fixture, {
     workspaceId: WS,
     run,
     onChanged: async () => {
       changed += 1;
     },
+    role,
   });
 
 const chooseSchema = async (name: string) => {
@@ -86,8 +87,10 @@ describe("the drift step (task 68)", () => {
     await page.getByTestId("promotion-drift-run").click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ target_schema: "audit" });
-    expect(nav.page.url.searchParams.get("schema")).toBe("audit");
-    expect(changed).toBe(1);
+    // The body's capture runs in the handler, ahead of the mutation's `onSuccess`; poll for
+    // the `replaceState` it performs instead of asserting it in the same tick.
+    await expect.poll(() => nav.page.url.searchParams.get("schema")).toBe("audit");
+    await expect.poll(() => changed).toBe(1);
   });
 
   it("a hard block stops the wizard here", async () => {
@@ -112,6 +115,11 @@ describe("the drift step (task 68)", () => {
     // The wizard stays on the drift step: there is no import to run from here.
     expect(page.getByTestId("promotion-import-run").elements()).toHaveLength(0);
     await expectNoAxeViolations(screen.container);
+  });
+
+  it("a viewer sees no drift-check button (task 69 review, C12)", async () => {
+    await show(promotionRun({ status: "draft" }), "viewer");
+    expect(page.getByTestId("promotion-drift-run").elements()).toHaveLength(0);
   });
 
   it("shows the bundle checksum and expiry, formatted, never a raw ISO string", async () => {

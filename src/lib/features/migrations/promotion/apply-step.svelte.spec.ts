@@ -54,11 +54,12 @@ const readyRun = (): PromotionRunResponse =>
     items: [promotionItem({ target_migration_id: TARGET_ID })],
   });
 
-const show = (run: PromotionRunResponse) =>
+const show = (run: PromotionRunResponse, role: "admin" | "viewer" = "admin") =>
   render(Fixture, {
     workspaceId: WS,
     run,
     targetSchema: "public",
+    role,
     onChanged: async () => {
       changed += 1;
     },
@@ -83,8 +84,14 @@ describe("the apply step (task 69)", () => {
       current_target_schema_checksum: "sha256:22222222",
     });
     expect(bodies[0].idempotency_key).toEqual(expect.any(String));
-    expect(changed).toBe(1);
+    // The body's capture runs in the handler, ahead of the flow's `onSettled`; poll for it.
+    await expect.poll(() => changed).toBe(1);
     await expectNoAxeViolations(screen.container);
+  });
+
+  it("a viewer sees no Apply button (task 69 review, C12)", async () => {
+    await show(readyRun(), "viewer");
+    expect(page.getByTestId("promotion-apply-run").elements()).toHaveLength(0);
   });
 
   it("asks once for the run's confirmation, then resends with the token", async () => {
@@ -123,7 +130,7 @@ describe("the apply step (task 69)", () => {
       confirm_token: "tok-promotion",
     });
     expect(bodies[1].idempotency_key).toBe(bodies[0].idempotency_key);
-    expect(changed).toBe(1);
+    await expect.poll(() => changed).toBe(1);
   });
 
   it("a stale drift returns to the drift check", async () => {
