@@ -85,6 +85,10 @@ function assertNever(value: never): never {
   throw new Error(`Unhandled governance event: ${String(value)}`);
 }
 
+/** "1 conflict", "2 conflicts": counts in a summary read in words, singular at one. */
+const count = (n: number, singular: string, plural: string) =>
+  `${n} ${n === 1 ? singular : plural}`;
+
 const accessReason: Record<string, string> = {
   REPLICA: "replica",
   SESSION_DEFAULT: "session default",
@@ -134,17 +138,17 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
     case "migration_promotion_status_changed":
       return event.payload.message;
     case "migration_promotion_imported":
-      return `${event.payload.target_migration_ids.length} migrations imported`;
+      return `${count(event.payload.target_migration_ids.length, "migration", "migrations")} imported`;
     case "migration_promotion_apply_started":
-      return `${event.payload.item_count} items, apply started`;
+      return `${count(event.payload.item_count, "item", "items")}, apply started`;
     case "migration_promotion_item_failed":
       return event.payload.error ?? "Target migration not found";
     case "migration_promotion_applied":
-      return `${event.payload.item_count} items applied`;
+      return `${count(event.payload.item_count, "item", "items")} applied`;
     case "migration_promotion_cancel_requested": {
       const remaining =
         event.payload.remaining_item_count ?? event.payload.remaining_item_ids?.length ?? null;
-      return remaining === null ? null : `${remaining} items remaining`;
+      return remaining === null ? null : `${count(remaining, "item", "items")} remaining`;
     }
     case "migration_promotion_drift_checked": {
       if (event.payload.status === null) return null;
@@ -156,7 +160,7 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
     case "migration_series_created": {
       const copied =
         event.payload.copied_migration_count > 0
-          ? `, ${event.payload.copied_migration_count} migrations copied`
+          ? `, ${count(event.payload.copied_migration_count, "migration", "migrations")} copied`
           : "";
       return `Created series ${event.payload.name}${copied}`;
     }
@@ -173,19 +177,21 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
     }
     case "migration_series_switched": {
       const warnings =
-        event.payload.warnings.length > 0 ? `, ${event.payload.warnings.length} warnings` : "";
-      return `Switched series — ${event.payload.pending_count} pending migrations${warnings}`;
+        event.payload.warnings.length > 0
+          ? `, ${count(event.payload.warnings.length, "warning", "warnings")}`
+          : "";
+      return `Switched series — ${count(event.payload.pending_count, "pending migration", "pending migrations")}${warnings}`;
     }
     case "migration_series_rebased":
-      return `${event.payload.moved_migration_ids.length} migrations moved`;
+      return `${count(event.payload.moved_migration_ids.length, "migration", "migrations")} moved`;
     case "migration_series_merged":
       return event.payload.mode === "squash"
-        ? `${event.payload.moved_migration_ids.length} migrations moved, squashed into one`
-        : `${event.payload.moved_migration_ids.length} migrations moved`;
+        ? `${count(event.payload.moved_migration_ids.length, "migration", "migrations")} moved, squashed into one`
+        : `${count(event.payload.moved_migration_ids.length, "migration", "migrations")} moved`;
     case "migration_conflict_detected":
-      return `${event.payload.conflict_count} conflicts detected`;
+      return `${count(event.payload.conflict_count, "conflict", "conflicts")} detected`;
     case "migration_conflict_resolved":
-      return `${event.payload.conflict_count} conflicts resolved`;
+      return `${count(event.payload.conflict_count, "conflict", "conflicts")} resolved`;
     case "migration_conflict_converted_to_rename":
       return event.payload.comment ?? "Converted to a rename";
     case "legacy_unclassified":
@@ -199,7 +205,7 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
 function frameSummary(event: Extract<GovernanceEvent, { event: string }>): string | null {
   switch (event.event) {
     case "migration_split":
-      return `${event.data.new_migration_ids.length} new migrations`;
+      return `${count(event.data.new_migration_ids.length, "new migration", "new migrations")}`;
     case "external_drift_captured":
       return null;
     case "external_drift_detected":
@@ -211,7 +217,7 @@ function frameSummary(event: Extract<GovernanceEvent, { event: string }>): strin
       return `Write access ${word(event.data.previous)} → ${word(event.data.current)}${reason ? ` (${reason})` : ""}`;
     }
     case "drift_scan_failing":
-      return `Drift scan failing — ${event.data.error}, ${event.data.consecutive_failures} consecutive failures`;
+      return `Drift scan failing — ${event.data.error}, ${count(event.data.consecutive_failures, "consecutive failure", "consecutive failures")}`;
     default:
       return assertNever(event);
   }

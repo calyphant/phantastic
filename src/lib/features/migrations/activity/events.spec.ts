@@ -37,10 +37,10 @@ describe("activityEntry", () => {
       "Created series feature-x, 3 migrations copied"
     );
     expect(byType.get("migration_series_merged")?.summary).toBe(
-      "1 migrations moved, squashed into one"
+      "1 migration moved, squashed into one"
     );
     expect(byType.get("migration_split")?.summary).toBe("2 new migrations");
-    expect(byType.get("migration_conflict_detected")?.summary).toBe("1 conflicts detected");
+    expect(byType.get("migration_conflict_detected")?.summary).toBe("1 conflict detected");
     expect(byType.get("migration_conflict_converted_to_rename")?.summary).toBe(
       "The email column is a rename, not a new column."
     );

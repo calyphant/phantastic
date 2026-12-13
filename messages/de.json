@@ -3509,7 +3509,16 @@
   "migrations_activity_deliveries_channel_in_app": "In der App",
   "migrations_activity_deliveries_channel_toast": "Toast",
   "migrations_activity_deliveries_channel_email": "E-Mail",
-  "migrations_activity_deliveries_attempts": "{count} Versuche",
+  "migrations_activity_deliveries_attempts": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} Versuch",
+        "countPlural=other": "{count} Versuche"
+      }
+    }
+  ],
   "migrations_activity_deliveries_next_attempt": "Nächster Versuch",
   "migrations_activity_deliveries_last_error": "Letzter Fehler",
   "migrations_activity_deliveries_sent_at": "Gesendet",
