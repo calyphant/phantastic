@@ -2,7 +2,7 @@ import { SERIES } from "#lib/testing/api/fixtures/migrations.ts";
 import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
-import { page_, SHOTS, socketOpen, WS } from "./migrations-shared.ts";
+import { page_, SHOTS, socketOpen, WS, type E2EPage } from "./migrations-shared.ts";
 
 // Phase 6 task 86: Promotion — environments; a promotion through drift, import and apply,
 // and a stale drift.
@@ -72,8 +72,6 @@ test("a viewer reads the environments page and sees no controls", async ({ page,
 
 // Phase 6 tasks 66 to 69, D27: the promotion wizard, from the branch panel to the applied
 // outcome, with the drift report, the run's environment, and one confirmation for the run.
-type E2EPage = import("@playwright/test").Page;
-
 async function openPromoteDialog(page: E2EPage) {
   await page.goto(`${page_}/branches`);
   await expect(page.getByTestId("branches-page")).toBeVisible();

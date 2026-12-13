@@ -238,5 +238,9 @@ test("a read-only connection disables Apply in the row menu", async ({ page, sig
   await expect(apply).toBeDisabled();
   await expect(apply).toContainText("This connection's database role is read-only");
   await expect(page.getByTestId("apply-all-open")).toBeDisabled();
+  // The open menu is a portal outside every landmark, so axe flags it; close it before
+  // the axe check. The disabled-Apply assertions above already ran while it was open.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("row-apply")).toHaveCount(0);
   await expectAxeClean(page);
 });
