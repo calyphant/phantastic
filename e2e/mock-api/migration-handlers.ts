@@ -21,6 +21,7 @@ import {
   driftNeverScanned,
   forceAudits,
   mergeConflictsBlocked,
+  mergeConflictsReady,
   renameSuggestions,
   eventsOf,
   leaseFree,
@@ -75,6 +76,8 @@ let activity: typeof activityEvents = structuredClone(activityEvents);
 let outbox: typeof deliveries = structuredClone(deliveries);
 /** The verify chain answers broken while a test set it (Phase 6 task 77, D30). */
 let verifyBroken = false;
+/** The merge-conflicts read answers mergeable while a test set it (Phase 6 task 86). */
+let mergeReady = false;
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
@@ -87,6 +90,7 @@ export function resetMigrations(): void {
   activity = structuredClone(activityEvents);
   outbox = structuredClone(deliveries);
   verifyBroken = false;
+  mergeReady = false;
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -489,9 +493,16 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         const source = series.find((item) => item.id === info.params.source_series_id);
         const target = series.find((item) => item.id === info.params.target_series_id);
         if (!source || !target) return coded(404, "SERIES_NOT_FOUND");
-        return structuredClone(mergeConflictsBlocked);
+        return structuredClone(mergeReady ? mergeConflictsReady : mergeConflictsBlocked);
       }
     ),
+    // Test control: the next merge-conflicts read answers mergeable once each conflict has a
+    // resolution (Phase 6 task 86), instead of hard-blocked.
+    http.post("*/__mock/migrations/merge-ready", async ({ request }) => {
+      const { ready } = (await request.json()) as { ready: boolean };
+      mergeReady = ready;
+      return new HttpResponse(null, { status: 204 });
+    }),
     // Rebase and merge (Phase 6 task 61, D25): the moved ids, or the squashed id.
     handle(
       op.rebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdRebasePost,
@@ -1083,7 +1094,11 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           next_actions: [{ code: "wait_for_apply", label: "Wait for the running apply to finish" }],
         });
       }
-      if ((row.pending_predecessor_count ?? 0) > 0) {
+      // Force (Phase 6 task 83, D14): a force apply skips the ordering and review gates the
+      // refusal named. The lease still holds, and the backup and confirmation steps still
+      // follow inside the same intent when the row requires them.
+      const forcing = body.force_apply === true;
+      if (!forcing && (row.pending_predecessor_count ?? 0) > 0) {
         return blocked(
           "PENDING_PREDECESSORS",
           `${row.pending_predecessor_count} earlier migrations must apply first.`,
@@ -1093,9 +1108,21 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           }
         );
       }
-      if (row.approval_status === "pending") {
+      if (!forcing && row.approval_status === "pending") {
         return blocked("REVIEW_REQUIRED", "This migration is waiting for 1 more approval.", {
           next_actions: [{ code: "review_blocker", label: "Ask a reviewer to approve it" }],
+        });
+      }
+      // Backup before apply (Phase 6 task 83, D12): a required backup that is missing or
+      // stale refuses until the person backs up now or picks one, before confirmation.
+      if (
+        row.backup_requirement?.required === true &&
+        row.backup_requirement.status !== "ok" &&
+        !body.auto_backup &&
+        !body.backup_id
+      ) {
+        return blocked("BACKUP_REQUIRED", "A fresh backup is required before this apply.", {
+          next_actions: [{ code: "provide_backup", label: "Back up now" }],
         });
       }
       if (row.risk_level === "destructive" && !body.confirm_token) {

@@ -186,6 +186,18 @@ export const timeline: MigrationResponse[] = [
     status: "needs-review",
     status_label: "Needs review",
     generated_by: "diff",
+    // Force-applyable (Phase 6 task 83, D14): the row can be forced past its review gate,
+    // and the confirmation step follows because confirmation is required.
+    force_apply_allowed: true,
+    force_apply_requirements: {
+      allowed_roles: ["owner", "admin"],
+      backup_id_required: false,
+      backup_required: false,
+      confirmation_required: true,
+      emergency_force_apply_allowed: false,
+      reason_required: true,
+      role_allowed: true,
+    },
   }),
   migrationRow(207, {
     label: "Index orders by customer",
@@ -219,7 +231,9 @@ export const timeline: MigrationResponse[] = [
       backup_id: null,
       backup_freshness_minutes: 60,
     },
-    pending_predecessor_count: 2,
+    // No predecessors (Phase 6 task 83): the missing backup is this row's only gate, so the
+    // backup-step e2e reaches it instead of the ordering gate.
+    pending_predecessor_count: 0,
     generated_by: "query_editor",
   }),
   migrationRow(209, {
