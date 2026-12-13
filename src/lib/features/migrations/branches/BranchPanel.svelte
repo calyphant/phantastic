@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { untrack } from "svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
   import {
@@ -35,14 +36,14 @@
   import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { invalidateBranchTree } from "./tree.svelte.ts";
+  import PromoteDialog from "./PromoteDialog.svelte";
 
   // One branch's panel (Phase 6 task 59, D26): fork point, counts, conflict and approval
   // summaries, Simulate, Compare with…, Promote…, Make active, rename and description, retention
   // hold, Archive or Restore, Delete. Simulate reads `projection_confidence` as the server sends
-  // it and never claims more than the answer allows. Promote… is an entry point only: the
-  // promotion flow itself is task 66, and the dialog says so instead of pretending to run.
-  // Delete is disabled for the active branch and one with applied migrations; the server answers
-  // the rest, such as `SERIES_HAS_CHILD_BRANCHES`.
+  // it and never claims more than the answer allows. Promote… opens the task-66 dialog, which
+  // creates the run and goes to its page (D27). Delete is disabled for the active branch and one
+  // with applied migrations; the server answers the rest, such as `SERIES_HAS_CHILD_BRANCHES`.
 
   const COMPARE_ROUTE = "/w/[workspaceId]/c/[connectionId]/migrations/branches/compare";
 
@@ -133,7 +134,8 @@
   let activation = $state<MigrationSeriesActivateResponse | null>(null);
   let confirmingDelete = $state(false);
   let confirmingActivate = $state(false);
-  let promoting = $state(false);
+
+  const PROMOTE_ROUTE = "/w/[workspaceId]/c/[connectionId]/migrations/promote/[runId]";
 
   const fail = (failure: unknown): string => {
     if (isApiError(failure) && failure.status === 409) {
@@ -431,14 +433,14 @@
 
   {#if isAdmin}
     <section class="grid gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        onclick={() => (promoting = true)}
-        data-testid="branch-panel-promote"
-      >
-        {m.branches_panel_promote()}
-      </Button>
+      <PromoteDialog
+        {workspaceId}
+        {connectionId}
+        {series}
+        onCreated={(run) =>
+          // eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it
+          void goto(pathOf(PROMOTE_ROUTE, { workspaceId, connectionId, runId: run.id }))}
+      />
     </section>
   {/if}
 
@@ -619,20 +621,6 @@
         data-testid="branch-panel-delete-confirm"
       >
         {m.branches_panel_delete()}
-      </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={() => promoting, (next) => (promoting = next)}>
-  <Dialog.Content class="sm:max-w-lg">
-    <Dialog.Header>
-      <Dialog.Title>{m.branches_panel_promote_title()}</Dialog.Title>
-      <Dialog.Description>{m.branches_panel_promote_text()}</Dialog.Description>
-    </Dialog.Header>
-    <Dialog.Footer>
-      <Button onclick={() => (promoting = false)} data-testid="branch-panel-promote-done">
-        {m.branches_panel_done()}
       </Button>
     </Dialog.Footer>
   </Dialog.Content>

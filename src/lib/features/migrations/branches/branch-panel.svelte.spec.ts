@@ -40,6 +40,19 @@ beforeEach(async () => {
   deleteCalls = 0;
   worker.use(
     sessionFresh(),
+    // The Promote dialog reads its targets and schemas when it opens (task 66); the panel's
+    // own tests only open it, so empty lists are enough here.
+    handle(op.listPromotionEnvironmentsApiV1MigrationsEnvironmentsGet, () => ({
+      items: [],
+      total: 0,
+    })),
+    handle(op.listConnectionsApiV1ConnectionsGet, () => ({
+      items: [],
+      total: 0,
+      limit: 100,
+      offset: 0,
+    })),
+    handle(op.listSchemasApiV1SchemaConnectionIdSchemasGet, () => ({ schemas: ["public"] })),
     handle(
       op.simulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimulatePost,
       async (info) => {
@@ -136,11 +149,10 @@ describe("the panel (task 59)", () => {
     expect(href).not.toContain("undefined");
   });
 
-  it("opens the Promote entry as a task-66 note, not a flow that pretends to run", async () => {
+  it("opens the Promote dialog for the branch", async () => {
     await show(BILLING);
     await page.getByTestId("branch-panel-promote").click();
-    await expect.element(page.getByRole("dialog")).toHaveTextContent("Promotion is coming");
-    await expect.element(page.getByRole("dialog")).toHaveTextContent("task 66");
+    await expect.element(page.getByRole("dialog")).toHaveTextContent("Promote billing-v2");
   });
 
   it("makes the branch active with the key in the query", async () => {
