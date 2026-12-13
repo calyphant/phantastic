@@ -1079,6 +1079,78 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         return HttpResponse.json(structuredClone(set) as never, { status: 200 });
       }
     ),
+    // Rewind plan, simulate and apply (Phase 6 task 74, D29): the plan always requires a
+    // snapshot here, so apply without a backup choice is refused; the apply adds the new rewind
+    // migration and the timeline reloads to show it.
+    handle(op.planCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const body = (await info.request.json()) as { target_migration_id: string };
+      const target = rows.find((r) => r.id === body.target_migration_id);
+      if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+      const set = laterApplied(target);
+      const sql = set.map((row) => row.down_sql as string);
+      const destructive = set.some((row) => row.risk_level === "destructive");
+      return HttpResponse.json(
+        {
+          target_migration_id: target.id,
+          live_head_migration_id: simulationFor(target).live_head_migration_id,
+          hops: set.length,
+          requires_snapshot: true,
+          reversibility: "snapshot_required",
+          migration_ids: set.map((row) => row.id),
+          versions: set.map((row) => row.version),
+          sql,
+          combined_sql: sql.join("\n"),
+          risk_level: destructive ? "destructive" : "safe",
+          risk_reasons: destructive ? ["Dropping a column will cause permanent data loss."] : [],
+        } as never,
+        { status: 200 }
+      );
+    }),
+    handle(op.simulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const body = (await info.request.json()) as { target_migration_id: string };
+      const target = rows.find((r) => r.id === body.target_migration_id);
+      if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+      return HttpResponse.json(simulationFor(target) as never, { status: 200 });
+    }),
+    handle(op.applyCompensatingRewindApiV1MigrationsConnectionIdRewindApplyPost, async (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+      const body = (await info.request.json()) as Record<string, unknown>;
+      const target = rows.find((r) => r.id === body.target_migration_id);
+      if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+      if (!body.auto_backup && !body.backup_id) {
+        return blocked("BACKUP_REQUIRED", "A fresh backup is required before this rewind.", {
+          next_actions: [{ code: "provide_backup", label: "Back up now" }],
+        });
+      }
+      const set = laterApplied(target);
+      if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
+        return blocked("CONFIRMATION_REQUIRED", "This rewind drops data. Confirm to apply it.", {
+          warnings: [challenge()],
+          next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+        });
+      }
+      const rewindRow = migrationRow(901, {
+        label: `Rewind to ${target.version}`,
+        up_sql: set.map((row) => row.down_sql as string).join("\n"),
+        down_sql: set.map((row) => row.up_sql).join("\n"),
+        order_index: Math.max(...rows.map((row) => row.order_index)) + 1,
+        applied: true,
+        applied_at: new Date().toISOString(),
+        execution_status: "applied",
+        status: "applied",
+        status_label: "Applied",
+        derived_status: "applied",
+      });
+      rows.push(rewindRow);
+      emit(workspaceId, frameOf("migration_applied", rewindRow, workspaceId));
+      return HttpResponse.json([structuredClone(rewindRow)] as never, { status: 200 });
+    }),
     // Apply all: the lease, then one token for the set when any of it is destructive (D11), then a
     // queued job that applies the pending rows of the active branch one by one, each by frame.
     // The mock models only those two gates; the server also runs chain validation and each row's
