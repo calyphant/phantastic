@@ -1133,9 +1133,10 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       }
       // Backup before apply (Phase 6 task 83, D12): a required backup that is missing or
       // stale refuses until the person backs up now or picks one, before confirmation.
+      // A "present" backup satisfies the requirement; there is no "ok" status.
       if (
         row.backup_requirement?.required === true &&
-        row.backup_requirement.status !== "ok" &&
+        row.backup_requirement.status !== "present" &&
         !body.auto_backup &&
         !body.backup_id
       ) {
