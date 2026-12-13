@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import { page } from "$app/state";
   import { browserClient, getPromotionRun, workspace } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
@@ -12,11 +13,14 @@
 
   // One promotion run's wizard (Phase 6 task 67, D27). The run is read once by the server
   // load and seeded into the page's query, so a reload re-reads the run and lands on the same
-  // step; the realtime frames of task 70 refetch it while the run moves.
+  // step; the realtime frames of task 70 refetch it while the run moves. The target schema
+  // chosen at the drift check rides in `?schema=` through import and apply.
 
   let { data, params }: PageProps = $props();
 
   const scope = $derived(workspace(data.workspaceId));
+  // The schema the drift check chose; the steps read it from here, never from memory.
+  const targetSchema = $derived(page.url.searchParams.get("schema"));
   const query = createQuery(() => ({
     queryKey: migrationsKeys.run(scope, params.runId),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -36,5 +40,10 @@
     onRetry={() => void query.refetch()}
   />
 {:else if run}
-  <PromotionRun {run} />
+  <PromotionRun
+    workspaceId={data.workspaceId}
+    {run}
+    {targetSchema}
+    onChanged={() => query.refetch()}
+  />
 {/if}

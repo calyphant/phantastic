@@ -79,5 +79,7 @@ export const migrationsKeys = {
   /** Every promotion run in the workspace: the prefix a promotion frame refetches (D9). */
   runs: (scope: Scope) => scopedKey(scope, "migrations", "run"),
   run: (scope: Scope, runId: string) => scopedKey(scope, "migrations", "run", runId),
+  /** One run's signed bundle: read after the drift check stages it (D27). */
+  bundle: (scope: Scope, runId: string) => scopedKey(scope, "migrations", "run", runId, "bundle"),
   environments: (scope: Scope) => scopedKey(scope, "migrations", "environments"),
 };

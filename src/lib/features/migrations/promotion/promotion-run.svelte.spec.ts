@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { PromotionRunResponse } from "#lib/api/index.ts";
@@ -7,13 +7,30 @@ import {
   promotionItem,
   promotionRun,
 } from "#lib/testing/api/fixtures/migrations.ts";
+import { workspaces } from "#lib/testing/api/fixtures/teams.ts";
+import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
+import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import Fixture from "./promotion-run.fixture.svelte";
 
 // Phase 6 task 67 (D27): the run page renders every status's step, and a reload — a fresh
 // mount with the same run — keeps the step, because the step comes from the run, not memory.
 
-const show = (run: PromotionRunResponse) => render(Fixture, { run });
+const WS = workspaces.owner.id;
+
+beforeEach(async () => {
+  worker.use(
+    sessionFresh(),
+    // The drift step reads the target's schemas for its picker (task 68).
+    handle(op.listSchemasApiV1SchemaConnectionIdSchemasGet, () => ({
+      schemas: ["public", "audit"],
+    }))
+  );
+  await page.viewport(1440, 900);
+});
+
+const show = (run: PromotionRunResponse, targetSchema: string | null = null) =>
+  render(Fixture, { workspaceId: WS, run, targetSchema });
 
 const currentStepIs = async (testId: string) => {
   await expect.element(page.getByTestId(testId)).toHaveAttribute("aria-current", "step");

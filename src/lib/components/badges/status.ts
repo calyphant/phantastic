@@ -54,6 +54,7 @@ type SeriesStatus = MigrationSeriesResponse["status"];
 type MergeStatus = NonNullable<MigrationSeriesCompareResponse["merge_status"]>;
 type PromotionStatus = PromotionRunResponse["status"];
 type DriftStatus = PromotionDriftReport["status"];
+type FindingSeverity = "hard_block" | "requires_review" | "warning";
 
 const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
 const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
@@ -182,6 +183,14 @@ const drift = {
   hard_block: { label: m.status_drift_hard_block, icon: BanIcon, tone: "danger" },
 } satisfies Record<DriftStatus, StatusEntry>;
 
+// One drift finding's severity (Phase 6 task 68, D27): the same words as the report's status,
+// one finding at a time.
+const finding = {
+  hard_block: { label: m.status_finding_hard_block, icon: BanIcon, tone: "danger" },
+  requires_review: { label: m.status_finding_requires_review, icon: EyeIcon, tone: "warning" },
+  warning: { label: m.status_finding_warning, icon: TriangleAlertIcon, tone: "warning" },
+} satisfies Record<FindingSeverity, StatusEntry>;
+
 const MAPS = {
   connection,
   baseline,
@@ -193,6 +202,7 @@ const MAPS = {
   merge,
   promotion,
   drift,
+  finding,
 } as const;
 
 export type StatusKind = keyof typeof MAPS;

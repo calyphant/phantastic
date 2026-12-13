@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { PromotionRunResponse } from "#lib/api/index.ts";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
-  import { formatAbsolute } from "#lib/domain/format/time.ts";
   import {
     PROMOTION_STEPS,
     promotionItemCounts,
@@ -9,19 +8,30 @@
     type PromotionStep,
   } from "#lib/domain/migrations/promotion.ts";
   import { m } from "#paraglide/messages.js";
-  import { getLocale } from "#paraglide/runtime.js";
+  import DriftStep from "./DriftStep.svelte";
+  import ImportStep from "./ImportStep.svelte";
 
   // One promotion run's wizard (Phase 6 task 67, D27). The step comes from the run, so a
   // reload lands on the same step. Each step shows the run's state honestly; the drift check,
   // import and apply actions land in tasks 68 and 69.
 
-  let { run }: { run: PromotionRunResponse } = $props();
+  let {
+    workspaceId,
+    run,
+    targetSchema,
+    onChanged,
+  }: {
+    workspaceId: string;
+    run: PromotionRunResponse;
+    /** The schema from `?schema=`, chosen at the drift check (D27). */
+    targetSchema: string | null;
+    /** After a step mutates the run, so the page re-reads it. */
+    onChanged: () => Promise<unknown>;
+  } = $props();
 
   const step = $derived(promotionStep(run));
   const counts = $derived(promotionItemCounts(run));
   const items = $derived(run.items ?? []);
-  const report = $derived(run.drift_report ?? null);
-  const locale = $derived(getLocale());
 
   const stepLabel = (item: PromotionStep) =>
     item === "drift"
@@ -72,38 +82,9 @@
 
   <div data-testid="promotion-step-body">
     {#if step === "drift"}
-      <section aria-labelledby="promotion-drift-heading" class="grid gap-2">
-        <h3 id="promotion-drift-heading" class="text-base font-semibold">
-          {m.promote_run_step_drift()}
-        </h3>
-        {#if report}
-          <div class="flex flex-wrap items-center gap-2" data-testid="promotion-drift-report">
-            <StatusBadge kind="drift" value={report.status} />
-            <span class="text-sm text-text-secondary">
-              {m.promote_run_drift_findings({ count: report.findings.length })}
-            </span>
-            <span class="text-sm text-text-secondary">
-              {m.promote_run_drift_checked({
-                when: formatAbsolute(report.introspection_timestamp, undefined, locale) ?? "",
-              })}
-            </span>
-          </div>
-        {:else}
-          <p class="text-sm text-text-secondary">{m.promote_run_drift_none()}</p>
-        {/if}
-      </section>
+      <DriftStep {workspaceId} {run} {targetSchema} {onChanged} />
     {:else if step === "import"}
-      <section aria-labelledby="promotion-import-heading" class="grid gap-2">
-        <h3 id="promotion-import-heading" class="text-base font-semibold">
-          {m.promote_run_step_import()}
-        </h3>
-        {#if items.length === 0}
-          <p class="text-sm text-text-secondary">{m.promote_run_no_items()}</p>
-        {:else}
-          <p class="text-sm">{m.promote_run_items({ count: items.length })}</p>
-          <p class="text-sm text-text-secondary">{m.promote_run_import_ready()}</p>
-        {/if}
-      </section>
+      <ImportStep {workspaceId} {run} {targetSchema} {onChanged} />
     {:else if step === "apply"}
       <section aria-labelledby="promotion-apply-heading" class="grid gap-2">
         <h3 id="promotion-apply-heading" class="text-base font-semibold">
