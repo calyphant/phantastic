@@ -119,7 +119,9 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
     case "migration_apply_window_created":
       return `Window created for ${event.payload.scope}`;
     case "migration_force_audit_retention_updated": {
-      const hold = event.payload.retention_hold ? "Retention hold placed" : "Retention hold released";
+      const hold = event.payload.retention_hold
+        ? "Retention hold placed"
+        : "Retention hold released";
       return event.payload.reason ? `${hold}: ${event.payload.reason}` : hold;
     }
     case "migration_force_applied":
@@ -162,8 +164,11 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
       return `Deleted series ${event.payload.series_name}`;
     case "migration_series_archived":
     case "migration_series_restored": {
-      const previous = statusEntry("series", event.payload.previous_status)?.label() ?? event.payload.previous_status;
-      const next = statusEntry("series", event.payload.new_status)?.label() ?? event.payload.new_status;
+      const previous =
+        statusEntry("series", event.payload.previous_status)?.label() ??
+        event.payload.previous_status;
+      const next =
+        statusEntry("series", event.payload.new_status)?.label() ?? event.payload.new_status;
       return `${previous} → ${next}`;
     }
     case "migration_series_switched": {
@@ -200,8 +205,10 @@ function frameSummary(event: Extract<GovernanceEvent, { event: string }>): strin
     case "external_drift_detected":
       return `Schema epoch ${event.data.schema_epoch}`;
     case "connection_access_changed": {
+      // The wire says "yes" or "no" for write access; the row says it in words (C29).
       const reason = event.data.reason ? accessReason[event.data.reason] : null;
-      return `Access ${event.data.previous} → ${event.data.current}${reason ? ` (${reason})` : ""}`;
+      const word = (value: "yes" | "no") => (value === "yes" ? "allowed" : "blocked");
+      return `Write access ${word(event.data.previous)} → ${word(event.data.current)}${reason ? ` (${reason})` : ""}`;
     }
     case "drift_scan_failing":
       return `Drift scan failing — ${event.data.error}, ${event.data.consecutive_failures} consecutive failures`;

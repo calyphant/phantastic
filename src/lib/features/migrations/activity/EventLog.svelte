@@ -15,6 +15,7 @@
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { TONE_CLASS } from "#lib/components/badges/tone.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
@@ -224,18 +225,14 @@
         {#if verify.data.verified}
           <Badge
             variant="outline"
-            class="border-success text-success"
+            class={TONE_CLASS.success}
             data-testid="activity-verify-verified"
           >
             <CircleCheckIcon aria-hidden="true" />
             {m.migrations_activity_verify_verified()}
           </Badge>
         {:else}
-          <Badge
-            variant="outline"
-            class="border-error text-error"
-            data-testid="activity-verify-broken"
-          >
+          <Badge variant="outline" class={TONE_CLASS.danger} data-testid="activity-verify-broken">
             <TriangleAlertIcon aria-hidden="true" />
             {m.migrations_activity_verify_broken()}
           </Badge>

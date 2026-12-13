@@ -7,11 +7,13 @@ import type {
   MigrationSeriesResponse,
 } from "#lib/api/index.ts";
 import {
+  activityEvents,
   applyWindows,
   backupList,
   conflictDiff,
   conflictedDetail,
   conflictReport,
+  deliveries,
   diagnosticsReport,
   driftClean,
   driftDetected,
@@ -67,6 +69,12 @@ let windows: ApplyWindowResponse[] = structuredClone(applyWindows);
 /** The series, as activated (Phase 6 tasks 56 and 57): activation flips `is_active` and the id. */
 let series: MigrationSeriesResponse[] = structuredClone(seriesTree.items);
 let activeSeriesId: string | null = seriesTree.active_series_id ?? null;
+/** The activity events, newest first in the fixture order (Phase 6 task 76, D30). */
+let activity: typeof activityEvents = structuredClone(activityEvents);
+/** The notification outbox, as retried, cancelled and dead-lettered (Phase 6 task 78, D30). */
+let outbox: typeof deliveries = structuredClone(deliveries);
+/** The verify chain answers broken while a test set it (Phase 6 task 77, D30). */
+let verifyBroken = false;
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
@@ -76,6 +84,9 @@ export function resetMigrations(): void {
   windows = structuredClone(applyWindows);
   series = structuredClone(seriesTree.items);
   activeSeriesId = seriesTree.active_series_id ?? null;
+  activity = structuredClone(activityEvents);
+  outbox = structuredClone(deliveries);
+  verifyBroken = false;
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -761,12 +772,135 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         },
       };
     }),
+    // The activity log (Phase 6 task 76, D30): a migration's own events when `migration_id` is
+    // given, else the connection's events, filtered, sorted and paged by the server. The union
+    // mixes log rows (`event_type`, `created_at`) with frames (`event`, `emitted_at`).
     handle(op.listMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGet, (info) => {
       const connection = connectionOf(info);
       if (typeof connection !== "string") return connection;
-      const id = new URL(info.request.url).searchParams.get("migration_id");
-      return id ? eventsOf(id) : { items: [], total: 0, limit: 50, offset: 0 };
+      const params = new URL(info.request.url).searchParams;
+      const id = params.get("migration_id");
+      if (id) return eventsOf(id);
+      const typeOf = (item: (typeof activity)[number]) =>
+        "event_type" in item ? item.event_type : item.event;
+      const atOf = (item: (typeof activity)[number]) =>
+        "created_at" in item ? item.created_at : item.emitted_at;
+      const eventType = params.get("event_type");
+      const actor = params.get("actor_id");
+      const after = params.get("created_after");
+      const before = params.get("created_before");
+      const sortBy = params.get("sort_by") ?? "created_at";
+      const direction = params.get("sort_direction") ?? "desc";
+      const limit = Number(params.get("limit") ?? 50);
+      const offset = Number(params.get("offset") ?? 0);
+      const matching = activity.filter(
+        (item) =>
+          (!eventType || typeOf(item) === eventType) &&
+          (!actor || item.actor_id === actor) &&
+          (!after || atOf(item) >= after) &&
+          (!before || atOf(item) <= before)
+      );
+      const sorted = [...matching].sort((a, b) => {
+        const left = sortBy === "event_type" ? typeOf(a) : atOf(a);
+        const right = sortBy === "event_type" ? typeOf(b) : atOf(b);
+        return direction === "asc" ? left.localeCompare(right) : right.localeCompare(left);
+      });
+      return {
+        items: structuredClone(sorted.slice(offset, offset + limit)),
+        total: sorted.length,
+        limit,
+        offset,
+      };
     }),
+    // Verify chain (Phase 6 task 77, D30): verified while the control says so, else two breaks.
+    handle(op.verifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVerifyGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      return verifyBroken
+        ? {
+            verified: false,
+            events_checked: activity.length,
+            breaks: [
+              { event_id: "e0000000-0000-4000-8000-000000000002", code: "HASH_MISMATCH" as const },
+              { event_id: "e0000000-0000-4000-8000-000000000005", code: "BROKEN_LINK" as const },
+            ],
+          }
+        : { verified: true, events_checked: activity.length, breaks: [] };
+    }),
+    // Test control: the next verify answers a broken chain instead of verified (task 77).
+    http.post("*/__mock/migrations/verify", async ({ request }) => {
+      const { broken } = (await request.json()) as { broken: boolean };
+      verifyBroken = broken;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Event retention (Phase 6 task 79, D30): the same body as the force-audit route.
+    handle(
+      op.updateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatch,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const body = (await info.request.json()) as Record<string, unknown>;
+        return {
+          id: String(info.params.event_id),
+          retained_until: (body.retained_until as string | null) ?? null,
+          retention_hold: (body.retention_hold as boolean | null) ?? false,
+          updated: true,
+        };
+      }
+    ),
+    // The notification outbox (Phase 6 task 78, D30): filtered and paged by the server.
+    handle(op.listMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGet, (info) => {
+      const connection = connectionOf(info);
+      if (typeof connection !== "string") return connection;
+      const params = new URL(info.request.url).searchParams;
+      const status = params.get("status");
+      const channel = params.get("channel");
+      const limit = Number(params.get("limit") ?? 50);
+      const offset = Number(params.get("offset") ?? 0);
+      const matching = outbox.filter(
+        (item) => (!status || item.status === status) && (!channel || item.channel === channel)
+      );
+      return {
+        items: structuredClone(matching.slice(offset, offset + limit)),
+        total: matching.length,
+        limit,
+        offset,
+      };
+    }),
+    handle(
+      op.retryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const row = outbox.find((item) => item.id === info.params.notification_id);
+        if (!row) return coded(404, "NOTIFICATION_NOT_FOUND");
+        const body = (await info.request.json()) as { next_attempt_at: string };
+        Object.assign(row, { status: "pending", next_attempt_at: body.next_attempt_at });
+        return structuredClone(row);
+      }
+    ),
+    handle(
+      op.cancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdCancelPost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const row = outbox.find((item) => item.id === info.params.notification_id);
+        if (!row) return coded(404, "NOTIFICATION_NOT_FOUND");
+        Object.assign(row, { status: "cancelled" });
+        return structuredClone(row);
+      }
+    ),
+    handle(
+      op.deadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdDeadLetterPost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const row = outbox.find((item) => item.id === info.params.notification_id);
+        if (!row) return coded(404, "NOTIFICATION_NOT_FOUND");
+        Object.assign(row, { status: "dead_lettered" });
+        return structuredClone(row);
+      }
+    ),
     handle(
       op.getMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConflictDiffGet,
       (info) => {

@@ -46,7 +46,7 @@ describe("activityEntry", () => {
     );
     expect(byType.get("external_drift_detected")?.summary).toBe("Schema epoch 7");
     expect(byType.get("connection_access_changed")?.summary).toBe(
-      "Access yes → no (no write privileges)"
+      "Write access allowed → blocked (no write privileges)"
     );
     expect(byType.get("drift_scan_failing")?.summary).toBe(
       "Drift scan failing — TIMEOUT, 3 consecutive failures"
