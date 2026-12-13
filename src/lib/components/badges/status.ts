@@ -27,6 +27,8 @@ import type {
   MigrationResponse,
   MigrationSeriesCompareResponse,
   MigrationSeriesResponse,
+  PromotionDriftReport,
+  PromotionRunResponse,
   RestoreJobResponse,
   RestoreSessionState,
 } from "#lib/api/index.ts";
@@ -50,6 +52,8 @@ type MigrationStatus = NonNullable<MigrationResponse["status"]>;
 type JobStatus = DiffJobStatus | RestoreJobResponse["status"];
 type SeriesStatus = MigrationSeriesResponse["status"];
 type MergeStatus = NonNullable<MigrationSeriesCompareResponse["merge_status"]>;
+type PromotionStatus = PromotionRunResponse["status"];
+type DriftStatus = PromotionDriftReport["status"];
 
 const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
 const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
@@ -139,7 +143,57 @@ const merge = {
   resolved: { label: m.branches_compare_merge_resolved, icon: CircleCheckIcon, tone: "success" },
 } satisfies Record<MergeStatus, StatusEntry>;
 
-const MAPS = { connection, baseline, migration, backup, restore, job, series, merge } as const;
+// A promotion run's status (Phase 6 task 67, D27): draft and drift-checking are still moving,
+// blocked stops the wizard, ready waits for import or apply, and the terminal states are the
+// outcome.
+const promotion = {
+  draft: { label: m.status_draft, icon: CircleDashedIcon, tone: "neutral" },
+  drift_checking: {
+    label: m.status_drift_checking,
+    icon: LoaderCircleIcon,
+    tone: "progress",
+    spin: true,
+  },
+  blocked: { label: m.status_blocked, icon: BanIcon, tone: "danger" },
+  ready: { label: m.status_ready, icon: CircleCheckIcon, tone: "success" },
+  applying,
+  applied,
+  failed,
+  failed_partial: {
+    label: m.status_failed_partial,
+    icon: TriangleAlertIcon,
+    tone: "warning",
+  },
+  cancelled: { label: m.status_cancelled, icon: BanIcon, tone: "neutral" },
+  cancelled_after_partial_failure: {
+    label: m.status_cancelled_after_partial_failure,
+    icon: TriangleAlertIcon,
+    tone: "warning",
+  },
+  abandoned: { label: m.status_abandoned, icon: BanIcon, tone: "neutral" },
+} satisfies Record<PromotionStatus, StatusEntry>;
+
+// A drift report's status (Phase 6 task 67, D27): clean means the target matches the expected
+// base, warning and requires-review need a person to look, hard-block stops the wizard.
+const drift = {
+  clean: { label: m.status_drift_clean, icon: CircleCheckIcon, tone: "success" },
+  warning: { label: m.status_drift_warning, icon: TriangleAlertIcon, tone: "warning" },
+  requires_review: { label: m.status_drift_requires_review, icon: EyeIcon, tone: "warning" },
+  hard_block: { label: m.status_drift_hard_block, icon: BanIcon, tone: "danger" },
+} satisfies Record<DriftStatus, StatusEntry>;
+
+const MAPS = {
+  connection,
+  baseline,
+  migration,
+  backup,
+  restore,
+  job,
+  series,
+  merge,
+  promotion,
+  drift,
+} as const;
 
 export type StatusKind = keyof typeof MAPS;
 

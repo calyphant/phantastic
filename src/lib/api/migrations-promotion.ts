@@ -20,6 +20,7 @@ import type {
   MigrationEnvironmentUpdateRequest,
   PromotionBundleResponse,
   PromotionDriftCheckRequest,
+  PromotionDriftReport,
   PromotionImportRequest,
   PromotionRunResponse,
 } from "./generated/types.gen";
@@ -28,6 +29,7 @@ import { gatesOf, raw, type GateInput } from "./migration-gates";
 export type {
   MigrationEnvironmentListResponse,
   MigrationEnvironmentResponse,
+  PromotionDriftReport,
   PromotionRunResponse,
 };
 

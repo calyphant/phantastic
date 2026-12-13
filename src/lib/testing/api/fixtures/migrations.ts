@@ -6,6 +6,7 @@ import type {
   ApplyStatusResponse,
   ApplyWindowListResponse,
   ApplyWindowResponse,
+  DriftFinding,
   DriftStatusResponse,
   ForceApplyAuditListResponse,
   LegacyMigrationEvent,
@@ -23,11 +24,15 @@ import type {
   MigrationSeriesResponse,
   MigrationSeriesTreeResponse,
   PendingConflictsResponse,
+  PromotionDriftReport,
+  PromotionItemResponse,
+  PromotionRunResponse,
   RenameResolutionSuggestionResponse,
   SeriesSimulationResponse,
 } from "#lib/api/generated/types.gen.ts";
+import { readOnlyConnection } from "./connections.ts";
 import { governancePolicy } from "./schema.ts";
-import { people } from "./teams.ts";
+import { people, workspaces } from "./teams.ts";
 import { CONNECTION_ID } from "./tables.ts";
 
 // Phase 6 task 18: migrations fixtures, typed against the generated shapes so a contract change
@@ -1413,3 +1418,83 @@ export const seriesSimulation: SeriesSimulationResponse = {
     },
   ],
 };
+
+/** A promotion run (Phase 6 tasks 66 to 70, D27): a draft from billing-v2 to Replica. */
+export function promotionRun(overrides: Partial<PromotionRunResponse> = {}): PromotionRunResponse {
+  return {
+    id: "9a000000-0000-4000-8000-000000000001",
+    workspace_id: workspaces.owner.id,
+    source_connection_id: CONNECTION_ID,
+    source_series_id: SERIES.billing.id,
+    target_connection_id: readOnlyConnection.id,
+    target_environment_id: "e1000000-0000-4000-8000-000000000001",
+    status: "draft",
+    bundle_checksum: "sha256:00000000",
+    bundle_export_id: null,
+    drift_report: null,
+    items: [],
+    created_at: "2026-12-13T00:00:00+00:00",
+    updated_at: "2026-12-13T00:00:00+00:00",
+    ...overrides,
+  };
+}
+
+/** One item of a promotion run, pending and not yet imported. */
+export function promotionItem(
+  overrides: Partial<PromotionItemResponse> = {}
+): PromotionItemResponse {
+  return {
+    id: "8a000000-0000-4000-8000-000000000001",
+    order_index: 0,
+    source_migration_id: migrationId(201),
+    status: "pending",
+    target_migration_id: null,
+    created_at: "2026-12-13T00:00:00+00:00",
+    ...overrides,
+  };
+}
+
+/** One drift finding: a table that exists only on the target. */
+export function driftFinding(overrides: Partial<DriftFinding> = {}): DriftFinding {
+  return {
+    affected_by_promotion: true,
+    code: "TARGET_ONLY_CHANGE",
+    drift_category: "target_only_object",
+    extension: null,
+    hard_block_reason: null,
+    message: "Table orders_extra exists on the target.",
+    object_key: "public.orders_extra",
+    object_kind: "table",
+    object_name: "orders_extra",
+    review_reason: null,
+    schema_name: "public",
+    scope: "promoted_affected_object",
+    severity: "warning",
+    source_migration_id: null,
+    table_name: "orders_extra",
+    target_migration_id: null,
+    ...overrides,
+  };
+}
+
+/** A drift report with one warning finding, checked Dec 1, 2026. */
+export function promotionDriftReport(
+  overrides: Partial<PromotionDriftReport> = {}
+): PromotionDriftReport {
+  return {
+    expected_base_source: {
+      bundle_checksum: "sha256:11111111",
+      captured_at: "2026-12-01T00:00:00.000Z",
+      reason: null,
+      schema_checksum: "sha256:11111111",
+      source: "source_export_snapshot",
+    },
+    expected_schema_checksum: "sha256:11111111",
+    findings: [driftFinding()],
+    introspection_timestamp: "2026-12-01T00:00:00.000Z",
+    status: "warning",
+    target_schema_checksum: "sha256:22222222",
+    target_schema_epoch: 7,
+    ...overrides,
+  };
+}
