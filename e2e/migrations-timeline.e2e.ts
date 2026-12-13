@@ -1,7 +1,7 @@
 import { migrationId } from "#lib/testing/api/fixtures/migrations.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
-import { centre, page_, SHOTS } from "./migrations-shared.ts";
+import { centre, page_, SHOTS, slidePanel } from "./migrations-shared.ts";
 
 // Phase 6 task 82: the Timeline — order and paging, filters, the marker, the conflict banner,
 // row actions by role, and a lease from another tab disabling Apply.
@@ -17,11 +17,21 @@ test("pages the timeline to the database marker, with the conflict banner", asyn
   await page.goto(page_);
   await expect(page.getByRole("heading", { name: "Migrations", level: 1 })).toBeVisible();
   await expect(page.getByTestId("conflict-banner")).toContainText("2 pending migrations conflict");
+  // Below the 1024 px drawer breakpoint the Main nav lives in a closed drawer; open it
+  // first so the current-page link is in the tree, then close it so the overlay does
+  // not cover the timeline (shell.e2e.ts pattern).
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  }
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Migrations", exact: true })).toHaveAttribute(
     "aria-current",
     "page"
   );
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Navigation" })).toBeHidden();
+  }
   // The first page is all applied, so the marker waits for the page that holds the boundary.
   await expect(page.getByTestId("database-here")).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/01-timeline-top.png` });
@@ -112,7 +122,7 @@ test("compares schema at two timeline points", async ({ page, signedIn }) => {
   await page.getByRole("menuitem", { name: "Compare schema at these points" }).click();
   await page.getByTestId(`row-actions-${migrationId(205)}`).click();
   await page.getByRole("menuitem", { name: "Compare schema at these points" }).click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("history-diff-panel")).toBeVisible();
   await expect(panel.getByText("1 change between the two points: 1 column added.")).toBeVisible();
   await expectAxeClean(page);

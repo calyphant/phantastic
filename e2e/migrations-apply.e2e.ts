@@ -2,7 +2,7 @@ import { readOnlyConnection } from "#lib/testing/api/fixtures/connections.ts";
 import { migrationId } from "#lib/testing/api/fixtures/migrations.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
-import { page_, SHOTS, socketOpen, WS } from "./migrations-shared.ts";
+import { page_, SHOTS, slidePanel, socketOpen, WS } from "./migrations-shared.ts";
 
 // Phase 6 task 83: Apply — a queued apply finished by its frame, each gate, a confirmation
 // from a 409 token and from a challenge, a backup step, force apply, apply all, a rollback,
@@ -24,7 +24,7 @@ test("retries a failed migration: queued, then applied by its frame", async ({
   const id = migrationId(205);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("apply-panel")).toContainText("ALTER TABLE public.orders");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/08-apply-panel.png` });
   await panel.getByTestId("apply-send").click();
@@ -50,7 +50,7 @@ test("rolls back an applied row from its menu, then shows it rolled back", async
   const id = migrationId(204);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-rollback").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("rollback-panel")).toContainText("DROP COLUMN note_204");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/52-rollback-panel.png` });
   await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
@@ -73,7 +73,7 @@ test("refuses an out-of-order rollback, naming the head to roll back first", asy
   const id = migrationId(199);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-rollback").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
   await panel.getByTestId("rollback-run").click();
   const alert = panel.getByTestId("revert-blocked");
@@ -91,7 +91,7 @@ test("names what an apply waits for, in the server's words", async ({ page, sign
   // Row 207 waits for an earlier migration; the panel lists the gates and the refusal links back.
   await page.getByTestId(`row-actions-${migrationId(207)}`).click();
   await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("apply-gates")).toContainText(
     "1 earlier migration must apply first"
   );
@@ -111,7 +111,7 @@ test("applies every pending migration with one confirmation, finished by frames"
   await page.getByTestId("load-more").click();
   await expect(page.getByTestId("load-more")).toHaveCount(0);
   await page.getByTestId("apply-all-open").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("apply-all-count")).toContainText("13 pending migrations");
   await expectAxeClean(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/14-apply-all-panel.png` });
@@ -153,7 +153,7 @@ test("confirms a destructive apply with the challenge token, then it applies by 
   const id = migrationId(206);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("apply-panel")).toContainText("DROP TABLE public.legacy_carts");
   await panel.getByTestId("apply-send").click();
   const dialog = page.getByRole("alertdialog");
@@ -180,7 +180,7 @@ test("applies a row whose backup is missing, through the backup step", async ({
   const id = migrationId(208);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("apply-panel")).toContainText("Backfill invoice totals");
   await panel.getByTestId("apply-send").click();
   await expect(panel.getByTestId("backup-step")).toBeVisible();
@@ -210,7 +210,7 @@ test("force-applies a refused row, then backs up and applies it", async ({
   const id = migrationId(208);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await panel.getByTestId("apply-send").click();
   await expect(panel.getByTestId("apply-blocked")).toBeVisible();
   await expect(panel.getByTestId("apply-blocked")).toContainText("Outside the apply window.");

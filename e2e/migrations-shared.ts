@@ -19,6 +19,13 @@ export const centre = (page: Page, id: string) =>
     .getByTestId(id)
     .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
 
+// The slide panel is a docked aside on a wide screen and a bottom sheet on a phone
+// (below 768 px, SlidePanelHost): the aside carries data-slot="slide-panel" and the
+// sheet carries data-side="bottom". Locate whichever frame is showing, so a test
+// that opens a panel works at every width.
+export const slidePanel = (page: Page) =>
+  page.locator('[data-slot="slide-panel"], [data-side="bottom"]');
+
 export async function socketOpen(request: APIRequestContext) {
   await expect
     .poll(async () => {

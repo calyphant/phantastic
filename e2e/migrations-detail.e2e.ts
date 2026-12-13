@@ -1,7 +1,7 @@
 import { migrationId } from "#lib/testing/api/fixtures/migrations.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expect, resetMock, test } from "./fixtures/session.ts";
-import { centre, page_, SHOTS } from "./migrations-shared.ts";
+import { centre, page_, SHOTS, slidePanel } from "./migrations-shared.ts";
 
 // Phase 6 task 84: the detail page — the tabs, resolve with rebase, a split, convert to
 // rename, approvals requested, approved and rejected, export, and a new migration created
@@ -59,7 +59,7 @@ test("resolves a conflict by rebasing onto a pending migration", async ({ page, 
   void signedIn;
   await page.goto(`${page_}/${migrationId(209)}?tab=conflicts`);
   await page.getByTestId("conflicts-resolve").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("resolve-panel")).toBeVisible();
   await panel.getByTestId("resolve-target").click();
   await page.getByRole("option", { name: /Drop legacy carts/ }).click();
@@ -75,7 +75,7 @@ test("converts a conflict to the server's rename suggestion", async ({ page, sig
   void signedIn;
   await page.goto(`${page_}/${migrationId(209)}?tab=conflicts`);
   await page.getByTestId("conflicts-resolve").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await expect(panel.getByTestId("resolve-panel")).toBeVisible();
   await page.getByRole("radio", { name: /Convert to rename/ }).click();
   await expect(panel.getByTestId("rename-suggestions")).toBeVisible();
@@ -92,7 +92,7 @@ test("splits a migration into named parts and opens the first", async ({ page, s
   await page.goto(`${page_}/${migrationId(209)}`);
   await page.getByTestId(`row-actions-${migrationId(209)}`).click();
   await page.getByTestId("row-split").click();
-  const panel = page.getByRole("complementary");
+  const panel = slidePanel(page);
   await panel.getByTestId("split-label-0").fill("Add email_address");
   await panel.getByTestId("split-label-1").fill("Backfill and drop email");
   await expectAxeClean(page);
