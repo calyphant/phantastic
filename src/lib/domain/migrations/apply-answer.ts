@@ -5,6 +5,7 @@ import type {
   InsufficientRoleDetail,
   MigrationApplyBlockedDetail,
   MigrationResponse,
+  PromotionRunResponse,
   RawAnswer,
   SchemaChangeResult,
 } from "#lib/api/index.ts";
@@ -72,6 +73,11 @@ export type ApplyAnswer =
     }
   /** `202`: the job passed every gate; its outcome arrives as a frame (D13). */
   | { kind: "queued"; taskId: string; count: number | null }
+  /**
+   * `200` from promotion apply: the run itself, whose status the wizard reads (D27). The
+   * component refetches it; the frames move its items.
+   */
+  | { kind: "promotion_run"; run: PromotionRunResponse }
   /** `409` with `MigrationApplyBlockedDetail`. */
   | {
       kind: "blocked";
@@ -165,6 +171,22 @@ function isMigration(data: unknown): data is MigrationResponse {
   return isRecord(data) && typeof data.id === "string" && typeof data.version === "string";
 }
 
+/**
+ * A promotion run: the two connections and the items give it away — no migration row carries
+ * them. `status` is the generated run status, checked loosely here because a newer server may
+ * add one before this build knows it.
+ */
+function isPromotionRun(data: unknown): data is PromotionRunResponse {
+  return (
+    isRecord(data) &&
+    typeof data.id === "string" &&
+    typeof data.source_connection_id === "string" &&
+    typeof data.target_connection_id === "string" &&
+    typeof data.status === "string" &&
+    Array.isArray(data.items)
+  );
+}
+
 function fromSuccess(status: number, data: unknown, receivedAt: number): ApplyAnswer {
   if (status === 202 && isRecord(data) && typeof data.task_id === "string") {
     return {
@@ -175,6 +197,7 @@ function fromSuccess(status: number, data: unknown, receivedAt: number): ApplyAn
   }
   if (Array.isArray(data)) return { kind: "applied", rows: data.filter(isMigration) };
   if (isMigration(data)) return { kind: "applied", rows: [data] };
+  if (isPromotionRun(data)) return { kind: "promotion_run", run: data };
   if (isSchemaChangeResult(data)) {
     return {
       kind: "registry",
@@ -199,6 +222,22 @@ function fromError(error: ApiError, receivedAt: number): ApplyAnswer {
     return { kind: "rollback_to_not_allowed", message };
   }
   if (STALE_KEY.has(error.code)) return { kind: "stale_key", code: error.code, message };
+  if (error.status === 409 && error.code === "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED") {
+    // One token for the whole run (D11): the challenge rides in `detail.warnings`, not in a
+    // `status: "blocked"` body, so the blocked shape below never sees it.
+    return {
+      kind: "blocked",
+      code: error.code,
+      message,
+      challenge: challengeIn(detail.warnings, receivedAt, { message }),
+      lease: null,
+      nextWindowStartsAt: null,
+      predecessors: 0,
+      conflicts: [],
+      nextActions: nextActions(detail.next_actions),
+      warnings: warningMessages(detail.warnings),
+    };
+  }
   if (error.status === 409 && detail.status === "blocked") {
     const lease = isRecord(detail.apply_lease_state)
       ? (detail.apply_lease_state as unknown as ApplyLeaseStateView)

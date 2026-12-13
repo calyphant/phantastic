@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type GateInput, type RawAnswer } from "#lib/api/index.ts";
-import { migrationRow } from "#lib/testing/api/fixtures/migrations.ts";
+import { migrationRow, promotionRun } from "#lib/testing/api/fixtures/migrations.ts";
 import { ApplyFlow, type FlowStep } from "./apply-flow.svelte.ts";
 
 // Phase 6 task 27 (D10 to D15): each documented answer leads to its step, every resend keeps the
@@ -240,5 +240,13 @@ describe("ApplyFlow", () => {
     await Promise.all([first, second]);
     expect(calls).toBe(1);
     expect(flow.step.kind).toBe("queued");
+  });
+
+  it("settles a promotion apply on the run it answers (task 69, D27)", async () => {
+    const run = promotionRun({ status: "applying" });
+    const { flow, settled } = scripted(ok(200, run));
+    await flow.start();
+    expect(flow.step).toEqual({ kind: "promotion_run", run });
+    expect(settled).toHaveLength(1);
   });
 });

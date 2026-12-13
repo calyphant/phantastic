@@ -1,6 +1,6 @@
 <script lang="ts">
   import { QueryClientProvider } from "@tanstack/svelte-query";
-  import type { PromotionRunResponse } from "#lib/api/index.ts";
+  import type { PromotionRunResponse, WorkspaceRole } from "#lib/api/index.ts";
   import { createQueryClient } from "#lib/features/query/client.ts";
   import PromotionRun from "./PromotionRun.svelte";
 
@@ -11,11 +11,13 @@
     workspaceId,
     run,
     targetSchema,
+    role,
     onChanged,
   }: {
     workspaceId: string;
     run: PromotionRunResponse;
     targetSchema?: string | null;
+    role?: WorkspaceRole | null;
     onChanged?: () => Promise<unknown>;
   } = $props();
   const client = createQueryClient();
@@ -26,6 +28,7 @@
     {workspaceId}
     {run}
     targetSchema={targetSchema ?? null}
+    role={role ?? "admin"}
     onChanged={onChanged ?? (async () => {})}
   />
 </QueryClientProvider>

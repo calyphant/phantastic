@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
-import type { PromotionRunResponse } from "#lib/api/index.ts";
+import type { MigrationEnvironmentResponse, PromotionRunResponse } from "#lib/api/index.ts";
 import {
   promotionDriftReport,
   promotionItem,
@@ -24,13 +24,48 @@ beforeEach(async () => {
     // The drift step reads the target's schemas for its picker (task 68).
     handle(op.listSchemasApiV1SchemaConnectionIdSchemasGet, () => ({
       schemas: ["public", "audit"],
-    }))
+    })),
+    // The import step reads the target's environments to name the run's (task 68).
+    handle(op.listPromotionEnvironmentsApiV1MigrationsEnvironmentsGet, () => {
+      const items: MigrationEnvironmentResponse[] = [
+        {
+          id: "e1000000-0000-4000-8000-000000000001",
+          workspace_id: WS,
+          connection_id: promotionRun().target_connection_id,
+          name: "Staging",
+          kind: "staging",
+          promotion_order: 1,
+          requires_approval: true,
+          requires_backup: false,
+          created_by: null,
+          created_at: "2026-06-28T12:00:00+00:00",
+          updated_at: "2026-06-28T12:00:00+00:00",
+        },
+      ];
+      return { items, total: 1 };
+    }),
+    handle(op.cancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPost, () =>
+      promotionRun({ status: "cancelled" })
+    )
   );
   await page.viewport(1440, 900);
 });
 
-const show = (run: PromotionRunResponse, targetSchema: string | null = null) =>
-  render(Fixture, { workspaceId: WS, run, targetSchema });
+const show = (
+  run: PromotionRunResponse,
+  options: {
+    targetSchema?: string | null;
+    role?: "owner" | "admin" | "editor" | "viewer";
+    onChanged?: () => Promise<unknown>;
+  } = {}
+) =>
+  render(Fixture, {
+    workspaceId: WS,
+    run,
+    targetSchema: options.targetSchema ?? null,
+    role: options.role ?? "admin",
+    onChanged: options.onChanged ?? (async () => {}),
+  });
 
 const currentStepIs = async (testId: string) => {
   await expect.element(page.getByTestId(testId)).toHaveAttribute("aria-current", "step");
@@ -83,9 +118,9 @@ describe("the promotion run wizard (task 67)", () => {
       promotionRun({
         status: "applying",
         items: [
-          promotionItem({ status: "applied" }),
-          promotionItem({ status: "applying" }),
-          promotionItem(),
+          promotionItem({ status: "applied", order_index: 0 }),
+          promotionItem({ status: "applying", order_index: 1 }),
+          promotionItem({ order_index: 2 }),
         ],
       })
     );
@@ -119,5 +154,35 @@ describe("the promotion run wizard (task 67)", () => {
     second.unmount();
     await show(promotionRun({ status: "ready", items: [promotionItem()] }));
     await currentStepIs("promotion-step-import");
+  });
+
+  it("offers Cancel until terminal, and hides it once cancelled (task 69, D27)", async () => {
+    let changed = 0;
+    const screen = await show(
+      promotionRun({
+        status: "ready",
+        items: [promotionItem({ target_migration_id: "a0000000-0000-4000-8000-000000000002" })],
+      }),
+      {
+        onChanged: async () => {
+          changed += 1;
+        },
+      }
+    );
+    await page.getByTestId("promotion-cancel").click();
+    await expect.poll(() => changed).toBe(1);
+    await screen.rerender({
+      run: promotionRun({ status: "cancelled", items: [promotionItem()] }),
+    });
+    await currentStepIs("promotion-step-outcome");
+    expect(page.getByTestId("promotion-cancel").elements()).toHaveLength(0);
+    await expectNoAxeViolations(screen.container);
+  });
+
+  it("a viewer sees no Cancel (task 69, C7)", async () => {
+    await show(promotionRun({ status: "ready", items: [promotionItem()] }), {
+      role: "viewer",
+    });
+    expect(page.getByTestId("promotion-cancel").elements()).toHaveLength(0);
   });
 });

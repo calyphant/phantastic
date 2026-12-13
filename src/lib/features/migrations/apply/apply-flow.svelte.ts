@@ -2,6 +2,7 @@ import {
   newIdempotencyKey,
   type GateInput,
   type MigrationResponse,
+  type PromotionRunResponse,
   type RawAnswer,
 } from "#lib/api/index.ts";
 import {
@@ -42,6 +43,8 @@ export type FlowStep =
   | { kind: "queued"; taskId: string; count: number | null }
   /** The answer said it applied: the rows to write into the cache. */
   | { kind: "applied"; rows: MigrationResponse[] }
+  /** Promotion apply's `200`: the run itself, for the wizard to re-read (D27). */
+  | { kind: "promotion_run"; run: PromotionRunResponse }
   /** A registry answer: the migration is read again by its id. */
   | { kind: "registered"; migrationId: string | null }
   /** The queued job finished with an error, in the server's words. */
@@ -62,6 +65,8 @@ function stepOf(answer: ApplyAnswer): FlowStep {
   switch (answer.kind) {
     case "applied":
       return { kind: "applied", rows: answer.rows };
+    case "promotion_run":
+      return { kind: "promotion_run", run: answer.run };
     case "registry":
       return answer.challenge
         ? { kind: "confirm", challenge: answer.challenge, renewed: false }
@@ -101,7 +106,7 @@ export interface ApplyFlowOptions {
   onSettled?: (step: FlowStep) => void;
 }
 
-const SETTLED = new Set<FlowStep["kind"]>(["applied", "registered", "queued"]);
+const SETTLED = new Set<FlowStep["kind"]>(["applied", "registered", "queued", "promotion_run"]);
 
 export class ApplyFlow {
   #step = $state.raw<FlowStep>({ kind: "ready" });

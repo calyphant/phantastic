@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type RawAnswer } from "#lib/api/index.ts";
-import { migrationRow } from "#lib/testing/api/fixtures/migrations.ts";
+import { migrationRow, promotionRun } from "#lib/testing/api/fixtures/migrations.ts";
 import { applyAnswer } from "./apply-answer.ts";
 
 // Phase 6 task 15 (D10, D11, D15): every documented apply answer narrows to one tagged result.
@@ -193,6 +193,49 @@ describe("applyAnswer", () => {
     ).toMatchObject({
       kind: "refused",
       message: "syntax error at DROP",
+    });
+  });
+
+  it("reads a 200 promotion run as the run itself (task 69, D27)", () => {
+    expect(applyAnswer(ok(200, promotionRun({ status: "applying" })))).toMatchObject({
+      kind: "promotion_run",
+      run: { id: promotionRun().id, status: "applying" },
+    });
+  });
+
+  it("yields the one token of a promotion confirmation refusal (task 69, D11)", () => {
+    expect(
+      applyAnswer(
+        refused(409, "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED", {
+          message: "The target asks for confirmation.",
+          warnings: [
+            {
+              code: "CONFIRMATION_CHALLENGE",
+              confirm_token: "tok-promotion",
+              expires_in_seconds: 300,
+            },
+          ],
+        })
+      )
+    ).toMatchObject({
+      kind: "blocked",
+      code: "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+      challenge: { token: "tok-promotion", expiresInSeconds: 300 },
+    });
+  });
+
+  it("keeps PROMOTION_DRIFT_STALE as a refusal the step can send back (task 69, D27)", () => {
+    expect(
+      applyAnswer(
+        refused(409, "PROMOTION_DRIFT_STALE", {
+          message: "Target schema changed since last drift-check.",
+        })
+      )
+    ).toEqual({
+      kind: "refused",
+      status: 409,
+      code: "PROMOTION_DRIFT_STALE",
+      message: "Target schema changed since last drift-check.",
     });
   });
 });

@@ -44,6 +44,7 @@
     workspaceId={data.workspaceId}
     {run}
     {targetSchema}
+    role={data.role}
     onChanged={() => query.refetch()}
   />
 {/if}
