@@ -32,7 +32,8 @@ const of = (
 export const migrationsKeys = {
   /** Everything of one connection: the prefix a reconnect or an unknown frame refetches. */
   connection: (scope: Scope, connectionId: string) => scopedKey(scope, "migrations", connectionId),
-  policy: (scope: Scope, connectionId: string) => of(scope, connectionId, "policy"),
+  policy: (scope: Scope, connectionId: string, environmentId?: string | null) =>
+    of(scope, connectionId, "policy", ...(environmentId ? [environmentId] : [])),
   /** The timeline's infinite query; a `table_name` filter is its own list, paged by the server (D4). */
   list: (scope: Scope, connectionId: string, tableName?: string | null) =>
     of(scope, connectionId, "list", tableName ?? null),

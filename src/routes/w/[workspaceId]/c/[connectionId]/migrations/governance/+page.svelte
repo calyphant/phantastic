@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
   import { page } from "$app/state";
+  import { SvelteURLSearchParams } from "svelte/reactivity";
   import { browserClient, getGovernancePolicy, workspace } from "#lib/api/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
@@ -30,8 +31,17 @@
   const tab = $derived<GovernanceTab>(
     (tabs.find((item) => item === page.url.searchParams.get("tab")) ?? "policy") as GovernanceTab
   );
-  const hrefOf = (id: GovernanceTab) =>
-    id === "policy" ? page.url.pathname : `${page.url.pathname}?tab=${id}`;
+  // Task 65, D28: `?environment_id=` scopes the policy editor to one environment. The layout's
+  // seed is the unscoped policy, so a scoped read never seeds from it; the scoped query fetches
+  // its own policy, under a key that carries the environment.
+  const environmentId = $derived(page.url.searchParams.get("environment_id"));
+  const hrefOf = (id: GovernanceTab) => {
+    const query = new SvelteURLSearchParams();
+    if (environmentId) query.set("environment_id", environmentId);
+    if (id !== "policy") query.set("tab", id);
+    const suffix = query.toString();
+    return suffix ? `${page.url.pathname}?${suffix}` : page.url.pathname;
+  };
   const tabLabel = (id: GovernanceTab) =>
     id === "policy"
       ? m.governance_tab_policy()
@@ -41,10 +51,17 @@
           ? m.governance_tab_force()
           : m.governance_tab_diagnostics();
   const query = createQuery(() => ({
-    queryKey: migrationsKeys.policy(scope, data.connection.id),
+    queryKey: migrationsKeys.policy(scope, data.connection.id, environmentId),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      getGovernancePolicy(browserClient(scope), data.connection.id, signal),
-    ...(data.policy.ok ? seedFromLoad(data.policy.data, data.policyLoadedAt) : {}),
+      getGovernancePolicy(
+        browserClient(scope),
+        data.connection.id,
+        signal,
+        environmentId ?? undefined
+      ),
+    ...(data.policy.ok && !environmentId
+      ? seedFromLoad(data.policy.data, data.policyLoadedAt)
+      : {}),
   }));
   const read = $derived(query.data ?? (data.policy.ok ? data.policy.data : null));
   const isOwner = $derived(data.role === "owner");
@@ -91,6 +108,7 @@
           workspaceId={data.workspaceId}
           connectionId={data.connection.id}
           {read}
+          {environmentId}
           onSaved={() => query.refetch()}
         />
       {/if}

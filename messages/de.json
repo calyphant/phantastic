@@ -1354,6 +1354,7 @@
   "environments_kind_custom": "Benutzerdefiniert",
   "environments_order": "Beförderungsreihenfolge",
   "environments_order_hint": "Niedriger läuft früher. 0 bis 10000.",
+  "environments_policy": "Richtlinie",
   "environments_requires_approval": "Genehmigung erforderlich",
   "environments_approval_required": "Genehmigung erforderlich",
   "environments_approval_not_required": "Keine Genehmigung erforderlich",

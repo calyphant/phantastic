@@ -54,6 +54,18 @@ describe("PolicyEditor", () => {
     expect(editor.saved).toBe(true);
   });
 
+  it("scopes the save to an environment when one is given (task 65, D28)", async () => {
+    put.mockResolvedValue({ ...governancePolicy, version: 2 });
+    const editor = new PolicyEditor(policyRead);
+    editor.draft.review_required_risk_levels = ["destructive"];
+    editor.touch("review_required_risk_levels");
+    expect(
+      await editor.save(client, connectionId, signal, "e1000000-0000-4000-8000-000000000001")
+    ).toEqual({ ok: true, refetch: true });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0]![4]).toBe("e1000000-0000-4000-8000-000000000001");
+  });
+
   it("sends a changed minimum-approvals map for the levels that have one", async () => {
     put.mockResolvedValue({ ...governancePolicy, version: 2 });
     const editor = new PolicyEditor(policyRead);

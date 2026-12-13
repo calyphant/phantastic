@@ -28,12 +28,15 @@
     connectionId,
     read,
     onSaved,
+    environmentId,
   }: {
     workspaceId: string;
     connectionId: string;
     read: GovernancePolicyReadResponse;
     /** Refetches the policy after a save; the fresh read reseeds the editor. */
     onSaved: () => Promise<unknown>;
+    /** Task 65, D28: the environment this policy is scoped to, if any. */
+    environmentId?: string | null;
   } = $props();
 
   const scope = $derived(workspace(workspaceId));
@@ -63,7 +66,12 @@
   async function save() {
     controller?.abort();
     controller = new AbortController();
-    const result = await editor.save(browserClient(scope), connectionId, controller.signal);
+    const result = await editor.save(
+      browserClient(scope),
+      connectionId,
+      controller.signal,
+      environmentId
+    );
     if (result.refetch) await onSaved();
   }
 </script>

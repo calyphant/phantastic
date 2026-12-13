@@ -263,7 +263,8 @@ export class PolicyEditor {
   async save(
     client: Client,
     connectionId: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    environmentId?: string | null
   ): Promise<{ ok: boolean; refetch: boolean }> {
     const body = this.changedBody();
     if (this.sending || !body) return { ok: false, refetch: false };
@@ -271,7 +272,7 @@ export class PolicyEditor {
     this.problem = null;
     this.saved = false;
     try {
-      await putGovernancePolicy(client, connectionId, body, signal);
+      await putGovernancePolicy(client, connectionId, body, signal, environmentId ?? undefined);
       this.#key = newIdempotencyKey();
       this.stale = false;
       this.saved = true;

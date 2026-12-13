@@ -1354,6 +1354,7 @@
   "environments_kind_custom": "Custom",
   "environments_order": "Promotion order",
   "environments_order_hint": "Lower runs earlier. 0 to 10000.",
+  "environments_policy": "Policy",
   "environments_requires_approval": "Requires approval",
   "environments_approval_required": "Approval required",
   "environments_approval_not_required": "No approval required",

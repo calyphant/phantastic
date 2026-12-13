@@ -104,6 +104,19 @@ describe("the environments list (task 64)", () => {
     await expectNoAxeViolations(screen.container);
   });
 
+  it("links each row to its scoped policy editor (task 65, D28)", async () => {
+    const screen = await open();
+    await expect.element(page.getByTestId("environments-list")).toBeVisible();
+    const row = screen.container.querySelector(
+      `[data-testid="environment-${staging.id}"]`
+    ) as HTMLElement;
+    const link = row.querySelector("a") as HTMLAnchorElement;
+    expect(link.textContent).toContain("Policy");
+    expect(link.getAttribute("href")).toBe(
+      `/w/${workspaces.owner.id}/c/${readWriteConnection.id}/migrations/governance?environment_id=${staging.id}`
+    );
+  });
+
   it("creates an environment with the generated body", async () => {
     await open();
     await page.getByTestId("environments-add").click();

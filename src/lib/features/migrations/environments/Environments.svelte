@@ -140,8 +140,15 @@
               ? m.environments_backup_required()
               : m.environments_backup_not_required()}
           </p>
-          {#if isAdmin}
-            <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-2">
+            <Button
+              href={`/w/${workspaceId}/c/${environment.connection_id}/migrations/governance?environment_id=${environment.id}`}
+              variant="outline"
+              size="sm"
+            >
+              {m.environments_policy()}
+            </Button>
+            {#if isAdmin}
               <EnvironmentEditor
                 {workspaceId}
                 {connections}
@@ -158,8 +165,8 @@
               >
                 {m.environments_delete()}
               </Button>
-            </div>
-          {/if}
+            {/if}
+          </div>
         </li>
       {/each}
     </ul>
