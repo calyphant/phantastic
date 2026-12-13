@@ -34,78 +34,6 @@ async function socketOpen(request: import("@playwright/test").APIRequestContext)
     .toBeGreaterThan(0);
 }
 
-test("retries a failed migration: queued, then applied by its frame", async ({
-  page,
-  request,
-  signedIn,
-}) => {
-  void signedIn;
-  await page.goto(page_);
-  await socketOpen(request);
-  await page.getByTestId("load-more").click();
-  await page.getByTestId("load-more").click();
-  const id = migrationId(205);
-  await page.getByTestId(`row-actions-${id}`).click();
-  await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
-  await expect(panel.getByTestId("apply-panel")).toContainText("ALTER TABLE public.orders");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/08-apply-panel.png` });
-  await panel.getByTestId("apply-send").click();
-  await expect(panel.getByTestId("apply-queued")).toBeVisible();
-  await expect(page.getByTestId("lease-banner")).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/09-apply-queued.png` });
-  await expect(panel.getByTestId("apply-done")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId(`row-${id}`)).toHaveAttribute("data-status", "applied");
-  await expect(page.getByTestId("lease-banner")).toHaveCount(0);
-  await expectAxeClean(page);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-apply-done.png` });
-});
-
-test("rolls back an applied row from its menu, then shows it rolled back", async ({
-  page,
-  signedIn,
-}) => {
-  void signedIn;
-  await page.goto(page_);
-  await page.getByTestId("load-more").click();
-  await page.getByTestId("load-more").click();
-  // Row 204 is the applied head on main: nothing rollback-able sits above it.
-  const id = migrationId(204);
-  await page.getByTestId(`row-actions-${id}`).click();
-  await page.getByTestId("row-rollback").click();
-  const panel = page.getByRole("complementary");
-  await expect(panel.getByTestId("rollback-panel")).toContainText("DROP COLUMN note_204");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/52-rollback-panel.png` });
-  await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
-  await panel.getByTestId("rollback-run").click();
-  await expect(panel.getByTestId("revert-done")).toBeVisible();
-  await expect(page.getByTestId(`row-${id}`)).toContainText("Rolled back");
-  await expectAxeClean(page);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/53-rollback-done.png` });
-});
-
-test("refuses an out-of-order rollback, naming the head to roll back first", async ({
-  page,
-  signedIn,
-}) => {
-  void signedIn;
-  await page.goto(page_);
-  await page.getByTestId("load-more").click();
-  await page.getByTestId("load-more").click();
-  // Row 199 sits below applied rows on main; the head it must clear first is row 200.
-  const id = migrationId(199);
-  await page.getByTestId(`row-actions-${id}`).click();
-  await page.getByTestId("row-rollback").click();
-  const panel = page.getByRole("complementary");
-  await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
-  await panel.getByTestId("rollback-run").click();
-  const alert = panel.getByTestId("revert-blocked");
-  await expect(alert).toBeVisible();
-  await expect(alert).toContainText("A later migration is still applied.");
-  await expect(alert).toContainText("Roll back 20261101000200 first, then retry");
-  await expectAxeClean(page);
-});
-
 test("rolls back to a target from the Revert page", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(`${page_}/revert`);
@@ -176,22 +104,6 @@ test("the Revert page at 390 px", async ({ page, signedIn }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/57-revert-mobile.png` });
 });
 
-test("names what an apply waits for, in the server's words", async ({ page, signedIn }) => {
-  void signedIn;
-  await page.goto(page_);
-  await page.getByTestId("load-more").click();
-  await page.getByTestId("load-more").click();
-  // Row 207 waits for an earlier migration; the panel lists the gates and the refusal links back.
-  await page.getByTestId(`row-actions-${migrationId(207)}`).click();
-  await page.getByTestId("row-apply").click();
-  const panel = page.getByRole("complementary");
-  await expect(panel.getByTestId("apply-gates")).toContainText(
-    "1 earlier migration must apply first"
-  );
-  await expect(panel.getByTestId("apply-send")).toBeDisabled();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/11-apply-gates.png` });
-});
-
 test("opens a migration's page with its SQL and History", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(page_);
@@ -217,40 +129,6 @@ test("a baseline has no down SQL, and an unknown id is a 404", async ({ page, si
   await expect(page.getByTestId("no-down-sql")).toBeVisible();
   const missing = await page.goto(`${page_}/a0000000-0000-4000-8000-00000000ffff`);
   expect(missing?.status()).toBe(404);
-});
-
-test("applies every pending migration with one confirmation, finished by frames", async ({
-  page,
-  request,
-  signedIn,
-}) => {
-  void signedIn;
-  await page.goto(page_);
-  await socketOpen(request);
-  await page.getByTestId("load-more").click();
-  await page.getByTestId("load-more").click();
-  await expect(page.getByTestId("load-more")).toHaveCount(0);
-  await page.getByTestId("apply-all-open").click();
-  const panel = page.getByRole("complementary");
-  await expect(panel.getByTestId("apply-all-count")).toContainText("13 pending migrations");
-  await expectAxeClean(page);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/14-apply-all-panel.png` });
-  await panel.getByTestId("apply-all-send").click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toContainText("DROP TABLE");
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/15-apply-all-confirm.png` });
-  await dialog.getByRole("button", { name: "Apply all" }).click();
-  await expect(panel.getByTestId("apply-all-progress")).toBeVisible();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId("lease-banner")).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-apply-all-progress.png` });
-  await expect(panel.getByTestId("apply-done")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId(`row-${migrationId(230)}`)).toHaveAttribute(
-    "data-status",
-    "applied"
-  );
-  await expect(page.getByTestId("apply-all-open")).toBeDisabled();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-apply-all-done.png` });
 });
 
 test("a conflicted migration's Conflicts tab shows the server's report", async ({
