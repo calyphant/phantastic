@@ -24,6 +24,7 @@
   import { getLocale } from "#paraglide/runtime.js";
   import { m } from "#paraglide/messages.js";
   import { migrationsKeys } from "../keys.ts";
+  import RetentionDialog from "../governance/RetentionDialog.svelte";
   import { EVENT_TYPES, activityEntry, eventTypeLabel } from "./events.ts";
 
   // The Activity event log (Phase 6 task 76, D30): the connection's governance events, newest
@@ -82,6 +83,7 @@
 
   // Verify chain runs on demand, not on mount: the check is an admin action, not a read.
   let verifyAsked = $state(false);
+  let retaining = $state<{ id: string; label: string } | null>(null);
   const verify = createQuery(() => ({
     queryKey: migrationsKeys.verify(scope, connectionId),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -299,6 +301,17 @@
               {m.migrations_history_redacted({ fields: event.redacted.join(", ") })}
             </p>
           {/if}
+          {#if isAdmin}
+            <Button
+              variant="outline"
+              size="sm"
+              class="mt-2"
+              onclick={() => (retaining = { id: event.id, label: event.label })}
+              data-testid="event-retention-{event.id}"
+            >
+              {m.migrations_activity_event_retention()}
+            </Button>
+          {/if}
         </li>
       {/each}
     </ol>
@@ -319,5 +332,16 @@
         >
       </div>
     {/if}
+  {/if}
+  {#if retaining}
+    <RetentionDialog
+      {workspaceId}
+      {connectionId}
+      target={{ kind: "event", event: retaining }}
+      open={retaining !== null}
+      onOpenChange={(next) => {
+        if (!next) retaining = null;
+      }}
+    />
   {/if}
 </section>

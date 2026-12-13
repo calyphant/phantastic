@@ -164,3 +164,42 @@ describe("EventLog verify chain", () => {
     await expect.element(page.getByTestId("activity-verify")).not.toBeInTheDocument();
   });
 });
+
+describe("EventLog retention", () => {
+  // Phase 6 task 79 (D30): the shared RetentionDialog sends the event route's body.
+  it("sets retention with a hold, sending one idempotency key", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    worker.use(
+      handle(
+        op.updateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventIdRetentionPatch,
+        async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return {
+            id: "e0000000-0000-4000-8000-000000000001",
+            retained_until: null,
+            retention_hold: true,
+            updated: true,
+          };
+        }
+      )
+    );
+    const first = activityEvents.map(activityEntry).at(-1)!;
+    await show();
+    await page.getByTestId(`event-retention-${first.id}`).click();
+    await expect.element(page.getByTestId("retention-reason")).toBeVisible();
+    await page.getByTestId("retention-reason").fill("Keep for the incident review");
+    await page.getByTestId("retention-submit").click();
+    await expect.element(page.getByTestId("retention-saved")).toBeVisible();
+    expect(bodies.length).toBe(1);
+    expect(bodies[0]?.reason).toBe("Keep for the incident review");
+    expect(bodies[0]?.retention_hold).toBe(true);
+    expect(bodies[0]?.retained_until).toBe(null);
+    expect(typeof bodies[0]?.idempotency_key).toBe("string");
+  });
+
+  it("offers no retention action to a viewer", async () => {
+    const first = activityEvents.map(activityEntry).at(-1)!;
+    await show("viewer");
+    await expect.element(page.getByTestId(`event-retention-${first.id}`)).not.toBeInTheDocument();
+  });
+});

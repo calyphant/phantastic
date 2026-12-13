@@ -196,7 +196,7 @@
   <RetentionDialog
     {workspaceId}
     {connectionId}
-    audit={retaining}
+    target={{ kind: "force-audit", audit: retaining }}
     open={retaining !== null}
     onOpenChange={(next) => {
       if (!next) retaining = null;

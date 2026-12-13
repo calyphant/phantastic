@@ -96,10 +96,10 @@ describe("force-apply log and diagnostics", () => {
     await show();
     await page.getByTestId(`force-retention-${FIRST.id}`).click();
     await expect.element(page.getByRole("dialog")).toHaveTextContent("Retention for this audit");
-    await page.getByTestId("force-retention-reason").fill("Legal hold for the outage review");
-    await page.getByTestId("force-retention-submit").click();
+    await page.getByTestId("retention-reason").fill("Legal hold for the outage review");
+    await page.getByTestId("retention-submit").click();
     await expect
-      .element(page.getByTestId("force-retention-saved"))
+      .element(page.getByTestId("retention-saved"))
       .toHaveTextContent("Retention updated.");
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.reason).toBe("Legal hold for the outage review");
@@ -111,12 +111,12 @@ describe("force-apply log and diagnostics", () => {
   it("sets retention until a date when the hold is off", async () => {
     await show();
     await page.getByTestId(`force-retention-${SECOND.id}`).click();
-    await page.getByTestId("force-retention-hold").click();
-    await page.getByTestId("force-retention-until").fill("2027-01-15");
-    await page.getByTestId("force-retention-reason").fill("Keep until the audit closes");
-    await page.getByTestId("force-retention-submit").click();
+    await page.getByTestId("retention-hold").click();
+    await page.getByTestId("retention-until").fill("2027-01-15");
+    await page.getByTestId("retention-reason").fill("Keep until the audit closes");
+    await page.getByTestId("retention-submit").click();
     await expect
-      .element(page.getByTestId("force-retention-saved"))
+      .element(page.getByTestId("retention-saved"))
       .toHaveTextContent("Retention updated.");
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.retention_hold).toBe(null);
