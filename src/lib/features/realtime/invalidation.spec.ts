@@ -260,6 +260,39 @@ describe("invalidation map, migrations", () => {
     expect(reads.list).toBe(0);
   });
 
+  it("refetches the open run on every promotion frame (task 70, D9)", async () => {
+    const invalidator = createInvalidator(client, WS);
+    const events = [
+      "migration_promotion_status_changed",
+      "migration_promotion_imported",
+      "migration_promotion_apply_started",
+      "migration_promotion_applied",
+      "migration_promotion_cancel_requested",
+      "migration_promotion_cancelled",
+      "migration_promotion_drift_checked",
+      "migration_promotion_item_applying",
+      "migration_promotion_item_applied",
+      "migration_promotion_item_already_applied",
+      "migration_promotion_item_failed",
+    ] as const;
+    for (const event of events) {
+      invalidator.event(event, frame(event));
+      // Past the debounce window, so each frame refetches once instead of collapsing.
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(reads.runs).toBe(events.length);
+    // The environment frames govern the environments list, not the open run.
+    for (const event of [
+      "migration_promotion_environment_created",
+      "migration_promotion_environment_updated",
+      "migration_promotion_environment_deleted",
+    ] as const) {
+      invalidator.event(event, frame(event));
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(reads.runs).toBe(events.length);
+  });
+
   it("refreshes the whole area once when a frame names no connection", async () => {
     const invalidator = createInvalidator(client, WS);
     invalidator.event(
