@@ -148,6 +148,57 @@ function markRolledBack(row: MigrationResponse): void {
   });
 }
 
+/**
+ * The rows a rollback (single or to) would undo: later in the same series, applied, not yet
+ * rolled back, and able to roll back themselves. A baseline has no down SQL and can never roll
+ * back, so counting it would strand every earlier row behind it (backend question 92).
+ */
+const laterApplied = (target: MigrationResponse): MigrationResponse[] =>
+  rows.filter(
+    (candidate) =>
+      candidate.series_id === target.series_id &&
+      candidate.order_index > target.order_index &&
+      candidate.applied &&
+      !candidate.rolled_back_at &&
+      !candidate.is_baseline &&
+      candidate.down_sql != null
+  );
+
+/** The simulation body for rolling back to a target: its hops, dropped objects and estimate. */
+const simulationFor = (target: MigrationResponse) => {
+  const set = laterApplied(target);
+  const head = [...set].sort((a, b) => b.order_index - a.order_index)[0] ?? target;
+  return {
+    target_migration_id: target.id,
+    live_head_migration_id: head.id,
+    hops: set.length,
+    requires_snapshot: false,
+    projection_complete: true,
+    data_loss_estimate: {
+      risk: "none",
+      snapshot_required_hops: 0,
+      // The server's estimate is always null today; the view words it as Unknown.
+      estimated_rows_at_risk: null,
+      // The generated type says reason is a string; the null rows estimate is worded here.
+      reason: "Row-level loss cannot be estimated from schema-only simulation.",
+    },
+    reason_codes: [],
+    projected_schema: { calyph_schema_version: 2, tables: {} },
+    dropped_objects: set.flatMap((row) =>
+      (row.affected_objects ?? []).map((object) => `public.${object.table_name}.${object.name}`)
+    ),
+    restored_objects: [],
+  };
+};
+
+/** A confirmation challenge in the server's warning shape. */
+const challenge = () => ({
+  code: "CONFIRMATION_CHALLENGE",
+  message: "Confirm",
+  confirm_token: `mock-token-${++serial}`,
+  expires_in_seconds: 300,
+});
+
 const leaseOn = (row: MigrationResponse, taskId: string) =>
   ({
     applying: true,
@@ -963,17 +1014,8 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         );
       }
       // Head-first: a later migration still applied blocks the rollback, but only one that
-      // could itself roll back. A baseline has no down SQL and can never roll back, so counting
-      // it would strand every earlier row behind it.
-      const later = rows.find(
-        (candidate) =>
-          candidate.series_id === row.series_id &&
-          candidate.order_index > row.order_index &&
-          candidate.applied &&
-          !candidate.rolled_back_at &&
-          !candidate.is_baseline &&
-          candidate.down_sql != null
-      );
+      // could itself roll back (see `laterApplied`).
+      const later = laterApplied(row)[0];
       if (later) {
         return blocked("ROLLBACK_ORDER_VIOLATION", "A later migration is still applied.", {
           next_actions: [
@@ -998,6 +1040,45 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       emit(workspaceId, frameOf("migration_rolled_back", row, workspaceId));
       return HttpResponse.json(structuredClone(row) as never, { status: 200 });
     }),
+    // Rollback-to simulate and apply (Phase 6 task 73, D29): the simulation first, then the
+    // later rows rolled back as one list. A destructive row in the set asks for one token (D11).
+    handle(
+      op.simulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrationIdSimulatePost,
+      (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const target = rows.find((r) => r.id === info.params.target_migration_id);
+        if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+        return HttpResponse.json(simulationFor(target) as never, { status: 200 });
+      }
+    ),
+    handle(
+      op.rollbackToMigrationApiV1MigrationsConnectionIdRollbackToTargetMigrationIdPost,
+      async (info) => {
+        const connection = connectionOf(info);
+        if (typeof connection !== "string") return connection;
+        const workspaceId = String(h.claimsOf(info.request)?.workspace_id);
+        const target = rows.find((r) => r.id === info.params.target_migration_id);
+        if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+        const body = (await info.request.json()) as Record<string, unknown>;
+        const set = laterApplied(target);
+        if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
+          return blocked(
+            "CONFIRMATION_REQUIRED",
+            "This rollback drops data. Confirm to roll back.",
+            {
+              warnings: [challenge()],
+              next_actions: [{ code: "provide_confirmation", label: "Confirm the change" }],
+            }
+          );
+        }
+        for (const row of set) {
+          markRolledBack(row);
+          emit(workspaceId, frameOf("migration_rolled_back", row, workspaceId));
+        }
+        return HttpResponse.json(structuredClone(set) as never, { status: 200 });
+      }
+    ),
     // Apply all: the lease, then one token for the set when any of it is destructive (D11), then a
     // queued job that applies the pending rows of the active branch one by one, each by frame.
     // The mock models only those two gates; the server also runs chain validation and each row's

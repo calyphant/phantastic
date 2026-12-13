@@ -199,6 +199,45 @@ test("refuses an out-of-order rollback, naming the head to roll back first", asy
   await expectAxeClean(page);
 });
 
+test("rolls back to a target from the Revert page", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/revert`);
+  await expect(page.getByTestId("revert-target")).toContainText("Migration 1 · 20261101000001");
+  // Both paths are on under the default policy.
+  await expect(page.getByTestId("revert-rollback-to")).toBeVisible();
+  await expect(page.getByTestId("revert-rewind")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/54-revert-page.png` });
+  await page.getByTestId("revert-load-more").click();
+  await page.getByTestId("revert-target").click();
+  await page.getByRole("option", { name: "Migration 198 · 20261101000198" }).click();
+  await page.getByTestId("revert-rollback-to-simulate").click();
+  const simulation = page.getByTestId("revert-simulation");
+  await expect(simulation.getByTestId("revert-simulation-hops")).toHaveText("3");
+  await expect(simulation).toContainText("public.orders.note_199");
+  await expect(simulation).toContainText("Unknown");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/55-rollback-to-simulate.png` });
+  await page.getByTestId("revert-rollback-to-reason").fill("Hotfix for INC-42");
+  await page.getByTestId("revert-rollback-to-run").click();
+  await expect(page.getByTestId("revert-done")).toContainText("Rolled back to 20261101000198");
+  // The rows after the target left the picker: the timeline shows the first one rolled back.
+  await page.goto(page_);
+  await page.getByTestId("load-more").click();
+  await page.getByTestId("load-more").click();
+  await expect(page.getByTestId(`row-${migrationId(199)}`)).toContainText("Rolled back");
+  await expectAxeClean(page);
+});
+
+test("the Revert page at 390 px", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${page_}/revert`);
+  await expect(page.getByTestId("revert-target")).toBeVisible();
+  await expect(page.getByTestId("revert-rollback-to")).toBeVisible();
+  await expect(page.getByTestId("revert-rewind")).toBeVisible();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/57-revert-mobile.png` });
+});
+
 test("names what an apply waits for, in the server's words", async ({ page, signedIn }) => {
   void signedIn;
   await page.goto(page_);

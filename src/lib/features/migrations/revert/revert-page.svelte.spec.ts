@@ -19,9 +19,10 @@ const WS = workspaces.owner.id;
 beforeEach(async () => {
   worker.use(
     sessionFresh(),
-    handle(op.listMigrationsApiV1MigrationsConnectionIdGet, () =>
-      structuredClone(timeline.slice(0, 100))
-    ),
+    handle(op.listMigrationsApiV1MigrationsConnectionIdGet, ({ request }) => {
+      const offset = Number(new URL(request.url).searchParams.get("offset") ?? 0);
+      return structuredClone(timeline.slice(offset, offset + 100));
+    }),
     handle(op.getMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGet, () =>
       structuredClone(seriesTree)
     )
@@ -42,6 +43,16 @@ describe("RevertPage", () => {
     await expect.element(page.getByTestId("revert-rollback-to-off")).not.toBeInTheDocument();
     await expect.element(page.getByTestId("revert-rewind-off")).not.toBeInTheDocument();
     await expectNoAxeViolations(screen.container);
+  });
+
+  it("loads more targets past the first page", async () => {
+    await show(governancePolicy);
+    await expect.element(page.getByTestId("revert-load-more")).toBeVisible();
+    await page.getByTestId("revert-load-more").click();
+    await page.getByTestId("revert-target").click();
+    await expect
+      .element(page.getByRole("option", { name: "Migration 150 · 20261101000150" }))
+      .toBeVisible();
   });
 
   it("hides rollback-to when the policy keeps it off, with the reason", async () => {

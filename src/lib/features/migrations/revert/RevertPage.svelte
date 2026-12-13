@@ -5,6 +5,7 @@
     WorkspaceRole,
   } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import { revertPaths, revertTargets } from "#lib/domain/migrations/revert.ts";
@@ -94,6 +95,21 @@
         </Select.Content>
       </Select.Root>
     </div>
+
+    {#if timeline.hasMore}
+      <!-- The picker only lists loaded rows, and the head sits on a later page: without this,
+        a recent target is unreachable (F5). -->
+      <div>
+        <Button
+          variant="outline"
+          disabled={timeline.loadingMore}
+          onclick={() => timeline.loadMore()}
+          data-testid="revert-load-more"
+        >
+          {timeline.loadingMore ? m.migrations_loading_more() : m.migrations_load_more()}
+        </Button>
+      </div>
+    {/if}
 
     {#key target.id}
       {#if paths.rollbackTo}
