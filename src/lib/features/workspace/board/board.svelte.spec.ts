@@ -69,6 +69,27 @@ describe("board cards", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("shows the pending-approval count from the summary and reads no approval-requests route (task 80)", async () => {
+    worker.use(
+      handle(op.getWorkspaceSummaryApiV1ConnectionsSummaryGet, () =>
+        summaryFor([readWriteConnection.id])
+      )
+    );
+    // The board's count comes only from the summary it already reads: the dropped "board card"
+    // on GET .../approval-requests would have read once per connection (routes.md, task 88).
+    const urls: string[] = [];
+    const onRequest = ({ request }: { request: Request }) => void urls.push(request.url);
+    worker.events.on("request:start", onRequest);
+    render(Fixture, { workspaceId: WS });
+    const approvals = page.getByTestId("card-approvals");
+    await expect.element(approvals.getByTestId("summary-count")).toHaveTextContent("1");
+    await expect.element(approvals.getByText("Production")).toBeVisible();
+    worker.events.removeListener("request:start", onRequest);
+    // The listener saw the summary read, so the empty filter below is a real observation.
+    expect(urls.some((url) => url.includes("/api/v1/connections/summary"))).toBe(true);
+    expect(urls.filter((url) => url.includes("approval-requests"))).toHaveLength(0);
+  });
+
   it("shows a loading state first", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
