@@ -38,10 +38,7 @@
   // next attempt (default now); Cancel and Dead-letter take a reason. Each action carries one
   // idempotency key per intent, kept across a retry and renewed after success (C14, C49).
 
-  let {
-    workspaceId,
-    connectionId,
-  }: { workspaceId: string; connectionId: string } = $props();
+  let { workspaceId, connectionId }: { workspaceId: string; connectionId: string } = $props();
 
   type Delivery = NotificationOutboxListResponse["items"][number];
 
@@ -64,12 +61,7 @@
   const query = createInfiniteQuery(() => ({
     queryKey: migrationsKeys.deliveries(scope, connectionId, filters),
     queryFn: ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) =>
-      listDeliveries(
-        browserClient(scope),
-        connectionId,
-        { ...filters, offset: pageParam },
-        signal
-      ),
+      listDeliveries(browserClient(scope), connectionId, { ...filters, offset: pageParam }, signal),
     initialPageParam: 0,
     getNextPageParam: (last: NotificationOutboxListResponse) =>
       last.offset + last.items.length < last.total && last.items.length > 0
@@ -400,7 +392,11 @@
           </Alert.Root>
         {/if}
         <Dialog.Footer>
-          <Button type="submit" disabled={act.pending || problem !== null} data-testid="delivery-submit">
+          <Button
+            type="submit"
+            disabled={act.pending || problem !== null}
+            data-testid="delivery-submit"
+          >
             {action.kind === "retry"
               ? m.migrations_activity_deliveries_retry()
               : action.kind === "cancel"
