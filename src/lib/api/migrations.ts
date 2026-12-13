@@ -125,6 +125,8 @@ export type {
   PendingConflictsResponse,
   RecordConflictSummaryView,
   ResolveConflictRequest,
+  RewindPlanResponse,
+  RollbackSimulationResponse,
   RollbackToNotAllowedDetail,
   SchemaChangeResult,
   SplitMigrationResponse,

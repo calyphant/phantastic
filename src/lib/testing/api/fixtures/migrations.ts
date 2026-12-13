@@ -28,6 +28,8 @@ import type {
   PromotionItemResponse,
   PromotionRunResponse,
   RenameResolutionSuggestionResponse,
+  RewindPlanResponse,
+  RollbackSimulationResponse,
   SeriesSimulationResponse,
 } from "#lib/api/generated/types.gen.ts";
 import { readOnlyConnection } from "./connections.ts";
@@ -1495,6 +1497,74 @@ export function promotionDriftReport(
     status: "warning",
     target_schema_checksum: "sha256:22222222",
     target_schema_epoch: 7,
+    ...overrides,
+  };
+}
+
+/**
+ * A rollback-to simulation (Phase 6 task 73, D29): two hops back from migration 200 to 198,
+ * dropping the note column migration 200 added and restoring nothing, with the row-level loss
+ * the server cannot estimate (`estimated_rows_at_risk: null`).
+ */
+export function rollbackSimulation(
+  overrides: Partial<RollbackSimulationResponse> = {}
+): RollbackSimulationResponse {
+  return {
+    target_migration_id: migrationId(198),
+    live_head_migration_id: migrationId(200),
+    hops: 2,
+    requires_snapshot: true,
+    projection_complete: true,
+    data_loss_estimate: {
+      risk: "lossy",
+      snapshot_required_hops: 1,
+      estimated_rows_at_risk: null,
+      reason: "Row-level loss cannot be estimated from schema-only simulation.",
+    },
+    reason_codes: [],
+    projected_schema: {
+      calyph_schema_version: 2,
+      tables: {
+        orders: {
+          schema: "public",
+          kind: "table",
+          primary_key: ["id"],
+          columns: [],
+          indexes: [],
+          foreign_keys: [],
+          unique_constraints: [],
+          check_constraints: [],
+          rls: null,
+          policies: [],
+          grants: null,
+          row_count_estimate: null,
+        },
+      },
+    },
+    dropped_objects: ["public.orders.note_200"],
+    restored_objects: [],
+    ...overrides,
+  };
+}
+
+/** A rewind plan (Phase 6 task 74, D29): two hops back from migration 200 to 198. */
+export function rewindPlan(overrides: Partial<RewindPlanResponse> = {}): RewindPlanResponse {
+  return {
+    target_migration_id: migrationId(198),
+    live_head_migration_id: migrationId(200),
+    hops: 2,
+    requires_snapshot: true,
+    reversibility: "snapshot_required",
+    migration_ids: [migrationId(200), migrationId(199)],
+    versions: ["202611010000200", "202611010000199"],
+    sql: [
+      "ALTER TABLE public.orders DROP COLUMN note_200;",
+      "ALTER TABLE public.orders DROP COLUMN note_199;",
+    ],
+    combined_sql:
+      "ALTER TABLE public.orders DROP COLUMN note_200;\nALTER TABLE public.orders DROP COLUMN note_199;",
+    risk_level: "destructive",
+    risk_reasons: ["Dropping column note_200 will cause permanent data loss."],
     ...overrides,
   };
 }

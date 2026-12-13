@@ -30,8 +30,9 @@
     target: string;
     consequence: string;
     confirmLabel: string;
-    /** The statements the server will run, as it returned them. */
-    sql: string | readonly string[];
+    /** The statements the server will run, as it returned them. A flow with no single SQL to
+     * preview, such as rollback-to, leaves it out and the view says so. */
+    sql?: string | readonly string[];
     /**
      * Ask the person to type this before confirming. Pass it for destructive and
      * security-decreasing changes.
@@ -123,7 +124,7 @@
       {#if view.message}
         <p class="text-sm">{view.message}</p>
       {/if}
-      <RiskView level={view.riskLevel} reasons={view.riskReasons} {sql} />
+      <RiskView level={view.riskLevel} reasons={view.riskReasons} sql={sql ?? ""} />
       {#if failedFor === asked}
         <Alert.Root>
           <Alert.Title>{m.confirm_token_spent()}</Alert.Title>

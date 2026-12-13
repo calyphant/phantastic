@@ -296,6 +296,19 @@
     <TableFilter {workspaceId} {connectionId} value={tableName} onchange={ontablechange} />
 
     <div class="ml-auto flex flex-wrap gap-2">
+      {#if access.revert.allowed && pageExists("/w/[workspaceId]/c/[connectionId]/migrations/revert")}
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+        <Button
+          variant="outline"
+          href={pathOf("/w/[workspaceId]/c/[connectionId]/migrations/revert", {
+            workspaceId,
+            connectionId,
+          })}
+          data-testid="revert-link"
+        >
+          {m.revert_title()}
+        </Button>
+      {/if}
       {#if access.create.allowed && pageExists("/w/[workspaceId]/c/[connectionId]/migrations/new")}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
         <Button
