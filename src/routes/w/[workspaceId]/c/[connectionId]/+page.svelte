@@ -24,6 +24,8 @@
   import BaselinePanel from "#lib/features/connections/overview/BaselinePanel.svelte";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import DriftBanner from "#lib/features/migrations/governance/DriftBanner.svelte";
+  import LeaseBanner from "#lib/features/migrations/LeaseBanner.svelte";
+  import { connectionLease } from "#lib/features/migrations/lease.svelte.ts";
   import RefreshButton from "#lib/features/connections/overview/RefreshButton.svelte";
   import SslAdvisoryBanner from "#lib/features/connections/SslAdvisoryBanner.svelte";
   import WakeButton from "#lib/features/connections/WakeButton.svelte";
@@ -44,6 +46,13 @@
     loadedAt: data.connectionLoadedAt,
   }));
   const connection = $derived(live.current);
+  // The apply lease (Phase 6 task 81, D8): the overview holds no migration rows, so the lease
+  // reads apply-status alone, on load, on focus and after reconnect, and shows while it is held.
+  const lease = connectionLease(() => ({
+    workspaceId: data.workspaceId,
+    connectionId: connection.id,
+    rows: [],
+  }));
   const access = $derived(connectionAccess(connection));
   const ctx = $derived<AccessContext>({
     role: data.role,
@@ -87,6 +96,8 @@
 </PageHeader>
 
 <div class="flex flex-col gap-4">
+  <LeaseBanner view={lease.view} now={now.current} />
+
   <DriftBanner
     workspaceId={data.workspaceId}
     connectionId={connection.id}
