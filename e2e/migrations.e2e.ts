@@ -104,6 +104,12 @@ test("the Revert page at 390 px", async ({ page, signedIn }) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/57-revert-mobile.png` });
 });
 
+// Design fix (C29): the branches canvas shows each series' status as a badge.
+test("shows the branches canvas with series status badges", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(`${page_}/branches`);
+  await expect(page.getByTestId("branches-page")).toBeVisible();
+  const canvas = page.getByRole("group", { name: "Branch canvas" });
   await expect(canvas).toHaveAttribute("aria-busy", "false", { timeout: 60_000 });
   // The active series node shows its status as a badge, never a capitalised wire value.
   await expect(canvas.getByText("Active").first()).toBeVisible();
