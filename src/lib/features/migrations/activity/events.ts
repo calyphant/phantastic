@@ -1,5 +1,6 @@
 import type { MigrationEventListResponse } from "#lib/api/index.ts";
 import { statusEntry } from "#lib/components/badges/status.ts";
+import { m } from "#paraglide/messages.js";
 
 // How a governance event reads in the Activity log (Phase 6 task 76, D30). Every member of the
 // `GET .../events` union is narrowed on its discriminator and worded from its payload, so no
@@ -104,7 +105,16 @@ function logSummary(event: Extract<GovernanceEvent, { event_type: string }>): st
       return reasons.length > 0 ? `${head}: ${reasons.join("; ")}` : head;
     }
     case "migration_approval_approved":
-    case "migration_approval_rejected":
+    case "migration_approval_rejected": {
+      // A sole member of a one-member workspace may review their own change (2026-12-13):
+      // the log says so, so nobody mistakes it for a second reviewer.
+      if (event.payload.solo_self_approval) {
+        return event.event_type === "migration_approval_approved"
+          ? m.approval_solo_self_approved()
+          : m.approval_solo_self_rejected();
+      }
+      return null;
+    }
     case "migration_approval_commented":
     case "migration_approval_expired":
     case "migration_apply_window_updated":

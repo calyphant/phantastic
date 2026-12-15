@@ -53,6 +53,31 @@ describe("activityEntry", () => {
     );
   });
 
+  it("says when a decision was a solo self-approval (2026-12-13)", () => {
+    type ActivityItem = (typeof activityEvents)[number];
+    const decision = (type: "migration_approval_approved" | "migration_approval_rejected") => {
+      const found = activityEvents.find(
+        (item): item is Extract<ActivityItem, { event_type: typeof type }> =>
+          "event_type" in item && item.event_type === type
+      );
+      if (!found) throw new Error(`missing fixture event ${type}`);
+      return found;
+    };
+    const approved = decision("migration_approval_approved");
+    expect(activityEntry(approved).summary).toBeNull();
+    const solo = structuredClone(approved);
+    solo.payload = { ...solo.payload, solo_self_approval: true };
+    expect(activityEntry(solo).summary).toBe(
+      "Approved by its own author — the only member of the workspace"
+    );
+    const rejected = decision("migration_approval_rejected");
+    const soloRejected = structuredClone(rejected);
+    soloRejected.payload = { ...soloRejected.payload, solo_self_approval: true };
+    expect(activityEntry(soloRejected).summary).toBe(
+      "Rejected by its own author — the only member of the workspace"
+    );
+  });
+
   it("lists redacted fields instead of hiding them", () => {
     const entry = activityEvents
       .map(activityEntry)

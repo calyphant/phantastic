@@ -105,6 +105,36 @@ describe("PolicyEditor", () => {
     expect(editor.stale).toBe(false);
   });
 
+  it("words an unsatisfiable policy with its counts (2026-12-13)", async () => {
+    put.mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: "APPROVALS_UNSATISFIABLE",
+        body: {
+          code: "APPROVALS_UNSATISFIABLE",
+          error: "No reviewer pool can meet the policy.",
+        },
+        detail: {
+          code: "APPROVALS_UNSATISFIABLE",
+          message: "No reviewer pool can meet the policy.",
+          required_approvals: 3,
+          eligible_reviewers: 1,
+          risk_level: "destructive",
+        },
+      })
+    );
+    const editor = new PolicyEditor(policyRead);
+    (editor.draft.min_approvals_by_risk as Record<string, string>).destructive = "3";
+    editor.touch("min_approvals_by_risk");
+    expect(await editor.save(client, connectionId, signal)).toEqual({
+      ok: false,
+      refetch: false,
+    });
+    expect(editor.problem).toBe(
+      "3 approvals are required for Destructive changes, but only 1 owners and admins could give them. Lower the count or add an owner or admin."
+    );
+  });
+
   it("refuses an empty role list and an out-of-range number without sending", async () => {
     const editor = new PolicyEditor(policyRead);
     editor.draft.force_apply_allowed_roles = [];

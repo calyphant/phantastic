@@ -1,4 +1,5 @@
 import {
+  isApiError,
   migrationRefusal,
   newIdempotencyKey,
   putGovernancePolicy,
@@ -77,6 +78,37 @@ function convert(policy: GovernancePolicyResponse | null, key: string): DraftVal
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const RISK_WORDS: Record<string, () => string> = {
+  safe: () => m.risk_safe(),
+  normal: () => m.risk_normal(),
+  risky: () => m.risk_risky(),
+  destructive: () => m.risk_destructive(),
+  security_sensitive: () => m.risk_security_sensitive(),
+};
+
+/**
+ * An unsatisfiable-policy refusal (2026-12-13), worded with its counts: how many approvals
+ * the policy asks for, for which risk, against how many owners and admins could give them.
+ * `null` when the detail is unreadable, so the caller falls back to the server's message.
+ */
+function unsatisfiableMessage(error: unknown): string | null {
+  if (!isApiError(error)) return null;
+  const detail = error.detail;
+  if (typeof detail !== "object" || detail === null || Array.isArray(detail)) return null;
+  const record = detail as Record<string, unknown>;
+  const required = record.required_approvals;
+  const eligible = record.eligible_reviewers;
+  const risk = record.risk_level;
+  if (typeof required !== "number" || typeof eligible !== "number" || typeof risk !== "string") {
+    return null;
+  }
+  return m.governance_approvals_unsatisfiable({
+    required: String(required),
+    eligible: String(eligible),
+    risk: RISK_WORDS[risk]?.() ?? risk,
+  });
+}
 
 export class PolicyEditor {
   /** The draft, keyed by policy field; the component binds its inputs to it. */
@@ -285,6 +317,12 @@ export class PolicyEditor {
         this.stale = true;
         this.problem = m.governance_stale();
         return { ok: false, refetch: true };
+      }
+      if (refusal?.code === "APPROVALS_UNSATISFIABLE") {
+        // No reviewer pool can meet the count (2026-12-13): the count has to change, or an
+        // owner or admin has to be added — the detail says by how much.
+        this.problem = unsatisfiableMessage(error) ?? refusal.message;
+        return { ok: false, refetch: false };
       }
       this.problem = refusal?.message ? refusal.message : m.error_network();
       return { ok: false, refetch: false };
