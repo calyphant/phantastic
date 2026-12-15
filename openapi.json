@@ -7976,6 +7976,10 @@
               "apply_predecessors",
               "wait_for_apply",
               "rollback_head_first",
+              "drop_dependents",
+              "restore_backup",
+              "retry_rollback_to",
+              "update_governance_policy",
               "provide_confirmation",
               "provide_backup",
               "retry_with_new_key",
@@ -10096,11 +10100,17 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "solo_self_approval": {
+            "default": false,
+            "title": "Solo Self Approval",
+            "type": "boolean"
           }
         },
         "required": [
           "approval_request_id",
-          "decision"
+          "decision",
+          "solo_self_approval"
         ],
         "title": "ApprovalDecisionPayload",
         "type": "object"
@@ -27355,6 +27365,19 @@
             ],
             "title": "Confirm Token"
           },
+          "down_sql": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rollback SQL for a schema change, stored with the migration it registers so the change can be rolled back. Checked before any confirmation: SQL that could never run is refused with INVALID_ROLLBACK_SQL. Ignored for reads and DML.",
+            "title": "Down Sql"
+          },
           "requested_limit": {
             "default": 100,
             "maximum": 50000.0,
@@ -33555,12 +33578,14 @@
           "scratch_url": {
             "anyOf": [
               {
+                "maxLength": 2048,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Optional PostgreSQL DSN for a disposable scratch database used by semantic diff. When omitted, the server provisions the scratch itself on Calyphant's own internal database in temp schemas that are dropped after the diff. A supplied URL overrides the server-provisioned scratch.",
             "title": "Scratch Url"
           },
           "semantic": {
@@ -37245,6 +37270,7 @@
               "APPLY_FAILED",
               "APPLY_LOCK_CONTENTION",
               "APPLY_WINDOW_NOT_FOUND",
+              "APPROVALS_UNSATISFIABLE",
               "APPROVAL_ALREADY_RESOLVED",
               "APPROVAL_NOT_REQUIRED",
               "APPROVAL_REQUEST_NOT_FOUND",
@@ -37262,6 +37288,7 @@
               "CONNECTION_BASELINE_REQUIRED",
               "CONNECTION_NOT_FOUND",
               "DOWN_SQL_MISSING",
+              "DRIFT_CAPTURE_ROLLBACK_BARRIER",
               "DUPLICATE_REVIEWER_DECISION",
               "EMPTY_SQL",
               "ENTITLEMENT_EXCEEDED",
@@ -37289,6 +37316,7 @@
               "INSUFFICIENT_ROLE",
               "INVALID_EXTENSION_NAME",
               "INVALID_MIGRATION_SQL",
+              "INVALID_ROLLBACK_SQL",
               "IRREVERSIBLE_CHAIN_MIGRATION",
               "LINEAGE_BASELINE_INVARIANT_VIOLATION",
               "MIGRATION_CREATE_FAILED",
@@ -37331,8 +37359,12 @@
               "PROMOTION_TERMINAL",
               "READ_ONLY_CONNECTION",
               "REJECTION_COMMENT_REQUIRED",
+              "RESTORE_RECORD",
               "REVIEWER_REQUIRED",
               "REVIEW_REQUIRED",
+              "ROLLBACK_BLOCKED_BY_BASELINE",
+              "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+              "ROLLBACK_TO_PARTIAL_FAILURE",
               "ROLLBACK_ORDER_VIOLATION",
               "ROW_PRESENCE_REVIEW_REQUIRED",
               "ROW_PRESENCE_UNSAFE_APPLY",
@@ -37539,6 +37571,7 @@
                   "APPLY_FAILED",
                   "APPLY_LOCK_CONTENTION",
                   "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVALS_UNSATISFIABLE",
                   "APPROVAL_ALREADY_RESOLVED",
                   "APPROVAL_NOT_REQUIRED",
                   "APPROVAL_REQUEST_NOT_FOUND",
@@ -37556,6 +37589,7 @@
                   "CONNECTION_BASELINE_REQUIRED",
                   "CONNECTION_NOT_FOUND",
                   "DOWN_SQL_MISSING",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
                   "DUPLICATE_REVIEWER_DECISION",
                   "EMPTY_SQL",
                   "ENTITLEMENT_EXCEEDED",
@@ -37583,6 +37617,7 @@
                   "INSUFFICIENT_ROLE",
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
+                  "INVALID_ROLLBACK_SQL",
                   "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
@@ -37625,8 +37660,12 @@
                   "PROMOTION_TERMINAL",
                   "READ_ONLY_CONNECTION",
                   "REJECTION_COMMENT_REQUIRED",
+                  "RESTORE_RECORD",
                   "REVIEWER_REQUIRED",
                   "REVIEW_REQUIRED",
+                  "ROLLBACK_BLOCKED_BY_BASELINE",
+                  "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+                  "ROLLBACK_TO_PARTIAL_FAILURE",
                   "ROLLBACK_ORDER_VIOLATION",
                   "ROW_PRESENCE_REVIEW_REQUIRED",
                   "ROW_PRESENCE_UNSAFE_APPLY",
@@ -39632,6 +39671,20 @@
       "MigrationErrorDetail": {
         "description": "`detail` of an migration route refusal.",
         "properties": {
+          "blockers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RollbackBlockerView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockers"
+          },
           "code": {
             "enum": [
               "MIGRATION_REQUEST_INVALID",
@@ -39639,6 +39692,7 @@
               "ROLLED_BACK_HISTORY_IMMUTABLE",
               "UNSUPPORTED_GENERATED_BY",
               "MIGRATION_SAFETY_CHECKS_REQUIRED",
+              "INVALID_ROLLBACK_SQL",
               "CONNECTION_NOT_FOUND",
               "MIGRATION_NOT_FOUND",
               "TARGET_MIGRATION_NOT_FOUND",
@@ -39653,6 +39707,7 @@
               "AI_QUOTA_UNAVAILABLE",
               "AI_DISABLED",
               "DATABASE_CONNECTION_FAILED",
+              "AUTO_BACKUP_FAILED",
               "HTTP_ERROR"
             ],
             "title": "Code",
@@ -39680,6 +39735,7 @@
               "ROLLED_BACK_HISTORY_IMMUTABLE",
               "UNSUPPORTED_GENERATED_BY",
               "MIGRATION_SAFETY_CHECKS_REQUIRED",
+              "INVALID_ROLLBACK_SQL",
               "CONNECTION_NOT_FOUND",
               "MIGRATION_NOT_FOUND",
               "TARGET_MIGRATION_NOT_FOUND",
@@ -39694,6 +39750,7 @@
               "AI_QUOTA_UNAVAILABLE",
               "AI_DISABLED",
               "DATABASE_CONNECTION_FAILED",
+              "AUTO_BACKUP_FAILED",
               "HTTP_ERROR"
             ],
             "title": "Code",
@@ -40266,11 +40323,13 @@
           "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
           "ACTIVE_SERIES_CANNOT_BE_DELETED",
           "APPLY_LOCK_CONTENTION",
+          "APPROVALS_UNSATISFIABLE",
           "APPROVAL_NOT_REQUIRED",
           "BASELINE_ROLLBACK_FORBIDDEN",
           "BATCH_GOVERNANCE_INPUT_REQUIRED",
           "CONNECTION_BASELINE_REQUIRED",
           "DOWN_SQL_MISSING",
+          "DRIFT_CAPTURE_ROLLBACK_BARRIER",
           "ENTITLEMENT_EXCEEDED",
           "IDEMPOTENCY_REPLAY_UNAVAILABLE",
           "INVALID_MIGRATION_SQL",
@@ -40310,7 +40369,11 @@
           "PROMOTION_TARGET_MISMATCH",
           "PROMOTION_TERMINAL",
           "REJECTION_COMMENT_REQUIRED",
+          "RESTORE_RECORD",
           "REVIEWER_REQUIRED",
+          "ROLLBACK_BLOCKED_BY_BASELINE",
+          "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+          "ROLLBACK_TO_PARTIAL_FAILURE",
           "ROLLBACK_ORDER_VIOLATION",
           "SERIES_HAS_APPLIED_MIGRATIONS",
           "SERIES_HAS_CHILD_BRANCHES",
@@ -42239,6 +42302,29 @@
             "title": "Requires Confirmation",
             "type": "boolean"
           },
+          "reversibility": {
+            "default": "reversible",
+            "description": "Whether rollback can undo this migration. `snapshot_required`: it has no rollback SQL by design, and the way back is restoring a backup taken before it. `irreversible`: rollback refuses it for the reason in `rollback_blocker`.",
+            "enum": [
+              "reversible",
+              "snapshot_required",
+              "irreversible"
+            ],
+            "title": "Reversibility",
+            "type": "string"
+          },
+          "reversibility_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why this migration has its reversibility: the stored justification for a snapshot_required (or reversible-override) marking, so a record shown irreversible / snapshot_required is never bare of its reason. Null when no justification was stored.",
+            "title": "Reversibility Justification"
+          },
           "reviewers": {
             "items": {
               "$ref": "#/components/schemas/ReviewerDecisionView"
@@ -42270,6 +42356,25 @@
             },
             "title": "Risk Reasons",
             "type": "array"
+          },
+          "rollback_blocker": {
+            "anyOf": [
+              {
+                "enum": [
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+                  "DOWN_SQL_MISSING",
+                  "RESTORE_RECORD",
+                  "INVALID_MIGRATION_SQL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why rollback refuses this migration, judged from the record alone; null when it can be undone. Ordering and governance can still block a rollback.",
+            "title": "Rollback Blocker"
           },
           "rolled_back_at": {
             "anyOf": [
@@ -43407,12 +43512,42 @@
             "title": "Required Approvals",
             "type": "integer"
           },
+          "reversibility": {
+            "default": "reversible",
+            "description": "Whether rollback can undo this migration, judged from the record alone via rollback_readiness. `snapshot_required`: it has no rollback SQL by design, and the way back is restoring a backup taken before it. `irreversible`: rollback refuses it for the reason in `rollback_blocker`.",
+            "enum": [
+              "reversible",
+              "snapshot_required",
+              "irreversible"
+            ],
+            "title": "Reversibility",
+            "type": "string"
+          },
           "reviewers": {
             "items": {
               "$ref": "#/components/schemas/ReviewerDecisionView"
             },
             "title": "Reviewers",
             "type": "array"
+          },
+          "rollback_blocker": {
+            "anyOf": [
+              {
+                "enum": [
+                  "BASELINE_ROLLBACK_FORBIDDEN",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+                  "DOWN_SQL_MISSING",
+                  "RESTORE_RECORD",
+                  "INVALID_MIGRATION_SQL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why rollback refuses this migration, judged from the record alone; null when it can be undone. Ordering and governance can still block a rollback.",
+            "title": "Rollback Blocker"
           },
           "series_name": {
             "anyOf": [
@@ -55681,6 +55816,7 @@
         "properties": {
           "code": {
             "enum": [
+              "INVALID_ROLLBACK_SQL",
               "CONNECTION_NOT_FOUND",
               "SAVED_QUERY_NOT_FOUND",
               "AI_QUOTA_EXHAUSTED",
@@ -55714,6 +55850,7 @@
         "properties": {
           "code": {
             "enum": [
+              "INVALID_ROLLBACK_SQL",
               "CONNECTION_NOT_FOUND",
               "SAVED_QUERY_NOT_FOUND",
               "AI_QUOTA_EXHAUSTED",
@@ -61107,6 +61244,59 @@
         "title": "RoleListResponse",
         "type": "object"
       },
+      "RollbackBlockerView": {
+        "description": "A migration that stops a rollback-to, and the code rollback would refuse it with.",
+        "properties": {
+          "code": {
+            "enum": [
+              "BASELINE_ROLLBACK_FORBIDDEN",
+              "ROLLBACK_BLOCKED_BY_BASELINE",
+              "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+              "DOWN_SQL_MISSING",
+              "RESTORE_RECORD",
+              "INVALID_MIGRATION_SQL"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "migration_id": {
+            "format": "uuid",
+            "title": "Migration Id",
+            "type": "string"
+          },
+          "reversibility": {
+            "enum": [
+              "snapshot_required",
+              "irreversible"
+            ],
+            "title": "Reversibility",
+            "type": "string"
+          },
+          "reversibility_justification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversibility Justification"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "migration_id",
+          "version",
+          "code",
+          "reversibility"
+        ],
+        "title": "RollbackBlockerView",
+        "type": "object"
+      },
       "RollbackSimulationResponse": {
         "properties": {
           "data_loss_estimate": {
@@ -62638,6 +62828,7 @@
                   "APPLY_FAILED",
                   "APPLY_LOCK_CONTENTION",
                   "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVALS_UNSATISFIABLE",
                   "APPROVAL_ALREADY_RESOLVED",
                   "APPROVAL_NOT_REQUIRED",
                   "APPROVAL_REQUEST_NOT_FOUND",
@@ -62655,6 +62846,7 @@
                   "CONNECTION_BASELINE_REQUIRED",
                   "CONNECTION_NOT_FOUND",
                   "DOWN_SQL_MISSING",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
                   "DUPLICATE_REVIEWER_DECISION",
                   "EMPTY_SQL",
                   "ENTITLEMENT_EXCEEDED",
@@ -62682,6 +62874,7 @@
                   "INSUFFICIENT_ROLE",
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
+                  "INVALID_ROLLBACK_SQL",
                   "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
@@ -62724,8 +62917,12 @@
                   "PROMOTION_TERMINAL",
                   "READ_ONLY_CONNECTION",
                   "REJECTION_COMMENT_REQUIRED",
+                  "RESTORE_RECORD",
                   "REVIEWER_REQUIRED",
                   "REVIEW_REQUIRED",
+                  "ROLLBACK_BLOCKED_BY_BASELINE",
+                  "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+                  "ROLLBACK_TO_PARTIAL_FAILURE",
                   "ROLLBACK_ORDER_VIOLATION",
                   "ROW_PRESENCE_REVIEW_REQUIRED",
                   "ROW_PRESENCE_UNSAFE_APPLY",
@@ -63243,6 +63440,7 @@
                   "APPLY_FAILED",
                   "APPLY_LOCK_CONTENTION",
                   "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVALS_UNSATISFIABLE",
                   "APPROVAL_ALREADY_RESOLVED",
                   "APPROVAL_NOT_REQUIRED",
                   "APPROVAL_REQUEST_NOT_FOUND",
@@ -63260,6 +63458,7 @@
                   "CONNECTION_BASELINE_REQUIRED",
                   "CONNECTION_NOT_FOUND",
                   "DOWN_SQL_MISSING",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
                   "DUPLICATE_REVIEWER_DECISION",
                   "EMPTY_SQL",
                   "ENTITLEMENT_EXCEEDED",
@@ -63287,6 +63486,7 @@
                   "INSUFFICIENT_ROLE",
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
+                  "INVALID_ROLLBACK_SQL",
                   "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
@@ -63329,8 +63529,12 @@
                   "PROMOTION_TERMINAL",
                   "READ_ONLY_CONNECTION",
                   "REJECTION_COMMENT_REQUIRED",
+                  "RESTORE_RECORD",
                   "REVIEWER_REQUIRED",
                   "REVIEW_REQUIRED",
+                  "ROLLBACK_BLOCKED_BY_BASELINE",
+                  "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+                  "ROLLBACK_TO_PARTIAL_FAILURE",
                   "ROLLBACK_ORDER_VIOLATION",
                   "ROW_PRESENCE_REVIEW_REQUIRED",
                   "ROW_PRESENCE_UNSAFE_APPLY",
@@ -64184,6 +64388,7 @@
               "EXPRESSION_TIMEOUT",
               "SNAPSHOT_ID_REQUIRED",
               "SCRATCH_URL_REQUIRED",
+              "SCRATCH_SQL_REFUSED",
               "BACKUP_FILE_INVALID",
               "BACKUP_FILE_EMPTY",
               "NO_WORKSPACE",
@@ -64262,6 +64467,7 @@
               "EXPRESSION_TIMEOUT",
               "SNAPSHOT_ID_REQUIRED",
               "SCRATCH_URL_REQUIRED",
+              "SCRATCH_SQL_REFUSED",
               "BACKUP_FILE_INVALID",
               "BACKUP_FILE_EMPTY",
               "NO_WORKSPACE",
@@ -67796,6 +68002,7 @@
                   "APPLY_FAILED",
                   "APPLY_LOCK_CONTENTION",
                   "APPLY_WINDOW_NOT_FOUND",
+                  "APPROVALS_UNSATISFIABLE",
                   "APPROVAL_ALREADY_RESOLVED",
                   "APPROVAL_NOT_REQUIRED",
                   "APPROVAL_REQUEST_NOT_FOUND",
@@ -67813,6 +68020,7 @@
                   "CONNECTION_BASELINE_REQUIRED",
                   "CONNECTION_NOT_FOUND",
                   "DOWN_SQL_MISSING",
+                  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
                   "DUPLICATE_REVIEWER_DECISION",
                   "EMPTY_SQL",
                   "ENTITLEMENT_EXCEEDED",
@@ -67840,6 +68048,7 @@
                   "INSUFFICIENT_ROLE",
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
+                  "INVALID_ROLLBACK_SQL",
                   "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
@@ -67882,8 +68091,12 @@
                   "PROMOTION_TERMINAL",
                   "READ_ONLY_CONNECTION",
                   "REJECTION_COMMENT_REQUIRED",
+                  "RESTORE_RECORD",
                   "REVIEWER_REQUIRED",
                   "REVIEW_REQUIRED",
+                  "ROLLBACK_BLOCKED_BY_BASELINE",
+                  "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+                  "ROLLBACK_TO_PARTIAL_FAILURE",
                   "ROLLBACK_ORDER_VIOLATION",
                   "ROW_PRESENCE_REVIEW_REQUIRED",
                   "ROW_PRESENCE_UNSAFE_APPLY",
@@ -78564,6 +78777,18 @@
       },
       "domains__migrations__router__RollbackMigrationRequest": {
         "properties": {
+          "auto_backup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Take a full backup before the rollback runs. Unset means on when the rollback SQL is destructive (it drops or rewrites data); `false` opts out, which the governance backup policy may then refuse with `BACKUP_REQUIRED`. Ignored when `backup_id` is given.",
+            "title": "Auto Backup"
+          },
           "backup_id": {
             "anyOf": [
               {
@@ -78592,6 +78817,26 @@
           "confirmed": {
             "default": false,
             "title": "Confirmed",
+            "type": "boolean"
+          },
+          "force_reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when force_rollback=true. Stored in force-apply audit history.",
+            "title": "Force Reason"
+          },
+          "force_rollback": {
+            "default": false,
+            "description": "Take the audited force path, as `force_apply` does on apply: approval and, when the policy allows, the apply window are skipped; confirmation and backup still apply. Needs a role the policy allows to force-apply, and `force_reason`.",
+            "title": "Force Rollback",
             "type": "boolean"
           },
           "idempotency_key": {
@@ -137227,7 +137472,7 @@
                 }
               }
             },
-            "description": "Database connection failed. Verify connection settings.",
+            "description": "`AUTO_BACKUP_FAILED`: The automatic backup taken before this rollback-to failed or did not complete, so the rollback did not run. `DATABASE_CONNECTION_FAILED`: Database connection failed. Verify connection settings.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -137416,7 +137661,7 @@
                 }
               }
             },
-            "description": "`REWIND_PLAN_BLOCKED`: The rewind plan is blocked; `message` names the blocker.",
+            "description": "`REWIND_PLAN_BLOCKED`: The rollback is blocked. When migrations in the chain cannot be undone, `detail.blockers` lists every one of them; otherwise `message` names the blocker.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -146693,7 +146938,7 @@
                 }
               }
             },
-            "description": "Database connection failed. Verify connection settings.",
+            "description": "`AUTO_BACKUP_FAILED`: The automatic backup taken before this rollback failed or did not complete, so the rollback did not run. `DATABASE_CONNECTION_FAILED`: Database connection failed. Verify connection settings.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -168102,7 +168347,7 @@
     },
     "/api/v1/schema/{connection_id}/history-diff": {
       "post": {
-        "description": "Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes.",
+        "description": "Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes. Semantic mode provisions its scratch database on the server when no scratch_url is supplied.",
         "operationId": "migration_history_diff_api_v1_schema__connection_id__history_diff_post",
         "parameters": [
           {
@@ -168167,7 +168412,7 @@
                 }
               }
             },
-            "description": "`SCHEMA_REQUEST_INVALID`: The request failed validation; the reason is in `message`. `SCRATCH_URL_REQUIRED`: scratch_url is required for semantic diff.",
+            "description": "`SCHEMA_REQUEST_INVALID`: The request failed validation; the reason is in `message`.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",

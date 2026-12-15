@@ -50,7 +50,6 @@ Errors in this domain use the standard error envelope with a machine-readable `c
 | `404` | Connection ID does not exist in the workspace. |
 | `403` | Request has no active workspace context. |
 | `400` | Snapshot ID is missing, expired (2-hour TTL), or invalid. |
-| `400` | Semantic history diff requested without a scratch database URL (`scratch_url`). |
 | `400` | Uploaded file is not a valid gzip backup, is empty, or contains no schema DDL. |
 | `502` | Database connectivity issue when loading export metadata (`Failed to load export metadata: ...`). |
 | `503` | Redis unavailable at auto-migrate diff time. `POST /snapshot` never 503s — it degrades to `200` with `redis_available: false` and an empty `snapshot_id`. |
@@ -1002,7 +1001,7 @@ Diff the schema at two points in this connection's migration history. Supports s
 
 ### Frontend intent
 
-Call this route from the migration history timeline when the user selects two versions and clicks "Compare". Use structural mode (default) for fast results. Use semantic mode when the user needs a thorough comparison that catches index, constraint, and default changes the structural diff may miss -- but a `scratch_url` (disposable database) is required.
+Call this route from the migration history timeline when the user selects two versions and clicks "Compare". Use structural mode (default) for fast results. Use semantic mode when the user needs a thorough comparison that catches index, constraint, and default changes the structural diff may miss. Semantic mode needs no extra input: when `scratch_url` is omitted the server provisions the scratch itself on Calyphant's own internal database (two temp schemas, dropped after the diff).
 
 ### Authentication
 
@@ -1019,7 +1018,7 @@ Body: `application/json`
 | `from_order_index` | integer or null | No | -- | Starting migration order index. Prefer this over version strings -- order indexes are stable. |
 | `to_order_index` | integer or null | No | -- | Ending migration order index. |
 | `semantic` | boolean | No | -- | Enable migra-powered semantic diff. Defaults to `false`. |
-| `scratch_url` | string or null | No | Required when `semantic=true` | PostgreSQL DSN for a disposable scratch database. |
+| `scratch_url` | string or null | No | Optional, max 2048 chars | PostgreSQL DSN for a disposable scratch database. Optional: when omitted, the server provisions the scratch itself on Calyphant's own internal database (`settings.DATABASE_URL`) in two temp schemas that are dropped after the diff. The target connection's URL is never used as scratch. Supply a URL only to override the server-provisioned scratch with your own disposable database. |
 
 ```json
 {
@@ -1070,8 +1069,8 @@ Status: `200`
 
 - Validates the connection exists in the workspace.
 - In structural mode: queries migration records in the version range, parses SQL to extract changes, and combines them.
-- In semantic mode: replays migrations into a scratch database, then runs migra to produce a precise diff. Requires `scratch_url`.
-- Returns 400 if `semantic=true` but `scratch_url` is not provided.
+- In semantic mode: replays migrations into a scratch database, then runs migra to produce a precise diff. The scratch is server-provisioned when `scratch_url` is omitted: two uniquely-named temp schemas (`_calyphant_diff_a_*`, `_calyphant_diff_b_*`) on Calyphant's own internal database, dropped when the diff finishes, succeeds or fails. A caller-supplied `scratch_url` overrides the provisioned scratch. The whole semantic diff is bounded by a 60-second timeout; a timeout or provisioning failure is reported in the 200 response as `summary: "Diff failed: ..."` with empty `changes`.
+- The route shares the diff rate limit of `5/minute` with the other diff routes and answers `429` past it.
 
 ### Frontend behavior
 
@@ -1079,26 +1078,29 @@ Status: `200`
 - Show `summary` as a header.
 - If `has_destructive_changes` is true, show a warning banner.
 - Display `up_sql` and `down_sql` in code editors for review.
-- Offer a toggle between structural and semantic mode, with a note that semantic mode requires a scratch database.
+- Offer a toggle between structural and semantic mode. Semantic mode needs no scratch database from the user: send `semantic: true` with no `scratch_url` and the server provisions the scratch itself. Only send `scratch_url` to override the server-provisioned scratch with your own disposable database.
 
 ### Status Codes
 
 | Code | When |
 | --- | --- |
-| `200` | Diff completed successfully. |
-| `400` | Invalid version range, or `semantic=true` without `scratch_url`. |
+| `200` | Diff completed successfully. A semantic-diff failure (timeout, scratch provisioning) is also `200` with `summary: "Diff failed: ..."` and empty `changes`. |
+| `400` | Invalid version range, or the scratch guard refused a stored migration statement (`SCRATCH_SQL_REFUSED` — see below). |
 | `403` | No workspace context. |
 | `404` | Connection not found. |
+| `429` | Diff rate limit (`5/minute`) exceeded. |
 
 ### Error Response Shape
 
+`SCRATCH_URL_REQUIRED` is no longer raised: `semantic=true` without `scratch_url` now provisions the scratch server-side instead of refusing. The code stays in the published schema error set for backward compatibility with generated clients, but this route never returns it. A representative coded refusal on this route is `CONNECTION_NOT_FOUND`:
+
 ```json
 {
-  "error": "scratch_url is required for semantic diff.",
-  "code": "SCRATCH_URL_REQUIRED",
+  "error": "Connection not found.",
+  "code": "CONNECTION_NOT_FOUND",
   "detail": {
-    "code": "SCRATCH_URL_REQUIRED",
-    "message": "scratch_url is required for semantic diff."
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "Connection not found."
   },
   "request_id": "6c1f..."
 }
@@ -1111,14 +1113,64 @@ Branch on `code`.
 | Code | HTTP | When |
 | --- | --- | --- |
 | `CONNECTION_NOT_FOUND` | 404 | The connection is not in the workspace. |
-| `SCRATCH_URL_REQUIRED` | 400 | `semantic` is true and `scratch_url` is empty. |
+| `SCRATCH_URL_REQUIRED` | 400 | No longer raised: `semantic=true` without `scratch_url` now provisions the scratch server-side. Retained in the published schema error set for backward compatibility. |
+| `SCRATCH_SQL_REFUSED` | 400 | Semantic mode only, server-provisioned scratch: a stored migration contains a statement the scratch guard refuses. See "Scratch replay guard" below. The reason is in `message`. |
 | `SCHEMA_REQUEST_INVALID` | 400 | Structural mode only: a `from_*` or `to_*` version or order index does not exist. The reason is in `message`. |
 | `WORKSPACE_CONTEXT_REQUIRED` | 403 | The request has no active workspace. |
 | `VALIDATION_ERROR` | 422 | The request body, path or query failed validation. `detail` lists the fields. |
 
 ---
 
+### Scratch replay guard
+
+When the scratch is server-provisioned (no `scratch_url` supplied), every
+stored migration statement is validated before it replays into the temp
+schemas (`validate_scratch_replay_sql`, `domains/schema/diff.py`), and
+every unqualified object it names is verified to exist in the temp schema
+first. A statement the guard refuses answers `400 SCRATCH_SQL_REFUSED`
+instead of running. Refused:
+
+- Any statement that cannot be contained in a schema: `DROP`/`CREATE
+  DATABASE`, roles, extensions, `CREATE`/`ALTER SCHEMA`, `SET` /
+  `RESET`, transaction control, `COPY`, `VACUUM`, `CLUSTER`, `DO` blocks.
+- Any schema-qualified reference outside the temp schema — including a
+  fully-qualified destructive statement such as `DROP SCHEMA public
+  CASCADE` (the `public` in a stored migration is rewritten to the temp
+  schema first, so what is refused is any *other* schema).
+- Any unqualified object that does not already exist in the temp schema:
+  without this, an unqualified `DROP TABLE users` would fall through the
+  `"temp, public"` search_path onto the server's own database.
+- A `CREATE FUNCTION` body containing a literal destructive statement
+  (`DROP TABLE`, `TRUNCATE`, `DROP SCHEMA`, …) or a session change.
+
+What the guard is not: it is hardening, not a sandbox. Dynamically built
+SQL (`EXECUTE 'DROP SCHEMA ' || name`), string-literal object references
+inside expressions (`nextval('seq')`), and trigger/function bodies invoked
+during replay cannot be proven safe statically. A dedicated scratch
+database, or a replay role restricted to the temp schemas, is still the
+proper long-term fix. The DB role is not restricted here (that needs a
+provisioned role, i.e. the same long-term work); the search_path stays
+`"temp, public"` so extension types and functions still resolve, and the
+live existence check on unqualified targets is what closes the leak that
+search_path opens. A caller-supplied `scratch_url` is the caller's own
+disposable database, so the guard does not apply there.
+
 ## Changelog
+
+### 2026-12-13
+
+**Added**
+- `POST /{connection_id}/history-diff`: scratch replay guard
+  (`SCRATCH_SQL_REFUSED`, 400). When the scratch is server-provisioned,
+  stored migration statements are validated before replay and unqualified
+  targets are verified to exist in the temp schema; a refused statement
+  never runs. See "Scratch replay guard" above.
+
+**Changed**
+- `POST /{connection_id}/history-diff`: `scratch_url` is now optional. When `semantic=true` and no `scratch_url` is supplied, the server provisions the scratch itself on Calyphant's own internal database (`settings.DATABASE_URL`) in two temp schemas (`_calyphant_diff_a_*`, `_calyphant_diff_b_*`), dropped when the diff finishes; the target connection's URL is never used as scratch. A caller-supplied `scratch_url` still works as an override. `SCRATCH_URL_REQUIRED` is no longer raised (retained in the published schema error set for backward compatibility). The route now also shares the diff rate limit of `5/minute` with the other diff routes. `openapi.json` carries the new contract (`HistoryDiffRequest.scratch_url` description, regenerated 2026-12-13).
+
+**Frontend Migration**
+- The console timeline can now send `{from_version, to_version, semantic: true}` with no `scratch_url` — semantic diff from the timeline no longer 400s. Drop any client-side requirement for a scratch URL; only send `scratch_url` to override the server-provisioned scratch with your own disposable database. Handle a semantic-diff failure as a `200` with `summary: "Diff failed: ..."` and empty `changes`.
 
 ### 2026-12-07
 

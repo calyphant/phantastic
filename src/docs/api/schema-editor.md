@@ -42,6 +42,25 @@ Non-`dry_run` mutating requests are registered as migrations through the migrati
 
 Extension install and uninstall (`extensions.md`) use the same flow.
 
+**Rollback SQL.** A registered change is stored with rollback SQL (`down_sql`) wherever an exact undo exists, so it can be rolled back through the migrations routes:
+
+| Change | Rollback SQL |
+| --- | --- |
+| Create table, rename table, add column, create policy, create enum, create sequence | Drop or rename back. |
+| Create, rename or drop index | Drop it, rename it back, or recreate it from its definition (`pg_get_indexdef`) read before the drop. |
+| Add FK, primary key, check or unique constraint; rename FK | Drop the constraint, or rename it back. |
+| Drop constraint, alter FK | Re-add the constraint as it was before the change. Not built for `cascade: true`, which also drops dependent constraints. |
+| Grant, revoke | Exactly what the change added or removed: privileges the grantee held before are left alone, and a grant that only adds `WITH GRANT OPTION` is undone with `REVOKE GRANT OPTION FOR`. Not built for `PUBLIC`. |
+| Alter sequence | Its previous increment, bounds, cache and cycle, plus its position when the change restarted it. |
+| Alter or drop policy | The policy recreated as it was before. |
+| Table or column comment | The previous comment, or none. |
+| Rename enum value | Rename it back. |
+| Enable, disable, force or no-force RLS | Both RLS flags as they were before. |
+
+The state these are built from is read when the change is registered. A later apply is held to `base_schema_epoch`, so a schema that moved in between refuses the apply rather than leaving stale rollback SQL. If the read fails, the change is still registered, without rollback SQL.
+
+Changes that lose data have no rollback SQL and are stored with a `reversibility_justification` saying why: drop table, drop column, alter column (it can rewrite values), drop enum, add enum value (PostgreSQL cannot remove one) and drop sequence. Undoing them needs a backup restore.
+
 ### WebSocket Broadcasts
 
 After every successful DDL execution, a `schema_changed` event is broadcast to the workspace WebSocket channel. The frontend should debounce by 250ms and refetch affected data rather than polling.
@@ -169,7 +188,7 @@ Any explicit `apply_mode` registers the change as a migration. The mode decides 
 
 ### Registry refusals (HTTP 200)
 
-A change the registry will not apply is **not an HTTP error**. The response is `200` with a normal `SqlPreviewResponse` whose `status` is `blocked` (or `failed`, `needs-review`) and whose `code` says why. Tell refusals apart by `code`, not by HTTP status.
+A change the registry will not apply is **not an HTTP error**. The response is `200` with a normal `SqlPreviewResponse` whose `status` is `blocked` (or `failed`, `needs-review`) and whose `code` says why. Tell refusals apart by `code`, not by HTTP status. The same code can be an HTTP error on another surface: `INVALID_ROLLBACK_SQL` is a `400` refusal when a migration is created or a query executes, and a `200` blocked result here — switch on the code, not the status.
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
@@ -185,6 +204,7 @@ A change the registry will not apply is **not an HTTP error**. The response is `
 | `ROW_PRESENCE_REVIEW_REQUIRED`, `ROW_PRESENCE_UNSAFE_APPLY` | People are editing rows in an affected table. | Review, or wait. |
 | `USER_PERMISSION_DENIED`, `INSUFFICIENT_PRIVILEGES`, `CONNECTION_NOT_FOUND` | The caller or the connection cannot apply it. | Check access. |
 | `APPLY_FAILED`, `MIGRATION_CREATE_FAILED`, `BACKGROUND_APPLY_ENQUEUE_FAILED` | The apply or registration failed. `message` says why. | Fix and retry. |
+| `INVALID_ROLLBACK_SQL` | The change's rollback SQL could never run (unparseable, transaction control, or non-transactional DDL mixed with other statements). Nothing was registered. The same code is a `400` refusal on the migrations-create and query-execute surfaces, where there is no preview result to carry it. | Fix the rollback SQL. |
 | `ENUM_VALUE_DROP_UNSUPPORTED` | PostgreSQL has no safe enum value removal. Always `200`, never an error. | Use the replacement workflow. |
 
 The full set is closed and published in OpenAPI as the `code` enum of `SqlPreviewResponse` (about 110 codes, including the migration governance codes such as `OUTSIDE_APPLY_WINDOW`, `BACKUP_REQUIRED` or `INSUFFICIENT_APPROVAL_COUNT`, and `EXTERNAL_DRIFT_*` when the live database changed underneath the migration). A client can switch on it exhaustively. The table above groups the ones a schema editor will meet; every code also comes with a `message` to show.
@@ -4988,6 +5008,16 @@ Status: `200`. `SqlPreviewResponse`. Broadcasts `trigger_dropped` after a real a
 ---
 
 ## Changelog
+
+### 2026-12-13 NON-BREAKING
+
+**Fixed**
+- Documented that `INVALID_ROLLBACK_SQL` in a registry refusal is a `200` blocked result here, and the same code is a `400` refusal on the migrations-create and query-execute surfaces. No wire change — this corrects only the documentation.
+
+**Frontend Migration**
+- No client change required. Switch on the `INVALID_ROLLBACK_SQL` code, not the HTTP status, when handling rollback SQL that could never run.
+
+---
 
 ### 2026-12-04
 
