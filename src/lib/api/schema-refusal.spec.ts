@@ -37,6 +37,8 @@ describe("schemaRefusal", () => {
     "EXPRESSION_INVALID",
     "SCHEMA_NAME_INVALID",
     "BACKUP_FILE_TOO_LARGE",
+    // A stored migration the semantic-diff scratch guard refuses (2026-12-13).
+    "SCRATCH_SQL_REFUSED",
   ] as const)("reads 400 %s as a bad request with the server's words", (code) => {
     expect(refusal(400, envelope(code))).toEqual({ kind: "bad_request", message: "Server words" });
   });
