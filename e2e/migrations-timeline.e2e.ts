@@ -41,12 +41,18 @@ test("pages the timeline to the database marker, with the conflict banner", asyn
   const marker = page.getByTestId("database-here");
   await expect(marker).toBeVisible();
   await expect(page.getByTestId(`row-${migrationId(204)}`)).toContainText("Made outside Calyphant");
+  // The baseline row says why it refuses a rollback, in words (2026-12-13).
+  await expect(
+    page.getByTestId(`row-${migrationId(203)}`).getByTestId("row-rollback-blocked")
+  ).toContainText("Rollback blocked: Baseline migrations cannot be rolled back.");
   await expectAxeClean(page);
   if (SHOTS) {
     await centre(page, "database-here");
     await page.screenshot({ path: `${SHOTS}/02-timeline-database-here.png` });
     await centre(page, `row-${migrationId(207)}`);
     await page.screenshot({ path: `${SHOTS}/03-timeline-pending.png` });
+    await centre(page, `row-${migrationId(203)}`);
+    await page.screenshot({ path: `${SHOTS}/65-timeline-rollback-blocked.png` });
   }
 });
 

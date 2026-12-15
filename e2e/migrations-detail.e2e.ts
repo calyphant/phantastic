@@ -33,6 +33,13 @@ test("a baseline has no down SQL, and an unknown id is a 404", async ({ page, si
   void signedIn;
   await page.goto(`${page_}/${migrationId(203)}`);
   await expect(page.getByTestId("no-down-sql")).toBeVisible();
+  // The record says it cannot be rolled back, and why (2026-12-13).
+  await expect(page.getByTestId("reversibility")).toContainText("Cannot be rolled back");
+  await expect(page.getByTestId("reversibility")).toContainText(
+    "Baseline migrations cannot be rolled back."
+  );
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/64-detail-baseline-reversibility.png` });
   const missing = await page.goto(`${page_}/a0000000-0000-4000-8000-00000000ffff`);
   expect(missing?.status()).toBe(404);
 });
