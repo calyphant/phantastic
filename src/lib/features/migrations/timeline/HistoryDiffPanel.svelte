@@ -11,6 +11,7 @@
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
   import RiskBadge from "#lib/components/badges/RiskBadge.svelte";
   import CodeView from "#lib/components/code/CodeView.svelte";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
@@ -25,7 +26,11 @@
   // one when it flips. A `429` pauses this panel and Compare together through the shared
   // `diffPause`; the panel shows the pause instead of a loading skeleton while it holds.
   // `migration_count` is a migration count in structural mode and a change count in semantic
-  // mode (schema-intelligence.md), so the count line says which one it is.
+  // mode (schema-intelligence.md), so the count line says which one it is. The server
+  // provisions the scratch for a semantic diff itself (2026-12-13, backend question 90), so
+  // the panel sends the semantic flag only, never a scratch URL; a stored migration the
+  // scratch guard refuses answers 400 `SCRATCH_SQL_REFUSED`, and the panel shows the server's
+  // reason for it — `presentError` would only say the read failed.
 
   type ObjectType = SchemaChangeView["object_type"];
 
@@ -83,6 +88,13 @@
       : new Date(diffPause.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   );
 
+  /** The server's reason for a refused semantic diff, or null for any other failure. */
+  const scratchRefusal = $derived.by(() => {
+    const error = diff.error;
+    if (!isApiError(error) || error.code !== "SCRATCH_SQL_REFUSED") return null;
+    return error.message;
+  });
+
   const groupsOf = (changes: SchemaChangeView[]) =>
     ORDER.map((type) => ({
       type,
@@ -114,6 +126,16 @@
     </Alert.Root>
   {:else}
     <AsyncView query={diff}>
+      {#snippet error(presented, retry)}
+        {#if scratchRefusal}
+          <Alert.Root variant="destructive" data-testid="history-diff-scratch-refused">
+            <Alert.Title>{m.compare_scratch_refused_title()}</Alert.Title>
+            <Alert.Description>{scratchRefusal}</Alert.Description>
+          </Alert.Root>
+        {:else}
+          <ErrorState error={presented} onRetry={retry} />
+        {/if}
+      {/snippet}
       {#snippet success(data)}
         <p class="text-sm">{data.summary}</p>
         <p class="flex flex-wrap items-center gap-2 text-sm">

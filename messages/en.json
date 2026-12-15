@@ -2717,6 +2717,7 @@
   "compare_running": "Comparing. This can take a few minutes.",
   "compare_paused": "Too many comparisons",
   "compare_paused_until": "Compare is paused on every tab until {time}.",
+  "compare_scratch_refused_title": "The semantic diff was refused",
   "compare_failed": "Compare failed",
   "compare_too_large": "The file is too large to compare",
   "compare_too_large_hint": "The backup, or its schema block, is larger than the server reads.",

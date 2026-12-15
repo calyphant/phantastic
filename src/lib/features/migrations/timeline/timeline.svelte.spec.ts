@@ -114,6 +114,13 @@ describe("timeline", () => {
     await expect.element(page.getByTestId("hidden-count")).toBeVisible();
   });
 
+  it("shows why a record refuses a rollback, in words", async () => {
+    await show();
+    await expect
+      .element(page.getByTestId(`row-${migrationId(203)}`).getByTestId("row-rollback-blocked"))
+      .toHaveTextContent("Rollback blocked: Baseline migrations cannot be rolled back.");
+  });
+
   it("shows an unknown status in the server's words and offers nothing on it", async () => {
     await show();
     const row = page.getByTestId(`row-${migrationId(210)}`);
@@ -234,6 +241,57 @@ describe("timeline", () => {
       from_version: V200,
       to_version: V205,
       semantic: false,
+    });
+  });
+
+  // The server provisions the scratch itself (2026-12-13, backend question 90): the panel
+  // sends the semantic flag only, never a scratch URL, and a refused replay shows the
+  // server's reason honestly.
+  it("a refused semantic diff shows the server's reason", async () => {
+    worker.use(
+      handle(op.migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        historyDiffBodies.push(body);
+        if (body.semantic === true) {
+          return new Response(
+            JSON.stringify({
+              code: "SCRATCH_SQL_REFUSED",
+              error: "The stored migration holds a statement the scratch guard refuses.",
+              detail: {
+                code: "SCRATCH_SQL_REFUSED",
+                message: "The stored migration holds a statement the scratch guard refuses.",
+              },
+            }),
+            { status: 400, headers: { "content-type": "application/json" } }
+          );
+        }
+        return structuredClone(historyDiffResponse);
+      })
+    );
+    await show();
+    page
+      .getByTestId(`row-actions-${migrationId(200)}`)
+      .element()
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await page.getByTestId("row-compare-points").click();
+    page
+      .getByTestId(`row-actions-${migrationId(205)}`)
+      .element()
+      .focus();
+    await userEvent.keyboard("{Enter}");
+    await page.getByTestId("row-compare-points").click();
+    const panel = page.getByRole("complementary");
+    await expect.element(panel.getByTestId("history-diff-panel")).toBeVisible();
+    await panel.getByTestId("history-diff-semantic").click();
+    await expect
+      .element(panel.getByText("The stored migration holds a statement the scratch guard refuses."))
+      .toBeVisible();
+    expect(historyDiffBodies).toHaveLength(2);
+    expect(historyDiffBodies[1]).toEqual({
+      from_version: V200,
+      to_version: V205,
+      semantic: true,
     });
   });
 

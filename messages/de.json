@@ -2717,6 +2717,7 @@
   "compare_running": "Wird verglichen. Das kann einige Minuten dauern.",
   "compare_paused": "Zu viele Vergleiche",
   "compare_paused_until": "Der Vergleich ist auf allen Tabs bis {time} pausiert.",
+  "compare_scratch_refused_title": "Die semantische Diff wurde abgelehnt",
   "compare_failed": "Vergleich fehlgeschlagen",
   "compare_too_large": "Die Datei ist zu groß zum Vergleichen",
   "compare_too_large_hint": "Die Sicherung oder ihr Schemablock ist größer, als der Server liest.",
