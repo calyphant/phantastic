@@ -3425,6 +3425,7 @@ export type {
   RlsInfo,
   RoleInfo,
   RoleListResponse,
+  RollbackBlockerView,
   RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostData,
   RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostError,
   RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors,

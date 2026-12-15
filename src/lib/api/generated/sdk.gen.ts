@@ -9958,7 +9958,7 @@ export const grantPrivilegeApiV1SchemaConnectionIdGrantsPost = <
 /**
  * Migration History Diff
  *
- * Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes.
+ * Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes. Semantic mode provisions its scratch database on the server when no scratch_url is supplied.
  */
 export const migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost = <
   ThrowOnError extends boolean = false,
