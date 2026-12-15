@@ -53,6 +53,37 @@ describe("rowActions by execution_status", () => {
     expect(ids(migrationRow(1, { ...applied, down_sql: null }))).toEqual([]);
   });
 
+  it("lists a disabled Rollback with the reason when the record refuses it (2026-12-13)", () => {
+    const applied = { execution_status: "applied" as const, applied: true };
+    const baseline = migrationRow(1, {
+      ...applied,
+      is_baseline: true,
+      down_sql: null,
+      reversibility: "irreversible",
+      rollback_blocker: "BASELINE_ROLLBACK_FORBIDDEN",
+    });
+    expect(ids(baseline)).toEqual(["rollback:off"]);
+    expect(rowActions(baseline, ctx())[0].reasons).toEqual([
+      {
+        code: "rollback",
+        label: "Baseline migrations cannot be rolled back.",
+        blocking: true,
+      },
+    ]);
+    const noDownSql = migrationRow(1, {
+      ...applied,
+      down_sql: null,
+      reversibility: "snapshot_required",
+      rollback_blocker: "DOWN_SQL_MISSING",
+    });
+    expect(ids(noDownSql)).toEqual(["rollback:off"]);
+    expect(rowActions(noDownSql, ctx())[0].reasons[0].label).toContain("no rollback SQL");
+    // Without the field at all, the old rule hides the action instead of listing it disabled.
+    expect(
+      ids(migrationRow(1, { ...applied, is_baseline: true, reversibility: undefined }))
+    ).toEqual([]);
+  });
+
   it("offers no Delete on a rolled-back row or an archived branch's row", () => {
     expect(ids(migrationRow(1, { rolled_back_at: "2026-11-01T00:00:00Z" }))).toEqual(["apply:on"]);
     expect(ids(migrationRow(1, { is_archived_series: true }))).toEqual(["apply:on"]);

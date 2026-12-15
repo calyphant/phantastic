@@ -1,6 +1,7 @@
 import type { MigrationResponse } from "#lib/api/index.ts";
 import type { Access } from "#lib/domain/access/can.ts";
 import { m } from "#paraglide/messages.js";
+import { migrationRollbackAllowed, migrationRollbackBlocker } from "./revert.ts";
 
 // What a row offers (Phase 6 D6), read from the row and nothing else: `execution_status` decides
 // the actions, the governance fields decide whether Apply can go now. Every reason that holds is
@@ -10,7 +11,7 @@ import { m } from "#paraglide/messages.js";
 export type RowActionId = "apply" | "retry" | "resolve" | "split" | "delete" | "rollback";
 
 export type BlockerCode =
-  "access" | "lease" | "conflict" | "predecessors" | "approval" | "window" | "backup";
+  "access" | "lease" | "conflict" | "predecessors" | "approval" | "window" | "backup" | "rollback";
 
 export interface RowBlocker {
   code: BlockerCode;
@@ -62,6 +63,8 @@ type Row = Pick<
   | "rolled_back_at"
   | "is_archived_series"
   | "statements"
+  | "reversibility"
+  | "rollback_blocker"
 >;
 
 const OPEN_APPROVAL = new Set([null, undefined, "not_required", "approved"]);
@@ -185,7 +188,13 @@ export function rowActions(row: Row, ctx: RowContext): RowAction[] {
       break;
     }
     case "applied": {
-      if (row.down_sql != null && !row.is_baseline && !row.rolled_back_at && visible(ctx.revert)) {
+      if (row.rolled_back_at || !visible(ctx.revert)) break;
+      // The record's own reversibility decides (2026-12-13, C1): a reversible record rolls
+      // back; anything else stays listed with the reason it refuses, so the person sees why
+      // instead of the action vanishing. A record without the field keeps the old rule, which
+      // hides the action when there is no down SQL or the row is a baseline.
+      const legacy = row.down_sql != null && !row.is_baseline;
+      if (row.reversibility === undefined ? legacy : migrationRollbackAllowed(row) && legacy) {
         const reasons: RowBlocker[] = [];
         const access = accessBlocker(ctx.revert);
         if (access) reasons.push(access);
@@ -193,6 +202,15 @@ export function rowActions(row: Row, ctx: RowContext): RowAction[] {
           reasons.push({ code: "lease", label: m.migration_blocker_lease(), blocking: true });
         }
         out.push(action("rollback", reasons));
+      } else if (row.reversibility !== undefined) {
+        const blocker = migrationRollbackBlocker(row);
+        if (blocker) {
+          const reasons: RowBlocker[] = [];
+          const access = accessBlocker(ctx.revert);
+          if (access) reasons.push(access);
+          reasons.push({ code: "rollback", label: blocker, blocking: true });
+          out.push(action("rollback", reasons));
+        }
       }
       break;
     }

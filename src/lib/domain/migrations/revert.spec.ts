@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { migrationRow, SERIES } from "#lib/testing/api/fixtures/migrations.ts";
 import {
   dataLossRiskLabel,
+  migrationReversibilityLabel,
+  migrationRollbackAllowed,
+  migrationRollbackBlocker,
   reasonValid,
   reversibilityLabel,
   revertPaths,
   revertTargets,
+  rollbackBlockerLabel,
 } from "./revert.ts";
 
 // Phase 6 task 71 (D29): the revert page's rules — the reason's length, which paths the policy
@@ -70,6 +74,54 @@ describe("reversibilityLabel", () => {
   });
 });
 
+describe("rollbackBlockerLabel", () => {
+  it("words every blocker code, never the raw code", () => {
+    expect(rollbackBlockerLabel("BASELINE_ROLLBACK_FORBIDDEN")).toBe(
+      "Baseline migrations cannot be rolled back."
+    );
+    expect(rollbackBlockerLabel("ROLLBACK_BLOCKED_BY_BASELINE")).toContain(
+      "A later baseline freezes this history."
+    );
+    expect(rollbackBlockerLabel("DRIFT_CAPTURE_ROLLBACK_BARRIER")).toContain(
+      "An outside change sits in the way."
+    );
+    expect(rollbackBlockerLabel("DOWN_SQL_MISSING")).toContain("no rollback SQL");
+    expect(rollbackBlockerLabel("RESTORE_RECORD")).toContain("informational restore record");
+    expect(rollbackBlockerLabel("INVALID_MIGRATION_SQL")).toContain("cannot run as written");
+  });
+});
+
+describe("migrationReversibilityLabel and migrationRollbackAllowed", () => {
+  it("words every record reversibility, and null for none", () => {
+    expect(migrationReversibilityLabel("reversible")).toBe("Reversible");
+    expect(migrationReversibilityLabel("snapshot_required")).toBe("Needs a snapshot to undo");
+    expect(migrationReversibilityLabel("irreversible")).toBe("Cannot be rolled back");
+    expect(migrationReversibilityLabel(undefined)).toBeNull();
+  });
+
+  it("allows a rollback only when reversible or unknown", () => {
+    expect(migrationRollbackAllowed({ reversibility: "reversible" })).toBe(true);
+    expect(migrationRollbackAllowed({ reversibility: undefined })).toBe(true);
+    expect(migrationRollbackAllowed({ reversibility: "snapshot_required" })).toBe(false);
+    expect(migrationRollbackAllowed({ reversibility: "irreversible" })).toBe(false);
+  });
+
+  it("names the blocker when the record refuses, in words", () => {
+    expect(
+      migrationRollbackBlocker({
+        reversibility: "irreversible",
+        rollback_blocker: "RESTORE_RECORD",
+      })
+    ).toContain("informational restore record");
+    // No blocker code: the reversibility itself is the reason.
+    expect(
+      migrationRollbackBlocker({ reversibility: "snapshot_required", rollback_blocker: null })
+    ).toBe("Needs a snapshot to undo");
+    expect(
+      migrationRollbackBlocker({ reversibility: "reversible", rollback_blocker: null })
+    ).toBeNull();
+  });
+});
 describe("dataLossRiskLabel", () => {
   it("words both data-loss risks", () => {
     expect(dataLossRiskLabel("none")).toBe("No data loss");

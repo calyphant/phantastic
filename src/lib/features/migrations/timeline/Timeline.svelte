@@ -14,6 +14,7 @@
   import type { Access } from "#lib/domain/access/can.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { rowActions, type LeaseView, type RowContext } from "#lib/domain/migrations/actions.ts";
+  import { migrationRollbackBlocker } from "#lib/domain/migrations/revert.ts";
   import {
     displayStatus,
     isExternal,
@@ -504,6 +505,12 @@
                 data-testid="row-error"
               >
                 {row.error}
+              </p>
+            {/if}
+            {#if migrationRollbackBlocker(row)}
+              <!-- The record itself refuses a rollback (2026-12-13): the reason, in words. -->
+              <p class="mt-2 text-xs text-text-secondary" data-testid="row-rollback-blocked">
+                {m.revert_rollback_blocked({ reason: migrationRollbackBlocker(row) ?? "" })}
               </p>
             {/if}
             {#if row.execution_status === "superseded"}

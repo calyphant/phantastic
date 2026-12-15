@@ -22,6 +22,10 @@
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { rowActions, type RowContext } from "#lib/domain/migrations/actions.ts";
   import {
+    migrationReversibilityLabel,
+    migrationRollbackBlocker,
+  } from "#lib/domain/migrations/revert.ts";
+  import {
     displayStatus,
     isExternal,
     originLabel,
@@ -346,6 +350,15 @@
     <dd data-testid="execution-status">{row.execution_status ?? m.migrations_field_unknown()}</dd>
     <dt class="text-text-secondary">{m.migrations_field_risk()}</dt>
     <dd><RiskBadge level={row.risk_level} reasons={row.risk_reasons} /></dd>
+    {#if migrationReversibilityLabel(row.reversibility)}
+      <dt class="text-text-secondary">{m.revert_reversibility_label()}</dt>
+      <dd data-testid="reversibility">
+        {migrationReversibilityLabel(row.reversibility)}
+        {#if migrationRollbackBlocker(row)}
+          <span class="text-text-secondary">— {migrationRollbackBlocker(row)}</span>
+        {/if}
+      </dd>
+    {/if}
     <dt class="text-text-secondary">{m.migrations_scope_label()}</dt>
     <dd>{row.series_name ?? m.migrations_field_unknown()}</dd>
     <dt class="text-text-secondary">{m.migrations_origin_label()}</dt>

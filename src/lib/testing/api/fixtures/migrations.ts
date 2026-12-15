@@ -113,6 +113,10 @@ export function migrationRow(
     force_apply_allowed: false,
     force_apply_requirements: null,
     statements: null,
+    // The 2026-12-13 contract: the record says whether it can be rolled back, and why not.
+    reversibility: "reversible",
+    reversibility_justification: null,
+    rollback_blocker: null,
     ...overrides,
   };
 }
@@ -155,6 +159,9 @@ export const timeline: MigrationResponse[] = [
     migration_kind: "baseline",
     generated_by: "baseline",
     down_sql: null,
+    reversibility: "irreversible",
+    reversibility_justification: "A baseline is the starting point of the series.",
+    rollback_blocker: "BASELINE_ROLLBACK_FORBIDDEN",
   }),
   // An external capture.
   applied(204, {
@@ -163,6 +170,9 @@ export const timeline: MigrationResponse[] = [
     is_external_capture: true,
     generated_by: "auto",
     label: "Changes made outside Calyphant",
+    reversibility: "irreversible",
+    reversibility_justification: "Changes made outside Calyphant were captured, not written by it.",
+    rollback_blocker: "DRIFT_CAPTURE_ROLLBACK_BARRIER",
   }),
   // A failed apply, with its error (D6: Retry apply and Delete, no Rollback).
   migrationRow(205, {
@@ -180,6 +190,9 @@ export const timeline: MigrationResponse[] = [
     risk_reasons: ["Drops table public.legacy_carts and its 12,400 rows"],
     up_sql: "DROP TABLE public.legacy_carts;",
     down_sql: null,
+    reversibility: "snapshot_required",
+    reversibility_justification: "No rollback SQL was written for this drop.",
+    rollback_blocker: "DOWN_SQL_MISSING",
     approval_status: "pending",
     required_approvals: 2,
     received_approvals: 1,
