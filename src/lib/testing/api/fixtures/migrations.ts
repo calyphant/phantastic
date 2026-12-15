@@ -163,16 +163,14 @@ export const timeline: MigrationResponse[] = [
     reversibility_justification: "A baseline is the starting point of the series.",
     rollback_blocker: "BASELINE_ROLLBACK_FORBIDDEN",
   }),
-  // An external capture.
+  // An external capture: undoable — its down SQL exists — so a rollback-to across it works,
+  // and the timeline's marker stays on it as the last applied row.
   applied(204, {
     provenance: "external",
     actor_kind: "external",
     is_external_capture: true,
     generated_by: "auto",
     label: "Changes made outside Calyphant",
-    reversibility: "irreversible",
-    reversibility_justification: "Changes made outside Calyphant were captured, not written by it.",
-    rollback_blocker: "DRIFT_CAPTURE_ROLLBACK_BARRIER",
   }),
   // A failed apply, with its error (D6: Retry apply and Delete, no Rollback).
   migrationRow(205, {

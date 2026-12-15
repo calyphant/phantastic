@@ -55,6 +55,7 @@
   let plan = $state<RewindPlanResponse | null>(null);
   let planning = $state(false);
   let planProblem = $state<string | null>(null);
+  let planProblemCode = $state<string | null>(null);
   let simulation = $state<RollbackSimulationResponse | null>(null);
   let simulating = $state(false);
   let simProblem = $state<string | null>(null);
@@ -74,18 +75,23 @@
   const step = $derived(flow.step);
   const done = $derived(m.revert_rewind_done({ version: target.version }));
 
-  function refusalOf(error: unknown): string {
+  function refusalOf(error: unknown): { message: string; code: string | null } {
     const refusal = migrationRefusal(error);
-    return refusal ? refusal.message || refusal.code : m.error_network();
+    return refusal
+      ? { message: refusal.message || refusal.code, code: refusal.code }
+      : { message: m.error_network(), code: null };
   }
 
   async function planIt(): Promise<void> {
     planning = true;
     planProblem = null;
+    planProblemCode = null;
     try {
       plan = await planRewind(browserClient(scope), connectionId, target.id);
     } catch (error) {
-      planProblem = refusalOf(error);
+      const refusal = refusalOf(error);
+      planProblem = refusal.message;
+      planProblemCode = refusal.code;
       plan = null;
     } finally {
       planning = false;
@@ -98,11 +104,18 @@
     try {
       simulation = await simulateRewind(browserClient(scope), connectionId, target.id);
     } catch (error) {
-      simProblem = refusalOf(error);
+      simProblem = refusalOf(error).message;
       simulation = null;
     } finally {
       simulating = false;
     }
+  }
+
+  /** A refused rewind cannot run at all: offer rollback-to to the same target instead. */
+  function useRollbackTo(): void {
+    const section = document.getElementById("revert-rollback-to");
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    section?.focus({ preventScroll: true });
   }
 </script>
 
@@ -119,7 +132,22 @@
       </div>
       {#if planProblem}
         <Alert.Root variant="destructive" data-testid="revert-rewind-plan-error" role="alert">
-          <Alert.Description>{planProblem}</Alert.Description>
+          <Alert.Description>
+            <p>{planProblem}</p>
+            {#if planProblemCode === "REWIND_PLAN_BLOCKED"}
+              <!-- The chain cannot be rewound at all (2026-12-13): rollback-to to the same
+                   target is the way, one step at a time. -->
+              <p class="mt-2">
+                <Button
+                  variant="outline"
+                  onclick={useRollbackTo}
+                  data-testid="revert-rewind-use-rollback-to"
+                >
+                  {m.revert_rewind_use_rollback_to({ version: target.version })}
+                </Button>
+              </p>
+            {/if}
+          </Alert.Description>
         </Alert.Root>
       {/if}
     {:else}

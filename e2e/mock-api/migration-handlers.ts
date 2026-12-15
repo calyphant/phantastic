@@ -80,6 +80,10 @@ let verifyBroken = false;
 let mergeReady = false;
 /** The next single apply answers this refusal once, then clears (Phase 6 task 83, D14). */
 let applyRefusal: string | null = null;
+/** Rows a test armed with dependents, so their plain DROP TABLE undo is refused (2026-12-13). */
+let dependentsOf: Set<string> = new Set();
+/** Rows a test turned into a CREATE INDEX CONCURRENTLY rebuild (2026-12-13). */
+let concurrentlyOf: Set<string> = new Set();
 
 export function resetMigrations(): void {
   rows = structuredClone(timeline);
@@ -94,6 +98,8 @@ export function resetMigrations(): void {
   verifyBroken = false;
   mergeReady = false;
   applyRefusal = null;
+  dependentsOf = new Set();
+  concurrentlyOf = new Set();
   resetApprovals();
   resetGovernancePolicy();
 }
@@ -167,24 +173,53 @@ function markRolledBack(row: MigrationResponse): void {
 }
 
 /**
- * The rows a rollback (single or to) would undo: later in the same series, applied, not yet
- * rolled back, and able to roll back themselves. A baseline has no down SQL and can never roll
- * back, so counting it would strand every earlier row behind it (backend question 92).
+ * Every row a rollback (single or to) would undo: later in the same series, applied, not yet
+ * rolled back. A baseline in the chain freezes the history (2026-12-13, backend question 92):
+ * it counts here even though it can never roll back itself, so the old filter — rollback-able
+ * rows only — stranded every earlier row behind it.
  */
-const laterApplied = (target: MigrationResponse): MigrationResponse[] =>
+const laterChain = (target: MigrationResponse): MigrationResponse[] =>
   rows.filter(
     (candidate) =>
       candidate.series_id === target.series_id &&
       candidate.order_index > target.order_index &&
       candidate.applied &&
-      !candidate.rolled_back_at &&
-      !candidate.is_baseline &&
-      candidate.down_sql != null
+      !candidate.rolled_back_at
   );
+
+/** The chain rows that could roll back themselves, newest first: the head-first check. */
+const laterRollbackable = (target: MigrationResponse): MigrationResponse[] =>
+  laterChain(target)
+    .filter((candidate) => !candidate.is_baseline && candidate.down_sql != null)
+    .sort((a, b) => b.order_index - a.order_index);
+
+/** The chain rows no rollback can undo, newest first, with the code each refuses with. */
+const chainBlockers = (target: MigrationResponse) =>
+  laterChain(target)
+    // Judged from the record alone, as the server judges it: a row whose own reversibility
+    // refuses, or which carries a blocker, cannot be undone.
+    .filter(
+      (candidate) => candidate.reversibility !== "reversible" || candidate.rollback_blocker != null
+    )
+    .sort((a, b) => b.order_index - a.order_index)
+    .map((candidate) => ({
+      code:
+        candidate.rollback_blocker ??
+        (candidate.is_baseline ? "BASELINE_ROLLBACK_FORBIDDEN" : "DOWN_SQL_MISSING"),
+      migration_id: candidate.id,
+      reversibility: candidate.reversibility ?? "snapshot_required",
+      reversibility_justification: candidate.reversibility_justification ?? null,
+      version: candidate.version,
+    }));
+
+/** Whether the row's down SQL is a lone CREATE INDEX CONCURRENTLY rebuild. */
+const isConcurrentRebuild = (row: MigrationResponse): boolean =>
+  concurrentlyOf.has(row.id) ||
+  /^CREATE\s+INDEX\s+CONCURRENTLY\b/i.test((row.down_sql ?? "").trim().replace(/;$/, ""));
 
 /** The simulation body for rolling back to a target: its hops, dropped objects and estimate. */
 const simulationFor = (target: MigrationResponse) => {
-  const set = laterApplied(target);
+  const set = laterChain(target);
   const head = [...set].sort((a, b) => b.order_index - a.order_index)[0] ?? target;
   return {
     target_migration_id: target.id,
@@ -1193,15 +1228,76 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           "Baseline migrations cannot be rolled back"
         );
       }
+      // A later baseline freezes the history (2026-12-13, backend question 92): roll back
+      // only to a target after it, or restore a backup taken before it.
+      const laterBaseline = laterChain(row).find((candidate) => candidate.is_baseline);
+      if (laterBaseline) {
+        return blocked(
+          "ROLLBACK_BLOCKED_BY_BASELINE",
+          `A later baseline, ${laterBaseline.version}, freezes this history.`,
+          {
+            next_actions: [
+              {
+                code: "restore_backup",
+                label: "Restore a backup taken before the baseline",
+              },
+            ],
+          }
+        );
+      }
       // Head-first: a later migration still applied blocks the rollback, but only one that
-      // could itself roll back (see `laterApplied`).
-      const later = laterApplied(row)[0];
+      // could itself roll back.
+      const later = laterRollbackable(row)[0];
       if (later) {
         return blocked("ROLLBACK_ORDER_VIOLATION", "A later migration is still applied.", {
           next_actions: [
             { code: "rollback_head_first", label: `Roll back ${later.version} first, then retry` },
           ],
         });
+      }
+      // The row itself refuses (2026-12-13): its own blocker, worded by the server.
+      if (row.rollback_blocker) {
+        return blocked(row.rollback_blocker, `This migration cannot be rolled back.`, {
+          next_actions: [
+            { code: "restore_backup", label: "Restore a backup taken before the migration" },
+          ],
+        });
+      }
+      // The undo is a plain DROP TABLE (2026-12-13, issue #71): dependents refuse it, and
+      // nothing is dropped.
+      if (dependentsOf.has(row.id)) {
+        return blocked(
+          "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+          "Dependent objects block this rollback. Drop them first, then retry.",
+          {
+            next_actions: [
+              { code: "drop_dependents", label: "Drop the dependent objects first, then retry" },
+              { code: "restore_backup", label: "Restore the pre-rollback backup" },
+            ],
+          }
+        );
+      }
+      if (row.generated_by === "restore") {
+        return blocked(
+          "RESTORE_RECORD",
+          "This is an informational restore record with no SQL to undo.",
+          {
+            next_actions: [
+              { code: "restore_backup", label: "Restore a backup taken before the record" },
+            ],
+          }
+        );
+      }
+      if (row.down_sql == null) {
+        return blocked(
+          "DOWN_SQL_MISSING",
+          "This migration has no rollback SQL. Only a backup restore can undo it.",
+          {
+            next_actions: [
+              { code: "restore_backup", label: "Restore a backup taken before the migration" },
+            ],
+          }
+        );
       }
       if (row.risk_level === "destructive" && !body.confirm_token) {
         return blocked("CONFIRMATION_REQUIRED", "This change drops data. Confirm to roll back.", {
@@ -1229,6 +1325,25 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         if (typeof connection !== "string") return connection;
         const target = rows.find((r) => r.id === info.params.target_migration_id);
         if (!target) return coded(404, "MIGRATION_NOT_FOUND");
+        // A chain row no rollback can undo refuses the simulation (2026-12-13): the refusal
+        // lists every such row, newest first.
+        const blockers = chainBlockers(target);
+        if (blockers.length > 0) {
+          const first = blockers[0];
+          return HttpResponse.json(
+            {
+              code: "REWIND_PLAN_BLOCKED",
+              error: `The rollback is blocked by ${first.version}.`,
+              detail: {
+                code: "REWIND_PLAN_BLOCKED",
+                message: `The rollback is blocked by ${first.version}.`,
+                blockers,
+              },
+              request_id: "mock",
+            } as never,
+            { status: 409 }
+          );
+        }
         return HttpResponse.json(simulationFor(target) as never, { status: 200 });
       }
     ),
@@ -1241,7 +1356,36 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         const target = rows.find((r) => r.id === info.params.target_migration_id);
         if (!target) return coded(404, "MIGRATION_NOT_FOUND");
         const body = (await info.request.json()) as Record<string, unknown>;
-        const set = laterApplied(target);
+        const set = laterChain(target);
+        // A later baseline freezes the history (2026-12-13): roll back only to a target after
+        // it, or restore a backup taken before it. A row with no rollback SQL refuses the same way.
+        const laterBaseline = set.find((row) => row.is_baseline);
+        if (laterBaseline) {
+          return blocked(
+            "ROLLBACK_BLOCKED_BY_BASELINE",
+            `A later baseline, ${laterBaseline.version}, freezes this history.`,
+            {
+              next_actions: [
+                {
+                  code: "restore_backup",
+                  label: "Restore a backup taken before the baseline",
+                },
+              ],
+            }
+          );
+        }
+        const noDownSql = set.find((row) => row.down_sql == null);
+        if (noDownSql) {
+          return blocked(
+            "IRREVERSIBLE_CHAIN_MIGRATION",
+            `${noDownSql.version} has no rollback SQL. Only a backup restore can undo it.`,
+            {
+              next_actions: [
+                { code: "restore_backup", label: "Restore a backup taken before the migration" },
+              ],
+            }
+          );
+        }
         if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
           return blocked(
             "CONFIRMATION_REQUIRED",
@@ -1268,7 +1412,25 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
       const body = (await info.request.json()) as { target_migration_id: string };
       const target = rows.find((r) => r.id === body.target_migration_id);
       if (!target) return coded(404, "MIGRATION_NOT_FOUND");
-      const set = laterApplied(target);
+      const set = laterChain(target);
+      // A baseline in the chain, or a lone CREATE INDEX CONCURRENTLY rebuild, cannot be
+      // rewound at all (2026-12-13): roll back to the same target instead.
+      const laterBaseline = set.find((row) => row.is_baseline);
+      if (laterBaseline) {
+        return coded(
+          409,
+          "REWIND_PLAN_BLOCKED",
+          `The rewind chain contains the baseline ${laterBaseline.version}.`
+        );
+      }
+      const concurrent = set.find((row) => isConcurrentRebuild(row));
+      if (concurrent) {
+        return coded(
+          409,
+          "REWIND_PLAN_BLOCKED",
+          `The rewind chain contains a CREATE INDEX CONCURRENTLY rebuild in ${concurrent.version}.`
+        );
+      }
       const sql = set.map((row) => row.down_sql as string);
       const destructive = set.some((row) => row.risk_level === "destructive");
       return HttpResponse.json(
@@ -1308,7 +1470,7 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
           next_actions: [{ code: "provide_backup", label: "Back up now" }],
         });
       }
-      const set = laterApplied(target);
+      const set = laterChain(target);
       if (set.some((row) => row.risk_level === "destructive") && !body.confirm_token) {
         return blocked("CONFIRMATION_REQUIRED", "This rewind drops data. Confirm to apply it.", {
           warnings: [challenge()],
@@ -1411,6 +1573,23 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
     http.post("*/__mock/migrations/lease", async ({ request }) => {
       const { held } = (await request.json()) as { held: boolean };
       lease = held ? leaseHeld : leaseFree;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Test control: arm a row with dependents, so its plain DROP TABLE undo is refused.
+    http.post("*/__mock/migrations/dependents", async ({ request }) => {
+      const { migration_id } = (await request.json()) as { migration_id: string };
+      dependentsOf.add(migration_id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // Test control: turn a row's down SQL into a CREATE INDEX CONCURRENTLY rebuild, which no
+    // rewind can run.
+    http.post("*/__mock/migrations/concurrently", async ({ request }) => {
+      const { migration_id } = (await request.json()) as { migration_id: string };
+      concurrentlyOf.add(migration_id);
+      const row = rows.find((r) => r.id === migration_id);
+      if (row) {
+        row.down_sql = `CREATE INDEX CONCURRENTLY ${row.version}_idx ON public.orders (note);`;
+      }
       return new HttpResponse(null, { status: 204 });
     }),
     // Test control: set the drift state a connection reports, and what the next adopt answers.

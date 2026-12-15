@@ -507,7 +507,7 @@
                 {row.error}
               </p>
             {/if}
-            {#if migrationRollbackBlocker(row)}
+            {#if row.execution_status === "applied" && migrationRollbackBlocker(row)}
               <!-- The record itself refuses a rollback (2026-12-13): the reason, in words. -->
               <p class="mt-2 text-xs text-text-secondary" data-testid="row-rollback-blocked">
                 {m.revert_rollback_blocked({ reason: migrationRollbackBlocker(row) ?? "" })}

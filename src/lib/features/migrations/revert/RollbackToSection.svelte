@@ -12,7 +12,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
-  import { reasonValid } from "#lib/domain/migrations/revert.ts";
+  import { reasonValid, rollbackBlockerLabel } from "#lib/domain/migrations/revert.ts";
   import { ApplyFlow } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import RevertFlowSteps from "./RevertFlowSteps.svelte";
@@ -23,6 +23,8 @@
   // each row it rolled back. A policy that keeps history forward-only answers
   // `ROLLBACK_TO_NOT_ALLOWED`, and a chain with a migration that has no down SQL answers
   // `IRREVERSIBLE_CHAIN_MIGRATION`: both show the server's message, never the code alone.
+  // A chain with a row no rollback can undo answers 409 REWIND_PLAN_BLOCKED with the rows
+  // listed in `detail.blockers`, newest first (2026-12-13): each is shown with its reason.
 
   let {
     workspaceId,
@@ -45,6 +47,7 @@
   let simulation = $state<RollbackSimulationResponse | null>(null);
   let simulating = $state(false);
   let problem = $state<string | null>(null);
+  let blockers = $state<NonNullable<ReturnType<typeof migrationRefusal>>["blockers"]>(null);
   let reason = $state("");
 
   const flow = new ApplyFlow({
@@ -61,6 +64,7 @@
   async function simulate(): Promise<void> {
     simulating = true;
     problem = null;
+    blockers = null;
     try {
       // The target is read live when the call goes out, never from a stale preview (C35's
       // sibling rule: the confirm sends the live value, not the previewed one).
@@ -68,6 +72,7 @@
     } catch (error) {
       const refusal = migrationRefusal(error);
       problem = refusal ? refusal.message || refusal.code : m.error_network();
+      blockers = refusal?.blockers ?? null;
       simulation = null;
     } finally {
       simulating = false;
@@ -76,6 +81,8 @@
 </script>
 
 <section
+  id="revert-rollback-to"
+  tabindex="-1"
   aria-labelledby="revert-rollback-to-heading"
   class="grid gap-3"
   data-testid="revert-rollback-to"
@@ -121,7 +128,20 @@
     {/if}
     {#if problem}
       <Alert.Root variant="destructive" data-testid="revert-rollback-to-error" role="alert">
-        <Alert.Description>{problem}</Alert.Description>
+        <Alert.Description>
+          <p>{problem}</p>
+          {#if blockers && blockers.length > 0}
+            <p class="mt-2 font-medium">{m.revert_simulation_blockers()}:</p>
+            <ul class="mt-1 list-disc pl-5" data-testid="revert-rollback-to-blockers">
+              {#each blockers as blocker (blocker.migration_id)}
+                <li>
+                  <span class="font-mono">{blocker.version}</span> —
+                  {rollbackBlockerLabel(blocker.code)}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Alert.Description>
       </Alert.Root>
     {/if}
   {/if}

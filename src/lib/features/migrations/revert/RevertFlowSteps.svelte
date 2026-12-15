@@ -13,6 +13,7 @@
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { ApplyFlow } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
   import BackupStep from "#lib/features/migrations/apply/BackupStep.svelte";
+  import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
 
   // What a revert flow lands on (Phase 6 tasks 72 to 74, D10, D11, D12, D15): the confirm dialog
@@ -103,6 +104,20 @@
             <li data-effect={action.effect}>{action.label}</li>
           {/each}
         </ul>
+      {/if}
+      {#if answer.code === "ROLLBACK_BLOCKED_BY_BASELINE"}
+        <!-- A later baseline freezes the history (2026-12-13): the way past it is a rollback
+             to a target after the baseline, on the revert page. -->
+        <p class="mt-2">
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+          <a
+            class="underline"
+            href={pathOf("/w/[workspaceId]/c/[connectionId]/migrations/revert", {
+              workspaceId,
+              connectionId,
+            })}>{m.revert_go_to_revert_page()}</a
+          >
+        </p>
       {/if}
     </Alert.Description>
   </Alert.Root>
