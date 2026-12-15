@@ -63,6 +63,8 @@ let environments: MigrationEnvironmentResponse[] = seedEnvironments();
 let runs: PromotionRunResponse[] = [];
 /** The next apply answers `409 PROMOTION_DRIFT_STALE` once, then clears (task 69). */
 let staleNextApply = false;
+/** What the stale refusal means for the run (2026-12-13, backend question 91). */
+let staleOutcome: "blocked" | "warning" | "requires_review" = "blocked";
 /** The next drift check answers a hard block instead of ready (task 68). */
 let driftOutcome: "ready" | "blocked" = "ready";
 /** The apply job's timer, cleared on reset so a finished test cannot apply into the next. */
@@ -72,6 +74,7 @@ export function resetPromotion(): void {
   environments = seedEnvironments();
   runs = [];
   staleNextApply = false;
+  staleOutcome = "blocked";
   driftOutcome = "ready";
   if (running) clearTimeout(running);
   running = null;
@@ -336,6 +339,41 @@ export function promotionHandlers(h: Helpers): HttpHandler[] {
         const body = (await info.request.json()) as Record<string, unknown>;
         if (staleNextApply) {
           staleNextApply = false;
+          // The 409 is plain, but the run's own status is set first (2026-12-13, backend
+          // question 91): blocked for stale, missing or hard-blocking drift — the wizard
+          // returns to the drift check; ready for a warning or a report that needs review,
+          // which take a force approval or a review approval instead of a re-check.
+          if (staleOutcome === "blocked") {
+            run.drift_report = {
+              ...promotionDriftReport(),
+              status: "hard_block",
+              findings: [
+                driftFinding({
+                  severity: "hard_block",
+                  hard_block_reason: "Table orders_extra exists only on the target.",
+                }),
+              ],
+              introspection_timestamp: now(),
+            };
+            run.status = "blocked";
+          } else if (staleOutcome === "warning") {
+            run.drift_report = { ...promotionDriftReport(), introspection_timestamp: now() };
+            run.status = "ready";
+          } else {
+            run.drift_report = {
+              ...promotionDriftReport(),
+              status: "requires_review",
+              findings: [
+                driftFinding({
+                  severity: "requires_review",
+                  review_reason: "A reviewer must approve this target-only change.",
+                }),
+              ],
+              introspection_timestamp: now(),
+            };
+            run.status = "ready";
+          }
+          run.updated_at = now();
           return coded(
             409,
             "PROMOTION_DRIFT_STALE",
@@ -421,10 +459,15 @@ export function promotionHandlers(h: Helpers): HttpHandler[] {
       run.updated_at = now();
       return structuredClone(run);
     }),
-    // Test control: the next apply answers `409 PROMOTION_DRIFT_STALE` once (task 69).
+    // Test control: the next apply answers `409 PROMOTION_DRIFT_STALE` once (task 69), with
+    // the outcome the run carries: blocked, warning, or requires_review (2026-12-13).
     http.post("*/__mock/promotion/stale", async ({ request }) => {
-      const { stale } = (await request.json()) as { stale: boolean };
+      const { stale, outcome } = (await request.json()) as {
+        stale: boolean;
+        outcome?: "blocked" | "warning" | "requires_review";
+      };
       staleNextApply = stale;
+      if (outcome) staleOutcome = outcome;
       return new HttpResponse(null, { status: 204 });
     }),
     // Test control: the next drift check answers a hard block instead of ready (task 68).

@@ -23,9 +23,9 @@
 
   // One promotion run's wizard (Phase 6 task 67, D27). The step comes from the run, so a
   // reload lands on the same step. Each step shows the run's state honestly; the drift check,
-  // import and apply actions land in tasks 68 and 69. A stale drift (task 69) holds the
-  // wizard on the drift check until the report is re-run: `staleFor` keys the override on the
-  // report's stamp, so a fresh report — or a run the server reset — releases it.
+  // import and apply actions land in tasks 68 and 69. A stale drift (2026-12-13, backend
+  // question 91) sets the run `blocked` on the server, so the wizard returns to the drift
+  // check on its own — no local hold: the run's status drives the step (C1).
 
   let {
     workspaceId,
@@ -49,11 +49,7 @@
   const isTerminal = $derived(
     (TERMINAL_PROMOTION_STATUSES as readonly string[]).includes(run.status)
   );
-  let staleFor = $state<string | null>(null);
-  const reportStamp = $derived(run.drift_report?.introspection_timestamp ?? run.updated_at ?? null);
-  const step = $derived(
-    staleFor !== null && staleFor === reportStamp ? "drift" : promotionStep(run)
-  );
+  const step = $derived(promotionStep(run));
   const counts = $derived(promotionItemCounts(run));
   const items = $derived(run.items ?? []);
 
@@ -131,16 +127,7 @@
     {:else if step === "import"}
       <ImportStep {workspaceId} {run} {targetSchema} {role} {onChanged} />
     {:else if step === "apply"}
-      <ApplyStep
-        {workspaceId}
-        {run}
-        {targetSchema}
-        {role}
-        {onChanged}
-        onStaleDrift={() => {
-          staleFor = reportStamp;
-        }}
-      />
+      <ApplyStep {workspaceId} {run} {targetSchema} {role} {onChanged} />
     {:else}
       <section aria-labelledby="promotion-outcome-heading" class="grid gap-2">
         <h3 id="promotion-outcome-heading" class="text-base font-semibold">

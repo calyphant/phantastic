@@ -177,15 +177,49 @@ test("a stale drift returns the wizard to the drift check", async ({ page, reque
   });
   expect(stale.status()).toBe(204);
   await page.getByTestId("promotion-apply-run").click();
-  await expect(page.getByTestId("promotion-apply-drift-stale")).toBeVisible();
-  await expect(page.getByTestId("promotion-apply-run")).toHaveCount(0);
-  await page.getByTestId("promotion-apply-back-to-drift").click();
+  // The refusal re-reads the run, and the re-read run is blocked: the wizard moves to the
+  // drift step on its own, with the re-check offer — no button to press to get there.
   await expect(page.getByTestId("promotion-step-drift")).toContainText("Current step");
+  await expect(page.getByTestId("promotion-run")).toContainText("Blocked");
+  await expect(page.getByTestId("promotion-drift-run")).toBeVisible();
   await expect(page.getByTestId("promotion-apply-run")).toHaveCount(0);
+  await expectAxeClean(page);
+  if (SHOTS)
+    await page.screenshot({ path: `${SHOTS}/62-promotion-blocked-run.png`, fullPage: true });
   // A fresh drift check moves the wizard back to Apply with the new epoch and checksum.
   await page.getByTestId("promotion-drift-run").click();
   await expect(page.getByTestId("promotion-step-apply")).toContainText("Current step");
   await expect(page.getByTestId("promotion-apply-run")).toBeVisible();
+  await expectAxeClean(page);
+});
+
+// A stale drift with the run still ready and a warning report: no re-check — a force approval.
+test("a stale drift with warnings offers a force approval", async ({ page, request, signedIn }) => {
+  void signedIn;
+  await toApplyStep(page);
+  const stale = await request.post("http://localhost:4174/__mock/promotion/stale", {
+    data: { stale: true, outcome: "warning" },
+  });
+  expect(stale.status()).toBe(204);
+  await page.getByTestId("promotion-apply-run").click();
+  await expect(page.getByTestId("promotion-apply-drift-warning")).toBeVisible();
+  await expect(page.getByTestId("promotion-apply-back-to-drift")).toHaveCount(0);
+  await expect(page.getByTestId("promotion-step-apply")).toContainText("Current step");
+  await expectAxeClean(page);
+  if (SHOTS)
+    await page.screenshot({ path: `${SHOTS}/63-promotion-warning-force.png`, fullPage: true });
+  await page.getByTestId("promotion-apply-force").click();
+  const dialog = page.getByRole("alertdialog");
+  await page.getByTestId("force-reason").fill("Hotfix for INC-42");
+  await dialog.getByRole("button", { name: "Force apply" }).click();
+  // The force resend meets the environment's confirmation, then applies.
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByTestId("promotion-run")).toContainText("Promotion applied.", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("promotion-step-outcome")).toContainText("Current step");
   await expectAxeClean(page);
 });
 

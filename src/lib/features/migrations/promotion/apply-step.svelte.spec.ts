@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { PromotionRunResponse } from "#lib/api/index.ts";
 import {
+  driftFinding,
   promotionDriftReport,
   promotionItem,
   promotionRun,
@@ -133,22 +134,118 @@ describe("the apply step (task 69)", () => {
     await expect.poll(() => changed).toBe(1);
   });
 
-  it("a stale drift returns to the drift check", async () => {
+  // A stale drift with the run blocked (2026-12-13, backend question 91): the refusal
+  // re-reads the run once, and the re-read run — blocked — moves the wizard to the drift
+  // check, where the re-check offer lives.
+  it("a stale drift with a blocked run returns to the drift check", async () => {
     answers = [
       problem(409, {
         code: "PROMOTION_DRIFT_STALE",
         error: "Target schema changed since last drift-check.",
       }),
     ];
-    const screen = await show(readyRun());
+    const screen = await show(
+      promotionRun({
+        status: "ready",
+        drift_report: promotionDriftReport({ status: "clean", findings: [] }),
+        items: [promotionItem({ target_migration_id: TARGET_ID })],
+      })
+    );
     await page.getByTestId("promotion-apply-run").click();
     await expect
       .element(page.getByTestId("promotion-apply-drift-stale"))
       .toHaveTextContent("Target schema changed since last drift-check.");
     await expectNoAxeViolations(screen.container);
-    await page.getByTestId("promotion-apply-back-to-drift").click();
+    // The refusal re-read the run once; the re-read run is blocked.
+    await expect.poll(() => changed).toBe(1);
+    await screen.rerender({
+      workspaceId: WS,
+      run: promotionRun({
+        status: "blocked",
+        drift_report: promotionDriftReport({
+          status: "hard_block",
+          findings: [
+            driftFinding({
+              severity: "hard_block",
+              hard_block_reason: "Table orders_extra exists only on the target.",
+            }),
+          ],
+        }),
+        items: [promotionItem({ target_migration_id: TARGET_ID })],
+      }),
+      targetSchema: "public",
+      onChanged: async () => {
+        changed += 1;
+      },
+    });
     await expect.element(page.getByTestId("promotion-drift-run")).toBeVisible();
     expect(page.getByTestId("promotion-apply-run").elements()).toHaveLength(0);
+  });
+
+  // A stale drift with the run still ready and a warning report: no re-check — a force
+  // approval, sent with the reason.
+  it("a stale drift with a warning report offers a force approval", async () => {
+    answers = [
+      problem(409, {
+        code: "PROMOTION_DRIFT_STALE",
+        error: "Target schema changed since last drift-check.",
+      }),
+      promotionRun({
+        status: "applying",
+        drift_report: promotionDriftReport(),
+        items: [promotionItem({ status: "applying", target_migration_id: TARGET_ID })],
+      }),
+    ];
+    const screen = await show(readyRun());
+    await page.getByTestId("promotion-apply-run").click();
+    await expect
+      .element(page.getByTestId("promotion-apply-drift-warning"))
+      .toHaveTextContent("The drift report has warnings");
+    expect(page.getByTestId("promotion-apply-back-to-drift").elements()).toHaveLength(0);
+    await expectNoAxeViolations(screen.container);
+    await page.getByTestId("promotion-apply-force").click();
+    const dialog = page.getByRole("alertdialog");
+    await page.getByTestId("force-reason").fill("Hotfix for INC-42");
+    await dialog.getByRole("button", { name: "Force apply" }).click();
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).toMatchObject({ force_apply: true, force_reason: "Hotfix for INC-42" });
+    expect(bodies[1].idempotency_key).toBe(bodies[0].idempotency_key);
+  });
+
+  // A stale drift with the run still ready and a report that needs review: the findings are
+  // shown, and neither a re-check nor a force is offered.
+  it("a stale drift with a report that needs review shows the findings", async () => {
+    answers = [
+      problem(409, {
+        code: "PROMOTION_DRIFT_STALE",
+        error: "Target schema changed since last drift-check.",
+      }),
+    ];
+    const screen = await show(
+      promotionRun({
+        status: "ready",
+        drift_report: promotionDriftReport({
+          status: "requires_review",
+          findings: [
+            driftFinding({
+              severity: "requires_review",
+              review_reason: "A reviewer must approve this target-only change.",
+            }),
+          ],
+        }),
+        items: [promotionItem({ target_migration_id: TARGET_ID })],
+      })
+    );
+    await page.getByTestId("promotion-apply-run").click();
+    await expect
+      .element(page.getByTestId("promotion-apply-drift-review"))
+      .toHaveTextContent("The drift report needs review");
+    await expect
+      .element(page.getByTestId("promotion-apply-review-findings"))
+      .toHaveTextContent("A reviewer must approve this target-only change.");
+    expect(page.getByTestId("promotion-apply-back-to-drift").elements()).toHaveLength(0);
+    expect(page.getByTestId("promotion-apply-force").elements()).toHaveLength(0);
+    await expectNoAxeViolations(screen.container);
   });
 
   it("shows item progress as the run moves", async () => {

@@ -20,13 +20,17 @@
   import { roleRefusalMessage } from "#lib/features/errors/role.ts";
   import { ApplyFlow } from "#lib/features/migrations/apply/apply-flow.svelte.ts";
   import BackupStep from "#lib/features/migrations/apply/BackupStep.svelte";
+  import ForceApplyDialog from "#lib/features/migrations/apply/ForceApplyDialog.svelte";
   import { m } from "#paraglide/messages.js";
 
   // The promotion apply step (Phase 6 task 69, D27): the run's items through the apply flow
   // of task 27, with the drift report's epoch and checksum (D27) and one confirmation for the
   // whole run (D11). The step the flow lands on decides what shows; the run itself, re-read
   // after each answer and on every promotion frame, decides the wizard's step. A stale drift
-  // sends the person back to the drift check instead of retrying here.
+  // (2026-12-13, backend question 91) means three different things, and the run says which:
+  // the run is `blocked` — offer a drift re-check, on the drift step; the run is `ready` with
+  // a warning report — offer a force approval; the run is `ready` with a report that needs
+  // review — show the findings and wait for a review approval, never a re-check.
 
   let {
     workspaceId,
@@ -34,7 +38,6 @@
     targetSchema,
     role,
     onChanged,
-    onStaleDrift,
   }: {
     workspaceId: string;
     run: PromotionRunResponse;
@@ -44,8 +47,6 @@
     role: WorkspaceRole | null;
     /** After a step mutates the run, so the page re-reads it. */
     onChanged: () => Promise<unknown>;
-    /** After `PROMOTION_DRIFT_STALE`, so the wizard returns to the drift check. */
-    onStaleDrift: () => void;
   } = $props();
 
   const scope = $derived(workspace(workspaceId));
@@ -80,6 +81,22 @@
       step.answer.kind === "refused" &&
       step.answer.code === "PROMOTION_DRIFT_STALE"
   );
+  const driftStatus = $derived(run.drift_report?.status ?? null);
+  const reviewFindings = $derived(
+    (run.drift_report?.findings ?? []).filter((finding) => finding.severity === "requires_review")
+  );
+  let forceOpen = $state(false);
+  // A stale refusal re-reads the run once, so the wizard's step follows the run's own status
+  // (C1): blocked moves to the drift step, ready stays here with the force or review offer.
+  let staleNotified = $state(false);
+  $effect(() => {
+    if (stale && !staleNotified) {
+      staleNotified = true;
+      untrack(() => void onChanged());
+    } else if (!stale) {
+      staleNotified = false;
+    }
+  });
 </script>
 
 <section aria-labelledby="promotion-apply-heading" class="grid gap-3" data-testid="promotion-apply">
@@ -195,16 +212,78 @@
   {:else if step.kind === "refused"}
     {#if stale}
       {@const answer = step.answer}
-      <Alert.Root variant="destructive" data-testid="promotion-apply-drift-stale">
-        <ShieldAlertIcon aria-hidden="true" />
-        <Alert.Title>{m.promote_apply_stale_title()}</Alert.Title>
-        <Alert.Description>
-          <p>{answer.message}</p>
-        </Alert.Description>
-      </Alert.Root>
-      <Button variant="outline" onclick={onStaleDrift} data-testid="promotion-apply-back-to-drift"
-        >{m.promote_apply_back_to_drift()}</Button
-      >
+      {#if run.status === "blocked" || driftStatus === "hard_block"}
+        <!-- The run is blocked: the drift check is where it returns to `ready`. -->
+        <Alert.Root variant="destructive" data-testid="promotion-apply-drift-stale">
+          <ShieldAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.promote_apply_stale_title()}</Alert.Title>
+          <Alert.Description>
+            <p>{answer.message}</p>
+          </Alert.Description>
+        </Alert.Root>
+        <Button
+          variant="outline"
+          onclick={() => void onChanged()}
+          data-testid="promotion-apply-back-to-drift">{m.promote_apply_back_to_drift()}</Button
+        >
+      {:else if driftStatus === "warning"}
+        <!-- The run stayed `ready`: a warning drift takes a force approval, not a re-check. -->
+        <Alert.Root data-testid="promotion-apply-drift-warning">
+          <TriangleAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.promote_apply_warning_title()}</Alert.Title>
+          <Alert.Description>
+            <p>{answer.message}</p>
+            <p>{m.promote_apply_warning_hint()}</p>
+          </Alert.Description>
+        </Alert.Root>
+        {#if isAdmin}
+          <Button
+            variant="outline"
+            onclick={() => (forceOpen = true)}
+            data-testid="promotion-apply-force">{m.promote_apply_force()}</Button
+          >
+        {/if}
+      {:else if driftStatus === "requires_review"}
+        <!-- The run stayed `ready`: the findings need a review approval, never a re-check. -->
+        <Alert.Root data-testid="promotion-apply-drift-review">
+          <TriangleAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.promote_apply_review_title()}</Alert.Title>
+          <Alert.Description>
+            <p>{answer.message}</p>
+            <p>{m.promote_apply_review_hint()}</p>
+          </Alert.Description>
+        </Alert.Root>
+        {#if reviewFindings.length > 0}
+          <h4 class="text-sm font-medium">{m.promote_apply_review_findings()}</h4>
+          <ul class="grid gap-2" data-testid="promotion-apply-review-findings">
+            {#each reviewFindings as finding (finding.object_key ?? finding.message)}
+              <li class="grid gap-1 rounded-md border p-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <StatusBadge kind="finding" value={finding.severity} />
+                  <code class="text-xs text-text-secondary">{finding.code}</code>
+                </div>
+                <p class="text-sm">{finding.message}</p>
+                {#if finding.review_reason}<p class="text-sm text-text-secondary">
+                    {finding.review_reason}
+                  </p>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {:else}
+        <Alert.Root variant="destructive" data-testid="promotion-apply-drift-stale">
+          <ShieldAlertIcon aria-hidden="true" />
+          <Alert.Title>{m.promote_apply_stale_title()}</Alert.Title>
+          <Alert.Description>
+            <p>{answer.message}</p>
+          </Alert.Description>
+        </Alert.Root>
+        <Button
+          variant="outline"
+          onclick={() => void onChanged()}
+          data-testid="promotion-apply-back-to-drift">{m.promote_apply_back_to_drift()}</Button
+        >
+      {/if}
     {:else}
       {@const answer = step.answer}
       <Alert.Root variant="destructive" data-testid="promotion-apply-refused">
@@ -234,6 +313,12 @@
     </Alert.Root>
   {/if}
 </section>
+
+<ForceApplyDialog
+  bind:open={forceOpen}
+  target={m.promote_run_items({ count: items.length })}
+  onforce={(reason) => flow.force(reason)}
+/>
 
 <ConfirmTokenDialog
   bind:this={dialog}
