@@ -1,5 +1,9 @@
 import { isApiError } from "./errors";
-import type { MigrationErrorResponse, MigrationGovernanceErrorCode } from "./generated/types.gen";
+import type {
+  MigrationErrorResponse,
+  MigrationGovernanceErrorCode,
+  RollbackBlockerView,
+} from "./generated/types.gen";
 
 // The refusals of the migrations routes outside the apply family (Phase 6 task 16, D31): the
 // governance envelope (`MigrationGovernanceErrorCode`) and the plain one (`MigrationErrorResponse`).
@@ -81,6 +85,16 @@ const GOVERNANCE = {
   FORCE_REASON_MISSING: "gate",
   FORCE_APPLY_DISABLED: "gate",
   INSUFFICIENT_APPROVAL_COUNT: "gate",
+  // No reviewer pool can meet the policy's count: the policy has to change (2026-12-13).
+  APPROVALS_UNSATISFIABLE: "gate",
+  // A rollback the record itself refuses (2026-12-13): a baseline freezes the history, a
+  // drift capture or restore record has nothing to undo, dependents block the plain DROP,
+  // or the chain stopped part-way.
+  ROLLBACK_BLOCKED_BY_BASELINE: "gate",
+  ROLLBACK_BLOCKED_BY_DEPENDENTS: "gate",
+  ROLLBACK_TO_PARTIAL_FAILURE: "gate",
+  DRIFT_CAPTURE_ROLLBACK_BARRIER: "gate",
+  RESTORE_RECORD: "gate",
   MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED: "gate",
   BATCH_GOVERNANCE_INPUT_REQUIRED: "gate",
   CONNECTION_BASELINE_REQUIRED: "gate",
@@ -117,6 +131,10 @@ const PLAIN = {
   ROLLED_BACK_HISTORY_IMMUTABLE: "conflict",
   UNSUPPORTED_GENERATED_BY: "invalid",
   MIGRATION_SAFETY_CHECKS_REQUIRED: "invalid",
+  // Rollback SQL that could never run: a 400 on create and query-execute, a 200 blocked
+  // preview on the schema editor (2026-12-13). The pre-rollback backup failed: nothing ran.
+  INVALID_ROLLBACK_SQL: "invalid",
+  AUTO_BACKUP_FAILED: "unavailable",
   CONNECTION_NOT_FOUND: "not_found",
   MIGRATION_NOT_FOUND: "not_found",
   TARGET_MIGRATION_NOT_FOUND: "not_found",
@@ -142,12 +160,51 @@ export interface MigrationRefusal {
   /** The server's words: `detail.message`, else `error`, else the error's message. */
   message: string;
   retryAfter: number | null;
+  /**
+   * The migrations that stop a rollback-to, newest first, from `detail.blockers` (2026-12-13):
+   * each names the migration and the code rollback would refuse it with. `null` when the
+   * refusal carries none.
+   */
+  blockers: RollbackBlockerView[] | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 ? value : null;
+
+/** `detail.blockers`, when the refusal lists the migrations that stop a rollback-to. */
+function blockersOf(detail: Record<string, unknown>): RollbackBlockerView[] | null {
+  if (!Array.isArray(detail.blockers)) return null;
+  const codes = new Set<string>([
+    "BASELINE_ROLLBACK_FORBIDDEN",
+    "ROLLBACK_BLOCKED_BY_BASELINE",
+    "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+    "DOWN_SQL_MISSING",
+    "RESTORE_RECORD",
+    "INVALID_MIGRATION_SQL",
+  ]);
+  const reversibilities = new Set(["snapshot_required", "irreversible"]);
+  const out: RollbackBlockerView[] = [];
+  for (const item of detail.blockers) {
+    if (!isRecord(item)) continue;
+    const migrationId = text(item.migration_id);
+    const version = text(item.version);
+    const code = text(item.code);
+    const reversibility = text(item.reversibility);
+    // A blocker the server names outside the closed set is skipped, never cast into it (A6).
+    if (!migrationId || !version || !code || !codes.has(code)) continue;
+    if (!reversibility || !reversibilities.has(reversibility)) continue;
+    out.push({
+      migration_id: migrationId,
+      version,
+      code: code as RollbackBlockerView["code"],
+      reversibility: reversibility as RollbackBlockerView["reversibility"],
+      reversibility_justification: text(item.reversibility_justification),
+    });
+  }
+  return out.length > 0 ? out : null;
+}
 
 /** Narrow a thrown migrations refusal; `null` when `error` is not an API error. */
 export function migrationRefusal(error: unknown): MigrationRefusal | null {
@@ -161,5 +218,12 @@ export function migrationRefusal(error: unknown): MigrationRefusal | null {
     : Object.hasOwn(PLAIN, code)
       ? PLAIN[code as MigrationErrorCode]
       : null;
-  return { kind, code, status: error.status, message, retryAfter: error.retryAfter };
+  return {
+    kind,
+    code,
+    status: error.status,
+    message,
+    retryAfter: error.retryAfter,
+    blockers: blockersOf(detail),
+  };
 }

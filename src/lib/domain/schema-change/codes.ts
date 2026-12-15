@@ -42,6 +42,8 @@ const GROUPS = {
   CONFIRMATION_UNAVAILABLE: "confirmation_unavailable",
   REVIEW_REQUIRED: "review",
   INSUFFICIENT_APPROVAL_COUNT: "review",
+  // No reviewer pool can meet the policy's count (2026-12-13): the count has to change.
+  APPROVALS_UNSATISFIABLE: "review",
   REVIEWER_REQUIRED: "review",
   SELF_APPROVAL_FORBIDDEN: "review",
   MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED: "review",
@@ -55,6 +57,8 @@ const GROUPS = {
   SCHEMA_CONFLICT_REVIEW_REQUIRED: "conflict",
   CONFLICT_BLOCKED: "conflict",
   UNRESOLVED_CONFLICTS: "conflict",
+  // Dependents block the plain DROP TABLE undo (2026-12-13): drop them first, then retry.
+  ROLLBACK_BLOCKED_BY_DEPENDENTS: "conflict",
   MIGRATION_SERIES_MERGE_HARD_BLOCKED: "conflict",
   PENDING_PREDECESSORS: "ordering",
   PARENT_NOT_APPLIED: "ordering",
@@ -72,6 +76,9 @@ const GROUPS = {
   SYNTAX_VALIDATION_FAILED: "request",
   PROJECTED_CHAIN_VALIDATION_FAILED: "request",
   DOWN_SQL_MISSING: "request",
+  // Rollback SQL that could never run (2026-12-13): a 400 on create and query-execute, a 200
+  // blocked preview here — switch on the code, not the status.
+  INVALID_ROLLBACK_SQL: "request",
   FORCE_REASON_MISSING: "request",
   BATCH_GOVERNANCE_INPUT_REQUIRED: "request",
   ROW_PRESENCE_REVIEW_REQUIRED: "rows",
@@ -92,6 +99,8 @@ const GROUPS = {
   NOTIFICATION_NOT_FOUND: "not_found",
   APPLY_FAILED: "failed",
   MIGRATION_CREATE_FAILED: "failed",
+  // A step failed after earlier steps already rolled back (2026-12-13): the chain is part-way.
+  ROLLBACK_TO_PARTIAL_FAILURE: "failed",
   BACKGROUND_APPLY_ENQUEUE_FAILED: "failed",
   ENUM_VALUE_DROP_UNSUPPORTED: "enum_value_drop",
   OUTSIDE_APPLY_WINDOW: "apply_window",
@@ -99,6 +108,10 @@ const GROUPS = {
   BACKUP_TOO_OLD: "backup",
   CONNECTION_BASELINE_REQUIRED: "baseline",
   BASELINE_ROLLBACK_FORBIDDEN: "baseline",
+  // A rollback the lineage refuses (2026-12-13): a later baseline freezes the history, a
+  // restore record has nothing to undo.
+  ROLLBACK_BLOCKED_BY_BASELINE: "baseline",
+  RESTORE_RECORD: "baseline",
   LINEAGE_BASELINE_INVARIANT_VIOLATION: "baseline",
   EXTERNAL_DRIFT_CONFLICT: "drift",
   EXTERNAL_DRIFT_INTROSPECTION_INCOMPLETE: "drift",
@@ -108,6 +121,8 @@ const GROUPS = {
   EXTERNAL_DRIFT_INTROSPECTION_UNSUPPORTED: "drift",
   EXTERNAL_DRIFT_LOCAL_APPLY_FAILED_AFTER_CAPTURE: "drift",
   EXTERNAL_DRIFT_POST_APPLY_STATE_MISMATCH: "drift",
+  // A drift capture sits in the way of a rollback (2026-12-13): restore a backup instead.
+  DRIFT_CAPTURE_ROLLBACK_BARRIER: "drift",
   ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED: "series",
   ACTIVE_MIGRATION_SERIES_NOT_WRITABLE: "series",
   ACTIVE_SERIES_CANNOT_BE_DELETED: "series",

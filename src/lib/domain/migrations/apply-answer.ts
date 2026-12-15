@@ -39,6 +39,13 @@ const NEXT_ACTION_EFFECT = {
   apply_parent: "first_pending",
   apply_predecessors: "first_pending",
   rollback_head_first: "head",
+  // A rollback the record itself refuses (2026-12-13): the server's label names what to do
+  // first (drop the dependents, restore the backup), and the flow's Try again retries.
+  drop_dependents: "label",
+  restore_backup: "label",
+  retry_rollback_to: "label",
+  // No reviewer pool can meet the policy's count: the policy page is where it is fixed.
+  update_governance_policy: "label",
   review_conflicts: "conflicts",
   resolve_conflicts: "conflicts",
   wait_for_apply: "lease",

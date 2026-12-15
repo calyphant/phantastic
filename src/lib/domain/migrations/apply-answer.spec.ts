@@ -148,6 +148,32 @@ describe("applyAnswer", () => {
     expect(answer).toMatchObject({ nextActions: [{ code: "call_the_dba", effect: "label" }] });
   });
 
+  it("shows the 2026-12-13 rollback next actions by their label, with no other effect", () => {
+    const answer = applyAnswer(
+      refused(
+        409,
+        "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+        blocked("ROLLBACK_BLOCKED_BY_DEPENDENTS", {
+          next_actions: [
+            { code: "drop_dependents", label: "Drop the dependent objects first" },
+            { code: "restore_backup", label: "Restore the pre-rollback backup" },
+            { code: "retry_rollback_to", label: "Retry the rollback-to" },
+            { code: "update_governance_policy", label: "Fix the policy" },
+          ],
+        })
+      )
+    );
+    expect(answer).toMatchObject({
+      kind: "blocked",
+      nextActions: [
+        { code: "drop_dependents", effect: "label" },
+        { code: "restore_backup", effect: "label" },
+        { code: "retry_rollback_to", effect: "label" },
+        { code: "update_governance_policy", effect: "label" },
+      ],
+    });
+  });
+
   it("reads rollback-to refusals, stale keys, roles and access", () => {
     expect(
       applyAnswer(

@@ -44,6 +44,9 @@ const KINDS = {
   EXPRESSION_TIMEOUT: "bad_request",
   SNAPSHOT_ID_REQUIRED: "bad_request",
   SCRATCH_URL_REQUIRED: "bad_request",
+  // A stored migration holds a statement the semantic-diff scratch guard refuses (2026-12-13):
+  // the reason is in `message`.
+  SCRATCH_SQL_REFUSED: "bad_request",
   BACKUP_FILE_INVALID: "bad_request",
   BACKUP_FILE_EMPTY: "bad_request",
   BACKUP_FILE_TOO_LARGE: "bad_request",

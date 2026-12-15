@@ -814,6 +814,7 @@ export const activityEvents: MigrationEventListResponse["items"] = [
     payload: {
       approval_request_id: "b0000000-0000-4000-8000-000000000001",
       decision: "approved",
+      solo_self_approval: false,
     },
     payload_hash: "sha256:12",
     previous_event_hash: "sha256:11",
@@ -830,6 +831,7 @@ export const activityEvents: MigrationEventListResponse["items"] = [
     payload: {
       approval_request_id: "b0000000-0000-4000-8000-000000000002",
       decision: "rejected",
+      solo_self_approval: false,
     },
     payload_hash: "sha256:13",
     previous_event_hash: "sha256:12",
