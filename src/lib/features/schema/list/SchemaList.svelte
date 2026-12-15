@@ -77,9 +77,13 @@
   const projectedOn = $derived(view === "projected");
   const accessOn = $derived(view === "access");
   const diagramOn = $derived(view === "diagram");
+  // The branch the switcher picked (`?series=`, Phase 6 task 62, D26): the projected read is
+  // that branch's projection, and the key carries it so switching branches refetches.
+  const seriesId = $derived(page.url.searchParams.get("series"));
   const projected = createQuery(() => ({
-    queryKey: schemaKeys.projected(scope, connectionId, schema),
-    queryFn: ({ signal }) => getProjectedSchema(browserClient(scope), connectionId, schema, signal),
+    queryKey: schemaKeys.projected(scope, connectionId, schema, seriesId),
+    queryFn: ({ signal }) =>
+      getProjectedSchema(browserClient(scope), connectionId, schema, seriesId, signal),
     enabled: projectedOn,
   }));
 

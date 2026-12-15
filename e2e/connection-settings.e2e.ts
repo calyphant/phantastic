@@ -174,14 +174,20 @@ test("a host that became blocked: refresh says unreachable, TLS and CA are refus
   void signedIn;
   // connections.md (2026-12-07): the test these routes run catches a blocked or unresolvable host.
   // Refresh stays a `200` with `status: "unreachable"`; `ssl-mode` and `ca-bundle` answer their
-  // own 422 with the fixed reason, never an uncoded 500.
+  // own 422 with the fixed reason, never an uncoded 500. Refresh's reason is `connectivity_error`
+  // (2026-12-08), shown in its result and on the status card until a check succeeds.
   await patch(request, readWriteConnection.id, {
     host: "db.blocked.example.com",
     ssl_mode: "require",
   });
   await page.goto(`/w/${WS}/c/${readWriteConnection.id}`);
   await page.getByTestId("refresh").click();
-  await expect(page.getByTestId("refresh-result")).toHaveText("The database could not be reached.");
+  await expect(page.getByTestId("refresh-result")).toHaveText(
+    "The database could not be reached. Reason: The host resolves to a private or internal address."
+  );
+  await expect(page.getByTestId("connectivity-error")).toHaveText(
+    "The last check failed: The host resolves to a private or internal address."
+  );
 
   await page.goto(settings(readWriteConnection.id));
   await page.getByTestId("switch-verify-full").click();

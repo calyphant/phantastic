@@ -9,10 +9,11 @@
 
   // The pending banner (Phase 5 task 22, D4), read from the list's `projection_banner` as the
   // server sent it: the counts and risk levels are never recounted, and the simulation notice
-  // never claims more confidence than the server gives. The timeline link appears only once the
-  // migrations page exists (Phase 6).
+  // never claims more confidence than the server gives. The timeline link and the link to the
+  // latest pending migration appear only once their pages exist (Phase 6 D32).
 
   const TIMELINE: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations";
+  const DETAIL: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]";
 
   let {
     banner,
@@ -37,6 +38,14 @@
   const timeline = $derived(
     pageExists(TIMELINE, pages) ? pathOf(TIMELINE, { workspaceId, connectionId }) : null
   );
+  const head = $derived.by(() => {
+    const migration = banner?.pending_head_migration;
+    if (!migration || !pageExists(DETAIL, pages)) return null;
+    return {
+      label: migration.label,
+      href: pathOf(DETAIL, { workspaceId, connectionId, migrationId: migration.id }),
+    };
+  });
 </script>
 
 {#if banner && banner.pending_count > 0}
@@ -63,12 +72,22 @@
       {#if partial}
         <p class="mt-2" data-testid="pending-partial">{m.schemas_pending_partial()}</p>
       {/if}
-      {#if timeline}
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
-        <a href={timeline} class="mt-2 inline-block text-primary underline-offset-2 hover:underline"
-          >{m.schemas_pending_timeline()}</a
-        >
-      {/if}
+      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        {#if head}
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+          <a
+            href={head.href}
+            class="text-primary underline-offset-2 hover:underline"
+            data-testid="pending-head-link">{m.schemas_pending_head({ label: head.label })}</a
+          >
+        {/if}
+        {#if timeline}
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+          <a href={timeline} class="text-primary underline-offset-2 hover:underline"
+            >{m.schemas_pending_timeline()}</a
+          >
+        {/if}
+      </div>
     </Alert.Description>
   </Alert.Root>
 {/if}

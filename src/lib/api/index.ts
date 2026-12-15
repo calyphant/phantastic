@@ -85,15 +85,26 @@ export * from "./support-access";
 export * from "./users";
 export * from "./notifications";
 export * from "./migrations";
+export * from "./migrations-series";
+export * from "./migrations-promotion";
 export * from "./schema";
 export * from "./schema-writes";
 export * from "./schema-refusal";
+export * from "./migration-refusal";
 export * from "./schema-intelligence";
 export * from "./extensions";
 export * from "./tables";
 export type {
   InsufficientRoleDetail,
+  AdoptDriftRequest,
+  AdoptDriftResponse,
   ApplyMode,
+  ApplyWindowCreateRequest,
+  ApplyWindowDeleteResponse,
+  ApprovalSnapshotView,
+  ApplyWindowListResponse,
+  ApplyWindowResponse,
+  ApplyWindowUpdateRequest,
   BackupStatus,
   DisableRequest,
   EnableRequest,
@@ -146,10 +157,23 @@ export type {
   ConnectionLifecycleState,
   ConnectionResponse,
   ConnectionStatus,
+  ConflictEdgeResponse,
+  ConflictReportView,
   DiffJobStatus,
+  DriftStatusResponse,
+  ForceApplyAuditListResponse,
+  ForceApplyAuditResponse,
+  GovernancePolicyReadResponse,
+  GovernanceRetentionUpdateRequest,
+  GovernanceRetentionUpdateResponse,
   GovernancePolicyResponse,
+  GovernancePolicyUpdateRequest,
   MessageWarning,
   MigrationResponse,
+  MigrationRiskLevel,
+  MigrationRolloutDiagnosticsResponse,
+  MigrationSeriesActivateResponse,
+  MigrationSeriesMigrationResponse,
   PlanCode,
   PolicyCommand,
   PolicyDefinition,
@@ -158,9 +182,13 @@ export type {
   PolicyOperand,
   PlanLimits,
   RestoreJobResponse,
+  RestoreReconcileSeverity,
   RestoreSessionState,
+  RewindApprovalRoleMinimum,
   RiskLevel,
   SchemaChangeApplyResponse,
+  SeriesSimulationResponse,
+  SqlRedactionPolicyInput,
   SqlPreviewResponse,
   WorkspaceRole,
 } from "./generated/types.gen";

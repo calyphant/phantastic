@@ -7290,7 +7290,7 @@ export const updateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatch
 /**
  * Activate Migration Series
  *
- * Activate a migration series, making it the current working branch. Deactivates the previously active series.
+ * Activate a migration series, making it the current working branch. Deactivates the previously active series. Owners and admins may always activate; editors may when the effective governance policy lists `editor` in `active_series_switch_allowed_roles`, the same rule that lets an editor create a branch with `activate=true`.
  */
 export const activateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActivatePost = <
   ThrowOnError extends boolean = false,
@@ -7628,7 +7628,7 @@ export const applyMigrationApiV1MigrationsConnectionIdMigrationIdApplyPost = <
 /**
  * Cancel Migration Approval Request
  *
- * Cancel the active approval request for a migration. Idempotent; emits a cancellation event and notification outbox side effects.
+ * Cancel the active approval request for a migration. Editors may withdraw a request they opened; admins and owners may cancel any. Idempotent; emits a cancellation event and notification outbox side effects.
  */
 export const cancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationIdApprovalCancelPost =
   <ThrowOnError extends boolean = false>(
@@ -9958,7 +9958,7 @@ export const grantPrivilegeApiV1SchemaConnectionIdGrantsPost = <
 /**
  * Migration History Diff
  *
- * Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes.
+ * Diff the schema at two points in this connection's migration history. Supports structural (fast) and semantic (migra-powered) modes. Semantic mode provisions its scratch database on the server when no scratch_url is supplied.
  */
 export const migrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPost = <
   ThrowOnError extends boolean = false,

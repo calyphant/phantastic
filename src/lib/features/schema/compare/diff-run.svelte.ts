@@ -1,17 +1,18 @@
 import { isApiError, type DiffJobResponse, type DiffResult } from "#lib/api/index.ts";
 import { createPoll, type Poll } from "#lib/features/realtime/poll.svelte.ts";
+import { diffPause, type DiffPause } from "./diff-pause.svelte.ts";
 
 // One Compare run (Phase 5 task 77, D28). Every source starts a job that answers `202`; the job
 // is read through `createPoll` every 2.5 seconds, paused while the tab is hidden, until the
 // server settles it or 5 minutes pass. The four diff routes share 5 calls a minute, so a `429`
-// pauses Compare on every tab for `Retry-After`; the page holds one run for all three tabs.
+// pauses Compare on every tab for `Retry-After`; the page holds one run for all three tabs, and
+// the pause itself is the shared `diffPause` (Phase 6 task 63), so the timeline's history-diff
+// panel pauses with it.
 
 export const DIFF_INTERVAL_MS = 2_500;
 export const DIFF_DEADLINE_MS = 5 * 60_000;
 /** `POST /diff-migration` reads at most this much `up_sql` (D29). */
 export const MAX_UP_SQL = 250_000;
-/** How long Compare waits after a `429` that names no `Retry-After`. */
-const DEFAULT_PAUSE_MS = 60_000;
 
 export type DiffSource = "connection" | "sql" | "backup";
 
@@ -40,21 +41,21 @@ export class DiffRun {
   #source = $state<DiffSource>("connection");
   #poll = $state.raw<Poll<DiffJobResponse> | null>(null);
   #refusal = $state.raw<unknown>(null);
-  #pausedUntil = $state<number | null>(null);
-  #pauseTimer: ReturnType<typeof setTimeout> | null = null;
+  #pause: DiffPause;
   #controller: AbortController | null = null;
   #stopPoll: (() => void) | null = null;
   readonly #read: Read;
   readonly #now: () => number;
 
-  constructor(read: Read, options: { now?: () => number } = {}) {
+  constructor(read: Read, options: { now?: () => number; pause?: DiffPause } = {}) {
     this.#read = read;
     this.#now = options.now ?? Date.now;
+    this.#pause = options.pause ?? diffPause;
   }
 
   /** While a `429` holds Compare back on every tab: until when, in epoch milliseconds. */
   get pausedUntil(): number | null {
-    return this.#pausedUntil;
+    return this.#pause.until;
   }
 
   get busy(): boolean {
@@ -106,7 +107,7 @@ export class DiffRun {
 
   /** Start a job from one source; a run in progress is abandoned first. */
   async start(source: DiffSource, begin: Begin): Promise<void> {
-    if (this.#pausedUntil !== null) return;
+    if (this.#pause.paused) return;
     this.#teardown();
     const controller = new AbortController();
     this.#controller = controller;
@@ -118,7 +119,7 @@ export class DiffRun {
     } catch (error) {
       if (controller.signal.aborted) return;
       this.#controller = null;
-      if (isApiError(error) && error.status === 429) this.#pause(error.retryAfter);
+      if (isApiError(error) && error.status === 429) this.#pause.pause(error.retryAfter);
       this.#refusal = error;
       this.#phase = "refused";
       return;
@@ -148,21 +149,10 @@ export class DiffRun {
     this.#phase = "idle";
   }
 
-  /** Stop every timer and request; called when the page is left. */
+  /** Stop every timer and request; called when the page is left. The shared pause is not
+   * cleared here: a pause outlives the reader that hit it, and clears itself. */
   destroy(): void {
     this.#teardown();
-    if (this.#pauseTimer) clearTimeout(this.#pauseTimer);
-    this.#pauseTimer = null;
-  }
-
-  #pause(retryAfter: number | null): void {
-    const ms = retryAfter !== null && retryAfter > 0 ? retryAfter * 1000 : DEFAULT_PAUSE_MS;
-    this.#pausedUntil = this.#now() + ms;
-    if (this.#pauseTimer) clearTimeout(this.#pauseTimer);
-    this.#pauseTimer = setTimeout(() => {
-      this.#pausedUntil = null;
-      this.#pauseTimer = null;
-    }, ms);
   }
 
   #teardown(): void {

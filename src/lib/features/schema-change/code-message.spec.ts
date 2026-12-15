@@ -14,6 +14,16 @@ describe("schemaChangeMessage", () => {
     expect(codeGroup("EXTERNAL_DRIFT_CONFLICT")).toBe("drift");
   });
 
+  it("groups the 2026-12-13 rollback codes with the refusal they belong to", () => {
+    expect(codeGroup("APPROVALS_UNSATISFIABLE")).toBe("review");
+    expect(codeGroup("INVALID_ROLLBACK_SQL")).toBe("request");
+    expect(codeGroup("ROLLBACK_BLOCKED_BY_BASELINE")).toBe("baseline");
+    expect(codeGroup("RESTORE_RECORD")).toBe("baseline");
+    expect(codeGroup("ROLLBACK_BLOCKED_BY_DEPENDENTS")).toBe("conflict");
+    expect(codeGroup("ROLLBACK_TO_PARTIAL_FAILURE")).toBe("failed");
+    expect(codeGroup("DRIFT_CAPTURE_ROLLBACK_BARRIER")).toBe("drift");
+  });
+
   it("gives a next step for a known code and nothing for an unknown one", () => {
     expect(schemaChangeMessage("CONFIRMATION_UNAVAILABLE")).toMatch(
       /cannot be confirmed right now/

@@ -471,6 +471,8 @@ export const governancePolicy: GovernancePolicyResponse = {
   id: null,
   min_approvals_by_risk: { destructive: 1, security_sensitive: 1 },
   review_required_risk_levels: ["destructive", "security_sensitive"],
+  rewind_allowed: true,
+  rollback_to_allowed: true,
   scope_kind: "workspace",
   self_approval_allowed: false,
   sql_preview_redaction_policy: {

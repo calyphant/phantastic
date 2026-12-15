@@ -22,6 +22,8 @@ Trade-offs are settled by the decision order: user data and database integrity, 
 
 Use pnpm only. Run `pnpm check` and `pnpm lint` before finishing a task. Both fail on any warning, and a warning from any other tool (bundler, Wrangler, test runner, browser console) is fixed too, not skipped (C50).
 
+When running the node Vitest project (API specs over MSW), unset the proxy variables first (`env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy -u NODE_USE_ENV_PROXY`): with them set, mocked requests route through the egress proxy and every HTTP test times out.
+
 When developing on **Termux / Android**, see [`.agents/references/termux-environment.md`](.agents/references/termux-environment.md) and run commands inside `proot-distro login ubuntu` rather than native Termux Node.js.
 
 ## Conventions

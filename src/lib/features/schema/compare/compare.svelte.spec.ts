@@ -172,6 +172,10 @@ describe("Compare", () => {
     await page.getByLabelText("Label").fill("Match replica");
     await page.getByRole("dialog").getByRole("button", { name: "Save as migration" }).click();
     await expect.element(page.getByTestId("diff-saved")).toHaveTextContent("20261205120000");
+    // The migrations detail page exists in this build, so the saved migration is linked (D32).
+    await expect
+      .element(page.getByTestId("diff-saved-link"))
+      .toHaveAttribute("href", `/w/${props.workspaceId}/c/${props.connection.id}/migrations/m1`);
     await expect.element(page.getByTestId("diff-saved-conflict")).toBeVisible();
     await expect
       .element(page.getByTestId("diff-saved-fallback"))

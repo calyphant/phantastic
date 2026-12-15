@@ -15,6 +15,7 @@ import { expect, resetMock, test } from "./fixtures/session.ts";
 // not offered to an editor, and a guest with no Wake up, Refresh or Retry.
 
 const MOCK = "http://localhost:4174";
+const SHOTS = process.env.BOARD_SHOTS;
 const WS = workspaces.owner.id;
 const overview = (c: { id: string; workspace_id?: string }, ws = c.workspace_id ?? WS) =>
   `/w/${ws}/c/${c.id}`;
@@ -43,6 +44,8 @@ const failed = (workspaceId: string, id: string): Partial<ConnectionResponse> =>
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
+test.use({ deviceScaleFactor: SHOTS ? 2 : 1 });
+
 test("a ready connection shows its status, privileges, TLS and extensions", async ({
   page,
   signedIn,
@@ -50,6 +53,9 @@ test("a ready connection shows its status, privileges, TLS and extensions", asyn
   void signedIn;
   await page.goto(overview(readWriteConnection));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production");
+  // No drift and no lease held: neither banner shows (task 81, D8, D22).
+  await expect(page.getByTestId("drift-banner")).toHaveCount(0);
+  await expect(page.getByTestId("lease-banner")).toHaveCount(0);
   await expect(page.getByTestId("status-card")).toContainText("Active");
   await expect(page.getByTestId("status-card")).toContainText("Ready");
   await expect(page.getByTestId("pg-version")).toHaveText("17.2");
@@ -63,6 +69,54 @@ test("a ready connection shows its status, privileges, TLS and extensions", asyn
     "Version and capabilities are up to date."
   );
   await expect(page.getByTestId("pg-version")).toHaveText("17.3");
+  await expect(page.getByTestId("connectivity-error")).toHaveCount(0);
+});
+
+test("detected drift shows the drift banner with Adopt (task 81, D22)", async ({
+  page,
+  request,
+  signedIn,
+}) => {
+  void signedIn;
+  const set = await request.post(`${MOCK}/__mock/migrations/drift`, {
+    data: { connection_id: readWriteConnection.id, drift: "detected" },
+  });
+  expect(set.status()).toBe(204);
+  await page.goto(overview(readWriteConnection));
+  const banner = page.getByTestId("drift-banner");
+  await expect(banner).toHaveAttribute("data-state", "detected");
+  await expect(banner).toContainText("Changes were made outside Calyphant.");
+  await expect(banner.getByTestId("drift-adopt")).toBeVisible();
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/65-overview-drift.png` });
+});
+
+test("a held lease shows the lease banner (task 81, D8)", async ({ page, request, signedIn }) => {
+  void signedIn;
+  const held = await request.post(`${MOCK}/__mock/migrations/lease`, {
+    data: { held: true },
+  });
+  expect(held.status()).toBe(204);
+  await page.goto(overview(readWriteConnection));
+  const banner = page.getByTestId("lease-banner");
+  await expect(banner).toContainText("A migration is being applied");
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/66-overview-lease.png` });
+});
+
+test("the overview with both banners at 390 px", async ({ page, request, signedIn }) => {
+  void signedIn;
+  await request.post(`${MOCK}/__mock/migrations/drift`, {
+    data: { connection_id: readWriteConnection.id, drift: "detected" },
+  });
+  await request.post(`${MOCK}/__mock/migrations/lease`, { data: { held: true } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(overview(readWriteConnection));
+  await expect(page.getByTestId("lease-banner")).toBeVisible();
+  await expect(page.getByTestId("drift-banner")).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/67-overview-banners-mobile.png` });
 });
 
 test("a read-only connection says so, and a null TLS mode is Unknown", async ({

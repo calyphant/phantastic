@@ -87,6 +87,7 @@ export function acquireSocket(options: AcquireOptions): SocketHandle {
         onKill(options.workspaceId, notice);
       },
       onToast: options.onToast ?? showToast,
+      onReconnect: () => dispatcher.reconnected(options.workspaceId),
     });
     // Back online, a waiting reconnect goes at once (the socket parks while offline).
     const unwatch = isBrowser

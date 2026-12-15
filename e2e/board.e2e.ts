@@ -10,6 +10,10 @@ import { expect, resetMock, test } from "./fixtures/session.ts";
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
+const SHOTS = process.env.BOARD_SHOTS;
+
+test.use({ deviceScaleFactor: SHOTS ? 2 : 1 });
+
 const board = (id: string) => `/w/${id}`;
 
 test("an owner sees every card, with the exact count and 'and N more'", async ({
@@ -34,6 +38,22 @@ test("an owner sees every card, with the exact count and 'and N more'", async ({
     "2 pending invitations"
   );
   await expect(page.getByTestId("card-activity")).toContainText("Added the connection Production");
+});
+
+test("the approvals card shows the pending count from the summary and reads no approval-requests route (task 80)", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await page.goto(board(workspaces.owner.id));
+  const approvals = page.getByTestId("card-approvals");
+  await expect(approvals.getByTestId("summary-count")).toHaveText("1");
+  await expect(approvals).toContainText("Production");
+  expect(asked.filter((p) => p.includes("approval-requests"))).toEqual([]);
+  await expectAxeClean(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/64-board-approvals.png` });
 });
 
 test("a viewer sees no storage, AI credits, invites or activity (D1)", async ({
