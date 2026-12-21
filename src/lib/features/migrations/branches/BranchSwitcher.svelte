@@ -225,8 +225,18 @@
           <Alert.Description>{error}</Alert.Description>
         </Alert.Root>
       {/if}
+      {#if activate.pending}
+        <p role="status" class="text-sm text-text-secondary" data-testid="branch-switcher-locked">
+          {m.confirm_cannot_stop()}
+        </p>
+      {/if}
       <Dialog.Footer>
-        <Button onclick={confirm} disabled={activate.pending} data-testid="branch-switcher-confirm">
+        <Button
+          onclick={confirm}
+          disabled={activate.pending}
+          aria-busy={activate.pending}
+          data-testid="branch-switcher-confirm"
+        >
           {m.branches_switcher_make_active()}
         </Button>
       </Dialog.Footer>

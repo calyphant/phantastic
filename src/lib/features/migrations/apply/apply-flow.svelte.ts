@@ -185,6 +185,11 @@ export class ApplyFlow {
     if (this.#step.kind === "sending") this.#step = { kind: "ready" };
   }
 
+  /** The confirm dialog closed without sending: return to ready, keeping the key and gates. */
+  dismiss(): void {
+    if (this.#step.kind === "confirm") this.#step = { kind: "ready" };
+  }
+
   async #send(token?: string, outer?: AbortSignal): Promise<void> {
     // One flight at a time: a second click while a request is out sends nothing.
     if (this.#step.kind === "sending") return;

@@ -160,10 +160,16 @@
               <Alert.Description>{error}</Alert.Description>
             </Alert.Root>
           {/if}
+          {#if adopt.pending}
+            <p role="status" class="text-sm text-text-secondary" data-testid="drift-adopt-locked">
+              {m.confirm_cannot_stop()}
+            </p>
+          {/if}
           <Dialog.Footer>
             <Button
               type="submit"
               disabled={adopt.pending || reason !== null}
+              aria-busy={adopt.pending}
               data-testid="drift-adopt-submit"
             >
               {m.governance_adopt_action()}

@@ -81,8 +81,10 @@ test("merges billing into main once both conflicts have a resolution", async ({
   await expect(page.getByTestId("branches-compare")).toBeVisible();
   const mergeButton = page.getByTestId("branches-compare-merge-button");
   await expect(mergeButton).toBeDisabled();
-  await page.getByTestId("branches-compare-resolution-0").selectOption("rebase");
-  await page.getByTestId("branches-compare-resolution-1").selectOption("squash");
+  await page.getByTestId("branches-compare-resolution-0").click();
+  await page.getByRole("option", { name: "Rebase" }).click();
+  await page.getByTestId("branches-compare-resolution-1").click();
+  await page.getByRole("option", { name: "Squash" }).click();
   await expect(mergeButton).toBeEnabled();
   await mergeButton.click();
   const billingPending = (seriesById(SERIES.billing.id).migrations ?? []).filter(

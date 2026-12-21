@@ -170,10 +170,16 @@
             <Alert.Description>{error}</Alert.Description>
           </Alert.Root>
         {/if}
+        {#if retain.pending}
+          <p role="status" class="text-sm text-text-secondary" data-testid="retention-locked">
+            {m.confirm_cannot_stop()}
+          </p>
+        {/if}
         <Dialog.Footer>
           <Button
             type="submit"
             disabled={retain.pending || problem !== null}
+            aria-busy={retain.pending}
             data-testid="retention-submit"
           >
             {m.governance_force_retention_save()}

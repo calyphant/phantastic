@@ -330,4 +330,5 @@
   inputKey={run.id}
   onConfirm={(token, signal) => flow.confirm(token, signal)}
   onExpire={() => void flow.tryAgain()}
+  onDismiss={() => flow.dismiss()}
 />

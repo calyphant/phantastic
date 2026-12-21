@@ -8,6 +8,7 @@
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Select from "#lib/components/ui/select/index.ts";
   import { riskEntry } from "#lib/components/badges/risk.ts";
   import { RISK_LEVELS } from "#lib/domain/migrations/vocab.ts";
   import { weekdayNames } from "#lib/domain/migrations/windows.ts";
@@ -40,10 +41,8 @@
   // The editor is seeded from the window being edited; the component remounts for each edit,
   // so a derived editor is created once per window.
   const editor = $derived(new WindowEditor(window));
-  let controller: AbortController | null = null;
   $effect(() => () => editor.abort());
   const days = weekdayNames();
-  const select = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
   let confirming = $state(false);
   let confirmDelete = $state(false);
@@ -65,8 +64,6 @@
   }
 
   async function send() {
-    controller?.abort();
-    controller = new AbortController();
     const ok = await editor.save(browserClient(scope), connectionId);
     if (ok) await onSaved();
   }
@@ -141,16 +138,19 @@
     </div>
     <div class="grid gap-1.5">
       <Label for={`${id}-timezone`}>{m.governance_window_timezone()}</Label>
-      <select
-        id={`${id}-timezone`}
-        class={select}
-        bind:value={editor.timezone}
-        data-testid="window-timezone"
+      <Select.Root
+        type="single"
+        bind:value={() => editor.timezone, (next) => (editor.timezone = next)}
       >
-        {#each editor.timezones as zone (zone)}
-          <option value={zone}>{zone}</option>
-        {/each}
-      </select>
+        <Select.Trigger id={`${id}-timezone`} class="w-full" data-testid="window-timezone">
+          {editor.timezone}
+        </Select.Trigger>
+        <Select.Content>
+          {#each editor.timezones as zone (zone)}
+            <Select.Item value={zone} label={zone} />
+          {/each}
+        </Select.Content>
+      </Select.Root>
     </div>
   </div>
 

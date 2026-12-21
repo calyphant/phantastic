@@ -249,4 +249,18 @@ describe("ApplyFlow", () => {
     expect(flow.step).toEqual({ kind: "promotion_run", run });
     expect(settled).toHaveLength(1);
   });
+
+  it("returns to ready on dismiss from confirm without losing the key", async () => {
+    const { flow, sent } = scripted(
+      blocked("CONFIRMATION_REQUIRED", { warnings: [challenge("tok-1")] }),
+      queued
+    );
+    await flow.start();
+    expect(flow.step.kind).toBe("confirm");
+    flow.dismiss();
+    expect(flow.step).toEqual({ kind: "ready" });
+    await flow.start();
+    expect(flow.step).toEqual({ kind: "queued", taskId: "t1", count: null });
+    expect(sent[1]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
+  });
 });

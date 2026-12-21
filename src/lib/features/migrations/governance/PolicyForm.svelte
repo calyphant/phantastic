@@ -8,6 +8,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Select from "#lib/components/ui/select/index.ts";
   import { roleName } from "#lib/domain/access/can.ts";
   import {
     APPROVAL_RISK_LEVELS,
@@ -53,7 +54,8 @@
   });
 
   const problem = $derived(editor.validationProblem ?? editor.problem);
-  const select = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+  const flagLabel = (value: boolean | null) =>
+    value === null ? m.governance_not_set() : value ? m.governance_yes() : m.governance_no();
 
   function toggleList(key: string, item: string) {
     const list = editor.draft[key] as string[];
@@ -199,39 +201,47 @@
             <div class="grid gap-2 sm:grid-cols-2">
               <div class="grid gap-1">
                 <Label for={`${id}-${key}-literals`}>{m.governance_field_redact_literals()}</Label>
-                <select
-                  id={`${id}-${key}-literals`}
-                  class={select}
+                <Select.Root
+                  type="single"
                   value={redaction.redact_literals === null
-                    ? ""
+                    ? "__unset__"
                     : String(redaction.redact_literals)}
-                  onchange={(event) => {
-                    const value = event.currentTarget.value;
-                    redaction.redact_literals = value === "" ? null : value === "true";
+                  onValueChange={(value) => {
+                    redaction.redact_literals = value === "__unset__" ? null : value === "true";
                     editor.touch(key);
                   }}
                 >
-                  <option value="">{m.governance_not_set()}</option>
-                  <option value="true">{m.governance_yes()}</option>
-                  <option value="false">{m.governance_no()}</option>
-                </select>
+                  <Select.Trigger id={`${id}-${key}-literals`} class="w-full">
+                    {flagLabel(redaction.redact_literals)}
+                  </Select.Trigger>
+                  <Select.Content>
+                    <Select.Item value="__unset__" label={m.governance_not_set()} />
+                    <Select.Item value="true" label={m.governance_yes()} />
+                    <Select.Item value="false" label={m.governance_no()} />
+                  </Select.Content>
+                </Select.Root>
               </div>
               <div class="grid gap-1">
                 <Label for={`${id}-${key}-all`}>{m.governance_field_redact_all()}</Label>
-                <select
-                  id={`${id}-${key}-all`}
-                  class={select}
-                  value={redaction.redact_all_sql === null ? "" : String(redaction.redact_all_sql)}
-                  onchange={(event) => {
-                    const value = event.currentTarget.value;
-                    redaction.redact_all_sql = value === "" ? null : value === "true";
+                <Select.Root
+                  type="single"
+                  value={redaction.redact_all_sql === null
+                    ? "__unset__"
+                    : String(redaction.redact_all_sql)}
+                  onValueChange={(value) => {
+                    redaction.redact_all_sql = value === "__unset__" ? null : value === "true";
                     editor.touch(key);
                   }}
                 >
-                  <option value="">{m.governance_not_set()}</option>
-                  <option value="true">{m.governance_yes()}</option>
-                  <option value="false">{m.governance_no()}</option>
-                </select>
+                  <Select.Trigger id={`${id}-${key}-all`} class="w-full">
+                    {flagLabel(redaction.redact_all_sql)}
+                  </Select.Trigger>
+                  <Select.Content>
+                    <Select.Item value="__unset__" label={m.governance_not_set()} />
+                    <Select.Item value="true" label={m.governance_yes()} />
+                    <Select.Item value="false" label={m.governance_no()} />
+                  </Select.Content>
+                </Select.Root>
               </div>
               <div class="grid gap-1">
                 <Label for={`${id}-${key}-replacement`}
@@ -293,35 +303,45 @@
               {m.governance_channels_hint()}
             </p>
           {:else if field.kind === "role-min"}
-            <select
-              id={`${id}-${key}`}
-              class={select}
-              value={editor.draft[key] as string}
-              onchange={(event) => {
-                editor.draft[key] = event.currentTarget.value;
+            {@const currentRole = editor.draft[key] as string}
+            <Select.Root
+              type="single"
+              value={currentRole || "__unset__"}
+              onValueChange={(value) => {
+                editor.draft[key] = value === "__unset__" ? "" : value;
                 editor.touch(key);
               }}
             >
-              <option value="">{m.governance_not_set()}</option>
-              {#each ["editor", "admin", "owner"] as role (role)}
-                <option value={role}>{roleName(role as never)}</option>
-              {/each}
-            </select>
+              <Select.Trigger id={`${id}-${key}`} class="w-full">
+                {currentRole ? roleName(currentRole as never) : m.governance_not_set()}
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="__unset__" label={m.governance_not_set()} />
+                {#each ["editor", "admin", "owner"] as role (role)}
+                  <Select.Item value={role} label={roleName(role as never)} />
+                {/each}
+              </Select.Content>
+            </Select.Root>
           {:else if field.kind === "severity"}
-            <select
-              id={`${id}-${key}`}
-              class={select}
-              value={editor.draft[key] as string}
-              onchange={(event) => {
-                editor.draft[key] = event.currentTarget.value;
+            {@const currentSeverity = editor.draft[key] as string}
+            <Select.Root
+              type="single"
+              value={currentSeverity || "__unset__"}
+              onValueChange={(value) => {
+                editor.draft[key] = value === "__unset__" ? "" : value;
                 editor.touch(key);
               }}
             >
-              <option value="">{m.governance_not_set()}</option>
-              {#each ["safe", "lossy", "destructive"] as severity (severity)}
-                <option value={severity}>{severityLabel(severity)}</option>
-              {/each}
-            </select>
+              <Select.Trigger id={`${id}-${key}`} class="w-full">
+                {currentSeverity ? severityLabel(currentSeverity) : m.governance_not_set()}
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="__unset__" label={m.governance_not_set()} />
+                {#each ["safe", "lossy", "destructive"] as severity (severity)}
+                  <Select.Item value={severity} label={severityLabel(severity)} />
+                {/each}
+              </Select.Content>
+            </Select.Root>
           {/if}
         </div>
       {/each}

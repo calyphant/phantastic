@@ -25,6 +25,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Select from "#lib/components/ui/select/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import {
@@ -475,25 +476,43 @@
                       <Label for={`compare-resolution-${index}`}>
                         {m.branches_compare_resolution_label({ name: conflict.name })}
                       </Label>
-                      <select
-                        id={`compare-resolution-${index}`}
-                        class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                        data-testid={`branches-compare-resolution-${index}`}
-                        value={draft.strategy}
-                        onchange={(event) =>
+                      <Select.Root
+                        type="single"
+                        value={draft.strategy || "__none__"}
+                        onValueChange={(value) =>
                           setDraft(conflict.conflict_id, {
-                            strategy: event.currentTarget.value as
+                            strategy: (value === "__none__" ? "" : value) as
                               ResolutionStrategy | "custom_sql" | "",
                           })}
                       >
-                        <option value="">{m.branches_compare_resolution_none()}</option>
-                        {#each conflict.suggested_strategies ?? [] as strategy (strategy)}
-                          <option value={strategy}>{resolutionStrategyLabel(strategy)()}</option>
-                        {/each}
-                        <option value="custom_sql">
-                          {m.branches_compare_strategy_custom_sql()}
-                        </option>
-                      </select>
+                        <Select.Trigger
+                          id={`compare-resolution-${index}`}
+                          class="w-full"
+                          data-testid={`branches-compare-resolution-${index}`}
+                        >
+                          {draft.strategy === ""
+                            ? m.branches_compare_resolution_none()
+                            : draft.strategy === "custom_sql"
+                              ? m.branches_compare_strategy_custom_sql()
+                              : resolutionStrategyLabel(draft.strategy)()}
+                        </Select.Trigger>
+                        <Select.Content>
+                          <Select.Item
+                            value="__none__"
+                            label={m.branches_compare_resolution_none()}
+                          />
+                          {#each conflict.suggested_strategies ?? [] as strategy (strategy)}
+                            <Select.Item
+                              value={strategy}
+                              label={resolutionStrategyLabel(strategy)()}
+                            />
+                          {/each}
+                          <Select.Item
+                            value="custom_sql"
+                            label={m.branches_compare_strategy_custom_sql()}
+                          />
+                        </Select.Content>
+                      </Select.Root>
                     </div>
                     {#if draft.strategy === "custom_sql"}
                       <div class="grid gap-1">
@@ -601,19 +620,37 @@
               <Label for="compare-rebase-target">
                 {m.branches_compare_rebase_target()}
               </Label>
-              <select
-                id="compare-rebase-target"
-                class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                data-testid="branches-compare-rebase-target"
-                bind:value={rebaseTargetId}
+              <Select.Root
+                type="single"
+                value={rebaseTargetId || "__head__"}
+                onValueChange={(value) => (rebaseTargetId = value === "__head__" ? "" : value)}
               >
-                <option value="">{m.branches_compare_rebase_head()}</option>
-                {#each targetMigrations as migration (migration.id)}
-                  <option value={migration.id}>
-                    {migration.version} — {migration.label}
-                  </option>
-                {/each}
-              </select>
+                <Select.Trigger
+                  id="compare-rebase-target"
+                  class="w-full"
+                  data-testid="branches-compare-rebase-target"
+                >
+                  {#if rebaseTargetId}
+                    {@const picked = targetMigrations.find(
+                      (migration) => migration.id === rebaseTargetId
+                    )}
+                    {picked
+                      ? `${picked.version} — ${picked.label}`
+                      : m.branches_compare_rebase_head()}
+                  {:else}
+                    {m.branches_compare_rebase_head()}
+                  {/if}
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="__head__" label={m.branches_compare_rebase_head()} />
+                  {#each targetMigrations as migration (migration.id)}
+                    <Select.Item
+                      value={migration.id}
+                      label={`${migration.version} — ${migration.label}`}
+                    />
+                  {/each}
+                </Select.Content>
+              </Select.Root>
             </div>
             <div class="grid gap-1">
               <Button

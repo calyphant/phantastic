@@ -83,15 +83,17 @@ describe("reveal", () => {
     document.body.appendChild(above);
     document.body.appendChild(node);
     const cleanup = reveal(120)(node);
-
-    expect(node.dataset.reveal).toBe("pending");
-    expect(node.style.getPropertyValue("--reveal-delay")).toBe("120ms");
-    node.scrollIntoView();
-    await expect.poll(() => node.dataset.reveal).toBe("shown");
-
-    if (typeof cleanup === "function") cleanup();
-    above.remove();
-    node.remove();
+    try {
+      expect(node.dataset.reveal).toBe("pending");
+      expect(node.style.getPropertyValue("--reveal-delay")).toBe("120ms");
+      // The observer shrinks the bottom edge by 8%, so scroll the node into view away from it.
+      node.scrollIntoView({ block: "center" });
+      await expect.poll(() => node.dataset.reveal).toBe("shown");
+    } finally {
+      if (typeof cleanup === "function") cleanup();
+      above.remove();
+      node.remove();
+    }
   });
 
   it("leaves the element alone when the reader asked for reduced motion", () => {

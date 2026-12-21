@@ -12,6 +12,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Select from "#lib/components/ui/select/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import {
@@ -65,7 +66,6 @@
   const result = $derived(query.data);
   const from = $derived(result && result.items.length > 0 ? result.offset + 1 : 0);
   const to = $derived(result ? result.offset + result.items.length : 0);
-  const select = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 </script>
 
 <svelte:head><title>{m.approvals_title()}</title></svelte:head>
@@ -75,66 +75,82 @@
 <div class="mb-4 flex flex-wrap items-end gap-3" data-testid="approvals-filters">
   <div class="flex flex-col gap-1">
     <Label for={`${id}-status`} class="text-xs">{m.approvals_status()}</Label>
-    <select
-      id={`${id}-status`}
-      class={select}
+    <Select.Root
+      type="single"
       value={data.list.status ?? "all"}
-      onchange={(event) => {
-        const value = event.currentTarget.value;
+      onValueChange={(value) => {
         update({
           status: value === "all" ? null : (value as ApprovalListParams["status"]),
         });
       }}
     >
-      <option value="all">{m.approvals_status_all()}</option>
-      {#each REQUEST_STATUSES as value (value)}
-        <option {value}>{approvalView(value).label}</option>
-      {/each}
-    </select>
+      <Select.Trigger id={`${id}-status`} class="w-44">
+        {data.list.status ? approvalView(data.list.status).label : m.approvals_status_all()}
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Item value="all" label={m.approvals_status_all()} />
+        {#each REQUEST_STATUSES as value (value)}
+          <Select.Item {value} label={approvalView(value).label} />
+        {/each}
+      </Select.Content>
+    </Select.Root>
   </div>
   <div class="flex flex-col gap-1">
     <Label for={`${id}-risk`} class="text-xs">{m.approvals_risk()}</Label>
-    <select
-      id={`${id}-risk`}
-      class={select}
-      value={data.list.risk ?? ""}
-      onchange={(event) =>
-        update({ risk: (event.currentTarget.value || null) as ApprovalListParams["risk"] })}
+    <Select.Root
+      type="single"
+      value={data.list.risk ?? "all"}
+      onValueChange={(value) =>
+        update({ risk: (value === "all" ? null : value) as ApprovalListParams["risk"] })}
     >
-      <option value="">{m.approvals_risk_all()}</option>
-      {#each RISK_LEVELS as value (value)}
-        <option {value}>{riskEntry(value).entry.label()}</option>
-      {/each}
-    </select>
+      <Select.Trigger id={`${id}-risk`} class="w-44">
+        {data.list.risk ? riskEntry(data.list.risk).entry.label() : m.approvals_risk_all()}
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Item value="all" label={m.approvals_risk_all()} />
+        {#each RISK_LEVELS as value (value)}
+          <Select.Item {value} label={riskEntry(value).entry.label()} />
+        {/each}
+      </Select.Content>
+    </Select.Root>
   </div>
   <div class="flex flex-col gap-1">
     <Label for={`${id}-expiring`} class="text-xs">{m.approvals_expiring()}</Label>
-    <select
-      id={`${id}-expiring`}
-      class={select}
-      value={data.list.expiring ?? ""}
-      onchange={(event) =>
-        update({
-          expiring: (event.currentTarget.value || null) as ApprovalListParams["expiring"],
-        })}
+    <Select.Root
+      type="single"
+      value={data.list.expiring ?? "any"}
+      onValueChange={(value) =>
+        update({ expiring: (value === "any" ? null : value) as ApprovalListParams["expiring"] })}
     >
-      <option value="">{m.approvals_expiring_any()}</option>
-      <option value="day">{m.approvals_expiring_day()}</option>
-      <option value="week">{m.approvals_expiring_week()}</option>
-    </select>
+      <Select.Trigger id={`${id}-expiring`} class="w-40">
+        {data.list.expiring === "day"
+          ? m.approvals_expiring_day()
+          : data.list.expiring === "week"
+            ? m.approvals_expiring_week()
+            : m.approvals_expiring_any()}
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Item value="any" label={m.approvals_expiring_any()} />
+        <Select.Item value="day" label={m.approvals_expiring_day()} />
+        <Select.Item value="week" label={m.approvals_expiring_week()} />
+      </Select.Content>
+    </Select.Root>
   </div>
   <div class="flex flex-col gap-1">
     <Label for={`${id}-sort`} class="text-xs">{m.approvals_sort()}</Label>
-    <select
-      id={`${id}-sort`}
-      class={select}
+    <Select.Root
+      type="single"
       value={data.list.sort}
-      onchange={(event) =>
-        update({ sort: event.currentTarget.value as ApprovalListParams["sort"] })}
+      onValueChange={(value) => update({ sort: value as ApprovalListParams["sort"] })}
     >
-      <option value="newest">{m.approvals_sort_newest()}</option>
-      <option value="expiring">{m.approvals_sort_expiring()}</option>
-    </select>
+      <Select.Trigger id={`${id}-sort`} class="w-40">
+        {data.list.sort === "expiring" ? m.approvals_sort_expiring() : m.approvals_sort_newest()}
+      </Select.Trigger>
+      <Select.Content>
+        <Select.Item value="newest" label={m.approvals_sort_newest()} />
+        <Select.Item value="expiring" label={m.approvals_sort_expiring()} />
+      </Select.Content>
+    </Select.Root>
   </div>
 </div>
 

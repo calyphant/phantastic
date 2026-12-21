@@ -158,10 +158,12 @@ test("lists approval requests and reviews one to approved", async ({ page, signe
   await expect(page.getByTestId("approval-row")).toContainText("1 of 2 approvals");
   await expectAxeClean(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/23-approvals-list.png` });
-  await page.getByLabel("Status").selectOption("approved");
+  await page.getByLabel("Status").click();
+  await page.getByRole("option", { name: "Approved" }).click();
   await expect(page).toHaveURL(/status=approved/);
   await expect(page.getByText("No approval requests match")).toBeVisible();
-  await page.getByLabel("Status").selectOption("pending");
+  await page.getByLabel("Status").click();
+  await page.getByRole("option", { name: "Waiting for reviewers" }).click();
   await page.getByRole("link", { name: "Open migration" }).click();
   await expect(page).toHaveURL(/tab=approval/);
   await expect(page.getByTestId("approval-status")).toHaveText("Waiting for reviewers");

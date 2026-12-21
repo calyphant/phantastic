@@ -391,10 +391,16 @@
             <Alert.Description>{error}</Alert.Description>
           </Alert.Root>
         {/if}
+        {#if act.pending}
+          <p role="status" class="text-sm text-text-secondary" data-testid="delivery-locked">
+            {m.confirm_cannot_stop()}
+          </p>
+        {/if}
         <Dialog.Footer>
           <Button
             type="submit"
             disabled={act.pending || problem !== null}
+            aria-busy={act.pending}
             data-testid="delivery-submit"
           >
             {action.kind === "retry"

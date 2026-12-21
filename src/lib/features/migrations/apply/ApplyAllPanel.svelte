@@ -302,4 +302,5 @@
   inputKey={connectionId}
   onConfirm={confirmSet}
   onExpire={() => void flow.tryAgain()}
+  onDismiss={() => flow.dismiss()}
 />

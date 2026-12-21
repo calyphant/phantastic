@@ -102,7 +102,20 @@ describe("the branch compare page (task 61)", () => {
       .toHaveTextContent(timeline[199]!.version);
     await expect.element(page.getByText("Only in billing-v2")).toBeVisible();
     await expect.element(page.getByText("Only in main")).toBeVisible();
-    await expect.element(page.getByText("public.customers.email", { exact: true })).toBeVisible();
+    await expect
+      .element(
+        page.getByTestId("branches-compare-overlaps").getByText("public.customers.email", {
+          exact: true,
+        })
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByTestId("branches-compare-conflicts").getByText("public.customers.email", {
+          exact: true,
+        })
+      )
+      .toBeVisible();
     await expect.element(page.getByText("public.orders.note_206", { exact: true })).toBeVisible();
     await expect.element(page.getByTestId("branches-compare-merge-button")).toBeDisabled();
     await expect
@@ -119,8 +132,10 @@ describe("the branch compare page (task 61)", () => {
       )
     );
     await open();
-    await page.getByTestId("branches-compare-resolution-0").selectOptions("rebase");
-    await page.getByTestId("branches-compare-resolution-1").selectOptions("custom_sql");
+    await page.getByTestId("branches-compare-resolution-0").click();
+    await page.getByRole("option", { name: "Rebase" }).click();
+    await page.getByTestId("branches-compare-resolution-1").click();
+    await page.getByRole("option", { name: "Custom SQL" }).click();
     await page
       .getByTestId("branches-compare-resolution-sql-1")
       .fill("ALTER TABLE public.orders RENAME COLUMN note_206 TO note;");
@@ -144,10 +159,11 @@ describe("the branch compare page (task 61)", () => {
   });
 
   it("rebase sends the target series and the chosen migration", async () => {
-    const chosen = (seriesById(MAIN).migrations ?? [])[0]?.id;
+    const chosen = (seriesById(MAIN).migrations ?? [])[0];
     expect(chosen).toBeDefined();
     await open();
-    await page.getByTestId("branches-compare-rebase-target").selectOptions(chosen!);
+    await page.getByTestId("branches-compare-rebase-target").click();
+    await page.getByRole("option", { name: `${chosen!.version} — ${chosen!.label}` }).click();
     await page.getByTestId("branches-compare-rebase-button").click();
     await expect
       .element(page.getByTestId("branches-compare-rebase-result"))
@@ -155,7 +171,7 @@ describe("the branch compare page (task 61)", () => {
     expect(bodies.rebase).toHaveLength(1);
     const body = bodies.rebase![0]!;
     expect(body.target_series_id).toBe(MAIN);
-    expect(body.target_migration_id).toBe(chosen);
+    expect(body.target_migration_id).toBe(chosen!.id);
     expect(body.idempotency_key).toMatch(uuid());
   });
 
