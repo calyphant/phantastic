@@ -63,23 +63,34 @@ test("rolls back an applied row from its menu, then shows it rolled back", async
 
 test("refuses an out-of-order rollback, naming the head to roll back first", async ({
   page,
+  request,
   signedIn,
 }) => {
   void signedIn;
   await page.goto(page_);
+  await socketOpen(request);
   await page.getByTestId("load-more").click();
   await page.getByTestId("load-more").click();
-  // Row 199 sits below applied rows on main; the head it must clear first is row 200.
-  const id = migrationId(199);
+  // Baseline 203 freezes rows 1..202 (ROLLBACK_BLOCKED_BY_BASELINE), so apply row 205 first to
+  // put a second rollbackable row above row 204 on main.
+  const head = migrationId(205);
+  await page.getByTestId(`row-actions-${head}`).click();
+  await page.getByTestId("row-apply").click();
+  const panel = slidePanel(page);
+  await panel.getByTestId("apply-send").click();
+  await expect(panel.getByTestId("apply-done")).toBeVisible({ timeout: 10_000 });
+  await panel.getByRole("button", { name: "Close panel" }).click();
+  await expect(panel).toHaveCount(0);
+  const id = migrationId(204);
   await page.getByTestId(`row-actions-${id}`).click();
   await page.getByTestId("row-rollback").click();
-  const panel = slidePanel(page);
-  await panel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
-  await panel.getByTestId("rollback-run").click();
-  const alert = panel.getByTestId("revert-blocked");
+  const rollbackPanel = slidePanel(page);
+  await rollbackPanel.getByTestId("rollback-reason").fill("Hotfix for INC-42");
+  await rollbackPanel.getByTestId("rollback-run").click();
+  const alert = rollbackPanel.getByTestId("revert-blocked");
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("A later migration is still applied.");
-  await expect(alert).toContainText("Roll back 20261101000200 first, then retry");
+  await expect(alert).toContainText("Roll back 20261101000205 first, then retry");
   await expectAxeClean(page);
 });
 
