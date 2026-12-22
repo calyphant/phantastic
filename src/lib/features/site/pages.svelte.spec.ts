@@ -52,9 +52,13 @@ describe("product menu", () => {
     await page.getByRole("button", { name: m.site_nav_product() }).click();
     await expect.element(page.getByRole("link", { name: m.site_menu_all() })).toBeVisible();
     // Contrast read mid-fade is the fade's, not the menu's: wait until the menu settles opaque.
-    const menu = container.querySelector('[data-slot="navigation-menu-content"]');
-    expect(menu).not.toBeNull();
-    await expect.poll(() => getComputedStyle(menu!).opacity).toBe("1");
+    await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    await expect
+      .poll(() => {
+        const menu = container.querySelector('[data-slot="navigation-menu-content"]');
+        return menu ? getComputedStyle(menu).opacity : null;
+      })
+      .toBe("1");
     await expectNoAxeViolations(container);
   });
 });
