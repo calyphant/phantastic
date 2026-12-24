@@ -1132,6 +1132,9 @@ import type {
   RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostData,
   RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostErrors,
   RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNotificationIdRetryPostResponses,
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteData,
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors,
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses,
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteData,
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors,
   RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteResponses,
@@ -3312,8 +3315,11 @@ export const logoutApiV1AuthLogoutPost = <ThrowOnError extends boolean = false>(
  * Log out all sessions by bumping the user's auth version.
  *
  * Every previously issued access and refresh token for this user is
- * immediately invalidated. The client must re-authenticate to obtain
- * new tokens.
+ * immediately invalidated. API keys minted by this user are invalidated
+ * too: each key records the auth version in force when it was minted, and
+ * verification refuses a key whose recorded version no longer matches the
+ * user's current version. The client must re-authenticate to obtain new
+ * tokens, and must mint new API keys.
  */
 export const logoutAllApiV1AuthLogoutAllPost = <ThrowOnError extends boolean = false>(
   options?: Options<LogoutAllApiV1AuthLogoutAllPostData, ThrowOnError>
@@ -13406,6 +13412,28 @@ export const updateUserProfileApiV1UsersMePatch = <ThrowOnError extends boolean 
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * Revoke All User Api Keys
+ *
+ * Revoke every active API key owned by the authenticated account user. Use this after a suspected key leak, or when logging out everywhere is not what you want: logout-all already invalidates keys via the auth-version check, but this kills the keys without ending other sessions. Returns the number of keys revoked.
+ */
+export const revokeAllUserApiKeysApiV1UsersMeApiKeysDelete = <ThrowOnError extends boolean = false>(
+  options?: Options<RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteData, ThrowOnError>
+): RequestResult<
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses,
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).delete<
+    RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses,
+    RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/users/me/api-keys",
+    ...options,
   });
 
 /**

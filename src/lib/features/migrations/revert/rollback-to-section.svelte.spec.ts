@@ -17,7 +17,7 @@ import Fixture from "./rollback-to-section.fixture.svelte";
 // Phase 6 task 73 (D29): rollback-to simulates first — hops, dropped and restored objects, the
 // data-loss estimate, projection complete — then confirms with a reason. A policy that keeps
 // history forward-only answers `ROLLBACK_TO_NOT_ALLOWED`, and a chain with a migration that has
-// no down SQL answers `IRREVERSIBLE_CHAIN_MIGRATION`: both show the server's words. The
+// no down SQL answers `DOWN_SQL_MISSING`: both show the server's words. The
 // answer's list reaches the caller that patches each row.
 
 const WS = workspaces.owner.id;
@@ -148,10 +148,10 @@ describe("rollback-to section", () => {
     expect(bodies).toHaveLength(1);
   });
 
-  it("words IRREVERSIBLE_CHAIN_MIGRATION in the server's words", async () => {
+  it("words DOWN_SQL_MISSING in the server's words", async () => {
     answers = [
       refused(
-        "IRREVERSIBLE_CHAIN_MIGRATION",
+        "DOWN_SQL_MISSING",
         "Migration 20261101000199 has no down SQL and cannot be rolled back"
       ),
     ];

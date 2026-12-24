@@ -1,7 +1,7 @@
 import { fail, redirect } from "@sveltejs/kit";
 import { superValidate } from "sveltekit-superforms";
 import { apiBase, createApiClient, login } from "#lib/api/index.ts";
-import { resendAction, trimmed } from "#lib/features/auth/actions.server.ts";
+import { trimmed } from "#lib/features/auth/actions.server.ts";
 import { safeNext } from "#lib/features/auth/next.ts";
 import { outcomeOf } from "#lib/features/auth/outcome.ts";
 import { loginSchema } from "#lib/features/auth/schemas.ts";
@@ -40,5 +40,4 @@ export const actions: Actions = {
     }
     redirect(303, await landingPath(locals.session, cookies, url.searchParams.get("next")));
   },
-  resend: resendAction,
 };

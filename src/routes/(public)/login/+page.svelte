@@ -6,7 +6,6 @@
   import AuthShell from "#lib/features/auth/AuthShell.svelte";
   import FormNotice from "#lib/features/auth/FormNotice.svelte";
   import PasswordField from "#lib/features/auth/PasswordField.svelte";
-  import ResendButton from "#lib/features/auth/ResendButton.svelte";
   import TextField from "#lib/features/auth/TextField.svelte";
   import { outcomeOf, outcomeText, type AuthOutcome } from "#lib/features/auth/outcome.ts";
   import { currentPasswordMessage, emailMessage, loginSchema } from "#lib/features/auth/schemas.ts";
@@ -63,15 +62,7 @@
 
 <AuthShell title={m.auth_login_title()} lead={m.auth_login_lead()}>
   <form method="POST" action={loginAction} use:enhance novalidate class="flex flex-col gap-5">
-    {#if outcome?.kind === "pending-verification"}
-      <FormNotice tone="error">
-        <p class="font-medium">{m.auth_login_verify_title()}</p>
-        <p class="mt-1 text-text-secondary">{m.auth_login_verify_body()}</p>
-        <div class="mt-3">
-          <ResendButton email={$form.email} action="?/resend" label={m.auth_login_resend()} />
-        </div>
-      </FormNotice>
-    {:else if text}
+    {#if text}
       <FormNotice tone="error">{text}</FormNotice>
     {/if}
 

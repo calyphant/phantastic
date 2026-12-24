@@ -388,6 +388,7 @@ Status: `200`
       "preview": "caly_abc...xyz",
       "workspace_id": "uuid",
       "is_active": true,
+      "scope": "read",
       "last_used_at": "2025-06-01T08:00:00Z",
       "expires_at": null,
       "created_at": "2025-01-01T00:00:00Z"
@@ -399,6 +400,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `preview` | string | Partial key for display — not the full secret. |
+| `scope` | string | Ceiling on what the key may do (`read`, `write`, `admin`). Keys minted before scopes shipped still carry `admin`; see `scripts/audit_api_key_scopes.py` for the audit/downgrade path. |
 | `last_used_at` | ISO 8601 UTC string \| null | null if never used. |
 | `expires_at` | ISO 8601 UTC string \| null | null if no expiry. |
 
@@ -3181,6 +3183,12 @@ Status: `200`
 ---
 
 ## Changelog
+
+### 2026-12-16 NON-BREAKING
+
+**Changed**
+- `_require_superadmin` now mirrors the support router's `_require_staff`: admin routes accept only a superadmin's interactive access-token session, never a superadmin API key and never an impersonation session. A leaked superadmin API key can no longer impersonate users, hard-delete accounts, or grant credits.
+- `GET /users/{target_user_id}/api-keys` now surfaces each key's `scope` so a superadmin auditing keys can spot legacy pre-scope keys, which still carry the `admin` ceiling.
 
 ### 2026-12-04 NON-BREAKING
 

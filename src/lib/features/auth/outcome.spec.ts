@@ -3,8 +3,7 @@ import { toApiError } from "#lib/api/index.ts";
 import { outcomeOf } from "./outcome.ts";
 
 // The bodies are the ones openapi.json declares: a 403 is a `ForbiddenErrorResponse`, whose
-// `detail` is an object with `code` and `message` (and `requires_verification` on the login
-// verification codes).
+// `detail` is an object with `code` and `message`.
 const forbidden = (code: string, message: string, extra: Record<string, unknown> = {}) =>
   toApiError(
     { error: message, code, detail: { code, message, ...extra }, request_id: "r" },
@@ -16,15 +15,11 @@ describe("outcomeOf: login 403s are read by code", () => {
     expect(outcomeOf(forbidden("ACCOUNT_INACTIVE", "Account is inactive.")).kind).toBe("inactive");
   });
 
-  it.each(["ACCOUNT_PENDING_VERIFICATION", "ACCOUNT_NOT_VERIFIED"])(
-    "%s is pending verification",
+  // Login no longer discloses pending/unverified accounts; only ACCOUNT_INACTIVE is handled here.
+  it.each(["ACCOUNT_PENDING_VERIFICATION", "ACCOUNT_NOT_VERIFIED", "FORBIDDEN"])(
+    "%s is a plain failure, whatever its message says",
     (code) => {
-      const error = forbidden(code, "Please check your email.", { requires_verification: true });
-      expect(outcomeOf(error).kind).toBe("pending-verification");
+      expect(outcomeOf(forbidden(code, "Account is inactive.")).kind).toBe("failed");
     }
   );
-
-  it("any other 403 is a plain failure, whatever its message says", () => {
-    expect(outcomeOf(forbidden("FORBIDDEN", "Account is inactive.")).kind).toBe("failed");
-  });
 });

@@ -297,7 +297,7 @@ The frontend does not call this route. Prometheus scrapers and monitoring infras
 
 ### Authentication
 
-Public. No token required.
+Restricted, not public. With `METRICS_SECRET` set, the caller must send it as the `X-Metrics-Secret` header (a dedicated secret, not the task-pull secret). Without it, production refuses all requests (`403` `METRICS_FORBIDDEN`) so a same-host reverse proxy cannot expose `/metrics` as loopback; in non-production, only direct loopback callers without proxy-forwarding headers (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`) are answered. Any other caller gets `403` with `{"code": "METRICS_FORBIDDEN", "message": "Forbidden"}`.
 
 ### Request
 
@@ -342,6 +342,7 @@ Not applicable. Infrastructure-only route.
 | Code | When |
 | --- | --- |
 | `200` | Always — even when Prometheus is not installed |
+| `403` | Caller is not loopback and did not present the matching `X-Metrics-Secret` (or presented the wrong one). |
 | `429` | Rate limit exceeded (30/minute) |
 
 ### Error Codes
@@ -359,6 +360,11 @@ There are no domain-wide error codes for system routes. These endpoints do not u
 ---
 
 ## Changelog
+
+### 2026-12-16 NON-BREAKING
+
+**Changed**
+- `GET /metrics` is no longer open to the internet: with `METRICS_SECRET` set it requires the matching `X-Metrics-Secret` header, and without it only loopback callers are answered (other callers get `403`). `GET /health/ready` no longer leaks raw dependency exception text — a failing check reports the fixed string `"error"` and the full exception is logged server-side only.
 
 ### 2026-12-04 NON-BREAKING
 

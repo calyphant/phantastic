@@ -1651,6 +1651,10 @@ export type AdminApiKeyItem = {
    */
   preview?: string | null;
   /**
+   * Scope
+   */
+  scope: "read" | "write" | "admin";
+  /**
    * Workspace Id
    */
   workspace_id?: string | null;
@@ -20111,7 +20115,6 @@ export type MigrationApplyBlockedDetail = {
     | "INVALID_EXTENSION_NAME"
     | "INVALID_MIGRATION_SQL"
     | "INVALID_ROLLBACK_SQL"
-    | "IRREVERSIBLE_CHAIN_MIGRATION"
     | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
     | "MIGRATION_CREATE_FAILED"
     | "MIGRATION_EVENT_NOT_FOUND"
@@ -20330,7 +20333,6 @@ export type MigrationApplyConflictResponse = {
     | "INVALID_EXTENSION_NAME"
     | "INVALID_MIGRATION_SQL"
     | "INVALID_ROLLBACK_SQL"
-    | "IRREVERSIBLE_CHAIN_MIGRATION"
     | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
     | "MIGRATION_CREATE_FAILED"
     | "MIGRATION_EVENT_NOT_FOUND"
@@ -21850,7 +21852,6 @@ export type MigrationGovernanceErrorCode =
   | "ENTITLEMENT_EXCEEDED"
   | "IDEMPOTENCY_REPLAY_UNAVAILABLE"
   | "INVALID_MIGRATION_SQL"
-  | "IRREVERSIBLE_CHAIN_MIGRATION"
   | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
   | "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED"
   | "MIGRATION_SERIES_MERGE_HARD_BLOCKED"
@@ -32512,6 +32513,16 @@ export type ReviewerDecisionView = {
 };
 
 /**
+ * RevokeAllApiKeysResponse
+ */
+export type RevokeAllApiKeysResponse = {
+  /**
+   * Revoked
+   */
+  revoked: number;
+};
+
+/**
  * RevokePrivilegeBody
  */
 export type RevokePrivilegeBody = {
@@ -33816,7 +33827,6 @@ export type SchemaChangeApplyResponse = {
     | "INVALID_EXTENSION_NAME"
     | "INVALID_MIGRATION_SQL"
     | "INVALID_ROLLBACK_SQL"
-    | "IRREVERSIBLE_CHAIN_MIGRATION"
     | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
     | "MIGRATION_CREATE_FAILED"
     | "MIGRATION_EVENT_NOT_FOUND"
@@ -34194,7 +34204,6 @@ export type SchemaChangeResult = {
     | "INVALID_EXTENSION_NAME"
     | "INVALID_MIGRATION_SQL"
     | "INVALID_ROLLBACK_SQL"
-    | "IRREVERSIBLE_CHAIN_MIGRATION"
     | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
     | "MIGRATION_CREATE_FAILED"
     | "MIGRATION_EVENT_NOT_FOUND"
@@ -36689,7 +36698,6 @@ export type SqlPreviewResponse = {
     | "INVALID_EXTENSION_NAME"
     | "INVALID_MIGRATION_SQL"
     | "INVALID_ROLLBACK_SQL"
-    | "IRREVERSIBLE_CHAIN_MIGRATION"
     | "LINEAGE_BASELINE_INVARIANT_VIOLATION"
     | "MIGRATION_CREATE_FAILED"
     | "MIGRATION_EVENT_NOT_FOUND"
@@ -72597,6 +72605,51 @@ export type UpdateUserProfileApiV1UsersMePatchResponses = {
 
 export type UpdateUserProfileApiV1UsersMePatchResponse =
   UpdateUserProfileApiV1UsersMePatchResponses[keyof UpdateUserProfileApiV1UsersMePatchResponses];
+
+export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/users/me/api-keys";
+};
+
+export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors = {
+  /**
+   * Authentication required
+   */
+  401: AuthErrorResponse;
+  /**
+   * Response 403 Revoke All User Api Keys Api V1 Users Me Api Keys Delete
+   *
+   * Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).
+   */
+  403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
+  /**
+   * Rate limit exceeded
+   */
+  429: HttpValidationError;
+  /**
+   * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
+   */
+  500: HttpValidationError;
+  /**
+   * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
+   */
+  503: AuthErrorResponse;
+};
+
+export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteError =
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors[keyof RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors];
+
+export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses = {
+  /**
+   * All active API keys revoked.
+   */
+  200: RevokeAllApiKeysResponse;
+};
+
+export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponse =
+  RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses[keyof RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponses];
 
 export type ListUserApiKeysApiV1UsersMeApiKeysGetData = {
   body?: never;

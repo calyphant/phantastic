@@ -1377,7 +1377,7 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         const noDownSql = set.find((row) => row.down_sql == null);
         if (noDownSql) {
           return blocked(
-            "IRREVERSIBLE_CHAIN_MIGRATION",
+            "DOWN_SQL_MISSING",
             `${noDownSql.version} has no rollback SQL. Only a backup restore can undo it.`,
             {
               next_actions: [

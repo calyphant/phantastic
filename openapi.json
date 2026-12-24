@@ -2816,6 +2816,15 @@
             ],
             "title": "Preview"
           },
+          "scope": {
+            "enum": [
+              "read",
+              "write",
+              "admin"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
           "workspace_id": {
             "anyOf": [
               {
@@ -2832,6 +2841,7 @@
           "id",
           "name",
           "is_active",
+          "scope",
           "created_at"
         ],
         "title": "AdminApiKeyItem",
@@ -37317,7 +37327,6 @@
               "INVALID_EXTENSION_NAME",
               "INVALID_MIGRATION_SQL",
               "INVALID_ROLLBACK_SQL",
-              "IRREVERSIBLE_CHAIN_MIGRATION",
               "LINEAGE_BASELINE_INVARIANT_VIOLATION",
               "MIGRATION_CREATE_FAILED",
               "MIGRATION_EVENT_NOT_FOUND",
@@ -37618,7 +37627,6 @@
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
                   "INVALID_ROLLBACK_SQL",
-                  "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
                   "MIGRATION_EVENT_NOT_FOUND",
@@ -40333,7 +40341,6 @@
           "ENTITLEMENT_EXCEEDED",
           "IDEMPOTENCY_REPLAY_UNAVAILABLE",
           "INVALID_MIGRATION_SQL",
-          "IRREVERSIBLE_CHAIN_MIGRATION",
           "LINEAGE_BASELINE_INVARIANT_VIOLATION",
           "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
           "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
@@ -60666,6 +60673,19 @@
         "title": "ReviewerDecisionView",
         "type": "object"
       },
+      "RevokeAllApiKeysResponse": {
+        "properties": {
+          "revoked": {
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "RevokeAllApiKeysResponse",
+        "type": "object"
+      },
       "RevokePrivilegeBody": {
         "properties": {
           "apply_mode": {
@@ -62875,7 +62895,6 @@
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
                   "INVALID_ROLLBACK_SQL",
-                  "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
                   "MIGRATION_EVENT_NOT_FOUND",
@@ -63487,7 +63506,6 @@
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
                   "INVALID_ROLLBACK_SQL",
-                  "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
                   "MIGRATION_EVENT_NOT_FOUND",
@@ -68049,7 +68067,6 @@
                   "INVALID_EXTENSION_NAME",
                   "INVALID_MIGRATION_SQL",
                   "INVALID_ROLLBACK_SQL",
-                  "IRREVERSIBLE_CHAIN_MIGRATION",
                   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
                   "MIGRATION_CREATE_FAILED",
                   "MIGRATION_EVENT_NOT_FOUND",
@@ -97637,7 +97654,7 @@
     },
     "/api/v1/auth/logout/all": {
       "post": {
-        "description": "Log out all sessions by bumping the user's auth version.\n\nEvery previously issued access and refresh token for this user is\nimmediately invalidated. The client must re-authenticate to obtain\nnew tokens.",
+        "description": "Log out all sessions by bumping the user's auth version.\n\nEvery previously issued access and refresh token for this user is\nimmediately invalidated. API keys minted by this user are invalidated\ntoo: each key records the auth version in force when it was minted, and\nverification refuses a key whose recorded version no longer matches the\nuser's current version. The client must re-authenticate to obtain new\ntokens, and must mint new API keys.",
         "operationId": "logout_all_api_v1_auth_logout_all_post",
         "responses": {
           "204": {
@@ -204884,6 +204901,185 @@
       }
     },
     "/api/v1/users/me/api-keys": {
+      "delete": {
+        "description": "Revoke every active API key owned by the authenticated account user. Use this after a suspected key leak, or when logging out everywhere is not what you want: logout-all already invalidates keys via the auth-version check, but this kills the keys without ending other sessions. Returns the number of keys revoked.",
+        "operationId": "revoke_all_user_api_keys_api_v1_users_me_api_keys_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAllApiKeysResponse"
+                }
+              }
+            },
+            "description": "All active API keys revoked.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge, sent when the access token is missing, invalid or expired.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InsufficientRoleErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Revoke All User Api Keys Api V1 Users Me Api Keys Delete"
+                }
+              }
+            },
+            "description": "Refused. `code` is `INSUFFICIENT_ROLE` (InsufficientRoleErrorResponse) when the caller's workspace role is too low, otherwise a ForbiddenCode (ForbiddenErrorResponse).",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Rate limit exceeded",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the rate-limit window resets.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "`INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            },
+            "description": "`AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke All User Api Keys",
+        "tags": [
+          "users"
+        ]
+      },
       "get": {
         "description": "List the authenticated account user's active API keys for the current workspace context. The route returns key metadata only; it never returns the raw API key or stored key hash.",
         "operationId": "list_user_api_keys_api_v1_users_me_api_keys_get",

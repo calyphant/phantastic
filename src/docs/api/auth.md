@@ -48,7 +48,7 @@ In short: a `401`/`4003` alone does not tell you whether `POST /refresh` will he
 | --- | --- | --- |
 | `Content-Type` | Yes for routes with bodies | Must be `application/json` for every route in this file. |
 | `Authorization` | Only for authenticated routes | Use `Authorization: Bearer <access_token>` on `POST /change-password` and `POST /change-email/request`. Do not send it on public token/recovery routes unless a route section explicitly says otherwise. |
-| `X-Forwarded-For` / `X-Real-IP` | Platform/proxy-managed | Used by the backend when present to key public/auth-sensitive rate limits. Frontend clients should not invent or spoof these headers. |
+| `X-Forwarded-For` / `X-Real-IP` | Platform/proxy-managed | Used by the backend to key public/auth-sensitive rate limits ONLY when the deployment configures `RATE_LIMIT_CLIENT_IP_HEADER` (and then only the entry `RATE_LIMIT_TRUSTED_PROXY_HOPS` from the right). With no header configured the socket peer is used and caller-supplied forwarding headers are ignored. Frontend clients should not invent or spoof these headers. |
 
 ### Error Codes
 
@@ -58,7 +58,7 @@ Two codes are shared by every route that is rate limited: `429` answers `RATE_LI
 
 | Validation `detail[]` | `422` | Request JSON is malformed, required fields are missing, or shared field bounds are violated (`email <= 255`, password `8–128`, opaque token `1–128`, refresh token `1–4096`). |
 | Coded envelope with `detail.code` | `400`, `401`, `403`, `404`, `409`, `429`, `500`, `503` | Every route failure other than validation: invalid tokens, invalid credentials, inactive accounts, rate limits, and temporary dependency failure. Each route lists its codes below. |
-| `detail.requires_verification` on the coded envelope | `403` | Login found a pending/unverified account after password proof. The frontend may show the verification-waiting state and offer resend. |
+| `detail.requires_verification` on the coded envelope | `403` | Registration-time flows (not login): the frontend enters the verification-waiting state from `POST /register` / `POST /resend-verification`. Login itself never discloses pending/unverified state — a pending or unverified account that proves the password gets the same generic `401 INVALID_CREDENTIALS` as a wrong password. |
 | Token response | `200`, `201` | Login, verify-email, refresh, and change-password return `access_token`, `refresh_token`, and `token_type`. |
 | No body | `204` | Forgot-password, reset-password, email-change confirmation, logout, and logout-all complete without a response body. |
 
@@ -515,8 +515,8 @@ Status: `200 OK`
 - The route rate-limits login attempts by client IP plus normalized email before user lookup, pending-registration lookup, or password verification.
 - The backend normalizes the email to lowercase before lookup.
 - If no permanent user exists, the backend checks the current pending-registration payload for that email.
-- Pending-registration state is only disclosed after the submitted password verifies against the pending password hash. With the wrong password, the route returns the same generic `401` as an unknown account.
-- If a permanent user exists, the backend verifies the submitted password before revealing inactive or unverified account state.
+- Pending-registration state is never disclosed by login: whether the password matches the pending hash or not, and whether the email is unknown entirely, the route returns the same generic `401`. An unknown email costs one full Argon2 verify against a fixed dummy hash, so login timing does not distinguish unknown emails either.
+- If a permanent user exists, the backend verifies the submitted password first. A correct password for a legacy unverified account still returns the generic `401` (the pending state is not disclosed); only an inactive account returns a distinct `403 ACCOUNT_INACTIVE`.
 - If the password hash needs an Argon2 parameter upgrade after a successful login, the backend rehashes the password and stores the upgraded hash before returning tokens.
 - Successful login does not choose a workspace. The returned access token is account-scoped.
 
@@ -524,8 +524,8 @@ Status: `200 OK`
 
 - On `200`, store the token pair and move the user into the authenticated account shell.
 - Do not assume a workspace is selected after login. Prompt for workspace selection or use the workspace list flow before calling workspace-scoped routes.
-- On `401`, show a generic invalid-credentials message. Do not say whether the email exists.
-- On `403`, branch on `code`. `ACCOUNT_PENDING_VERIFICATION` and `ACCOUNT_NOT_VERIFIED` (both with `detail.requires_verification: true`): show a check-your-email verification state and offer `POST /resend-verification`. `ACCOUNT_INACTIVE`: show an account-disabled/support path. Show `detail.message` as display text only.
+- On `401`, show a generic invalid-credentials message. Do not say whether the email exists. A pending or unverified account that proves the password gets this same response — offer `POST /resend-verification` only from the registration flow, never as a login outcome.
+- On `403`, branch on `code`. On login the only `403` is `ACCOUNT_INACTIVE`: show an account-disabled/support path. Show `detail.message` as display text only.
 - On `429`, slow down or temporarily disable login submission for that email/client combination.
 - Enforce `email <= 255` and password length `8–128` in the form before submitting. Backend validation remains authoritative.
 
@@ -534,8 +534,8 @@ Status: `200 OK`
 | Code | When |
 | --- | --- |
 | `200 OK` | Login succeeded. The response contains an account-scoped access token, a refresh token, and `token_type`. |
-| `401 Unauthorized` | The email/password pair is invalid, the account does not exist, or a pending registration exists but the password is wrong. Code `INVALID_CREDENTIALS`, message `"Invalid email or password."` |
-| `403 Forbidden` | The password was correct but the account cannot enter the app: pending verification, legacy unverified permanent user, or inactive account. The body is a coded `403` (see [Coded 403s](./teams.md#coded-403s)): `ACCOUNT_PENDING_VERIFICATION` or `ACCOUNT_NOT_VERIFIED` with `detail.requires_verification: true` for pending/unverified accounts, or `ACCOUNT_INACTIVE` (message `"Account is inactive."`) for disabled accounts. |
+| `401 Unauthorized` | The email/password pair is invalid, the account does not exist, a pending registration exists (whatever the password), or the account is a legacy unverified account. Code `INVALID_CREDENTIALS`, message `"Invalid email or password."` |
+| `403 Forbidden` | The password was correct but the account is inactive. The body is a coded `403` (see [Coded 403s](./teams.md#coded-403s)): `ACCOUNT_INACTIVE` (message `"Account is inactive."`). |
 | `422 Unprocessable Entity` | The JSON body is malformed, `email` is missing or invalid, `email` is longer than 255 chars, `password` is missing, `password` is shorter than 8 chars, or `password` is longer than 128 chars. |
 | `429 Too Many Requests` | Login attempts are temporarily rate-limited for this client IP and email. Code `RATE_LIMITED`, message `"Too many login attempts."` |
 | `503 Service Unavailable` | Redis-backed login rate limiting is unavailable, so login fails closed before user lookup or password verification. Code `AUTH_UNAVAILABLE`, message `"Login temporarily unavailable. Please try again shortly."` |
@@ -572,31 +572,15 @@ Invalid credentials use a generic coded error:
 }
 ```
 
-Pending accounts use an object `detail` only after password ownership is proven:
+Pending and legacy-unverified accounts get the same generic `401` as a wrong password, so no example of a pending `403` exists for login anymore:
 
 ```json
 {
-  "error": "Account is pending verification. Please check your email.",
-  "code": "ACCOUNT_PENDING_VERIFICATION",
+  "error": "Invalid email or password.",
+  "code": "INVALID_CREDENTIALS",
   "detail": {
-    "code": "ACCOUNT_PENDING_VERIFICATION",
-    "message": "Account is pending verification. Please check your email.",
-    "requires_verification": true
-  },
-  "request_id": "6c1f..."
-}
-```
-
-Legacy unverified permanent accounts use a different message after password ownership is proven:
-
-```json
-{
-  "error": "Account is not verified. Please check your email.",
-  "code": "ACCOUNT_NOT_VERIFIED",
-  "detail": {
-    "code": "ACCOUNT_NOT_VERIFIED",
-    "message": "Account is not verified. Please check your email.",
-    "requires_verification": true
+    "code": "INVALID_CREDENTIALS",
+    "message": "Invalid email or password."
   },
   "request_id": "6c1f..."
 }
@@ -632,7 +616,7 @@ Redis rate-limit unavailability returns:
 
 **Error Codes**
 
-Only the `403` carries a stable `code`: `ACCOUNT_PENDING_VERIFICATION`, `ACCOUNT_NOT_VERIFIED` or `ACCOUNT_INACTIVE`. Branch on `code`, not on the message. The `401`, `429` and `503` responses still have no `code`; branch on HTTP status and `detail` for those.
+Only the `403` carries a stable `code` on login: `ACCOUNT_INACTIVE`. Branch on `code`, not on the message. The `401`, `429` and `503` responses still have no `code`; branch on HTTP status and `detail` for those.
 
 ---
 
@@ -1566,6 +1550,7 @@ This route does not return a stable application-level `code` field yet. The fron
 
 | Date   | Type | Breaking | Summary |
 | ------ | ---- | -------- | ------- |
+| 2026-12-16 | Contract | No | `POST /login` no longer discloses pending/unverified state: a correct password for a pending registration or a legacy unverified account now returns the generic `401 INVALID_CREDENTIALS`, not `403 ACCOUNT_PENDING_VERIFICATION` / `ACCOUNT_NOT_VERIFIED`. An unknown email costs one full argon2 verify against a fixed dummy hash, so login timing no longer distinguishes unknown emails. `POST /logout/all` now also invalidates API keys (each key records the auth versions in force when minted; verification refuses a key whose recorded versions no longer match). New `DELETE /me/api-keys` revokes all of the caller's API keys without ending other sessions (see users.md). |
 | 2026-12-04 | Docs | No | The error examples, per-route status tables and the Error Codes intro showed a plain-string `detail`. They now show the coded envelope each refusal returns. |
 | 2026-12-04 | Contract | No | Every `401`, and every `400`, `404`, `409`, `500` and `503` the auth module raises, carries a code from one closed set (`AuthErrorCode`), such as `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` or `REFRESH_TOKEN_REUSED`. The `error` text and the `WWW-Authenticate` header are unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Failures that could tell accounts apart share one code, so a wrong email and a wrong password are both `INVALID_CREDENTIALS`. |
 | 2026-11-22 | Contract | No | Every `403` now carries a `code`: `ACCOUNT_INACTIVE`, `ACCOUNT_PENDING_VERIFICATION` and `ACCOUNT_NOT_VERIFIED` on login (an unverified account's API key also gets `ACCOUNT_NOT_VERIFIED` on any route), `SHARE_GUEST_FORBIDDEN` on change-password, change-email and logout, and `INSUFFICIENT_ROLE` when `POST /refresh` names a workspace the caller is not a member of. Messages are unchanged in `error` and `detail.message`. See [Coded 403s](./teams.md#coded-403s). |

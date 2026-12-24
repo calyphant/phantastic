@@ -168,12 +168,8 @@ export const handlers = [
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
     const user = userByEmail(body.email);
-    if (body.email === PENDING_EMAIL && body.password === PASSWORD) {
-      return loginRefused(
-        "ACCOUNT_PENDING_VERIFICATION",
-        "Account is pending verification. Please check your email.",
-        { requires_verification: true }
-      );
+    if (body.email === PENDING_EMAIL) {
+      return problem(401, { code: "INVALID_CREDENTIALS", error: "Invalid email or password." });
     }
     if (body.email === INACTIVE_EMAIL && body.password === PASSWORD) {
       return loginRefused("ACCOUNT_INACTIVE", "Account is inactive.");

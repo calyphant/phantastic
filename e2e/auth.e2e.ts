@@ -48,15 +48,17 @@ test.describe("sign in", () => {
     expect(sent).toBe(0);
   });
 
-  test("an unverified account is offered the link again", async ({ page }) => {
+  test("an unverified account gets the same generic error as a wrong password", async ({
+    page,
+  }) => {
     await page.goto("/login");
     await page.fill("#f-email", PENDING_EMAIL);
     await page.fill("#pw-password", PASSWORD);
     await page.click("button[type=submit]");
-    await expect(page.getByText("Verify your email first")).toBeVisible();
-    await page.getByRole("button", { name: "Resend verification email" }).click();
-    await expect(page.getByText("Sent again.")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Resend in \d+ s/ })).toBeDisabled();
+    await expect(page.getByText("Invalid email or password.")).toBeVisible();
+    await expect(page.getByText("Verify your email first")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Resend verification email" })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/login");
   });
 
   test("a disabled account is told so, with the right password", async ({ page }) => {
