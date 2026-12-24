@@ -25,7 +25,7 @@ vi.mock("$app/navigation", async () => ({
 
 // The header's bell reads the unread count as soon as the shell mounts.
 beforeEach(() => {
-  nav.reset();
+  nav.reset("/w/acme/connections");
   worker.use(
     sessionFresh(),
     handle(op.getUnreadCountApiV1NotificationsUnreadCountGet, () => ({ unread: 3 }))
