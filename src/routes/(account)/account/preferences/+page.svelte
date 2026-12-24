@@ -207,7 +207,7 @@
     </fieldset>
 
     <div
-      class="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6"
+      class="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t bg-background px-4 py-3 md:-mx-6 md:px-6"
     >
       {#if notice}
         <div class="mr-auto"><FormNotice tone={notice.tone}>{notice.text}</FormNotice></div>

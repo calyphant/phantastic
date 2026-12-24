@@ -88,7 +88,7 @@
     oninput={(event) => (draft = event.currentTarget.value)}
     onblur={commit}
     onkeydown={(event) => {
-      if (event.key === "Enter") commit();
+      if (event.key === "Enter" && !event.isComposing) commit();
     }}
   />
   {#if value}

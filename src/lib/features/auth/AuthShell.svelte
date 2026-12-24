@@ -19,13 +19,8 @@
 </script>
 
 <section class="relative overflow-hidden">
-  <!-- The band of light the home page puts behind its console, here behind the card. -->
-  <div
-    class="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-[linear-gradient(to_bottom,transparent,var(--surface-subtle))]"
-    aria-hidden="true"
-  ></div>
   <div class="relative mx-auto max-w-md px-4 pt-16 pb-24 sm:px-6 sm:pt-24">
-    <p class="font-mono text-[11px] tracking-wider text-text-secondary uppercase">
+    <p class="font-mono text-[11px] text-text-secondary">
       {m.auth_eyebrow()}
     </p>
     <h1 class="mt-3 text-[28px] leading-[1.1] font-medium tracking-[-0.025em] sm:text-[34px]">
