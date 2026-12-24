@@ -21,6 +21,16 @@ The console is a dense, technical tool (`R1` utility register) for people who re
 - Structural devices (borders, dividers, eyebrows, numbered markers like `01`/`02`) must encode real structure or sequence, never decorate.
 - Strip motion from keyboard shortcuts, repeated section fade-ins, and grouped tooltip delays. Use motion only when it clarifies a state change.
 
+## Layout and spacing
+
+- **Discrete productive ladder (C27)**: use Tailwind's spacing steps, never arbitrary pixel gaps (`gap-[13px]`). At the 14px root: `gap-1` / `gap-1.5` inside a control or label-input pair; `gap-2` between sibling controls, toolbar items, and `PageHeader compact`; `gap-3` / `p-4` inside cards and form groups; `gap-4` / `mb-6` between distinct sections and standard `PageHeader`.
+- **Proximity and alignment before borders**: group related items tightly with a visibly larger gap between groups, and align sibling controls to shared edges and equal heights. Separate regions with whitespace first; add a border only when whitespace is not enough, and never nest bordered cards.
+- **Canonical console layouts**: `AppShell` already owns the outer shell (`AppSidebar`, `Header`, `BannerRegion`, main column `px-4 py-6 md:px-6`, and `SlidePanelHost`); pages do not add competing outer padding. Pick one shape per view:
+  - **Work surface** (tables, SQL, diffs): `PageHeader compact`, full available column width.
+  - **List-detail or supporting pane**: primary view in the main column, secondary inspector or editor in `SlidePanelHost` (docked beside on wide screens, collapsing cleanly on narrow widths). Always keep `min-w-0` on flex/grid children so panes shrink instead of overflowing.
+  - **Toolbar + content**: keep filters and actions in one aligned bar that wraps cleanly at narrow widths.
+- **Measure**: cap running prose (`max-w-prose`, as in `PageHeader`'s lead), never tables, SQL, or diffs.
+
 ## Pick the container by weight
 
 | Weight | Use | For |

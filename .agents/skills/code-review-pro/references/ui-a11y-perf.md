@@ -11,6 +11,7 @@ Check:
 - Icon-only buttons without a label; colour-only state; hover-only information (C29).
 - Dark mode: check the token, not a hardcoded light colour.
 - Operational-UI slop (visual, structural, conceptual): glassmorphism, decorative gradients/glow, dashboard hero chrome, fake KPI grids, hover bounce/scale, or decorative numbering (`01`/`02`) and eyebrows.
+- Layout and spacing: arbitrary pixel spacing off the Tailwind ladder, double-padded shells inside `AppShell`, nested bordered cards where whitespace suffices, or side-by-side panes missing `min-w-0` or narrow-width collapse.
 - Redesign parity: when reshaping an existing view, confirm no existing links, fields, handlers, or headings were silently dropped.
 - Resilient text and forms: clipped labels, non-wrapping chip groups without `+n`, bare counts without context, field errors that linger after fixing or clear input on failure, IME-unsafe `Enter` handlers.
 - Motion and stability: pointless motion on shortcuts or grouped tooltips, layout shift on load or interaction, mid-flight cancel corrupting state or focus.
