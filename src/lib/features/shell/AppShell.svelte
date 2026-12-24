@@ -39,6 +39,7 @@
   // can refuse (private windows, blocked storage); the sidebar then simply starts expanded.
   const RAIL_KEY = "caly-sidebar";
   let open = $state(true);
+  let paletteOpen = $state(false);
   onMount(() => {
     try {
       const stored = localStorage.getItem(RAIL_KEY);
@@ -59,7 +60,7 @@
 <Sidebar.Provider bind:open onOpenChange={remember}>
   <AppSidebar {sections} header={sidebarHeader} />
   <Sidebar.Inset class="min-w-0">
-    <Header {crumbs} {switchers} {account} />
+    <Header {crumbs} {switchers} {account} onOpenCommand={() => (paletteOpen = true)} />
     <BannerRegion stack={banners} />
     <div class="flex min-h-0 flex-1">
       <!-- The inset is the page's one <main>; this is its content column. -->
@@ -69,6 +70,6 @@
       <SlidePanelHost host={panels} />
     </div>
   </Sidebar.Inset>
-  <CommandPalette {sections} />
+  <CommandPalette {sections} bind:open={paletteOpen} />
   {@render sources?.()}
 </Sidebar.Provider>

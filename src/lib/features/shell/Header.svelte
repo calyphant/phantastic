@@ -7,9 +7,11 @@
 </script>
 
 <script lang="ts">
+  import SearchIcon from "@lucide/svelte/icons/search";
   import type { Snippet } from "svelte";
   import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
   import * as Breadcrumb from "#lib/components/ui/breadcrumb/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import * as Sidebar from "#lib/components/ui/sidebar/index.ts";
   import { m } from "#paraglide/messages.js";
   import Bell from "#lib/features/notifications/Bell.svelte";
@@ -24,6 +26,7 @@
     crumbs,
     switchers,
     account,
+    onOpenCommand,
   }: {
     crumbs: Crumb[];
     switchers?: Snippet;
@@ -35,6 +38,7 @@
       /** The person acts as themself (not a staff member viewing as them): writes are theirs. */
       self?: boolean;
     } | null;
+    onOpenCommand?: () => void;
   } = $props();
 </script>
 
@@ -62,6 +66,24 @@
   </Breadcrumb.Root>
   {#if switchers}
     <div class="hidden items-center gap-1 sm:flex">{@render switchers()}</div>
+  {/if}
+  {#if onOpenCommand}
+    <Button
+      variant="outline"
+      size="sm"
+      class="h-7 min-w-7 gap-2 px-2 text-xs text-muted-foreground"
+      aria-keyshortcuts="Control+K Meta+K"
+      onclick={onOpenCommand}
+    >
+      <SearchIcon class="size-3.5" aria-hidden="true" />
+      <span class="sr-only md:not-sr-only">{m.command_dialog_title()}</span>
+      <kbd
+        aria-hidden="true"
+        class="hidden rounded border bg-muted px-1 font-mono text-[10px] md:inline"
+      >
+        ⌘K
+      </kbd>
+    </Button>
   {/if}
   <LocaleSwitcher />
   <!-- The inbox is the person's own; a share-link guest has none (D13). -->
