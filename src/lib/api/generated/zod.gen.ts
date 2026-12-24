@@ -425,6 +425,7 @@ export const zAdminApiKeyItem = z.object({
   last_used_at: z.string().nullish(),
   name: z.string(),
   preview: z.string().nullish(),
+  scope: z.enum(["read", "write", "admin"]),
   workspace_id: z.string().nullish(),
 });
 
@@ -7885,7 +7886,6 @@ export const zMigrationGovernanceErrorCode = z.enum([
   "ENTITLEMENT_EXCEEDED",
   "IDEMPOTENCY_REPLAY_UNAVAILABLE",
   "INVALID_MIGRATION_SQL",
-  "IRREVERSIBLE_CHAIN_MIGRATION",
   "LINEAGE_BASELINE_INVARIANT_VIOLATION",
   "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
   "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
@@ -13257,6 +13257,13 @@ export const zReviewerDecisionView = z.object({
 });
 
 /**
+ * RevokeAllApiKeysResponse
+ */
+export const zRevokeAllApiKeysResponse = z.object({
+  revoked: z.int(),
+});
+
+/**
  * RevokePrivilegeBody
  */
 export const zRevokePrivilegeBody = z.object({
@@ -17628,7 +17635,6 @@ export const zMigrationApplyBlockedDetail = z.object({
     "INVALID_EXTENSION_NAME",
     "INVALID_MIGRATION_SQL",
     "INVALID_ROLLBACK_SQL",
-    "IRREVERSIBLE_CHAIN_MIGRATION",
     "LINEAGE_BASELINE_INVARIANT_VIOLATION",
     "MIGRATION_CREATE_FAILED",
     "MIGRATION_EVENT_NOT_FOUND",
@@ -17777,7 +17783,6 @@ export const zMigrationApplyConflictResponse = z.object({
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
       "INVALID_ROLLBACK_SQL",
-      "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
       "MIGRATION_EVENT_NOT_FOUND",
@@ -18364,7 +18369,6 @@ export const zSchemaChangeApplyResponse = z.object({
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
       "INVALID_ROLLBACK_SQL",
-      "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
       "MIGRATION_EVENT_NOT_FOUND",
@@ -18533,7 +18537,6 @@ export const zSchemaChangeResult = z.object({
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
       "INVALID_ROLLBACK_SQL",
-      "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
       "MIGRATION_EVENT_NOT_FOUND",
@@ -18772,7 +18775,6 @@ export const zSqlPreviewResponse = z.object({
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
       "INVALID_ROLLBACK_SQL",
-      "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
       "MIGRATION_EVENT_NOT_FOUND",
@@ -26401,6 +26403,11 @@ export const zUpdateUserProfileApiV1UsersMePatchBody = zUpdateProfileRequest;
  * Successful Response
  */
 export const zUpdateUserProfileApiV1UsersMePatchResponse = zUserResponse;
+
+/**
+ * All active API keys revoked.
+ */
+export const zRevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteResponse = zRevokeAllApiKeysResponse;
 
 /**
  * Successful Response

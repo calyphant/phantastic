@@ -142,7 +142,7 @@ export async function requestEmailChange(client: Client, body: EmailChangeReques
   await requestEmailChangeApiV1AuthChangeEmailRequestPost({ client, throwOnError: true, body });
 }
 
-/** `POST /auth/logout/all`: bumps the auth version, so every token of the person dies (D11). */
+/** `POST /auth/logout/all`: bumps the auth version, so every token and API key of the person dies (D11). */
 export async function logoutAll(client: Client): Promise<void> {
   await logoutAllApiV1AuthLogoutAllPost({ client, throwOnError: true });
 }

@@ -22,7 +22,7 @@
   // The simulation shows what the rollback drops before anything runs; the answer's list patches
   // each row it rolled back. A policy that keeps history forward-only answers
   // `ROLLBACK_TO_NOT_ALLOWED`, and a chain with a migration that has no down SQL answers
-  // `IRREVERSIBLE_CHAIN_MIGRATION`: both show the server's message, never the code alone.
+  // `DOWN_SQL_MISSING`: both show the server's message, never the code alone.
   // A chain with a row no rollback can undo answers 409 REWIND_PLAN_BLOCKED with the rows
   // listed in `detail.blockers`, newest first (2026-12-13): each is shown with its reason.
 

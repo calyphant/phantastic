@@ -8,7 +8,6 @@ import { m } from "#paraglide/messages.js";
 
 export type AuthOutcome =
   | { kind: "credentials" }
-  | { kind: "pending-verification" }
   | { kind: "inactive" }
   | { kind: "rate-limited"; retryAfter: number | null }
   | { kind: "unavailable" }
@@ -40,9 +39,6 @@ export function outcomeOf(error: unknown): AuthOutcome {
     // Every 403 carries a `code` (openapi.json `ForbiddenErrorResponse`); its `detail` is an
     // object, so the account state is read from the code and never from the message.
     switch (error.code) {
-      case "ACCOUNT_PENDING_VERIFICATION":
-      case "ACCOUNT_NOT_VERIFIED":
-        return { kind: "pending-verification" };
       case "ACCOUNT_INACTIVE":
         return { kind: "inactive" };
       default:

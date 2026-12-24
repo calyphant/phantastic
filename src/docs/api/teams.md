@@ -100,11 +100,11 @@ It is published in `openapi.json` as `ForbiddenErrorResponse` (with `ForbiddenDe
 | `API_KEY_SCOPE_INSUFFICIENT` | The API key's scope (`read`, `write`, `admin`) is below what the route needs. |
 | `IMPERSONATION_READ_ONLY` | An admin impersonation session tried a write. |
 | `SUBDOMAIN_LOCKED` | The workspace already has a subdomain. |
-| `ACCOUNT_NOT_VERIFIED` | Login, or any route called with an API key, by an account that is not verified. Login adds `requires_verification: true`. |
-| `ACCOUNT_PENDING_VERIFICATION` | Login to a registration still pending email verification. Adds `requires_verification: true`. |
+| `ACCOUNT_NOT_VERIFIED` | Any route called with an API key by an account that is not verified. (Login no longer returns it: an unverified account that proves the password gets the generic `401 INVALID_CREDENTIALS`.) |
+| `ACCOUNT_PENDING_VERIFICATION` | No longer returned by login: a pending registration that proves the password gets the generic `401 INVALID_CREDENTIALS`, same as a wrong password. Kept in the closed set for history. |
 | `ACCOUNT_INACTIVE` | Login to a deactivated account. |
 | `ACCOUNT_RESTRICTED` | The account is flagged, so a feature is turned off for it (AI query explanations). |
-| `SUPERADMIN_REQUIRED` | An admin or support staff route was called by someone who is not a superadmin in a signed-in session. |
+| `SUPERADMIN_REQUIRED` | An admin or support staff route was called by someone who is not a superadmin in a signed-in session — including a superadmin API key or an impersonation session, which are both refused. |
 | `CONNECTION_NOT_IN_WORKSPACE` | An AI route named a connection the active workspace does not own. |
 | `QUERY_NOT_OWNED` | Cancelling a query someone else started. |
 | `CANNOT_RECOVER_SUPERADMIN`, `SELF_RECOVERY`, `SELF_APPROVAL`, `CODE_INVALID` | Support refusals: recovering a superadmin account, opening or approving your own recovery, and a wrong support access code (`429` `TOO_MANY_ATTEMPTS` once attempts run out). |

@@ -1167,10 +1167,72 @@ Users routes do not currently expose a stable application error-code enum. The f
 
 ---
 
+## DELETE /me/api-keys
+
+Revoke every active API key owned by the authenticated account user. Use this after a suspected key leak, or when logging out everywhere is not what is wanted: `POST /auth/logout/all` already invalidates API keys via the auth-version check, but this kills the keys without ending other sessions. Returns the number of keys revoked.
+
+### Frontend intent
+
+Revoke all API keys when the user clicks "Revoke all keys" in the API key management table, for example after a suspected leak.
+
+### Authentication
+
+Bearer <redacted> required. Account user required (share-link guest sessions rejected).
+
+### Backend behavior
+
+- Requires `Authorization: Bearer <access_token>` or a valid Calyphant API key accepted by the shared auth dependency.
+- Accepts no route input, request body, or query parameters.
+- Rejects share-link guest sessions because share-link guests are synthetic workspace viewers, not account users.
+- Sets every active key owned by the authenticated account user's `is_active` flag to `false` and commits the change.
+- Does not delete API-key rows, expose key hash/raw key material, mutate user profile, mutate preferences, or rotate auth versions.
+- A key revoked here can never authenticate again; the owner must mint a new key with `POST /me/api-keys` if automation still needs one.
+
+### Request
+
+No request body.
+
+### Response
+
+Status: `200 OK`
+
+```json
+{
+  "revoked": 2
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `revoked` | integer | Number of active API keys revoked by this request. `0` when the account had no active keys. |
+
+### Status Codes
+
+| Code | When |
+| --- | --- |
+| `200` | The bearer <redacted> is valid and represents a real account user. All active keys owned by that account are inactive after the request. |
+| `401` | The authorization header is missing, invalid, expired, revoked, tied to an inactive/deleted/unverified account, tied to an inactive workspace, uses the wrong JWT token type, or is an invalid/expired API key. |
+| `403` | The credential is valid but represents a share-link guest session, or an API-key-authenticated account whose API access is suspended because the account is not verified. |
+| `503` | `AUTH_UNAVAILABLE`: authentication (JWT, share-link or API key) cannot validate current auth state because the database is not ready. |
+
+### Frontend behavior
+
+- Send no request body.
+- On `200`, remove all keys from active-key UI immediately or refetch `GET /me/api-keys`.
+- If the revoked keys include the API key currently authenticating the frontend/API client, expect subsequent requests with that key to fail authentication.
+- On `403` from a share-link session, hide API-key management because share-link guests are not account users.
+
+### Domain behavior
+
+`DELETE /me/api-keys` is the explicit "revoke all my API keys" action. Logout-all already invalidates keys (each key records the auth versions in force when minted, and verification refuses a key whose recorded versions no longer match), but this route kills the keys without ending the caller's other sessions. The authorization boundary is account ownership, same as the single-key route.
+
+---
+
 ### Changelog
 
 | Date | Type | Breaking | Summary |
 | --- | --- | --- | --- |
+| 2026-12-16 | Added | No | `DELETE /me/api-keys` revokes every active API key owned by the authenticated account user and returns `{"revoked": N}`. Logout-all (`POST /auth/logout/all`) already invalidates API keys via the auth-version check; this route kills the keys without ending other sessions. |
 | 2026-12-04 | Contract | No | The plain errors of the user routes carry a code from one closed set (`UserErrorCode`), such as `USER_NOT_FOUND`, `API_KEY_NOT_FOUND`, `AVATAR_TOO_LARGE`, `AVATAR_TYPE_UNSUPPORTED` or `SOLE_OWNER_BLOCKS_DELETION`. The `error` text is unchanged. `detail` is now `{code, message}` where it used to be null, and `code` is the specific value where it used to be `HTTP_ERROR`. Role refusals keep their own codes. |
 | 2026-11-23 | Documentation | No | Documented the API key `scope` field (`read`, `write`, `admin`, default `read`) on `POST /me/api-keys` and `GET /me/api-keys`, and the rule: any member may create any scope, the effective permission is the lower of scope and the owner's live workspace role, and `INSUFFICIENT_ROLE` on creation means "not a member". See [API key scope](#api-key-scope). |
 | 2026-11-22 | Contract | No | `403`s carry codes: `SHARE_GUEST_FORBIDDEN`, `ACCOUNT_TOKEN_REQUIRED` (account deletion), `WORKSPACE_SCOPE_MISMATCH` and `INSUFFICIENT_ROLE` (API key creation). See [Coded 403s](./teams.md#coded-403s). |
