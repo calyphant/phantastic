@@ -8,6 +8,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
@@ -96,13 +97,14 @@
 
 {#if editable}
   <div class="mb-2 flex justify-end">
-    <Button
-      size="sm"
-      disabled={!access?.allowed}
-      title={reason}
-      onclick={() => show({ kind: "add" }, m.schema_edit_add_index())}
-      data-testid="add-index"><PlusIcon aria-hidden="true" />{m.schema_edit_add_index()}</Button
-    >
+    <Tooltip.Hint text={reason}>
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        onclick={() => show({ kind: "add" }, m.schema_edit_add_index())}
+        data-testid="add-index"><PlusIcon aria-hidden="true" />{m.schema_edit_add_index()}</Button
+      >
+    </Tooltip.Hint>
   </div>
 {/if}
 
@@ -145,15 +147,16 @@
           {#if editable}
             <Table.Cell>
               <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  class="flex size-7 items-center justify-center rounded hover:bg-muted"
-                  aria-label={m.schema_edit_actions_for({ name: index.name })}
-                  disabled={!access?.allowed}
-                  title={reason}
-                  data-testid={`index-actions-${index.name}`}
-                >
-                  <EllipsisIcon class="size-4" aria-hidden="true" />
-                </DropdownMenu.Trigger>
+                <Tooltip.Hint text={reason}>
+                  <DropdownMenu.Trigger
+                    class="flex size-7 items-center justify-center rounded hover:bg-muted"
+                    aria-label={m.schema_edit_actions_for({ name: index.name })}
+                    disabled={!access?.allowed}
+                    data-testid={`index-actions-${index.name}`}
+                  >
+                    <EllipsisIcon class="size-4" aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                </Tooltip.Hint>
                 <DropdownMenu.Content align="end">
                   <DropdownMenu.Item
                     onSelect={() =>

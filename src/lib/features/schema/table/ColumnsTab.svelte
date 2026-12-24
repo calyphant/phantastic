@@ -7,6 +7,7 @@
   import type { ColumnInfo, TableDetailResponse } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import AddColumnPanel from "../columns/AddColumnPanel.svelte";
   import AlterColumnPanel from "../columns/AlterColumnPanel.svelte";
@@ -118,13 +119,14 @@
 
 {#if structural}
   <div class="mb-2 flex justify-end">
-    <Button
-      size="sm"
-      disabled={!access?.allowed}
-      title={disabledReason}
-      onclick={() => show({ kind: "add" }, m.schema_edit_add_column())}
-      data-testid="add-column"><PlusIcon aria-hidden="true" />{m.schema_edit_add_column()}</Button
-    >
+    <Tooltip.Hint text={disabledReason}>
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        onclick={() => show({ kind: "add" }, m.schema_edit_add_column())}
+        data-testid="add-column"><PlusIcon aria-hidden="true" />{m.schema_edit_add_column()}</Button
+      >
+    </Tooltip.Hint>
   </div>
 {/if}
 
@@ -180,15 +182,16 @@
           {#if editable}
             <Table.Cell>
               <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  class="flex size-7 items-center justify-center rounded hover:bg-muted"
-                  aria-label={m.schema_edit_actions_for({ name: column.name })}
-                  disabled={!access?.allowed}
-                  title={disabledReason}
-                  data-testid={`column-actions-${column.name}`}
-                >
-                  <EllipsisIcon class="size-4" aria-hidden="true" />
-                </DropdownMenu.Trigger>
+                <Tooltip.Hint text={disabledReason}>
+                  <DropdownMenu.Trigger
+                    class="flex size-7 items-center justify-center rounded hover:bg-muted"
+                    aria-label={m.schema_edit_actions_for({ name: column.name })}
+                    disabled={!access?.allowed}
+                    data-testid={`column-actions-${column.name}`}
+                  >
+                    <EllipsisIcon class="size-4" aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                </Tooltip.Hint>
                 <DropdownMenu.Content align="end">
                   {#if structural}
                     <DropdownMenu.Item

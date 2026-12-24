@@ -23,6 +23,7 @@
   import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
   import { DEFAULT, type CellInput } from "#lib/domain/values/encode.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { rowAddress, rowIdentity } from "#lib/domain/tables/address.ts";
   import { writable } from "#lib/domain/values/editor-kind.ts";
   import { formatRelative } from "#lib/domain/format/time.ts";
@@ -544,11 +545,13 @@
     >
   {/if}
   {#if mark?.kind === "mine"}
-    <span class="mr-1 text-brand" title={m.grid_editing_by_me()} data-testid="mark-mine">
-      <CircleDotIcon class="size-3" aria-hidden="true" /><span class="sr-only"
-        >{m.grid_editing_by_me()}</span
-      >
-    </span>
+    <Tooltip.Hint text={m.grid_editing_by_me()}>
+      <span class="mr-1 text-brand" data-testid="mark-mine">
+        <CircleDotIcon class="size-3" aria-hidden="true" /><span class="sr-only"
+          >{m.grid_editing_by_me()}</span
+        >
+      </span>
+    </Tooltip.Hint>
   {:else if mark?.kind === "other"}
     {@const text = mark.mark.email
       ? mark.mark.claimedAt
@@ -558,15 +561,19 @@
           })
         : m.tables_row_editing_other({ email: mark.mark.email })
       : m.tables_row_editing_anonymous()}
-    <span class="mr-1 text-warning" title={text} data-testid="mark-other">
-      <LockIcon class="size-3" aria-hidden="true" /><span class="sr-only">{text}</span>
-    </span>
+    <Tooltip.Hint {text}>
+      <span class="mr-1 text-warning" data-testid="mark-other">
+        <LockIcon class="size-3" aria-hidden="true" /><span class="sr-only">{text}</span>
+      </span>
+    </Tooltip.Hint>
   {:else if mark?.kind === "unsaved"}
-    <span class="mr-1 text-text-secondary" title={m.grid_unsaved_row()} data-testid="mark-unsaved">
-      <PencilIcon class="size-3" aria-hidden="true" /><span class="sr-only"
-        >{m.grid_unsaved_row()}</span
-      >
-    </span>
+    <Tooltip.Hint text={m.grid_unsaved_row()}>
+      <span class="mr-1 text-text-secondary" data-testid="mark-unsaved">
+        <PencilIcon class="size-3" aria-hidden="true" /><span class="sr-only"
+          >{m.grid_unsaved_row()}</span
+        >
+      </span>
+    </Tooltip.Hint>
   {/if}
 {/snippet}
 

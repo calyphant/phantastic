@@ -16,6 +16,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import { seedFromLoad } from "#lib/features/query/seed.ts";
   import { schemaPageEditing } from "#lib/features/schema/page-editing.svelte.ts";
@@ -194,17 +195,18 @@
               >
               {#if editable}
                 <Table.Cell>
-                  <Button
-                    size="sm"
-                    variant={extension.installed ? "outline" : "default"}
-                    disabled={!access.allowed}
-                    title={reason}
-                    onclick={() => show(extension, extension.installed ? "remove" : "enable")}
-                    data-testid={`extension-action-${extension.name}`}
-                    >{extension.installed
-                      ? m.extensions_remove_action()
-                      : m.extensions_enable_action()}</Button
-                  >
+                  <Tooltip.Hint text={reason}>
+                    <Button
+                      size="sm"
+                      variant={extension.installed ? "outline" : "default"}
+                      disabled={!access.allowed}
+                      onclick={() => show(extension, extension.installed ? "remove" : "enable")}
+                      data-testid={`extension-action-${extension.name}`}
+                      >{extension.installed
+                        ? m.extensions_remove_action()
+                        : m.extensions_enable_action()}</Button
+                    >
+                  </Tooltip.Hint>
                 </Table.Cell>
               {/if}
             </Table.Row>

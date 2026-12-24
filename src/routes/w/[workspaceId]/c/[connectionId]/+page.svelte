@@ -5,6 +5,7 @@
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import {
     can,
     connectionAccess,
@@ -130,18 +131,14 @@
         <dt class="text-text-secondary">{m.conn_last_connected()}</dt>
         <dd>
           {#if lastConnected}
-            <time
-              datetime={connection.last_connected_at}
-              title={formatAbsolute(connection.last_connected_at, undefined, locale) ?? undefined}
-              >{lastConnected}</time
-            >
+            <Tooltip.Hint text={formatAbsolute(connection.last_connected_at, undefined, locale)}>
+              <time datetime={connection.last_connected_at}>{lastConnected}</time>
+            </Tooltip.Hint>
           {:else}<Unknown />{/if}
         </dd>
         <dt class="text-text-secondary">{m.conn_provider()}</dt>
         <dd>
-          <Badge variant="outline"
-            >{#if provider}{provider}{:else}<Unknown />{/if}</Badge
-          >
+          {#if provider}{provider}{:else}<Unknown />{/if}
         </dd>
         <dt class="text-text-secondary">{m.conn_version()}</dt>
         <dd data-testid="pg-version">

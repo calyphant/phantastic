@@ -11,6 +11,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { Access } from "#lib/domain/access/can.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { rowActions, type LeaseView, type RowContext } from "#lib/domain/migrations/actions.ts";
@@ -345,15 +346,16 @@
         </Button>
       {/if}
       {#if access.apply.allowed || access.apply.presentation === "disabled"}
-        <Button
-          disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
-          title={access.apply.allowed ? undefined : access.apply.blocker.label}
-          onclick={openApplyAll}
-          data-testid="apply-all-open"
-        >
-          {m.migrations_apply_all()}
-          {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
-        </Button>
+        <Tooltip.Hint text={access.apply.allowed ? undefined : access.apply.blocker.label}>
+          <Button
+            disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
+            onclick={openApplyAll}
+            data-testid="apply-all-open"
+          >
+            {m.migrations_apply_all()}
+            {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
+          </Button>
+        </Tooltip.Hint>
       {/if}
     </div>
   </div>

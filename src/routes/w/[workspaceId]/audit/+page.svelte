@@ -17,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { formatAbsolute, formatRelative } from "#lib/domain/format/time.ts";
   import ActorName from "#lib/features/workspace/audit/ActorName.svelte";
   import {
@@ -214,12 +215,11 @@
               </p>
               <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-secondary">
                 <ActorName actor={actorOf(entry, members.data ?? [])} />
-                <time
-                  datetime={entry.created_at}
-                  title={formatAbsolute(entry.created_at, undefined, getLocale()) ?? undefined}
-                >
-                  {formatRelative(entry.created_at, now, getLocale()) ?? entry.created_at}
-                </time>
+                <Tooltip.Hint text={formatAbsolute(entry.created_at, undefined, getLocale())}>
+                  <time datetime={entry.created_at}>
+                    {formatRelative(entry.created_at, now, getLocale()) ?? entry.created_at}
+                  </time>
+                </Tooltip.Hint>
                 <code class="font-mono">{entry.action}</code>
               </p>
             </div>
