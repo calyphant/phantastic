@@ -8,6 +8,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import type { SchemaEditing } from "../editing.svelte.ts";
@@ -78,13 +79,15 @@
 
 {#if editable}
   <div class="mb-2 flex justify-end">
-    <Button
-      size="sm"
-      disabled={!access?.allowed}
-      title={reason}
-      onclick={() => show({ kind: "add" }, m.schema_edit_add_trigger())}
-      data-testid="add-trigger"><PlusIcon aria-hidden="true" />{m.schema_edit_add_trigger()}</Button
-    >
+    <Tooltip.Hint text={reason}>
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        onclick={() => show({ kind: "add" }, m.schema_edit_add_trigger())}
+        data-testid="add-trigger"
+        ><PlusIcon aria-hidden="true" />{m.schema_edit_add_trigger()}</Button
+      >
+    </Tooltip.Hint>
   </div>
 {/if}
 
@@ -111,15 +114,16 @@
           {/if}
           {#if editable}
             <DropdownMenu.Root>
-              <DropdownMenu.Trigger
-                class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
-                aria-label={m.schema_edit_actions_for({ name: trigger.name })}
-                disabled={!access?.allowed}
-                title={reason}
-                data-testid={`trigger-actions-${trigger.name}`}
-              >
-                <EllipsisIcon class="size-4" aria-hidden="true" />
-              </DropdownMenu.Trigger>
+              <Tooltip.Hint text={reason} class="ml-auto">
+                <DropdownMenu.Trigger
+                  class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
+                  aria-label={m.schema_edit_actions_for({ name: trigger.name })}
+                  disabled={!access?.allowed}
+                  data-testid={`trigger-actions-${trigger.name}`}
+                >
+                  <EllipsisIcon class="size-4" aria-hidden="true" />
+                </DropdownMenu.Trigger>
+              </Tooltip.Hint>
               <DropdownMenu.Content align="end">
                 <DropdownMenu.Item
                   onSelect={() =>

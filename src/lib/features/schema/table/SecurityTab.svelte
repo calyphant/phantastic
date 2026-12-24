@@ -22,6 +22,7 @@
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { m } from "#paraglide/messages.js";
 
   // The Security tab, read side (Phase 5 D20): row-level security, policies, grants and masked
@@ -206,14 +207,15 @@
   {#if editable && actions.length > 0}
     <div class="mt-2 flex flex-wrap gap-2">
       {#each actions as next (next)}
-        <Button
-          size="sm"
-          variant={next === "disable" || next === "no_force" ? "outline" : "default"}
-          disabled={!access?.allowed}
-          title={reason}
-          onclick={() => show(next)}
-          data-testid={`rls-${next}`}>{LABELS[next]()}</Button
-        >
+        <Tooltip.Hint text={reason}>
+          <Button
+            size="sm"
+            variant={next === "disable" || next === "no_force" ? "outline" : "default"}
+            disabled={!access?.allowed}
+            onclick={() => show(next)}
+            data-testid={`rls-${next}`}>{LABELS[next]()}</Button
+          >
+        </Tooltip.Hint>
       {/each}
     </div>
   {/if}
@@ -223,13 +225,14 @@
   <div class="mb-2 flex items-center justify-between">
     <h3 id="sec-policies" class="text-sm font-medium">{m.table_page_policies_heading()}</h3>
     {#if editable && rls.known !== false}
-      <Button
-        size="sm"
-        disabled={!access?.allowed}
-        title={reason}
-        onclick={() => showPolicy("create", null)}
-        data-testid="policy-add">{m.policy_create()}</Button
-      >
+      <Tooltip.Hint text={reason}>
+        <Button
+          size="sm"
+          disabled={!access?.allowed}
+          onclick={() => showPolicy("create", null)}
+          data-testid="policy-add">{m.policy_create()}</Button
+        >
+      </Tooltip.Hint>
     {/if}
   </div>
   {#if policies.length === 0}
@@ -254,25 +257,27 @@
             {#if editable}
               <span class="ml-auto flex gap-1">
                 {#if definitionOf(policy)}
+                  <Tooltip.Hint text={reason}>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={!access?.allowed}
+                      onclick={() => showPolicy("edit", policy)}
+                      aria-label={m.policy_edit({ name: policy.name })}
+                      data-testid={`policy-edit-${policy.name}`}>{m.schema_edit_edit()}</Button
+                    >
+                  </Tooltip.Hint>
+                {/if}
+                <Tooltip.Hint text={reason}>
                   <Button
                     size="xs"
                     variant="outline"
                     disabled={!access?.allowed}
-                    title={reason}
-                    onclick={() => showPolicy("edit", policy)}
-                    aria-label={m.policy_edit({ name: policy.name })}
-                    data-testid={`policy-edit-${policy.name}`}>{m.schema_edit_edit()}</Button
+                    onclick={() => showPolicy("drop", policy)}
+                    aria-label={m.policy_drop({ name: policy.name })}
+                    data-testid={`policy-drop-${policy.name}`}>{m.schema_edit_drop()}</Button
                   >
-                {/if}
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!access?.allowed}
-                  title={reason}
-                  onclick={() => showPolicy("drop", policy)}
-                  aria-label={m.policy_drop({ name: policy.name })}
-                  data-testid={`policy-drop-${policy.name}`}>{m.schema_edit_drop()}</Button
-                >
+                </Tooltip.Hint>
               </span>
             {/if}
           </div>
@@ -300,13 +305,14 @@
   <div class="mb-2 flex items-center justify-between">
     <h3 id="sec-grants" class="text-sm font-medium">{m.table_page_grants_heading()}</h3>
     {#if editable && detail.grants_known !== false}
-      <Button
-        size="sm"
-        disabled={!access?.allowed}
-        title={reason}
-        onclick={() => showGrant(null)}
-        data-testid="grant-add">{m.schema_edit_grant()}</Button
-      >
+      <Tooltip.Hint text={reason}>
+        <Button
+          size="sm"
+          disabled={!access?.allowed}
+          onclick={() => showGrant(null)}
+          data-testid="grant-add">{m.schema_edit_grant()}</Button
+        >
+      </Tooltip.Hint>
     {/if}
   </div>
   {#if detail.grants_known === false}
@@ -335,15 +341,16 @@
             <Table.Cell>{grant.is_grantable ? m.table_page_yes() : m.table_page_no()}</Table.Cell>
             {#if editable}
               <Table.Cell>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!access?.allowed}
-                  title={reason}
-                  onclick={() => showGrant(grant)}
-                  data-testid={`revoke-${grant.grantee}-${grant.privilege}`}
-                  >{m.schema_edit_revoke_action()}</Button
-                >
+                <Tooltip.Hint text={reason}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!access?.allowed}
+                    onclick={() => showGrant(grant)}
+                    data-testid={`revoke-${grant.grantee}-${grant.privilege}`}
+                    >{m.schema_edit_revoke_action()}</Button
+                  >
+                </Tooltip.Hint>
               </Table.Cell>
             {/if}
           </Table.Row>
@@ -358,15 +365,13 @@
     <h3 id="sec-masked" class="text-sm font-medium">{m.table_page_masked_heading()}</h3>
     {#if maskable && unmasked.length > 0}
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger
-          disabled={!maskAccess?.allowed}
-          title={maskReason}
-          data-testid="mask-column"
-        >
-          {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">{m.table_page_mask_column()}</Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
+        <Tooltip.Hint text={maskReason}>
+          <DropdownMenu.Trigger disabled={!maskAccess?.allowed} data-testid="mask-column">
+            {#snippet child({ props })}
+              <Button {...props} size="sm" variant="outline">{m.table_page_mask_column()}</Button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+        </Tooltip.Hint>
         <DropdownMenu.Content align="end">
           {#each unmasked as name (name)}
             <DropdownMenu.Item class="font-mono" onSelect={() => dialogs?.mask(name)}
@@ -385,14 +390,15 @@
         <li class="flex items-center justify-between gap-2">
           <span class="font-mono text-sm">{name}</span>
           {#if maskable}
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={!maskAccess?.allowed}
-              title={maskReason}
-              onclick={() => dialogs?.unmask(name)}
-              data-testid={`unmask-${name}`}>{m.column_unmask()}</Button
-            >
+            <Tooltip.Hint text={maskReason}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!maskAccess?.allowed}
+                onclick={() => dialogs?.unmask(name)}
+                data-testid={`unmask-${name}`}>{m.column_unmask()}</Button
+              >
+            </Tooltip.Hint>
           {/if}
         </li>
       {/each}

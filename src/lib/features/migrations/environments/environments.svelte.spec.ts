@@ -98,9 +98,9 @@ describe("the environments list (task 64)", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain("Staging");
     expect(rows[1]).toContain("Production");
-    expect(rows[0]).toContain(`Staging · ${readWriteConnection.name}`);
-    expect(rows[0]).toContain("Approval required · No backup required");
-    expect(rows[1]).toContain("Approval required · Backup required");
+    expect(rows[0]).toContain(`Staging ${readWriteConnection.name}`);
+    expect(rows[0]).toContain("Approval required No backup required");
+    expect(rows[1]).toContain("Approval required Backup required");
     await expectNoAxeViolations(screen.container);
   });
 

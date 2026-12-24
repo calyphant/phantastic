@@ -144,3 +144,28 @@ for (const width of WIDTHS) {
     await expectAxeClean(page);
   });
 }
+
+test("tab state persists across reload and invalid query filters fall back safely", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto("/notifications");
+  await page.getByRole("tab", { name: "Unread" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("unread");
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Unread" })).toHaveAttribute("aria-selected", "true");
+
+  const asked: URLSearchParams[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (r.method() === "GET" && url.pathname === "/api/v1/notifications") {
+      asked.push(url.searchParams);
+    }
+  });
+  await page.goto("/notifications?tab=bogus&workspace=not-a-uuid&kind=bogus");
+  await expect(page.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("notif-count")).toHaveText("Notifications: 110");
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.every((q) => !q.has("workspace_id") && !q.has("kind"))).toBe(true);
+});

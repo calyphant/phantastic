@@ -11,6 +11,7 @@
   } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import DropConstraintPanel from "../constraints/DropConstraintPanel.svelte";
   import ForeignKeyPanel from "../constraints/ForeignKeyPanel.svelte";
@@ -116,14 +117,15 @@
   <div class="mb-2 flex items-center justify-between">
     <h3 id="rel-out" class="text-sm font-medium">{m.table_page_outgoing()}</h3>
     {#if editable}
-      <Button
-        size="sm"
-        disabled={!access?.allowed}
-        title={reason}
-        onclick={() => show({ kind: "add" }, m.schema_edit_add_foreign_key())}
-        data-testid="add-foreign-key"
-        ><PlusIcon aria-hidden="true" />{m.schema_edit_add_foreign_key()}</Button
-      >
+      <Tooltip.Hint text={reason}>
+        <Button
+          size="sm"
+          disabled={!access?.allowed}
+          onclick={() => show({ kind: "add" }, m.schema_edit_add_foreign_key())}
+          data-testid="add-foreign-key"
+          ><PlusIcon aria-hidden="true" />{m.schema_edit_add_foreign_key()}</Button
+        >
+      </Tooltip.Hint>
     {/if}
   </div>
   {#if outgoing.length === 0}
@@ -164,15 +166,16 @@
                 {#if key.name}
                   {@const named = { ...key, name: key.name }}
                   <DropdownMenu.Root>
-                    <DropdownMenu.Trigger
-                      class="flex size-7 items-center justify-center rounded hover:bg-muted"
-                      aria-label={m.schema_edit_actions_for({ name: key.name })}
-                      disabled={!access?.allowed}
-                      title={reason}
-                      data-testid={`fk-actions-${key.name}`}
-                    >
-                      <EllipsisIcon class="size-4" aria-hidden="true" />
-                    </DropdownMenu.Trigger>
+                    <Tooltip.Hint text={reason}>
+                      <DropdownMenu.Trigger
+                        class="flex size-7 items-center justify-center rounded hover:bg-muted"
+                        aria-label={m.schema_edit_actions_for({ name: key.name })}
+                        disabled={!access?.allowed}
+                        data-testid={`fk-actions-${key.name}`}
+                      >
+                        <EllipsisIcon class="size-4" aria-hidden="true" />
+                      </DropdownMenu.Trigger>
+                    </Tooltip.Hint>
                     <DropdownMenu.Content align="end">
                       <DropdownMenu.Item
                         onSelect={() =>

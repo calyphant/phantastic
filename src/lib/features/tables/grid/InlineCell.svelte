@@ -60,6 +60,7 @@
   function onkeydown(event: KeyboardEvent) {
     // A select's own list handles its keys while it is open.
     if ((event.target as HTMLElement).closest("[role='listbox']")) return;
+    if (event.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();

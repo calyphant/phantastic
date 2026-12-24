@@ -10,6 +10,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { buttonVariants } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import type { SchemaEditing } from "../editing.svelte.ts";
   import DropTablePanel from "../tables/DropTablePanel.svelte";
@@ -135,15 +136,16 @@
   </div>
   {#if editable}
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        class={buttonVariants({ variant: "outline", size: "icon" })}
-        aria-label={m.schema_edit_table_actions()}
-        disabled={!access?.allowed}
-        title={reason}
-        data-testid="table-actions"
-      >
-        <EllipsisIcon aria-hidden="true" />
-      </DropdownMenu.Trigger>
+      <Tooltip.Hint text={reason}>
+        <DropdownMenu.Trigger
+          class={buttonVariants({ variant: "outline", size: "icon" })}
+          aria-label={m.schema_edit_table_actions()}
+          disabled={!access?.allowed}
+          data-testid="table-actions"
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </DropdownMenu.Trigger>
+      </Tooltip.Hint>
       <DropdownMenu.Content align="end">
         {#if !detail.owning_extension}
           <DropdownMenu.Item

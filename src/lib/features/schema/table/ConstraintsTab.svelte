@@ -10,6 +10,7 @@
   } from "#lib/api/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { PanelHost } from "#lib/features/shell/panel.svelte.ts";
   import AddConstraintPanel from "../constraints/AddConstraintPanel.svelte";
   import DropConstraintPanel from "../constraints/DropConstraintPanel.svelte";
@@ -102,14 +103,15 @@
 
 {#if editable}
   <div class="mb-2 flex justify-end">
-    <Button
-      size="sm"
-      disabled={!access?.allowed}
-      title={reason}
-      onclick={() => show({ kind: "add" }, m.schema_edit_add_constraint())}
-      data-testid="add-constraint"
-      ><PlusIcon aria-hidden="true" />{m.schema_edit_add_constraint()}</Button
-    >
+    <Tooltip.Hint text={reason}>
+      <Button
+        size="sm"
+        disabled={!access?.allowed}
+        onclick={() => show({ kind: "add" }, m.schema_edit_add_constraint())}
+        data-testid="add-constraint"
+        ><PlusIcon aria-hidden="true" />{m.schema_edit_add_constraint()}</Button
+      >
+    </Tooltip.Hint>
   </div>
 {/if}
 
@@ -128,15 +130,16 @@
               >{/if}
             {#if editable && constraint.type !== "foreign_key"}
               <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
-                  aria-label={m.schema_edit_actions_for({ name: constraint.name })}
-                  disabled={!access?.allowed}
-                  title={reason}
-                  data-testid={`constraint-actions-${constraint.name}`}
-                >
-                  <EllipsisIcon class="size-4" aria-hidden="true" />
-                </DropdownMenu.Trigger>
+                <Tooltip.Hint text={reason} class="ml-auto">
+                  <DropdownMenu.Trigger
+                    class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
+                    aria-label={m.schema_edit_actions_for({ name: constraint.name })}
+                    disabled={!access?.allowed}
+                    data-testid={`constraint-actions-${constraint.name}`}
+                  >
+                    <EllipsisIcon class="size-4" aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                </Tooltip.Hint>
                 <DropdownMenu.Content align="end">
                   <DropdownMenu.Item
                     variant="destructive"

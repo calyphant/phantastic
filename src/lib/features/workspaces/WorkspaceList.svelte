@@ -8,7 +8,6 @@
   import { enterWorkspace, isApiError, type WorkspaceSummary } from "#lib/api/index.ts";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
-  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { pageExists, pathOf, type RouteId } from "#lib/features/shell/routes.ts";
   import { NOTICES } from "#lib/notices.ts";
@@ -96,14 +95,14 @@
         <dl class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
           <div class="flex items-center gap-1.5">
             <dt>{m.workspaces_role()}</dt>
-            <dd>
-              {#if role}<Badge variant="secondary">{role}</Badge>{:else}<Unknown />{/if}
+            <dd class="font-medium text-foreground">
+              {#if role}{role}{:else}<Unknown />{/if}
             </dd>
           </div>
           <div class="flex items-center gap-1.5">
             <dt>{m.workspaces_plan()}</dt>
-            <dd>
-              {#if plan}<Badge variant="outline">{plan}</Badge>{:else}<Unknown />{/if}
+            <dd class="font-medium text-foreground">
+              {#if plan}{plan}{:else}<Unknown />{/if}
             </dd>
           </div>
         </dl>

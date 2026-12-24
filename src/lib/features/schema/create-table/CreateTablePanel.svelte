@@ -426,8 +426,9 @@
         <div class="grid gap-2 rounded-md border border-border p-3" data-testid="new-table-unique">
           <div class="flex items-end gap-2">
             <div class="grid flex-1 gap-1">
-              <Label for={`${id}-uq-${unique.key}`}
-                >{m.schema_edit_constraint_unique()} · {m.schema_edit_constraint_name()}</Label
+              <Label for={`${id}-uq-${unique.key}`} class="flex items-center gap-2"
+                ><span>{m.schema_edit_constraint_unique()}</span>
+                <span class="text-text-secondary">{m.schema_edit_constraint_name()}</span></Label
               >
               <Input
                 id={`${id}-uq-${unique.key}`}
@@ -457,8 +458,9 @@
         <div class="grid gap-2 rounded-md border border-border p-3" data-testid="new-table-check">
           <div class="flex items-end gap-2">
             <div class="grid flex-1 gap-1">
-              <Label for={`${id}-ck-${check.key}`}
-                >{m.schema_edit_constraint_check()} · {m.schema_edit_constraint_name()}</Label
+              <Label for={`${id}-ck-${check.key}`} class="flex items-center gap-2"
+                ><span>{m.schema_edit_constraint_check()}</span>
+                <span class="text-text-secondary">{m.schema_edit_constraint_name()}</span></Label
               >
               <Input
                 id={`${id}-ck-${check.key}`}

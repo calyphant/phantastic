@@ -11,6 +11,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { Access } from "#lib/domain/access/can.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { rowActions, type LeaseView, type RowContext } from "#lib/domain/migrations/actions.ts";
@@ -345,15 +346,16 @@
         </Button>
       {/if}
       {#if access.apply.allowed || access.apply.presentation === "disabled"}
-        <Button
-          disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
-          title={access.apply.allowed ? undefined : access.apply.blocker.label}
-          onclick={openApplyAll}
-          data-testid="apply-all-open"
-        >
-          {m.migrations_apply_all()}
-          {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
-        </Button>
+        <Tooltip.Hint text={access.apply.allowed ? undefined : access.apply.blocker.label}>
+          <Button
+            disabled={!access.apply.allowed || (pending.length === 0 && !timeline.hasMore)}
+            onclick={openApplyAll}
+            data-testid="apply-all-open"
+          >
+            {m.migrations_apply_all()}
+            {#if pending.length > 0}<Badge variant="secondary">{pending.length}</Badge>{/if}
+          </Button>
+        </Tooltip.Hint>
       {/if}
     </div>
   </div>
@@ -466,7 +468,7 @@
                   {row.series_name}
                 </Badge>
               {/if}
-              <Badge variant="outline">{originLabel(origin)}</Badge>
+              <span class="text-xs text-text-secondary">{originLabel(origin)}</span>
               {#if isExternal(row)}
                 <Badge variant="outline" class="border-warning-border" data-testid="external"
                   >{m.migrations_external()}</Badge
@@ -519,11 +521,9 @@
             {#if waits.length > 0}
               <div class="mt-2 text-xs" data-testid="waits-for">
                 <span class="font-medium">{m.migrations_waits_for()}:</span>
-                <ul class="inline">
+                <ul class="inline-flex flex-wrap gap-x-3 gap-y-0.5">
                   {#each waits as reason, i (i)}
-                    <li class="inline after:px-1 after:content-['·'] last:after:content-none">
-                      {reason}
-                    </li>
+                    <li>{reason}</li>
                   {/each}
                 </ul>
               </div>

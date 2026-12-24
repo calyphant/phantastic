@@ -27,9 +27,7 @@
       <div
         role="status"
         data-banner={banner.kind}
-        class="flex flex-wrap items-center gap-x-3 gap-y-1 border-l-4 px-4 py-2 text-sm {TONES[
-          banner.tone
-        ]}"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm {TONES[banner.tone]}"
       >
         <Icon data-slot="banner-icon" class="size-4 shrink-0" aria-hidden="true" />
         <p class="min-w-0 flex-1">

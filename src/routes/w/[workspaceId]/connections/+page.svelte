@@ -2,6 +2,9 @@
   import DatabaseIcon from "@lucide/svelte/icons/database";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
+  import { onDestroy } from "svelte";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import type { ConnectionPage, LimitsResponse, WorkspaceSummaryResponse } from "#lib/api/index.ts";
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
@@ -61,9 +64,46 @@
   );
   const canWake = $derived(can("connections.ping", ctx).allowed);
 
-  let filter = $state("");
-  let attentionOnly = $state(false);
+  // Keep a local draft so rapid typing and whitespace are never overwritten by async goto().
+  const urlQuery = $derived(page.url.searchParams.get("q") ?? "");
+  let filter = $state(page.url.searchParams.get("q") ?? "");
+  let lastWrittenQuery = page.url.searchParams.get("q") ?? "";
+  let queryTimer: ReturnType<typeof setTimeout> | undefined;
+  const attentionOnly = $derived(page.url.searchParams.get("attention") === "1");
   let showLimit = $state(false);
+
+  $effect(() => {
+    if (urlQuery !== lastWrittenQuery) {
+      lastWrittenQuery = urlQuery;
+      filter = urlQuery;
+    }
+  });
+
+  onDestroy(() => {
+    clearTimeout(queryTimer);
+  });
+
+  function setParams(next: { q?: string; attention?: boolean }) {
+    const url = new URL(page.url.href);
+    if (next.q !== undefined) {
+      const normalized = next.q.trim();
+      lastWrittenQuery = normalized;
+      if (normalized) url.searchParams.set("q", normalized);
+      else url.searchParams.delete("q");
+    }
+    if (next.attention !== undefined) {
+      if (next.attention) url.searchParams.set("attention", "1");
+      else url.searchParams.delete("attention");
+    }
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- same pathname with updated query
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+  }
+
+  function onFilterInput(value: string) {
+    filter = value;
+    clearTimeout(queryTimer);
+    queryTimer = setTimeout(() => setParams({ q: value }), 150);
+  }
 
   const attention = $derived(summary.data?.connections_needing_attention ?? null);
   const attentionIds = $derived(new Set(attention?.items.map((item) => item.id) ?? []));
@@ -142,7 +182,8 @@
         <Input
           id="connection-filter"
           type="search"
-          bind:value={filter}
+          value={filter}
+          oninput={(event) => onFilterInput(event.currentTarget.value)}
           placeholder={m.conn_list_filter_placeholder()}
           autocomplete="off"
         />
@@ -150,7 +191,11 @@
       {#if attention}
         <div class="flex flex-col items-start gap-1 sm:items-end">
           <div class="flex items-center gap-2">
-            <Switch id="attention-only" bind:checked={attentionOnly} />
+            <Switch
+              id="attention-only"
+              checked={attentionOnly}
+              onCheckedChange={(checked) => setParams({ attention: checked })}
+            />
             <Label for="attention-only" data-testid="attention-toggle">
               {m.conn_list_attention({ count: attention.count })}
             </Label>

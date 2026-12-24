@@ -1,5 +1,5 @@
 import "../../../routes/layout.css";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import HouseIcon from "@lucide/svelte/icons/house";
@@ -12,18 +12,25 @@ import {
 import { handle, op, sessionFresh } from "#lib/testing/api/handlers.ts";
 import { worker } from "#lib/testing/api/worker.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
+import { nav } from "#lib/testing/nav.svelte.ts";
 import { BannerStack, BANNER_ORDER } from "./banners.svelte.ts";
 import type { NavSection } from "./nav.ts";
 import { PanelHost } from "./panel.svelte.ts";
 import Shell from "./shell.fixture.svelte";
 
+vi.mock("$app/navigation", async () => ({
+  goto: (await import("#lib/testing/nav.svelte.ts")).nav.goto,
+  invalidateAll: vi.fn(),
+}));
+
 // The header's bell reads the unread count as soon as the shell mounts.
-beforeEach(() =>
+beforeEach(() => {
+  nav.reset("/w/acme/connections");
   worker.use(
     sessionFresh(),
     handle(op.getUnreadCountApiV1NotificationsUnreadCountGet, () => ({ unread: 3 }))
-  )
-);
+  );
+});
 
 // The shell at the three widths F1 names (validation task 99 runs the same in e2e): a rail on a
 // wide screen, a drawer below the tablet breakpoint, a bottom sheet for the panel on a phone.
@@ -229,6 +236,29 @@ describe("AppShell", () => {
     );
     await userEvent.keyboard("{Escape}");
     await expect.element(sheet).not.toBeInTheDocument();
+  });
+
+  it("opens the command palette from the header or Ctrl+K, filters, and navigates", async () => {
+    await page.viewport(1440, 900);
+    const screen = await render(Shell, { sections });
+
+    await screen.getByRole("button", { name: "Command palette" }).click();
+    const dialog = page.getByRole("dialog", { name: "Command palette" });
+    await expect.element(dialog).toBeVisible();
+    await settled();
+    await expectNoAxeViolations(document.body);
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+    await expect.element(dialog).toBeVisible();
+    const search = dialog.getByPlaceholder("Jump to a page…");
+    await search.fill("Home");
+    await dialog.getByRole("option", { name: "Home" }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(nav.goto).toHaveBeenCalledWith("/w/acme");
   });
 });
 

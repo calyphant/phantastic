@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy, onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import type { NotificationKind, NotificationResponse } from "#lib/api/index.ts";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
@@ -40,16 +42,47 @@
     { value: "pinned", label: m.notif_tab_pinned },
     { value: "archive", label: m.notif_tab_archive },
   ];
+  const TAB_VALUES = new Set<string>(TABS.map((item) => item.value));
+  const KIND_VALUES = new Set<string>(KNOWN_KINDS);
+  const UUID_PARAM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  let tab = $state<Tab>("all");
-  let workspaceId = $state<string>("");
-  let kind = $state<string>("");
+  const tab = $derived.by<Tab>(() => {
+    const raw = page.url.searchParams.get("tab") ?? "all";
+    return (TAB_VALUES.has(raw) ? raw : "all") as Tab;
+  });
+  const workspaceId = $derived.by(() => {
+    const raw = page.url.searchParams.get("workspace") ?? "";
+    return UUID_PARAM.test(raw) ? raw.toLowerCase() : "";
+  });
+  const kind = $derived.by<NotificationKind | "">(() => {
+    const raw = page.url.searchParams.get("kind") ?? "";
+    return KIND_VALUES.has(raw) ? (raw as NotificationKind) : "";
+  });
   const id = $props.id();
+
+  function setParams(next: { tab?: Tab; workspace?: string; kind?: string }) {
+    const url = new URL(page.url.href);
+    if (next.tab !== undefined) {
+      if (next.tab === "all") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", next.tab);
+    }
+    if (next.workspace !== undefined) {
+      if (UUID_PARAM.test(next.workspace))
+        url.searchParams.set("workspace", next.workspace.toLowerCase());
+      else url.searchParams.delete("workspace");
+    }
+    if (next.kind !== undefined) {
+      if (KIND_VALUES.has(next.kind)) url.searchParams.set("kind", next.kind);
+      else url.searchParams.delete("kind");
+    }
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- same pathname with updated query
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+  }
 
   const filter = $derived({
     tab,
     workspaceId: workspaceId || null,
-    kind: (kind || null) as NotificationKind | null,
+    kind: kind || null,
   });
   const list = createInfiniteQuery(() => inboxQuery(filter));
   const workspaces = createQuery(() => workspacesQuery());
@@ -116,14 +149,15 @@
         aria-controls="{id}-panel"
         tabindex={tab === item.value ? 0 : -1}
         class="rounded-md px-3 py-1 text-sm font-medium text-text-secondary transition aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm"
-        onclick={() => (tab = item.value)}
+        onclick={() => setParams({ tab: item.value })}
         onkeydown={(event) => {
           const index = TABS.findIndex((t) => t.value === tab);
           const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
           if (!step) return;
           event.preventDefault();
-          tab = TABS[(index + step + TABS.length) % TABS.length]!.value;
-          document.getElementById(`${id}-tab-${tab}`)?.focus();
+          const next = TABS[(index + step + TABS.length) % TABS.length]!.value;
+          setParams({ tab: next });
+          document.getElementById(`${id}-tab-${next}`)?.focus();
         }}
       >
         {item.label()}
@@ -135,7 +169,8 @@
       <Label for="{id}-ws" class="text-xs">{m.notif_filter_workspace()}</Label>
       <select
         id="{id}-ws"
-        bind:value={workspaceId}
+        value={workspaceId}
+        onchange={(event) => setParams({ workspace: event.currentTarget.value })}
         class="h-8 rounded-md border bg-background px-2 text-sm"
       >
         <option value="">{m.notif_filter_any()}</option>
@@ -148,7 +183,8 @@
       <Label for="{id}-kind" class="text-xs">{m.notif_filter_kind()}</Label>
       <select
         id="{id}-kind"
-        bind:value={kind}
+        value={kind}
+        onchange={(event) => setParams({ kind: event.currentTarget.value })}
         class="h-8 rounded-md border bg-background px-2 text-sm"
       >
         <option value="">{m.notif_filter_any()}</option>

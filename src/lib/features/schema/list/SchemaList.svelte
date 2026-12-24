@@ -23,6 +23,7 @@
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
@@ -174,10 +175,12 @@
       </Badge>
     {/if}
     {#if row.changedBy.length > 0}
-      <Badge variant="outline" class={TONE_CLASS.warning} data-testid="changed-by-pending">
-        <ClockIcon class="size-3" aria-hidden="true" />
-        <span title={row.changedBy.join(", ")}>{m.schemas_changed_by_pending()}</span>
-      </Badge>
+      <Tooltip.Hint text={row.changedBy.join(", ")}>
+        <Badge variant="outline" class={TONE_CLASS.warning} data-testid="changed-by-pending">
+          <ClockIcon class="size-3" aria-hidden="true" />
+          <span>{m.schemas_changed_by_pending()}</span>
+        </Badge>
+      </Tooltip.Hint>
     {/if}
   </span>
 {/snippet}

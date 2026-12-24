@@ -12,6 +12,7 @@
   import * as Dialog from "#lib/components/ui/dialog/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import type { Access } from "#lib/domain/access/can.ts";
   import { errorText, presentError } from "#lib/features/errors/present.ts";
   import { createIntentMutation } from "#lib/features/query/intent-mutation.svelte.ts";
@@ -97,14 +98,14 @@
 
 <Dialog.Root bind:open={() => open, onOpenChange}>
   {#if access.allowed || access.presentation === "disabled"}
-    <span title={reason ?? undefined}>
+    <Tooltip.Hint text={reason}>
       <Button
         size="sm"
         disabled={reason !== null}
         onclick={() => onOpenChange(true)}
         data-testid="save-diff">{m.compare_save()}</Button
       >
-    </span>
+    </Tooltip.Hint>
   {/if}
   <Dialog.Content class="sm:max-w-lg">
     <Dialog.Header>

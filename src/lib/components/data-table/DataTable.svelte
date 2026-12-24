@@ -7,6 +7,7 @@
   import { tick } from "svelte";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { cn } from "#lib/utils.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
@@ -511,6 +512,7 @@
       everything = copyable;
       return;
     }
+    if (event.isComposing) return;
     if (event.key === " " || event.key === "Enter" || (event.key === "F2" && body)) {
       event.preventDefault();
       activate(cell);
@@ -883,7 +885,7 @@
                     ondblclick={() => row !== undefined && onCellActivate?.(row, column.id)}
                   >
                     {#if row === undefined}
-                      <span class="h-3 w-3/4 rounded bg-muted motion-safe:animate-pulse"></span>
+                      <Skeleton class="h-3 w-3/4" />
                     {:else if column.cell}
                       {@render column.cell(row)}
                     {:else if cellOf}

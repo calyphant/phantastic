@@ -1,6 +1,6 @@
 <script lang="ts">
   import LoaderIcon from "@lucide/svelte/icons/loader-circle";
-  import SparklesIcon from "@lucide/svelte/icons/sparkles";
+  import MessageSquareTextIcon from "@lucide/svelte/icons/message-square-text";
   import {
     browserClient,
     explainConflicts,
@@ -81,7 +81,7 @@
       {#if sending}
         <LoaderIcon class="motion-safe:animate-spin" aria-hidden="true" />
       {:else}
-        <SparklesIcon aria-hidden="true" />
+        <MessageSquareTextIcon aria-hidden="true" />
       {/if}
       {answer ? m.migrations_explain_again() : m.migrations_explain()}
     </Button>
@@ -91,7 +91,7 @@
   {/if}
   {#if answer}
     <Alert.Root data-testid="explain-answer" aria-live="polite">
-      <SparklesIcon aria-hidden="true" />
+      <MessageSquareTextIcon aria-hidden="true" />
       <Alert.Title class="flex flex-wrap items-center gap-2">
         {m.migrations_explain_answer()}
         <Badge variant="outline">{m.migrations_explain_advisory()}</Badge>

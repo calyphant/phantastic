@@ -13,6 +13,7 @@
   } from "#lib/api/index.ts";
   import * as Avatar from "#lib/components/ui/avatar/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import type { Access } from "#lib/domain/access/can.ts";
   import { errorText, presentError } from "#lib/features/errors/present.ts";
   import { m } from "#paraglide/messages.js";
@@ -151,7 +152,7 @@
     {#if options.status === "pending"}
       <div class="flex gap-2" aria-hidden="true">
         {#each [0, 1, 2, 3] as index (index)}
-          <span class="size-11 animate-pulse rounded-full bg-muted"></span>
+          <Skeleton class="size-11 rounded-full" />
         {/each}
       </div>
     {:else if options.status === "error"}

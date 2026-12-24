@@ -48,9 +48,9 @@
           >{:else}{connection.name}{/if}
       </h2>
     </div>
-    <Badge variant="outline" data-testid="provider">
+    <span class="shrink-0 text-xs text-text-secondary" data-testid="provider">
       {#if provider}{provider}{:else}<Unknown />{/if}
-    </Badge>
+    </span>
   </header>
 
   <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

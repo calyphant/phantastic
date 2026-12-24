@@ -1,5 +1,7 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import type { LimitsResponse, PendingInviteItem, WorkspaceMemberItem } from "#lib/api/index.ts";
   import AsyncView from "#lib/components/async-view/AsyncView.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
@@ -57,6 +59,18 @@
   // `email: null` means "not visible to you" (teams.md): the column is left out, not left empty.
   const showEmail = $derived(allowed("members.manage"));
   const now = Date.now();
+  const activeTab = $derived(
+    page.url.searchParams.get("tab") === "invites" ? "invites" : "members"
+  );
+
+  function setTab(next: string) {
+    const url = new URL(page.url.href);
+    if (next === "invites") url.searchParams.set("tab", "invites");
+    else url.searchParams.delete("tab");
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- same pathname with updated query
+    void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+  }
+
   const nameOf = (member: WorkspaceMemberItem) => member.name ?? member.email ?? m.member_unnamed();
   const below = (member: WorkspaceMemberItem) =>
     myRole !== null &&
@@ -144,7 +158,7 @@
 {/snippet}
 
 {#if myRole && allowed("invites.manage")}
-  <Tabs.Root value="members">
+  <Tabs.Root value={activeTab} onValueChange={setTab}>
     <Tabs.List>
       <Tabs.Trigger value="members">{m.members_tab_members()}</Tabs.Trigger>
       <Tabs.Trigger value="invites">{m.members_tab_invites()}</Tabs.Trigger>

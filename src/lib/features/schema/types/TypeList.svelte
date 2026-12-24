@@ -17,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { seedFromLoad } from "#lib/features/query/seed.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
   import { m } from "#paraglide/messages.js";
@@ -120,14 +121,15 @@
     <ToggleGroup.Item value="composite">{m.schemas_types_composite()}</ToggleGroup.Item>
   </ToggleGroup.Root>
   {#if editable}
-    <Button
-      size="sm"
-      class="ml-auto"
-      disabled={!access.allowed}
-      title={reason}
-      onclick={() => show({ mode: "create" }, m.schemas_new_enum())}
-      data-testid="new-enum"><PlusIcon aria-hidden="true" />{m.schemas_new_enum()}</Button
-    >
+    <Tooltip.Hint text={reason} class="ml-auto">
+      <Button
+        size="sm"
+        class="ml-auto"
+        disabled={!access.allowed}
+        onclick={() => show({ mode: "create" }, m.schemas_new_enum())}
+        data-testid="new-enum"><PlusIcon aria-hidden="true" />{m.schemas_new_enum()}</Button
+      >
+    </Tooltip.Hint>
   {/if}
 </div>
 
@@ -146,15 +148,16 @@
             {#if editable && type.kind === "enum" && !type.owning_extension}
               {@const values = type.values ?? []}
               <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
-                  aria-label={m.schema_edit_actions_for({ name: type.name })}
-                  disabled={!access.allowed}
-                  title={reason}
-                  data-testid={`enum-actions-${type.name}`}
-                >
-                  <EllipsisIcon class="size-4" aria-hidden="true" />
-                </DropdownMenu.Trigger>
+                <Tooltip.Hint text={reason} class="ml-auto">
+                  <DropdownMenu.Trigger
+                    class="ml-auto flex size-7 items-center justify-center rounded hover:bg-muted"
+                    aria-label={m.schema_edit_actions_for({ name: type.name })}
+                    disabled={!access.allowed}
+                    data-testid={`enum-actions-${type.name}`}
+                  >
+                    <EllipsisIcon class="size-4" aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                </Tooltip.Hint>
                 <DropdownMenu.Content align="end">
                   <DropdownMenu.Item
                     onSelect={() =>

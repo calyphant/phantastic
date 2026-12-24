@@ -5,6 +5,7 @@
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import XIcon from "@lucide/svelte/icons/x";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { suggestPassword } from "#lib/domain/password/suggest.ts";
   import { m } from "#paraglide/messages.js";
 
@@ -87,38 +88,72 @@
           class="min-w-0 font-mono text-[15px] font-medium tracking-wider break-all text-foreground select-all"
           >{suggested}</code
         >
-        <div class="flex shrink-0 items-center gap-0.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onclick={generate}
-            aria-label={m.auth_gen_regenerate()}
-            title={m.auth_gen_regenerate()}
-          >
-            <RefreshCwIcon aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onclick={copyIt}
-            aria-label={copied ? m.auth_gen_copied() : m.auth_gen_copy()}
-            title={copied ? m.auth_gen_copied() : m.auth_gen_copy()}
-          >
-            {#if copied}<CheckIcon aria-hidden="true" />{:else}<CopyIcon aria-hidden="true" />{/if}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onclick={() => (suggested = "")}
-            aria-label={m.auth_gen_close()}
-            title={m.auth_gen_close()}
-          >
-            <XIcon aria-hidden="true" />
-          </Button>
-        </div>
+        <Tooltip.Provider delayDuration={200}>
+          <div class="flex shrink-0 items-center gap-0.5">
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onclick={(event) => {
+                      (props.onclick as ((e: MouseEvent) => void) | undefined)?.(event);
+                      generate();
+                    }}
+                    aria-label={m.auth_gen_regenerate()}
+                  >
+                    <RefreshCwIcon aria-hidden="true" />
+                  </Button>
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content>{m.auth_gen_regenerate()}</Tooltip.Content>
+            </Tooltip.Root>
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onclick={(event) => {
+                      (props.onclick as ((e: MouseEvent) => void) | undefined)?.(event);
+                      copyIt();
+                    }}
+                    aria-label={copied ? m.auth_gen_copied() : m.auth_gen_copy()}
+                  >
+                    {#if copied}<CheckIcon aria-hidden="true" />{:else}<CopyIcon
+                        aria-hidden="true"
+                      />{/if}
+                  </Button>
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content>{copied ? m.auth_gen_copied() : m.auth_gen_copy()}</Tooltip.Content>
+            </Tooltip.Root>
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onclick={(event) => {
+                      (props.onclick as ((e: MouseEvent) => void) | undefined)?.(event);
+                      suggested = "";
+                    }}
+                    aria-label={m.auth_gen_close()}
+                  >
+                    <XIcon aria-hidden="true" />
+                  </Button>
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content>{m.auth_gen_close()}</Tooltip.Content>
+            </Tooltip.Root>
+          </div>
+        </Tooltip.Provider>
       </div>
       <p class="text-xs text-text-secondary">{m.auth_gen_hint()}</p>
       <Button type="button" size="sm" onclick={use} disabled={used} class="w-full">

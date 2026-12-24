@@ -57,9 +57,9 @@
                   >{rendered.summary}</a
                 >{:else}{rendered.summary}{/if}
             </span>
-            <span class="text-xs text-text-secondary">
-              <ActorName actor={actorOf(entry, members.data ?? [])} /> ·
-              {formatRelative(entry.created_at, now, getLocale()) ?? entry.created_at}
+            <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-secondary">
+              <ActorName actor={actorOf(entry, members.data ?? [])} />
+              <span>{formatRelative(entry.created_at, now, getLocale()) ?? entry.created_at}</span>
             </span>
           </li>
         {/each}

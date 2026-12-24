@@ -22,4 +22,24 @@ describe("Tooltip", () => {
     await expect.element(tip).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
   });
+
+  it("exposes a Hint tooltip on keyboard focus for disabled controls and omits wrapper when empty", async () => {
+    const screen = await render(Fixture);
+    const disabledBtn = screen.getByRole("button", { name: "Drop table" });
+    const wrapper = disabledBtn.element().parentElement as HTMLElement;
+    expect(wrapper.getAttribute("tabindex")).toBe("0");
+    wrapper.focus();
+
+    const tip = page.getByText("Read-only connection");
+    await expect.element(tip).toBeVisible();
+    await expectNoAxeViolations(document.body);
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tip).not.toBeInTheDocument();
+
+    const enabledBtn = screen.getByRole("button", { name: "Enabled action" });
+    expect(enabledBtn.element().parentElement?.getAttribute("data-slot")).not.toBe(
+      "tooltip-trigger"
+    );
+  });
 });
