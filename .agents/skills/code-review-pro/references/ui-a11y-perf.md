@@ -10,4 +10,9 @@ Check:
 - Unbounded lists or tables; heavy libraries imported into a layout (C28, D5).
 - Icon-only buttons without a label; colour-only state; hover-only information (C29).
 - Dark mode: check the token, not a hardcoded light colour.
+- Operational-UI slop (visual, structural, conceptual): glassmorphism, decorative gradients/glow, dashboard hero chrome, fake KPI grids, hover bounce/scale, or decorative numbering (`01`/`02`) and eyebrows.
+- Redesign parity: when reshaping an existing view, confirm no existing links, fields, handlers, or headings were silently dropped.
+- Resilient text and forms: clipped labels, non-wrapping chip groups without `+n`, bare counts without context, field errors that linger after fixing or clear input on failure, IME-unsafe `Enter` handlers.
+- Motion and stability: pointless motion on shortcuts or grouped tooltips, layout shift on load or interaction, mid-flight cancel corrupting state or focus.
+- Stale inline lint or rule disables that no longer match a finding.
 - Native `datetime-local` cleared to null and reselected (see archive).
