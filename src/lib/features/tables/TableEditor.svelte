@@ -545,7 +545,7 @@
     >
   {/if}
   {#if mark?.kind === "mine"}
-    <Tooltip.Hint text={m.grid_editing_by_me()}>
+    <Tooltip.Hint text={m.grid_editing_by_me()} focusable={false}>
       <span class="mr-1 text-brand" data-testid="mark-mine">
         <CircleDotIcon class="size-3" aria-hidden="true" /><span class="sr-only"
           >{m.grid_editing_by_me()}</span
@@ -561,13 +561,13 @@
           })
         : m.tables_row_editing_other({ email: mark.mark.email })
       : m.tables_row_editing_anonymous()}
-    <Tooltip.Hint {text}>
+    <Tooltip.Hint {text} focusable={false}>
       <span class="mr-1 text-warning" data-testid="mark-other">
         <LockIcon class="size-3" aria-hidden="true" /><span class="sr-only">{text}</span>
       </span>
     </Tooltip.Hint>
   {:else if mark?.kind === "unsaved"}
-    <Tooltip.Hint text={m.grid_unsaved_row()}>
+    <Tooltip.Hint text={m.grid_unsaved_row()} focusable={false}>
       <span class="mr-1 text-text-secondary" data-testid="mark-unsaved">
         <PencilIcon class="size-3" aria-hidden="true" /><span class="sr-only"
           >{m.grid_unsaved_row()}</span

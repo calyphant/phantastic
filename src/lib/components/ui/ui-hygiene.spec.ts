@@ -66,10 +66,26 @@ function scanRule(source: string, file: string, rule: Rule): string[] {
 }
 
 function scanEnterWithoutComposing(source: string, file: string): string[] {
-  if (/\.key\s*===\s*["']Enter["']/.test(source) && !source.includes("isComposing")) {
-    return [`${file} [Enter without isComposing guard]`];
+  const hits: string[] = [];
+  const pattern = /\.key\s*===\s*["']Enter["']/g;
+  for (const match of source.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const before = source.slice(Math.max(0, index - 300), index);
+    const after = source.slice(index, Math.min(source.length, index + 120));
+    // Restrict the backward look to the current handler/statement so an earlier guarded
+    // handler in the same file cannot mask an unguarded one below it.
+    const lastFn = Math.max(
+      before.lastIndexOf("function "),
+      before.lastIndexOf("onkeydown"),
+      before.lastIndexOf("onkeyup")
+    );
+    const window = `${lastFn >= 0 ? before.slice(lastFn) : before}${after}`;
+    if (!window.includes("isComposing")) {
+      const line = source.slice(0, index).split("\n").length;
+      hits.push(`${file}:${line} [Enter without isComposing guard]`);
+    }
   }
-  return [];
+  return hits;
 }
 
 describe("console UI hygiene", () => {
@@ -85,7 +101,7 @@ describe("console UI hygiene", () => {
     expect(found.some((line) => line.startsWith("x.svelte:3"))).toBe(false);
 
     expect(scanEnterWithoutComposing('if (event.key === "Enter") go();', "x.svelte")).toEqual([
-      "x.svelte [Enter without isComposing guard]",
+      "x.svelte:1 [Enter without isComposing guard]",
     ]);
     expect(
       scanEnterWithoutComposing(
@@ -93,6 +109,19 @@ describe("console UI hygiene", () => {
         "x.svelte"
       )
     ).toEqual([]);
+
+    const mixed = [
+      "function first(event) {",
+      "  if (event.isComposing) return;",
+      '  if (event.key === "Enter") go();',
+      "}",
+      "function second(event) {",
+      '  if (event.key === "Enter") go();',
+      "}",
+    ].join("\n");
+    expect(scanEnterWithoutComposing(mixed, "x.svelte")).toEqual([
+      "x.svelte:6 [Enter without isComposing guard]",
+    ]);
   });
 
   it("holds across every console Svelte component", () => {

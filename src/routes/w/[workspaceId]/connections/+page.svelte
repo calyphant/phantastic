@@ -2,6 +2,7 @@
   import DatabaseIcon from "@lucide/svelte/icons/database";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
+  import { onDestroy } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import type { ConnectionPage, LimitsResponse, WorkspaceSummaryResponse } from "#lib/api/index.ts";
@@ -63,14 +64,31 @@
   );
   const canWake = $derived(can("connections.ping", ctx).allowed);
 
-  const filter = $derived(page.url.searchParams.get("q") ?? "");
+  // Keep a local draft so rapid typing and whitespace are never overwritten by async goto().
+  const urlQuery = $derived(page.url.searchParams.get("q") ?? "");
+  let filter = $state(page.url.searchParams.get("q") ?? "");
+  let lastWrittenQuery = page.url.searchParams.get("q") ?? "";
+  let queryTimer: ReturnType<typeof setTimeout> | undefined;
   const attentionOnly = $derived(page.url.searchParams.get("attention") === "1");
   let showLimit = $state(false);
+
+  $effect(() => {
+    if (urlQuery !== lastWrittenQuery) {
+      lastWrittenQuery = urlQuery;
+      filter = urlQuery;
+    }
+  });
+
+  onDestroy(() => {
+    clearTimeout(queryTimer);
+  });
 
   function setParams(next: { q?: string; attention?: boolean }) {
     const url = new URL(page.url.href);
     if (next.q !== undefined) {
-      if (next.q.trim()) url.searchParams.set("q", next.q);
+      const normalized = next.q.trim();
+      lastWrittenQuery = normalized;
+      if (normalized) url.searchParams.set("q", normalized);
       else url.searchParams.delete("q");
     }
     if (next.attention !== undefined) {
@@ -79,6 +97,12 @@
     }
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- same pathname with updated query
     void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+  }
+
+  function onFilterInput(value: string) {
+    filter = value;
+    clearTimeout(queryTimer);
+    queryTimer = setTimeout(() => setParams({ q: value }), 150);
   }
 
   const attention = $derived(summary.data?.connections_needing_attention ?? null);
@@ -159,7 +183,7 @@
           id="connection-filter"
           type="search"
           value={filter}
-          oninput={(event) => setParams({ q: event.currentTarget.value })}
+          oninput={(event) => onFilterInput(event.currentTarget.value)}
           placeholder={m.conn_list_filter_placeholder()}
           autocomplete="off"
         />

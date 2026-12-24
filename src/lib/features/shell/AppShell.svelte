@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import * as Sidebar from "#lib/components/ui/sidebar/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import AppSidebar from "./AppSidebar.svelte";
   import BannerRegion from "./BannerRegion.svelte";
   import { setBanners } from "./banners.svelte.ts";
@@ -57,19 +58,21 @@
   }
 </script>
 
-<Sidebar.Provider bind:open onOpenChange={remember}>
-  <AppSidebar {sections} header={sidebarHeader} />
-  <Sidebar.Inset class="min-w-0">
-    <Header {crumbs} {switchers} {account} onOpenCommand={() => (paletteOpen = true)} />
-    <BannerRegion stack={banners} />
-    <div class="flex min-h-0 flex-1">
-      <!-- The inset is the page's one <main>; this is its content column. -->
-      <div class="min-w-0 flex-1 px-4 py-6 md:px-6">
-        {@render children()}
+<Tooltip.Provider delayDuration={200}>
+  <Sidebar.Provider bind:open onOpenChange={remember}>
+    <AppSidebar {sections} header={sidebarHeader} />
+    <Sidebar.Inset class="min-w-0">
+      <Header {crumbs} {switchers} {account} onOpenCommand={() => (paletteOpen = true)} />
+      <BannerRegion stack={banners} />
+      <div class="flex min-h-0 flex-1">
+        <!-- The inset is the page's one <main>; this is its content column. -->
+        <div class="min-w-0 flex-1 px-4 py-6 md:px-6">
+          {@render children()}
+        </div>
+        <SlidePanelHost host={panels} />
       </div>
-      <SlidePanelHost host={panels} />
-    </div>
-  </Sidebar.Inset>
-  <CommandPalette {sections} bind:open={paletteOpen} />
-  {@render sources?.()}
-</Sidebar.Provider>
+    </Sidebar.Inset>
+    <CommandPalette {sections} bind:open={paletteOpen} />
+    {@render sources?.()}
+  </Sidebar.Provider>
+</Tooltip.Provider>

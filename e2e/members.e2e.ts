@@ -145,3 +145,15 @@ test("members is clean for axe at both widths", async ({ page, signedIn }) => {
     await expectNoSidewaysScroll(page);
   }
 });
+
+test("the active tab persists in the URL across reload", async ({ page, signedIn }) => {
+  void signedIn;
+  await page.goto(members(workspaces.owner.id));
+  await page.getByRole("tab", { name: "Pending invites" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("invites");
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Pending invites" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+});

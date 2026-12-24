@@ -99,6 +99,27 @@ test("the name filter narrows the loaded cards", async ({ page, signedIn }) => {
   await expect(page.getByTestId("connection-card")).toContainText(readOnlyConnection.name);
 });
 
+test("filter and attention state persist in the URL across reload and keep spaces while typing", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto(list());
+  const input = page.getByLabel("Filter by name");
+  await input.fill(" ");
+  await expect(input).toHaveValue(" ");
+  await input.fill("rep");
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("rep");
+  await page.getByLabel("Needs attention (23)").click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("attention")).toBe("1");
+  await page.reload();
+  await expect(page.getByLabel("Filter by name")).toHaveValue("rep");
+  await expect(page.getByRole("switch", { name: "Needs attention (23)" })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+});
+
 test("Wake up on a sleeping card shows the answer and the new status", async ({
   page,
   request,

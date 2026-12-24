@@ -8,20 +8,17 @@
   // `sections` list as the sidebar so it never exposes a route the viewer cannot open (F2).
 
   let { sections, open = $bindable(false) }: { sections: NavSection[]; open?: boolean } = $props();
-  let query = $state("");
 
   function onkeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
       event.preventDefault();
       open = !open;
-      if (open) query = "";
     }
   }
 
   function select(href: string) {
     open = false;
-    query = "";
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- built by navFor/pathOf
     void goto(href);
   }
@@ -29,7 +26,7 @@
 
 <svelte:window {onkeydown} />
 
-<Command.Dialog bind:open bind:value={query} data-testid="command-palette">
+<Command.Dialog bind:open data-testid="command-palette">
   <Command.Input placeholder={m.command_dialog_placeholder()} />
   <Command.List>
     <Command.Empty>{m.command_dialog_empty()}</Command.Empty>
