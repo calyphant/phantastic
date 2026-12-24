@@ -77,16 +77,17 @@ test("resend, the rate limit, and revoke including a 404", async ({ page, signed
   });
   await late.click();
   await expect(late).toBeDisabled();
-  // Revoke a row another tab already revoked: the row goes and nothing is wrong.
-  await page.route("**/invites/*", (route) =>
-    route.request().method() === "DELETE"
-      ? route.fulfill({
-          status: 404,
-          contentType: "application/json",
-          body: '{"detail":"Invite not found."}',
-        })
-      : route.fallback()
-  );
+  // Revoke a row another tab already revoked: let the mock drop it so the post-404 refetch agrees,
+  // then answer 404 to exercise the client's already-gone path.
+  await page.route("**/invites/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await route.fetch();
+    return route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: '{"detail":"Invite not found."}',
+    });
+  });
   await page
     .getByRole("button", { name: "Revoke the invitation to new.viewer@example.com" })
     .click();

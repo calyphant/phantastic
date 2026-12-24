@@ -6,9 +6,11 @@ import { pendingBanner } from "#lib/testing/api/fixtures/schema.ts";
 import { expectNoAxeViolations } from "#lib/testing/axe.ts";
 import PendingBanner from "./PendingBanner.svelte";
 
-// Phase 5 task 22 (D4): the pending banner as the server words it.
+// Phase 5 task 22 (D4): the pending banner as the server words it. Phase 6 task 32 (D32): it
+// links to the latest pending migration once that page exists.
 
 const TIMELINE: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations";
+const DETAIL: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]";
 const base = { workspaceId: "w1", connectionId: "c1", pages: new Set<RouteId>() };
 
 describe("PendingBanner", () => {
@@ -64,5 +66,14 @@ describe("PendingBanner", () => {
     await expect
       .element(page.getByRole("link", { name: "Open the timeline" }))
       .toHaveAttribute("href", "/w/w1/c/c1/migrations");
+  });
+
+  it("links to the latest pending migration only when its page exists", async () => {
+    await render(PendingBanner, { ...base, banner: pendingBanner });
+    await expect.element(page.getByTestId("pending-head-link")).not.toBeInTheDocument();
+    await render(PendingBanner, { ...base, banner: pendingBanner, pages: new Set([DETAIL]) });
+    await expect
+      .element(page.getByTestId("pending-head-link"))
+      .toHaveAttribute("href", `/w/w1/c/c1/migrations/${pendingBanner.pending_head_migration?.id}`);
   });
 });

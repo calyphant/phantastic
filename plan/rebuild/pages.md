@@ -59,7 +59,7 @@ The public site, for people who have not signed in (`src/routes/(site)`). Its co
 | `/w/[ws]/settings/general`                 | member (edits by role) | workspace, default schema, subdomain  | rename, subdomain once, default schema, leave, delete | [workspace.md](./workspace.md)     |
 | `/w/[ws]/settings/security`                | owner                  | security policy, CA bundle            | toggles, upload                                       | [workspace.md](./workspace.md)     |
 | `/w/[ws]/settings/api-keys`                | member                 | this workspace's keys                 | create (secret once), revoke                          | [account.md](./account.md)         |
-| `/w/[ws]/settings/environments`            | admin                  | environments                          | create, edit, delete                                  | [migrations.md](./migrations.md)   |
+| `/w/[ws]/settings/environments`            | member (edits admin)   | environments                          | create, edit, delete, policy link                     | [migrations.md](./migrations.md)   |
 | `/w/[ws]/settings/backup-storage`          | admin                  | storage config and summary            | set, rotate, disable, limit                           | [backups.md](./backups.md)         |
 | `/w/[ws]/settings/support-access`          | admin                  | `GET /workspaces/{id}/support-access` | revoke                                                | [support.md](./support.md)         |
 | `/w/[ws]/settings/billing`                 | admin                  | subscription, invoices, credits       | cancel, payment methods                               | [billing.md](./billing.md)         |
@@ -72,34 +72,33 @@ The public site, for people who have not signed in (`src/routes/(site)`). Its co
 
 Every connection page has the AI panel and the connection banners (read-only, baseline, drift, pending changes).
 
-| Page                                    | Guard           | Load                                     | Client                                                          | Plan                                 |
-| --------------------------------------- | --------------- | ---------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| `/c/[c]` (Overview)                     | member or guest | connection, monitoring summary           | ping, refresh, lifecycle events                                 | [connections.md](./connections.md)   |
-| `/c/[c]/settings`                       | admin           | connection                               | edit, TLS, CA, re-onboard, delete                               | [connections.md](./connections.md)   |
-| `/c/[c]/tables`                         | member or guest | `GET /tables/{id}` for the chosen schema | schema dropdown                                                 | [spreadsheet.md](./spreadsheet.md)   |
-| `/c/[c]/tables/[schema]/[table]`        | member or guest | table metadata, first page of rows       | grid, row panel, locks, bulk, export, Structure panel           | [spreadsheet.md](./spreadsheet.md)   |
-| `/c/[c]/tables/import`                  | editor          | schemas, limits                          | worker parse, init, chunks, complete                            | [import.md](./import.md)             |
-| `/c/[c]/schema/[schema]`                | member or guest | object list                              | diagram, access matrix, projected                               | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/tables/[table]` | member or guest | table detail                             | tabs, schema-change flow                                        | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/types`          | member or guest | enums                                    | schema-change flow                                              | [schema.md](./schema.md)             |
-| `/c/[c]/schema/[schema]/sequences`      | member or guest | sequences                                | schema-change flow                                              | [schema.md](./schema.md)             |
-| `/c/[c]/extensions`                     | member or guest | installed and available                  | enable and remove through the flow                              | [extensions.md](./extensions.md)     |
-| `/c/[c]/schema/[schema]/compare`        | member or guest | connections list                         | live diff, diff jobs (bounded), save as migration (editor)      | [schema.md](./schema.md)             |
-| `/c/[c]/query`                          | member or guest | saved queries, history                   | run, stream (SSE), explain, confirm token, chart                | [query-and-ai.md](./query-and-ai.md) |
-| `/c/[c]/migrations`                     | member or guest | timeline, apply status, policy           | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/[migrationId]`       | member or guest | migration, approvals, conflicts          | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/new`                 | editor          | policy                                   | SQL editor, classify, register                                  | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/approvals`           | member          | pending approvals                        | approve, reject                                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/activity`            | member          | event log, deliveries                    | dispatch, dead-letter                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches`            | member          | branches                                 | create, merge, delete                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/branches/compare`    | member          | both branches                            | none                                                            | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/governance`          | admin           | policy, windows, diagnostics             | edit policy, windows, drift adopt                               | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/promote`             | editor          | environments                             | start promotion                                                 | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/promote/[runId]`     | member          | run                                      | follow, approve steps                                           | [migrations.md](./migrations.md)     |
-| `/c/[c]/migrations/revert`              | admin           | rewind and rollback-to options           | simulate, run                                                   | [migrations.md](./migrations.md)     |
-| `/c/[c]/backups`                        | member or guest | backups, schedule, open restore sessions | create, delete, download, drill, backup drawer, socket progress | [backups.md](./backups.md)           |
-| `/c/[c]/backups/[backupId]/restore`     | editor          | backup, restore session from `?session=` | the restore wizard                                              | [backups.md](./backups.md)           |
-| `/c/[c]/monitoring`                     | member or guest | overview                                 | metrics tabs, findings, recommendations                         | [monitoring.md](./monitoring.md)     |
+| Page                                    | Guard           | Load                                      | Client                                                          | Plan                                 |
+| --------------------------------------- | --------------- | ----------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
+| `/c/[c]` (Overview)                     | member or guest | connection, monitoring summary            | ping, refresh, lifecycle events                                 | [connections.md](./connections.md)   |
+| `/c/[c]/settings`                       | admin           | connection                                | edit, TLS, CA, re-onboard, delete                               | [connections.md](./connections.md)   |
+| `/c/[c]/tables`                         | member or guest | `GET /tables/{id}` for the chosen schema  | schema dropdown                                                 | [spreadsheet.md](./spreadsheet.md)   |
+| `/c/[c]/tables/[schema]/[table]`        | member or guest | table metadata, first page of rows        | grid, row panel, locks, bulk, export, Structure panel           | [spreadsheet.md](./spreadsheet.md)   |
+| `/c/[c]/tables/import`                  | editor          | schemas, limits                           | worker parse, init, chunks, complete                            | [import.md](./import.md)             |
+| `/c/[c]/schema/[schema]`                | member or guest | object list                               | diagram, access matrix, projected                               | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/tables/[table]` | member or guest | table detail                              | tabs, schema-change flow                                        | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/types`          | member or guest | enums                                     | schema-change flow                                              | [schema.md](./schema.md)             |
+| `/c/[c]/schema/[schema]/sequences`      | member or guest | sequences                                 | schema-change flow                                              | [schema.md](./schema.md)             |
+| `/c/[c]/extensions`                     | member or guest | installed and available                   | enable and remove through the flow                              | [extensions.md](./extensions.md)     |
+| `/c/[c]/schema/[schema]/compare`        | member or guest | connections list                          | live diff, diff jobs (bounded), save as migration (editor)      | [schema.md](./schema.md)             |
+| `/c/[c]/query`                          | member or guest | saved queries, history                    | run, stream (SSE), explain, confirm token, chart                | [query-and-ai.md](./query-and-ai.md) |
+| `/c/[c]/migrations`                     | viewer or guest | timeline, apply status, policy            | apply, rollback, socket lifecycle                               | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/[migrationId]`       | viewer or guest | migration, approvals, conflicts           | apply, approve, resolve, export                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/new`                 | editor          | policy                                    | SQL editor, classify, register                                  | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/approvals`           | viewer or guest | pending approvals                         | approve, reject                                                 | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/activity`            | viewer or guest | event log; deliveries (admin)             | verify, retention, retry, dead-letter (admin)                   | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches`            | viewer or guest | branches                                  | create, merge, delete                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/branches/compare`    | viewer or guest | both branches                             | rebase, merge (admin)                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/governance`          | viewer or guest | policy, windows; log, diagnostics (admin) | edit policy (owner), windows (admin)                            | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/promote/[runId]`     | viewer or guest | run                                       | follow, approve steps                                           | [migrations.md](./migrations.md)     |
+| `/c/[c]/migrations/revert`              | viewer or guest | rewind and rollback-to options            | simulate, run                                                   | [migrations.md](./migrations.md)     |
+| `/c/[c]/backups`                        | member or guest | backups, schedule, open restore sessions  | create, delete, download, drill, backup drawer, socket progress | [backups.md](./backups.md)           |
+| `/c/[c]/backups/[backupId]/restore`     | editor          | backup, restore session from `?session=`  | the restore wizard                                              | [backups.md](./backups.md)           |
+| `/c/[c]/monitoring`                     | member or guest | overview                                  | metrics tabs, findings, recommendations                         | [monitoring.md](./monitoring.md)     |
 
 ### Admin (`/admin`, superadmin)
 
@@ -230,12 +229,14 @@ Sliced in [phase-5.md](./phase-5.md), with the decisions that settle where [sche
 
 ### Phase 6: migrations
 
+Sliced in [phase-6.md](./phase-6.md), with the decisions that settle where [migrations.md](./migrations.md) and [routes.md](./routes.md) disagreed with `openapi.json` and the API docs, and the backend questions they raised (79 to 89). All eleven were answered on 2026-12-07 and are applied there; the new migration page's AI tab moves to 7.6 (phase-6.md D18).
+
 | #    | Task                                                                   | Done when                                                                                                                |
 | ---- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | 6.1  | Timeline read with branches, statuses and filters                      | Tests: order by `order_index`, display statuses                                                                          |
 | 6.2  | Apply and rollback with the 409 mapping and socket lifecycle           | Fake-socket tests: `migration_apply_started` disables Apply everywhere                                                   |
-| 6.3  | Migration detail, conflicts and resolution                             | Tests per conflict action                                                                                                |
-| 6.4  | New migration (SQL, classification, register)                          | Test: unclassified SQL shown as risky (C48)                                                                              |
+| 6.3  | Migration detail, conflicts, resolution and split                      | Tests per conflict action                                                                                                |
+| 6.4  | New migration (SQL, validate, register; AI tab in 7.6)                 | Test: unclassified SQL shown as risky (C48)                                                                              |
 | 6.5  | Approvals and governance events                                        | Tests: approve, reject, expiry                                                                                           |
 | 6.6  | Governance: policy, apply windows, diagnostics, drift banner and adopt | Tests: `last_scan_at: null` reads unknown; a failing scan (`consecutive_failures`, `last_error`) is never shown as clean |
 | 6.7  | Branches and compare                                                   | E2E                                                                                                                      |

@@ -1,3 +1,4 @@
+import ArchiveIcon from "@lucide/svelte/icons/archive";
 import BanIcon from "@lucide/svelte/icons/ban";
 import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
 import CircleDashedIcon from "@lucide/svelte/icons/circle-dashed";
@@ -24,6 +25,11 @@ import type {
   ConnectionStatus,
   DiffJobStatus,
   MigrationResponse,
+  MigrationSeriesCompareResponse,
+  MigrationSeriesResponse,
+  NotificationOutboxStatus,
+  PromotionDriftReport,
+  PromotionRunResponse,
   RestoreJobResponse,
   RestoreSessionState,
 } from "#lib/api/index.ts";
@@ -45,6 +51,11 @@ export interface StatusEntry {
 
 type MigrationStatus = NonNullable<MigrationResponse["status"]>;
 type JobStatus = DiffJobStatus | RestoreJobResponse["status"];
+type SeriesStatus = MigrationSeriesResponse["status"];
+type MergeStatus = NonNullable<MigrationSeriesCompareResponse["merge_status"]>;
+type PromotionStatus = PromotionRunResponse["status"];
+type DriftStatus = PromotionDriftReport["status"];
+type FindingSeverity = "hard_block" | "requires_review" | "warning";
 
 const pending: StatusEntry = { label: m.status_pending, icon: ClockIcon, tone: "neutral" };
 const failed: StatusEntry = { label: m.status_failed, icon: CircleXIcon, tone: "danger" };
@@ -118,7 +129,92 @@ const job = {
   TIMEOUT: { label: m.status_timeout, icon: HourglassIcon, tone: "danger" },
 } satisfies Record<JobStatus, StatusEntry>;
 
-const MAPS = { connection, baseline, migration, backup, restore, job } as const;
+const series = {
+  active: { label: m.branches_status_active, icon: CircleCheckIcon, tone: "success" },
+  archived: { label: m.branches_status_archived, icon: ArchiveIcon, tone: "neutral" },
+  merged: { label: m.branches_status_merged, icon: GitMergeIcon, tone: "neutral" },
+  abandoned: { label: m.branches_status_abandoned, icon: BanIcon, tone: "neutral" },
+} satisfies Record<SeriesStatus, StatusEntry>;
+
+// The merge readiness of a compare read (Phase 6 task 61, D25): the doc's "clean, conflicts,
+// blocked" badge text is stale against the enum, so this map is the verdict the page shows.
+const merge = {
+  safe: { label: m.branches_compare_merge_safe, icon: CircleCheckIcon, tone: "success" },
+  requires_review: { label: m.branches_compare_merge_review, icon: EyeIcon, tone: "warning" },
+  hard_blocked: { label: m.branches_compare_merge_blocked, icon: BanIcon, tone: "danger" },
+  resolved: { label: m.branches_compare_merge_resolved, icon: CircleCheckIcon, tone: "success" },
+} satisfies Record<MergeStatus, StatusEntry>;
+
+// A promotion run's status (Phase 6 task 67, D27): draft and drift-checking are still moving,
+// blocked stops the wizard, ready waits for import or apply, and the terminal states are the
+// outcome.
+const promotion = {
+  draft: { label: m.status_draft, icon: CircleDashedIcon, tone: "neutral" },
+  drift_checking: {
+    label: m.status_drift_checking,
+    icon: LoaderCircleIcon,
+    tone: "progress",
+    spin: true,
+  },
+  blocked: { label: m.status_blocked, icon: BanIcon, tone: "danger" },
+  ready: { label: m.status_ready, icon: CircleCheckIcon, tone: "success" },
+  applying,
+  applied,
+  failed,
+  failed_partial: {
+    label: m.status_failed_partial,
+    icon: TriangleAlertIcon,
+    tone: "warning",
+  },
+  cancelled: { label: m.status_cancelled, icon: BanIcon, tone: "neutral" },
+  cancelled_after_partial_failure: {
+    label: m.status_cancelled_after_partial_failure,
+    icon: TriangleAlertIcon,
+    tone: "warning",
+  },
+  abandoned: { label: m.status_abandoned, icon: BanIcon, tone: "neutral" },
+} satisfies Record<PromotionStatus, StatusEntry>;
+
+// A drift report's status (Phase 6 task 67, D27): clean means the target matches the expected
+// base, warning and requires-review need a person to look, hard-block stops the wizard.
+const drift = {
+  clean: { label: m.status_drift_clean, icon: CircleCheckIcon, tone: "success" },
+  warning: { label: m.status_drift_warning, icon: TriangleAlertIcon, tone: "warning" },
+  requires_review: { label: m.status_drift_requires_review, icon: EyeIcon, tone: "warning" },
+  hard_block: { label: m.status_drift_hard_block, icon: BanIcon, tone: "danger" },
+} satisfies Record<DriftStatus, StatusEntry>;
+
+// One drift finding's severity (Phase 6 task 68, D27): the same words as the report's status,
+// one finding at a time.
+const finding = {
+  hard_block: { label: m.status_finding_hard_block, icon: BanIcon, tone: "danger" },
+  requires_review: { label: m.status_finding_requires_review, icon: EyeIcon, tone: "warning" },
+  warning: { label: m.status_finding_warning, icon: TriangleAlertIcon, tone: "warning" },
+} satisfies Record<FindingSeverity, StatusEntry>;
+
+// A delivery outbox row's status (Phase 6 task 78, D30): failed and dead-lettered need a person.
+const delivery = {
+  pending,
+  sent: { label: m.status_sent, icon: CircleCheckIcon, tone: "success" },
+  failed,
+  dead_lettered: { label: m.status_dead_lettered, icon: ArchiveIcon, tone: "warning" },
+  cancelled: { label: m.status_cancelled, icon: BanIcon, tone: "neutral" },
+} satisfies Record<NotificationOutboxStatus, StatusEntry>;
+
+const MAPS = {
+  connection,
+  baseline,
+  migration,
+  backup,
+  restore,
+  job,
+  series,
+  merge,
+  promotion,
+  drift,
+  finding,
+  delivery,
+} as const;
 
 export type StatusKind = keyof typeof MAPS;
 

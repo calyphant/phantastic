@@ -31,7 +31,10 @@
         >
           {m.site_nav_product()}
         </NavigationMenu.Trigger>
-        <NavigationMenu.Content class="right-0 left-auto p-0">
+        <!-- Positioned unconditionally: SiteHeader shows this from sm: (640px), below the md:
+             breakpoint where the base primitive adds absolute, so in-flow expansion would push the
+             trigger off the pointer and fire pointerleave right after open. -->
+        <NavigationMenu.Content class="absolute right-0 left-auto w-auto p-0">
           <div class="grid w-[min(92vw,720px)] grid-cols-[220px_1fr]">
             <!-- The way to everything comes first, set apart from the eight it leads to, with
                  security under it: it runs through every domain rather than being one. -->

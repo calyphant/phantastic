@@ -18,6 +18,7 @@ import {
   listUserTypes,
 } from "#lib/api/index.ts";
 import { epochsOf, projectedOf, tableListOf } from "#lib/testing/api/fixtures/schema.ts";
+import { SERIES } from "#lib/testing/api/fixtures/migrations.ts";
 import { CONNECTION_ID } from "#lib/testing/api/fixtures/tables.ts";
 import { handle, op, type ResolverInfo } from "#lib/testing/api/handlers.ts";
 import { server } from "#lib/testing/api/server.ts";
@@ -62,6 +63,22 @@ describe("schema reads (Phase 5)", () => {
       `/${C}/tables?schema_name=public`,
       `/${C}/projected?schema_name=public`,
       `/${C}/schema-epochs?schema_name=sales`,
+    ]);
+  });
+
+  it("sends series_id on the projected read only when set (Phase 6 task 62, D26)", async () => {
+    const { seen, record } = recorder();
+    server.use(
+      handle(op.getProjectedSchemaApiV1SchemaConnectionIdProjectedGet, ({ request }) => {
+        record(request);
+        return projectedOf("public");
+      })
+    );
+    await getProjectedSchema(client, C, "public", SERIES.billing.id);
+    await getProjectedSchema(client, C, "public");
+    expect(seen).toEqual([
+      `/${C}/projected?schema_name=public&series_id=${SERIES.billing.id}`,
+      `/${C}/projected?schema_name=public`,
     ]);
   });
 

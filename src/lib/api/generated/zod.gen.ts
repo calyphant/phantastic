@@ -1287,6 +1287,34 @@ export const zApplyBlockedData = z.object({
 });
 
 /**
+ * ApplyBlockedNextActionView
+ *
+ * A suggested follow-up on a refused apply, from a closed list of codes.
+ */
+export const zApplyBlockedNextActionView = z.object({
+  code: z.enum([
+    "apply_parent",
+    "apply_predecessors",
+    "wait_for_apply",
+    "rollback_head_first",
+    "drop_dependents",
+    "restore_backup",
+    "retry_rollback_to",
+    "update_governance_policy",
+    "provide_confirmation",
+    "provide_backup",
+    "retry_with_new_key",
+    "review_conflicts",
+    "resolve_conflicts",
+    "fix_sql",
+    "review_blocker",
+    "review_projected_validation",
+    "resolve_projected_chain",
+  ]),
+  label: z.string(),
+});
+
+/**
  * ApplyBlockedPayload
  */
 export const zApplyBlockedPayload = z.object({
@@ -1358,6 +1386,7 @@ export const zApplyLeaseStateView = z.object({
   migration_id: z.uuid().nullable(),
   migration_version: z.string().nullable(),
   started_at: z.string().nullable(),
+  task_id: z.string().nullable(),
   user_id: z.string().nullable(),
 });
 
@@ -1846,6 +1875,7 @@ export const zApprovalCommentedEvent = z.object({
 export const zApprovalDecisionPayload = z.object({
   approval_request_id: z.uuid(),
   decision: z.enum(["approved", "rejected"]),
+  solo_self_approval: z.boolean().default(false),
 });
 
 /**
@@ -4023,6 +4053,7 @@ export const zCreatePromotionRunRequest = z.object({
   retention_days: z.int().gte(1).lte(3650).optional().default(30),
   source_schema: z.string().min(1).max(63).optional().default("public"),
   target_connection_id: z.uuid(),
+  target_environment_id: z.uuid().nullish(),
 });
 
 /**
@@ -4957,6 +4988,7 @@ export const zExecuteRequest = z.object({
   apply_mode: zApplyMode.optional().default("now"),
   base_schema_epoch: z.int().gte(0).nullish(),
   confirm_token: z.string().max(128).nullish(),
+  down_sql: z.string().max(100000).nullish(),
   requested_limit: z.int().gte(1).lte(50000).optional().default(100),
   sql: z.string().min(1).max(100000),
 });
@@ -6110,7 +6142,7 @@ export const zHeartbeatAck = z.object({
 export const zHistoryDiffRequest = z.object({
   from_order_index: z.int().nullish(),
   from_version: z.string().nullish(),
-  scratch_url: z.string().nullish(),
+  scratch_url: z.string().max(2048).nullish(),
   semantic: z.boolean().optional().default(false),
   to_order_index: z.int().nullish(),
   to_version: z.string().nullish(),
@@ -7758,64 +7790,6 @@ export const zMigrationEnvironmentUpdateRequest = z.object({
 });
 
 /**
- * MigrationErrorDetail
- *
- * `detail` of an migration route refusal.
- */
-export const zMigrationErrorDetail = z.object({
-  code: z.enum([
-    "MIGRATION_REQUEST_INVALID",
-    "MIGRATION_ALREADY_HEAD",
-    "CONNECTION_NOT_FOUND",
-    "MIGRATION_NOT_FOUND",
-    "TARGET_MIGRATION_NOT_FOUND",
-    "SERIES_NOT_FOUND",
-    "AI_CONTEXT_TOO_LARGE",
-    "AI_QUOTA_EXHAUSTED",
-    "MIGRATION_APPLY_FAILED",
-    "ROLLBACK_FAILED",
-    "APPLY_RECORD_MISSING",
-    "AI_PROVIDER_FAILED",
-    "AI_QUOTA_UNAVAILABLE",
-    "AI_DISABLED",
-    "DATABASE_CONNECTION_FAILED",
-    "HTTP_ERROR",
-  ]),
-  message: z.string(),
-});
-
-/**
- * MigrationErrorResponse
- *
- * The body of an migration route error: the standard error envelope.
- *
- * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
- */
-export const zMigrationErrorResponse = z.object({
-  code: z.enum([
-    "MIGRATION_REQUEST_INVALID",
-    "MIGRATION_ALREADY_HEAD",
-    "CONNECTION_NOT_FOUND",
-    "MIGRATION_NOT_FOUND",
-    "TARGET_MIGRATION_NOT_FOUND",
-    "SERIES_NOT_FOUND",
-    "AI_CONTEXT_TOO_LARGE",
-    "AI_QUOTA_EXHAUSTED",
-    "MIGRATION_APPLY_FAILED",
-    "ROLLBACK_FAILED",
-    "APPLY_RECORD_MISSING",
-    "AI_PROVIDER_FAILED",
-    "AI_QUOTA_UNAVAILABLE",
-    "AI_DISABLED",
-    "DATABASE_CONNECTION_FAILED",
-    "HTTP_ERROR",
-  ]),
-  detail: zMigrationErrorDetail.nullish(),
-  error: z.string(),
-  request_id: z.string().nullish(),
-});
-
-/**
  * MigrationEventSortField
  */
 export const zMigrationEventSortField = z.enum(["created_at", "event_type"]);
@@ -7898,6 +7872,67 @@ export const zMigrationGovernanceErrorCode = z.enum([
   "ACTIVE_MIGRATION_SERIES_ARCHIVE_BLOCKED",
   "SERIES_OPERATION_LOCK_CONTENTION",
   "PROMOTION_RUN_NOT_FOUND",
+  "ACTIVE_MIGRATION_SERIES_NOT_WRITABLE",
+  "ACTIVE_SERIES_CANNOT_BE_DELETED",
+  "APPLY_LOCK_CONTENTION",
+  "APPROVALS_UNSATISFIABLE",
+  "APPROVAL_NOT_REQUIRED",
+  "BASELINE_ROLLBACK_FORBIDDEN",
+  "BATCH_GOVERNANCE_INPUT_REQUIRED",
+  "CONNECTION_BASELINE_REQUIRED",
+  "DOWN_SQL_MISSING",
+  "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+  "ENTITLEMENT_EXCEEDED",
+  "IDEMPOTENCY_REPLAY_UNAVAILABLE",
+  "INVALID_MIGRATION_SQL",
+  "IRREVERSIBLE_CHAIN_MIGRATION",
+  "LINEAGE_BASELINE_INVARIANT_VIOLATION",
+  "MIGRATION_SERIES_MERGE_APPROVAL_REQUIRED",
+  "MIGRATION_SERIES_MERGE_HARD_BLOCKED",
+  "MIGRATION_SERIES_NOT_ACTIVATABLE",
+  "MIGRATION_SERIES_REBASE_STATUS_BLOCKED",
+  "MIGRATION_SERIES_SQUASH_SOURCE_NOT_PENDING",
+  "PARENT_NOT_APPLIED",
+  "PENDING_PREDECESSORS",
+  "PROJECTED_CHAIN_VALIDATION_FAILED",
+  "PROMOTION_BUNDLE_EXPIRED",
+  "PROMOTION_BUNDLE_INVALID",
+  "PROMOTION_BUNDLE_NOT_FOUND",
+  "PROMOTION_BUNDLE_SIGNATURE_REQUIRED",
+  "PROMOTION_CANCELLED",
+  "PROMOTION_DRIFT_STALE",
+  "PROMOTION_EMPTY",
+  "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
+  "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+  "PROMOTION_ENVIRONMENT_CONFLICT",
+  "PROMOTION_ENVIRONMENT_NOT_FOUND",
+  "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_BLOCKED",
+  "PROMOTION_ENVIRONMENT_POLICY_CONFIRMATION_REQUIRED",
+  "PROMOTION_ENVIRONMENT_POLICY_FORCE_BLOCKED",
+  "PROMOTION_IMPORT_INVALID",
+  "PROMOTION_INACTIVE_SERIES",
+  "PROMOTION_NOT_READY",
+  "PROMOTION_PARENT_NOT_APPLIED",
+  "PROMOTION_PARENT_ORDER_INVALID",
+  "PROMOTION_SERIES_MISMATCH",
+  "PROMOTION_TARGET_MISMATCH",
+  "PROMOTION_TERMINAL",
+  "REJECTION_COMMENT_REQUIRED",
+  "RESTORE_RECORD",
+  "REVIEWER_REQUIRED",
+  "ROLLBACK_BLOCKED_BY_BASELINE",
+  "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+  "ROLLBACK_TO_PARTIAL_FAILURE",
+  "ROLLBACK_ORDER_VIOLATION",
+  "SERIES_HAS_APPLIED_MIGRATIONS",
+  "SERIES_HAS_CHILD_BRANCHES",
+  "SERIES_NAME_NOT_UNIQUE",
+  "SYNTAX_VALIDATION_FAILED",
+  "TARGET_MIGRATION_NOT_FOUND",
+  "UNRESOLVED_CONFLICTS",
 ]);
 
 /**
@@ -8170,6 +8205,16 @@ export const zMigrationSplitEvent = z.object({
   migration_id: z.uuid().nullable(),
   type: z.literal("governance_event").default("governance_event"),
   workspace_id: z.uuid(),
+});
+
+/**
+ * MigrationStatementView
+ *
+ * One statement of a migration's `up_sql`, numbered the way split and resolve count.
+ */
+export const zMigrationStatementView = z.object({
+  index: z.int().gte(0),
+  sql: z.string(),
 });
 
 /**
@@ -11335,6 +11380,7 @@ export const zPromotionRunResponse = z.object({
     "abandoned",
   ]),
   target_connection_id: z.uuid(),
+  target_environment_id: z.uuid().nullish(),
   updated_at: z.string().nullish(),
   workspace_id: z.uuid(),
 });
@@ -11563,6 +11609,7 @@ export const zQueryConflictResponse = z.object({
  */
 export const zQueryErrorDetail = z.object({
   code: z.enum([
+    "INVALID_ROLLBACK_SQL",
     "CONNECTION_NOT_FOUND",
     "SAVED_QUERY_NOT_FOUND",
     "AI_QUOTA_EXHAUSTED",
@@ -11588,6 +11635,7 @@ export const zQueryErrorDetail = z.object({
  */
 export const zQueryErrorResponse = z.object({
   code: z.enum([
+    "INVALID_ROLLBACK_SQL",
     "CONNECTION_NOT_FOUND",
     "SAVED_QUERY_NOT_FOUND",
     "AI_QUOTA_EXHAUSTED",
@@ -13280,7 +13328,7 @@ export const zRewindPlanResponse = z.object({
   live_head_migration_id: z.uuid(),
   migration_ids: z.array(z.uuid()),
   requires_snapshot: z.boolean(),
-  reversibility: z.string(),
+  reversibility: z.enum(["reversible", "snapshot_required", "noop"]),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]),
   risk_reasons: z.array(z.string()),
   sql: z.array(z.string()),
@@ -13368,6 +13416,97 @@ export const zRoleInfo = z.object({
 export const zRoleListResponse = z.object({
   roles: z.array(zRoleInfo),
   total: z.int(),
+});
+
+/**
+ * RollbackBlockerView
+ *
+ * A migration that stops a rollback-to, and the code rollback would refuse it with.
+ */
+export const zRollbackBlockerView = z.object({
+  code: z.enum([
+    "BASELINE_ROLLBACK_FORBIDDEN",
+    "ROLLBACK_BLOCKED_BY_BASELINE",
+    "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+    "DOWN_SQL_MISSING",
+    "RESTORE_RECORD",
+    "INVALID_MIGRATION_SQL",
+  ]),
+  migration_id: z.uuid(),
+  reversibility: z.enum(["snapshot_required", "irreversible"]),
+  reversibility_justification: z.string().nullish(),
+  version: z.string(),
+});
+
+/**
+ * MigrationErrorDetail
+ *
+ * `detail` of an migration route refusal.
+ */
+export const zMigrationErrorDetail = z.object({
+  blockers: z.array(zRollbackBlockerView).nullish(),
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "ROLLED_BACK_HISTORY_IMMUTABLE",
+    "UNSUPPORTED_GENERATED_BY",
+    "MIGRATION_SAFETY_CHECKS_REQUIRED",
+    "INVALID_ROLLBACK_SQL",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "REWIND_PLAN_BLOCKED",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "AUTO_BACKUP_FAILED",
+    "HTTP_ERROR",
+  ]),
+  message: z.string(),
+});
+
+/**
+ * MigrationErrorResponse
+ *
+ * The body of an migration route error: the standard error envelope.
+ *
+ * `code` repeats `detail.code`, or is `HTTP_ERROR` for a plain message, where `detail` is null.
+ */
+export const zMigrationErrorResponse = z.object({
+  code: z.enum([
+    "MIGRATION_REQUEST_INVALID",
+    "MIGRATION_ALREADY_HEAD",
+    "ROLLED_BACK_HISTORY_IMMUTABLE",
+    "UNSUPPORTED_GENERATED_BY",
+    "MIGRATION_SAFETY_CHECKS_REQUIRED",
+    "INVALID_ROLLBACK_SQL",
+    "CONNECTION_NOT_FOUND",
+    "MIGRATION_NOT_FOUND",
+    "TARGET_MIGRATION_NOT_FOUND",
+    "SERIES_NOT_FOUND",
+    "REWIND_PLAN_BLOCKED",
+    "AI_CONTEXT_TOO_LARGE",
+    "AI_QUOTA_EXHAUSTED",
+    "MIGRATION_APPLY_FAILED",
+    "ROLLBACK_FAILED",
+    "APPLY_RECORD_MISSING",
+    "AI_PROVIDER_FAILED",
+    "AI_QUOTA_UNAVAILABLE",
+    "AI_DISABLED",
+    "DATABASE_CONNECTION_FAILED",
+    "AUTO_BACKUP_FAILED",
+    "HTTP_ERROR",
+  ]),
+  detail: zMigrationErrorDetail.nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
 });
 
 /**
@@ -14180,6 +14319,7 @@ export const zSchemaErrorDetail = z.object({
     "EXPRESSION_TIMEOUT",
     "SNAPSHOT_ID_REQUIRED",
     "SCRATCH_URL_REQUIRED",
+    "SCRATCH_SQL_REFUSED",
     "BACKUP_FILE_INVALID",
     "BACKUP_FILE_EMPTY",
     "NO_WORKSPACE",
@@ -14232,6 +14372,7 @@ export const zSchemaRefusalResponse = z.object({
     "EXPRESSION_TIMEOUT",
     "SNAPSHOT_ID_REQUIRED",
     "SCRATCH_URL_REQUIRED",
+    "SCRATCH_SQL_REFUSED",
     "BACKUP_FILE_INVALID",
     "BACKUP_FILE_EMPTY",
     "NO_WORKSPACE",
@@ -15417,6 +15558,7 @@ export const zConnectionResponse = z.object({
   ca_bundle_fingerprint: z.string().nullable(),
   capabilities: zConnectionCapabilities,
   cloud_provider: zCloudProvider,
+  connectivity_error: z.string().nullable(),
   created_at: z.string(),
   database: z.string().nullable(),
   default_schema: z.string(),
@@ -17439,6 +17581,7 @@ export const zMigrationApplyBlockedDetail = z.object({
     "APPLY_FAILED",
     "APPLY_LOCK_CONTENTION",
     "APPLY_WINDOW_NOT_FOUND",
+    "APPROVALS_UNSATISFIABLE",
     "APPROVAL_ALREADY_RESOLVED",
     "APPROVAL_NOT_REQUIRED",
     "APPROVAL_REQUEST_NOT_FOUND",
@@ -17456,6 +17599,7 @@ export const zMigrationApplyBlockedDetail = z.object({
     "CONNECTION_BASELINE_REQUIRED",
     "CONNECTION_NOT_FOUND",
     "DOWN_SQL_MISSING",
+    "DRIFT_CAPTURE_ROLLBACK_BARRIER",
     "DUPLICATE_REVIEWER_DECISION",
     "EMPTY_SQL",
     "ENTITLEMENT_EXCEEDED",
@@ -17483,6 +17627,7 @@ export const zMigrationApplyBlockedDetail = z.object({
     "INSUFFICIENT_ROLE",
     "INVALID_EXTENSION_NAME",
     "INVALID_MIGRATION_SQL",
+    "INVALID_ROLLBACK_SQL",
     "IRREVERSIBLE_CHAIN_MIGRATION",
     "LINEAGE_BASELINE_INVARIANT_VIOLATION",
     "MIGRATION_CREATE_FAILED",
@@ -17507,6 +17652,8 @@ export const zMigrationApplyBlockedDetail = z.object({
     "PROMOTION_EMPTY",
     "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
     "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+    "PROMOTION_ENVIRONMENT_CONFLICT",
+    "PROMOTION_ENVIRONMENT_NOT_FOUND",
     "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
     "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
     "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -17523,8 +17670,12 @@ export const zMigrationApplyBlockedDetail = z.object({
     "PROMOTION_TERMINAL",
     "READ_ONLY_CONNECTION",
     "REJECTION_COMMENT_REQUIRED",
+    "RESTORE_RECORD",
     "REVIEWER_REQUIRED",
     "REVIEW_REQUIRED",
+    "ROLLBACK_BLOCKED_BY_BASELINE",
+    "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+    "ROLLBACK_TO_PARTIAL_FAILURE",
     "ROLLBACK_ORDER_VIOLATION",
     "ROW_PRESENCE_REVIEW_REQUIRED",
     "ROW_PRESENCE_UNSAFE_APPLY",
@@ -17546,13 +17697,20 @@ export const zMigrationApplyBlockedDetail = z.object({
   conflicts: z.array(zConflictDetailView).optional(),
   current_schema_epoch: z.int().nullish(),
   message: z.string(),
-  next_actions: z.array(z.record(z.string(), z.string())).optional(),
+  next_actions: z.array(zApplyBlockedNextActionView).optional(),
   next_window: zNextApplyWindowView.nullish(),
   pending_predecessor_count: z.int().optional().default(0),
   sql: z.array(z.string()).optional(),
   status: z.literal("blocked"),
   warnings: z
-    .array(z.union([zRiskLevelWarning, zMigrationConflictsWarning, zBlockedMessageWarning]))
+    .array(
+      z.union([
+        zRiskLevelWarning,
+        zMigrationConflictsWarning,
+        zConfirmationChallengeWarning,
+        zBlockedMessageWarning,
+      ])
+    )
     .optional(),
 });
 
@@ -17572,6 +17730,7 @@ export const zMigrationApplyConflictResponse = z.object({
       "APPLY_FAILED",
       "APPLY_LOCK_CONTENTION",
       "APPLY_WINDOW_NOT_FOUND",
+      "APPROVALS_UNSATISFIABLE",
       "APPROVAL_ALREADY_RESOLVED",
       "APPROVAL_NOT_REQUIRED",
       "APPROVAL_REQUEST_NOT_FOUND",
@@ -17589,6 +17748,7 @@ export const zMigrationApplyConflictResponse = z.object({
       "CONNECTION_BASELINE_REQUIRED",
       "CONNECTION_NOT_FOUND",
       "DOWN_SQL_MISSING",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
       "DUPLICATE_REVIEWER_DECISION",
       "EMPTY_SQL",
       "ENTITLEMENT_EXCEEDED",
@@ -17616,6 +17776,7 @@ export const zMigrationApplyConflictResponse = z.object({
       "INSUFFICIENT_ROLE",
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
+      "INVALID_ROLLBACK_SQL",
       "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
@@ -17640,6 +17801,8 @@ export const zMigrationApplyConflictResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -17656,8 +17819,12 @@ export const zMigrationApplyConflictResponse = z.object({
       "PROMOTION_TERMINAL",
       "READ_ONLY_CONNECTION",
       "REJECTION_COMMENT_REQUIRED",
+      "RESTORE_RECORD",
       "REVIEWER_REQUIRED",
       "REVIEW_REQUIRED",
+      "ROLLBACK_BLOCKED_BY_BASELINE",
+      "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+      "ROLLBACK_TO_PARTIAL_FAILURE",
       "ROLLBACK_ORDER_VIOLATION",
       "ROW_PRESENCE_REVIEW_REQUIRED",
       "ROW_PRESENCE_UNSAFE_APPLY",
@@ -17762,7 +17929,20 @@ export const zMigrationSeriesMigrationResponse = z.object({
   parent_id: z.uuid().nullish(),
   received_approvals: z.int().optional().default(0),
   required_approvals: z.int().optional().default(0),
+  reversibility: z
+    .enum(["reversible", "snapshot_required", "irreversible"])
+    .optional()
+    .default("reversible"),
   reviewers: z.array(zReviewerDecisionView).optional(),
+  rollback_blocker: z
+    .enum([
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+      "DOWN_SQL_MISSING",
+      "RESTORE_RECORD",
+      "INVALID_MIGRATION_SQL",
+    ])
+    .nullish(),
   series_name: z.string().nullish(),
   series_status: z.enum(["active", "archived", "merged", "abandoned"]).nullish(),
   sql_applied: z.boolean().optional().default(false),
@@ -18137,6 +18317,7 @@ export const zSchemaChangeApplyResponse = z.object({
       "APPLY_FAILED",
       "APPLY_LOCK_CONTENTION",
       "APPLY_WINDOW_NOT_FOUND",
+      "APPROVALS_UNSATISFIABLE",
       "APPROVAL_ALREADY_RESOLVED",
       "APPROVAL_NOT_REQUIRED",
       "APPROVAL_REQUEST_NOT_FOUND",
@@ -18154,6 +18335,7 @@ export const zSchemaChangeApplyResponse = z.object({
       "CONNECTION_BASELINE_REQUIRED",
       "CONNECTION_NOT_FOUND",
       "DOWN_SQL_MISSING",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
       "DUPLICATE_REVIEWER_DECISION",
       "EMPTY_SQL",
       "ENTITLEMENT_EXCEEDED",
@@ -18181,6 +18363,7 @@ export const zSchemaChangeApplyResponse = z.object({
       "INSUFFICIENT_ROLE",
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
+      "INVALID_ROLLBACK_SQL",
       "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
@@ -18205,6 +18388,8 @@ export const zSchemaChangeApplyResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18221,8 +18406,12 @@ export const zSchemaChangeApplyResponse = z.object({
       "PROMOTION_TERMINAL",
       "READ_ONLY_CONNECTION",
       "REJECTION_COMMENT_REQUIRED",
+      "RESTORE_RECORD",
       "REVIEWER_REQUIRED",
       "REVIEW_REQUIRED",
+      "ROLLBACK_BLOCKED_BY_BASELINE",
+      "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+      "ROLLBACK_TO_PARTIAL_FAILURE",
       "ROLLBACK_ORDER_VIOLATION",
       "ROW_PRESENCE_REVIEW_REQUIRED",
       "ROW_PRESENCE_UNSAFE_APPLY",
@@ -18297,6 +18486,7 @@ export const zSchemaChangeResult = z.object({
       "APPLY_FAILED",
       "APPLY_LOCK_CONTENTION",
       "APPLY_WINDOW_NOT_FOUND",
+      "APPROVALS_UNSATISFIABLE",
       "APPROVAL_ALREADY_RESOLVED",
       "APPROVAL_NOT_REQUIRED",
       "APPROVAL_REQUEST_NOT_FOUND",
@@ -18314,6 +18504,7 @@ export const zSchemaChangeResult = z.object({
       "CONNECTION_BASELINE_REQUIRED",
       "CONNECTION_NOT_FOUND",
       "DOWN_SQL_MISSING",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
       "DUPLICATE_REVIEWER_DECISION",
       "EMPTY_SQL",
       "ENTITLEMENT_EXCEEDED",
@@ -18341,6 +18532,7 @@ export const zSchemaChangeResult = z.object({
       "INSUFFICIENT_ROLE",
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
+      "INVALID_ROLLBACK_SQL",
       "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
@@ -18365,6 +18557,8 @@ export const zSchemaChangeResult = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18381,8 +18575,12 @@ export const zSchemaChangeResult = z.object({
       "PROMOTION_TERMINAL",
       "READ_ONLY_CONNECTION",
       "REJECTION_COMMENT_REQUIRED",
+      "RESTORE_RECORD",
       "REVIEWER_REQUIRED",
       "REVIEW_REQUIRED",
+      "ROLLBACK_BLOCKED_BY_BASELINE",
+      "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+      "ROLLBACK_TO_PARTIAL_FAILURE",
       "ROLLBACK_ORDER_VIOLATION",
       "ROW_PRESENCE_REVIEW_REQUIRED",
       "ROW_PRESENCE_UNSAFE_APPLY",
@@ -18527,6 +18725,7 @@ export const zSqlPreviewResponse = z.object({
       "APPLY_FAILED",
       "APPLY_LOCK_CONTENTION",
       "APPLY_WINDOW_NOT_FOUND",
+      "APPROVALS_UNSATISFIABLE",
       "APPROVAL_ALREADY_RESOLVED",
       "APPROVAL_NOT_REQUIRED",
       "APPROVAL_REQUEST_NOT_FOUND",
@@ -18544,6 +18743,7 @@ export const zSqlPreviewResponse = z.object({
       "CONNECTION_BASELINE_REQUIRED",
       "CONNECTION_NOT_FOUND",
       "DOWN_SQL_MISSING",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
       "DUPLICATE_REVIEWER_DECISION",
       "EMPTY_SQL",
       "ENTITLEMENT_EXCEEDED",
@@ -18571,6 +18771,7 @@ export const zSqlPreviewResponse = z.object({
       "INSUFFICIENT_ROLE",
       "INVALID_EXTENSION_NAME",
       "INVALID_MIGRATION_SQL",
+      "INVALID_ROLLBACK_SQL",
       "IRREVERSIBLE_CHAIN_MIGRATION",
       "LINEAGE_BASELINE_INVARIANT_VIOLATION",
       "MIGRATION_CREATE_FAILED",
@@ -18595,6 +18796,8 @@ export const zSqlPreviewResponse = z.object({
       "PROMOTION_EMPTY",
       "PROMOTION_ENVIRONMENT_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_BACKUP_REQUIRED",
+      "PROMOTION_ENVIRONMENT_CONFLICT",
+      "PROMOTION_ENVIRONMENT_NOT_FOUND",
       "PROMOTION_ENVIRONMENT_POLICY_APPLY_WINDOW_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_APPROVAL_REQUIRED",
       "PROMOTION_ENVIRONMENT_POLICY_BACKUP_REQUIRED",
@@ -18611,8 +18814,12 @@ export const zSqlPreviewResponse = z.object({
       "PROMOTION_TERMINAL",
       "READ_ONLY_CONNECTION",
       "REJECTION_COMMENT_REQUIRED",
+      "RESTORE_RECORD",
       "REVIEWER_REQUIRED",
       "REVIEW_REQUIRED",
+      "ROLLBACK_BLOCKED_BY_BASELINE",
+      "ROLLBACK_BLOCKED_BY_DEPENDENTS",
+      "ROLLBACK_TO_PARTIAL_FAILURE",
       "ROLLBACK_ORDER_VIOLATION",
       "ROW_PRESENCE_REVIEW_REQUIRED",
       "ROW_PRESENCE_UNSAFE_APPLY",
@@ -19532,9 +19739,23 @@ export const zMigrationResponse = z.object({
   received_approvals: z.int().optional().default(0),
   required_approvals: z.int().optional().default(0),
   requires_confirmation: z.boolean().optional().default(false),
+  reversibility: z
+    .enum(["reversible", "snapshot_required", "irreversible"])
+    .optional()
+    .default("reversible"),
+  reversibility_justification: z.string().nullish(),
   reviewers: z.array(zReviewerDecisionView).optional(),
   risk_level: z.enum(["safe", "normal", "risky", "destructive", "security_sensitive"]).nullish(),
   risk_reasons: z.array(z.string()).optional(),
+  rollback_blocker: z
+    .enum([
+      "BASELINE_ROLLBACK_FORBIDDEN",
+      "DRIFT_CAPTURE_ROLLBACK_BARRIER",
+      "DOWN_SQL_MISSING",
+      "RESTORE_RECORD",
+      "INVALID_MIGRATION_SQL",
+    ])
+    .nullish(),
   rolled_back_at: z.string().nullable(),
   schema_epoch: z.int().nullish(),
   schema_fingerprint_after: z.string().nullish(),
@@ -19605,6 +19826,7 @@ export const zMigrationResponse = z.object({
   source_domain: z.string().nullish(),
   source_metadata: z.record(z.string(), zJsonValue).nullish(),
   sql_applied: z.boolean().optional().default(false),
+  statements: z.array(zMigrationStatementView).nullish(),
   status: z
     .enum([
       "applied",
@@ -20302,9 +20524,12 @@ export const zMigrationSeriesOperationResponse = z.object({
  * RollbackMigrationRequest
  */
 export const zDomainsMigrationsRouterRollbackMigrationRequest = z.object({
+  auto_backup: z.boolean().nullish(),
   backup_id: z.uuid().nullish(),
   confirm_token: z.string().min(8).max(512).nullish(),
   confirmed: z.boolean().optional().default(false),
+  force_reason: z.string().min(1).max(2000).nullish(),
+  force_rollback: z.boolean().optional().default(false),
   idempotency_key: z.string().min(8).max(160).nullish(),
   reason: z.string().min(10).max(2000),
 });

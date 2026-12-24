@@ -145,7 +145,7 @@ export function shareLinksFor(workspaceId: string): ShareLinkResponse[] {
       role: "viewer",
       use_count: 3,
       max_uses: 10,
-      expires_at: "2026-12-20T00:00:00Z",
+      expires_at: "2099-12-20T00:00:00Z",
       created_at: "2026-11-01T09:00:00Z",
     },
     {

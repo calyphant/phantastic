@@ -57,9 +57,29 @@ export function subscribe<N extends WorkspaceEventName>(
   };
 }
 
+// Browser only, as `handlers` is.
+const reconnectListeners = new Map<string, Set<() => void>>();
+
+/**
+ * Hear the workspace socket open again after a close (Phase 6 D7, D8): frames in the gap were
+ * missed, so a page holding frame-patched data reloads it. Returns the teardown.
+ */
+export function onReconnect(workspaceId: string, handler: () => void): () => void {
+  if (!browser) return () => {};
+  let set = reconnectListeners.get(workspaceId);
+  if (!set) reconnectListeners.set(workspaceId, (set = new Set()));
+  set.add(handler);
+  return () => {
+    set.delete(handler);
+    if (set.size === 0) reconnectListeners.delete(workspaceId);
+  };
+}
+
 /** Where one workspace socket's frames go: the subscribers, then the cache. */
 export interface Dispatcher {
   event(event: WorkspaceEvent): void;
+  /** The socket opened again: tell this workspace's reconnect listeners. */
+  reconnected(workspaceId: string): void;
   unknown(name: string): void;
   /** Events this build did not know, since the socket was acquired. Shown in diagnostics. */
   readonly unknownCount: number;
@@ -73,6 +93,9 @@ export function createDispatcher(invalidator: Invalidator): Dispatcher {
         if (matches(event, entry.scope)) handler(event);
       }
       invalidator.event(event.event, event);
+    },
+    reconnected(workspaceId) {
+      for (const handler of [...(reconnectListeners.get(workspaceId) ?? [])]) handler();
     },
     unknown() {
       // A newer server sent something this build cannot read: refetch rather than miss it.

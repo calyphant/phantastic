@@ -75,23 +75,43 @@ describe("home page", () => {
 });
 
 describe("reveal", () => {
-  it("holds an element back until it is in view, then shows it", async () => {
-    const above = document.createElement("div");
-    above.style.height = "300vh";
+  it("holds an element back until it is in view, then shows it", () => {
+    let notify: ((entries: IntersectionObserverEntry[]) => void) | undefined;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: IntersectionObserverEntry[]) => void) {
+          notify = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+        unobserve = vi.fn();
+        takeRecords = () => [];
+        root = null;
+        rootMargin = "";
+        thresholds = [];
+      }
+    );
     const node = document.createElement("p");
     node.textContent = "later";
-    document.body.appendChild(above);
     document.body.appendChild(node);
     const cleanup = reveal(120)(node);
-
-    expect(node.dataset.reveal).toBe("pending");
-    expect(node.style.getPropertyValue("--reveal-delay")).toBe("120ms");
-    node.scrollIntoView();
-    await expect.poll(() => node.dataset.reveal).toBe("shown");
-
-    if (typeof cleanup === "function") cleanup();
-    above.remove();
-    node.remove();
+    try {
+      expect(node.dataset.reveal).toBe("pending");
+      expect(node.style.getPropertyValue("--reveal-delay")).toBe("120ms");
+      expect(observe).toHaveBeenCalledWith(node);
+      notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+      expect(node.dataset.reveal).toBe("pending");
+      notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+      expect(node.dataset.reveal).toBe("shown");
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      if (typeof cleanup === "function") cleanup();
+      vi.unstubAllGlobals();
+      node.remove();
+    }
   });
 
   it("leaves the element alone when the reader asked for reduced motion", () => {

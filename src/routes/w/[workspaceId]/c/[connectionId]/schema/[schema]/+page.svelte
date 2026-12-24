@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { goto, invalidateAll } from "$app/navigation";
+  import { page } from "$app/state";
+  import { SvelteURLSearchParams } from "svelte/reactivity";
   import { toApiError } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import DownloadIcon from "@lucide/svelte/icons/download";
@@ -11,6 +13,7 @@
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import NewTableButton from "#lib/features/schema/create-table/NewTableButton.svelte";
+  import BranchSwitcher from "#lib/features/migrations/branches/BranchSwitcher.svelte";
   import SchemaList from "#lib/features/schema/list/SchemaList.svelte";
   import AsleepBanner from "#lib/features/tables/AsleepBanner.svelte";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
@@ -55,6 +58,19 @@
         )
       : null
   );
+
+  // Picking a branch here views that branch's projected schema (`?series=`, Phase 6 task 62);
+  // activating it is the switcher's own Make active action, not the pick.
+  function selectSeries(seriesId: string) {
+    const params = new SvelteURLSearchParams(page.url.search);
+    params.set("series", seriesId);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- the same path, with its query
+    void goto(`${page.url.pathname}?${params.toString()}`, {
+      replace: true,
+      shallow: true,
+      state: page.state,
+    });
+  }
 </script>
 
 {#if asleep}
@@ -70,6 +86,14 @@
   <GuestPrintGuard guest={data.access === "guest"}>
     {#key `${data.connection.id}:${data.schema}`}
       <div class="mb-2 flex flex-wrap justify-end gap-2">
+        <BranchSwitcher
+          workspaceId={data.workspaceId}
+          connectionId={data.connection.id}
+          role={data.role}
+          policy={data.policy.ok ? data.policy.data.effective_policy : undefined}
+          onActivated={() => void invalidateAll()}
+          onSelect={selectSeries}
+        />
         {#if exportHref}
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
           <a

@@ -43,6 +43,7 @@ export const readWriteConnection: ConnectionResponse = {
   pg_version: "17.2",
   status: "active",
   lifecycle_state: "ready",
+  connectivity_error: null,
   baseline_state: {
     is_ready: true,
     lifecycle_state: "ready",
@@ -106,6 +107,7 @@ export const baselineRequiredConnection: ConnectionResponse = {
   name: "Staging",
   slug: "staging",
   lifecycle_state: "baseline_required",
+  connectivity_error: null,
   baseline_state: {
     is_ready: false,
     lifecycle_state: "baseline_required",

@@ -34,6 +34,11 @@ export interface SocketOptions {
   onKill: (notice: NoticeCode) => void;
   onToast: (meta: UiToastMeta) => void;
   /**
+   * The socket opened again after a close. Frames sent in the gap were missed, so a page that
+   * patches its cache from frames reloads what it holds (Phase 6 D7, D8).
+   */
+  onReconnect?: () => void;
+  /**
    * Whether the site can be reached. While it cannot, a reconnect waits for `wake()` instead of
    * spending the ladder on a connection that cannot open. The default is always reachable.
    */
@@ -67,6 +72,8 @@ export class WorkspaceSocket {
   #bannerTimer: ReturnType<typeof setTimeout> | null = null;
   #attempt = 0;
   #openedAt = 0;
+  /** Whether any socket of this instance has opened yet, to tell a reconnect from the first open. */
+  #everOpened = false;
   #stopped = false;
   /** Between asking for a token and having a socket, so a second `start()` does not open twice. */
   #opening = false;
@@ -143,6 +150,8 @@ export class WorkspaceSocket {
     this.reconnectingSince = null;
     this.reconnectingLong = false;
     this.#clearBanner();
+    if (this.#everOpened) this.#options.onReconnect?.();
+    this.#everOpened = true;
   }
 
   #onMessage(socket: WebSocket, message: MessageEvent): void {

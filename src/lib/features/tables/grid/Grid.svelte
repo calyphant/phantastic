@@ -21,6 +21,7 @@
   import { rowIdentity } from "#lib/domain/tables/address.ts";
   import { filterForCell, sortable } from "#lib/domain/tables/grid.ts";
   import { presentError } from "#lib/features/errors/present.ts";
+  import { pageExists, pathOf, type RouteId } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
   import AsleepBanner from "../AsleepBanner.svelte";
@@ -114,6 +115,9 @@
   } satisfies Record<PendingSchemaChange["status"], () => string>;
 
   const pending = $derived(grid.pk?.pending_schema_changes ?? []);
+  // Each pending change links to its migration once that page exists (Phase 6 D32).
+  const MIGRATION: RouteId = "/w/[workspaceId]/c/[connectionId]/migrations/[migrationId]";
+  const migrationPage = pageExists(MIGRATION);
   const highRisk = (change: PendingSchemaChange) =>
     change.conflict_severity === "hard_block" ||
     change.risk_level === "destructive" ||
@@ -336,10 +340,26 @@
         <ul class="list-disc pl-4">
           {#each pending as change (change.migration_id)}
             <li class={highRisk(change) ? "font-medium text-destructive" : undefined}>
-              {m.grid_pending_item({
-                label: change.label,
-                status: PENDING_STATUS[change.status](),
-              })}
+              {#if migrationPage}
+                <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
+                <a
+                  class="underline-offset-2 hover:underline"
+                  href={pathOf(MIGRATION, {
+                    workspaceId,
+                    connectionId: grid.ref.connectionId,
+                    migrationId: change.migration_id,
+                  })}
+                  >{m.grid_pending_item({
+                    label: change.label,
+                    status: PENDING_STATUS[change.status](),
+                  })}</a
+                >
+              {:else}
+                {m.grid_pending_item({
+                  label: change.label,
+                  status: PENDING_STATUS[change.status](),
+                })}
+              {/if}
             </li>
           {/each}
         </ul>

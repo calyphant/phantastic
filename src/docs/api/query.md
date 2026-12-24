@@ -72,6 +72,7 @@ Body: `application/json`
 | `confirm_token` | string | No | Up to 128 chars | Single-use token from a `409 CONFIRMATION_REQUIRED` response, sent back with the same SQL. See Write rules and confirmation. |
 | `apply_mode` | string | No | `now` (default), `background`, `queued`, `pending`, `review_required` | Only for schema changes (see Schema changes). `now` applies after confirmation; `background` applies in a worker; the others only register the migration. Ignored for reads and DML. |
 | `base_schema_epoch` | integer | No | ≥ 0 | Only for schema changes. The schema epoch the editor last loaded; a schema change is answered `migration.status: "blocked"`, `code: "STALE_SCHEMA"` when the connection has moved on. Ignored for reads and DML. |
+| `down_sql` | string | No | Up to 100,000 chars | Only for schema changes. Rollback SQL stored with the migration the change registers, so it can be rolled back from the migrations routes. Without it the migration has no rollback SQL and only a backup restore can undo it. Checked before any confirmation: SQL that could never run (unparseable, transaction control, or non-transactional DDL mixed with other statements) is refused with `400 INVALID_ROLLBACK_SQL` and nothing is registered. The same code is a `200` blocked result, not an HTTP error, on the schema-editor preview surface — see [Registry refusals](./schema-editor.md#registry-refusals-http-200). Part of the request the migration confirmation token is bound to. Ignored for reads and DML. |
 
 ```json
 {
@@ -172,7 +173,7 @@ Checks run in this order, before anything touches the database. Each failure is 
 
 2. Show the user `risk_level` and `risk_reasons`. If they confirm, send the same `sql` again with `confirm_token` set to `detail.confirm_token`. The statement then runs and the response is the usual `200`.
 
-`detail.governed_by` says who issued the token: `query` for writes and maintenance (single-use, 300 seconds, bound to the user, the connection and the exact SQL text, leading and trailing whitespace ignored), `migration` for schema changes (issued by the migration registry, single-use, 600 seconds, bound to the user, the connection and the whole request: SQL, `apply_mode` and `base_schema_epoch`). Either way, if the token is expired, already used, or the request changed, the server burns it and returns `409` with `code: "CONFIRMATION_INVALID"` and a fresh `confirm_token` in `detail`, so the client can ask again. Tokens are held in Redis; when Redis is down, statements that need one fail closed with `503 CONFIRMATION_UNAVAILABLE`.
+`detail.governed_by` says who issued the token: `query` for writes and maintenance (single-use, 300 seconds, bound to the user, the connection and the exact SQL text, leading and trailing whitespace ignored), `migration` for schema changes (issued by the migration registry, single-use, 600 seconds, bound to the user, the connection and the whole request: SQL, `apply_mode`, `base_schema_epoch` and `down_sql`). Either way, if the token is expired, already used, or the request changed, the server burns it and returns `409` with `code: "CONFIRMATION_INVALID"` and a fresh `confirm_token` in `detail`, so the client can ask again. Tokens are held in Redis; when Redis is down, statements that need one fail closed with `503 CONFIRMATION_UNAVAILABLE`.
 
 For a batch, the token covers the whole batch text, and `detail.statement_indexes` lists its non-read statements (for a single statement, `[0]`).
 
@@ -235,7 +236,7 @@ The answer is a `200` whose `migration` field is the registry's result; `results
 | `200 OK` | Query executed (check `error` field for success vs failure). |
 | `403 Forbidden` | `WORKSPACE_CONTEXT_REQUIRED`, `ACCOUNT_INACTIVE` (user validation failed), `INSUFFICIENT_ROLE`, `API_KEY_SCOPE_INSUFFICIENT`, `READ_ONLY_CONNECTION` or `ACCESS_UNVERIFIED`. |
 | `404 Not Found` | Connection not found in this workspace. |
-| `400 Bad Request` | `MULTI_STATEMENT_NOT_SUPPORTED`, `BATCH_TOO_LARGE`, `BATCH_STATEMENT_NOT_ALLOWED`, `UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED` or `TRANSACTION_CONTROL_NOT_SUPPORTED`. |
+| `400 Bad Request` | `MULTI_STATEMENT_NOT_SUPPORTED`, `BATCH_TOO_LARGE`, `BATCH_STATEMENT_NOT_ALLOWED`, `UNPARSEABLE_SQL`, `SESSION_STATEMENT_NOT_SUPPORTED`, `TRANSACTION_CONTROL_NOT_SUPPORTED` or `INVALID_ROLLBACK_SQL` (a schema change's `down_sql` could never run). |
 | `409 Conflict` | `CONFIRMATION_REQUIRED` or `CONFIRMATION_INVALID` (the token is in `detail.confirm_token`), or `APPLY_LOCK_CONTENTION`. |
 | `422 Unprocessable Entity` | Request body validation failed. |
 | `503 Service Unavailable` | `CONFIRMATION_UNAVAILABLE`, or a connection pool failure. |
@@ -972,6 +973,16 @@ Status: `204 No Content` — empty body.
 ---
 
 ## Changelog
+
+### 2026-12-13 NON-BREAKING
+
+**Fixed**
+- Documented that `INVALID_ROLLBACK_SQL` on a schema change's `down_sql` is a `400` refusal here, and the same code is a `200` blocked result on the schema-editor preview surface. No wire change — this corrects only the documentation.
+
+**Frontend Migration**
+- No client change required. Switch on the `INVALID_ROLLBACK_SQL` code, not the HTTP status, when handling rollback SQL that could never run.
+
+---
 
 ### 2026-12-04 NON-BREAKING
 

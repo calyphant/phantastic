@@ -29,6 +29,11 @@ for (const width of [390, 900, 1440]) {
     page,
     signedIn,
   }) => {
+    // The tour plus the keyboard loop needs more than the 30 s default: the twelve axe runs
+    // alone take ~29 s on a loaded machine, and the loop needs seven Tabs through toPass's
+    // growing intervals to reach Preview from the Column name field. The tab order itself is
+    // correct; without this budget the test timeout fires first and the loop never gets there.
+    test.setTimeout(60_000);
     void signedIn;
     await page.setViewportSize({ width, height: 900 });
 

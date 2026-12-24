@@ -491,10 +491,15 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       if (found instanceof Response) return found;
       const { connection } = found;
       if (connection.host?.includes("down")) {
-        replace({ ...connection, status: "unreachable" });
+        replace({ ...connection, status: "unreachable", connectivity_error: "Ping failed." });
         return { success: false, message: "Database did not respond within 15 seconds." };
       }
-      replace({ ...connection, status: "active", last_connected_at: new Date().toISOString() });
+      replace({
+        ...connection,
+        status: "active",
+        connectivity_error: null,
+        last_connected_at: new Date().toISOString(),
+      });
       return { success: true, message: "Database is alive." };
     }),
 
@@ -511,11 +516,18 @@ export function connectionHandlers(h: Helpers): HttpHandler[] {
       if (found instanceof Response) return found;
       const { connection } = found;
       // A host that is down, blocked or unresolvable: still a `200`, with the status saying so.
-      if (connection.host?.includes("down") || hostRefusal(connection.host))
-        return replace({ ...connection, status: "unreachable" });
+      // The reason lands in `connectivity_error` (connections.md, 2026-12-08); success clears it.
+      const refused = hostRefusal(connection.host);
+      if (connection.host?.includes("down") || refused)
+        return replace({
+          ...connection,
+          status: "unreachable",
+          connectivity_error: refused ?? "Database did not respond within 15 seconds.",
+        });
       return replace({
         ...connection,
         status: connection.status === "degraded" ? "degraded" : "active",
+        connectivity_error: null,
         pg_version: "17.3",
         last_connected_at: new Date().toISOString(),
       });
