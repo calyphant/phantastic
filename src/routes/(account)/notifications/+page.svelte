@@ -43,13 +43,21 @@
     { value: "archive", label: m.notif_tab_archive },
   ];
   const TAB_VALUES = new Set<string>(TABS.map((item) => item.value));
+  const KIND_VALUES = new Set<string>(KNOWN_KINDS);
+  const UUID_PARAM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   const tab = $derived.by<Tab>(() => {
     const raw = page.url.searchParams.get("tab") ?? "all";
     return (TAB_VALUES.has(raw) ? raw : "all") as Tab;
   });
-  const workspaceId = $derived(page.url.searchParams.get("workspace") ?? "");
-  const kind = $derived(page.url.searchParams.get("kind") ?? "");
+  const workspaceId = $derived.by(() => {
+    const raw = page.url.searchParams.get("workspace") ?? "";
+    return UUID_PARAM.test(raw) ? raw.toLowerCase() : "";
+  });
+  const kind = $derived.by<NotificationKind | "">(() => {
+    const raw = page.url.searchParams.get("kind") ?? "";
+    return KIND_VALUES.has(raw) ? (raw as NotificationKind) : "";
+  });
   const id = $props.id();
 
   function setParams(next: { tab?: Tab; workspace?: string; kind?: string }) {
@@ -59,11 +67,12 @@
       else url.searchParams.set("tab", next.tab);
     }
     if (next.workspace !== undefined) {
-      if (next.workspace) url.searchParams.set("workspace", next.workspace);
+      if (UUID_PARAM.test(next.workspace))
+        url.searchParams.set("workspace", next.workspace.toLowerCase());
       else url.searchParams.delete("workspace");
     }
     if (next.kind !== undefined) {
-      if (next.kind) url.searchParams.set("kind", next.kind);
+      if (KIND_VALUES.has(next.kind)) url.searchParams.set("kind", next.kind);
       else url.searchParams.delete("kind");
     }
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- same pathname with updated query
@@ -73,7 +82,7 @@
   const filter = $derived({
     tab,
     workspaceId: workspaceId || null,
-    kind: (kind || null) as NotificationKind | null,
+    kind: kind || null,
   });
   const list = createInfiniteQuery(() => inboxQuery(filter));
   const workspaces = createQuery(() => workspacesQuery());
