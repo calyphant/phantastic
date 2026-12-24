@@ -10,7 +10,6 @@
     type WorkspaceRole,
   } from "#lib/api/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
-  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Dialog from "#lib/components/ui/dialog/index.ts";
   import { errorText, presentError } from "#lib/features/errors/present.ts";
@@ -129,9 +128,9 @@
                 <span>{connectionName(environment.connection_id)}</span>
               </p>
             </div>
-            <Badge variant="secondary"
-              >{m.environments_order()}: {environment.promotion_order}</Badge
-            >
+            <span class="font-mono text-xs text-text-secondary">
+              {m.environments_order()}: {environment.promotion_order}
+            </span>
           </div>
           <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-secondary">
             <span>

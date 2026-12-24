@@ -131,11 +131,13 @@
         >
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-medium">{window.name}</span>
-            <Badge variant={window.is_active ? "default" : "outline"}>
-              {window.is_active ? m.governance_windows_active() : m.governance_windows_inactive()}
-            </Badge>
+            {#if window.is_active}
+              <span class="text-xs text-text-secondary">{m.governance_windows_active()}</span>
+            {:else}
+              <Badge variant="outline">{m.governance_windows_inactive()}</Badge>
+            {/if}
             {#if isWorkspaceWindow(window)}
-              <Badge variant="outline">{m.governance_windows_workspace()}</Badge>
+              <span class="text-xs text-text-secondary">{m.governance_windows_workspace()}</span>
             {/if}
           </div>
           <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-secondary">

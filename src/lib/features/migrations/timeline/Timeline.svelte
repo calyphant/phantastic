@@ -466,7 +466,7 @@
                   {row.series_name}
                 </Badge>
               {/if}
-              <Badge variant="outline">{originLabel(origin)}</Badge>
+              <span class="text-xs text-text-secondary">{originLabel(origin)}</span>
               {#if isExternal(row)}
                 <Badge variant="outline" class="border-warning-border" data-testid="external"
                   >{m.migrations_external()}</Badge
