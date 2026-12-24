@@ -77,6 +77,8 @@
   "pagination_more": "Weitere Seiten",
   "command_dialog_title": "Befehlspalette",
   "command_dialog_description": "Suche nach einem Befehl.",
+  "command_dialog_placeholder": "Zu einer Seite springen…",
+  "command_dialog_empty": "Keine passenden Seiten.",
   "sidebar_toggle": "Seitenleiste ein- oder ausblenden",
   "sidebar_title": "Navigation",
   "sidebar_description": "Das Navigationsmenü.",

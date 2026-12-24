@@ -77,6 +77,8 @@
   "pagination_more": "More pages",
   "command_dialog_title": "Command palette",
   "command_dialog_description": "Search for a command to run.",
+  "command_dialog_placeholder": "Jump to a page…",
+  "command_dialog_empty": "No matching pages.",
   "sidebar_toggle": "Toggle sidebar",
   "sidebar_title": "Navigation",
   "sidebar_description": "The navigation menu.",

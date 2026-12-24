@@ -4,6 +4,7 @@
   import AppSidebar from "./AppSidebar.svelte";
   import BannerRegion from "./BannerRegion.svelte";
   import { setBanners } from "./banners.svelte.ts";
+  import CommandPalette from "./CommandPalette.svelte";
   import Header, { type Crumb } from "./Header.svelte";
   import type { NavSection } from "./nav.ts";
   import { setPanelHost } from "./panel.svelte.ts";
@@ -68,5 +69,6 @@
       <SlidePanelHost host={panels} />
     </div>
   </Sidebar.Inset>
+  <CommandPalette {sections} />
   {@render sources?.()}
 </Sidebar.Provider>
