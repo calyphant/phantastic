@@ -519,11 +519,9 @@
             {#if waits.length > 0}
               <div class="mt-2 text-xs" data-testid="waits-for">
                 <span class="font-medium">{m.migrations_waits_for()}:</span>
-                <ul class="inline">
+                <ul class="inline-flex flex-wrap gap-x-3 gap-y-0.5">
                   {#each waits as reason, i (i)}
-                    <li class="inline after:px-1 after:content-['·'] last:after:content-none">
-                      {reason}
-                    </li>
+                    <li>{reason}</li>
                   {/each}
                 </ul>
               </div>

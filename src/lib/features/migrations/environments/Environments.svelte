@@ -124,21 +124,26 @@
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="grid gap-1">
               <p class="font-medium">{environment.name}</p>
-              <p class="text-sm text-text-secondary">
-                {kindLabel(environment.kind)} · {connectionName(environment.connection_id)}
+              <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-secondary">
+                <span>{kindLabel(environment.kind)}</span>
+                <span>{connectionName(environment.connection_id)}</span>
               </p>
             </div>
             <Badge variant="secondary"
               >{m.environments_order()}: {environment.promotion_order}</Badge
             >
           </div>
-          <p class="text-sm text-text-secondary">
-            {environment.requires_approval
-              ? m.environments_approval_required()
-              : m.environments_approval_not_required()} ·
-            {environment.requires_backup
-              ? m.environments_backup_required()
-              : m.environments_backup_not_required()}
+          <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-secondary">
+            <span>
+              {environment.requires_approval
+                ? m.environments_approval_required()
+                : m.environments_approval_not_required()}
+            </span>
+            <span>
+              {environment.requires_backup
+                ? m.environments_backup_required()
+                : m.environments_backup_not_required()}
+            </span>
           </p>
           <div class="flex flex-wrap gap-2">
             <Button

@@ -212,15 +212,15 @@
                     href={rendered.href}>{rendered.summary}</a
                   >{:else}{rendered.summary}{/if}
               </p>
-              <p class="text-xs text-text-secondary">
-                <ActorName actor={actorOf(entry, members.data ?? [])} /> ·
+              <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-secondary">
+                <ActorName actor={actorOf(entry, members.data ?? [])} />
                 <time
                   datetime={entry.created_at}
                   title={formatAbsolute(entry.created_at, undefined, getLocale()) ?? undefined}
                 >
                   {formatRelative(entry.created_at, now, getLocale()) ?? entry.created_at}
                 </time>
-                · <code class="font-mono">{entry.action}</code>
+                <code class="font-mono">{entry.action}</code>
               </p>
             </div>
             <Button

@@ -102,21 +102,25 @@
       {@const state = stateOf(item)}
       <li
         aria-current={state === "current" ? "step" : undefined}
-        class="text-sm"
+        class="inline-flex items-baseline gap-x-2 text-sm"
         data-testid={`promotion-step-${item}`}
       >
         <span class="font-medium">{stepLabel(item)}</span>
         {#if state === "done"}
-          <span class="text-text-secondary"> · {m.promote_run_step_done()}</span>
+          <span class="text-text-secondary">{m.promote_run_step_done()}</span>
         {:else if state === "current"}
-          <span class="text-text-secondary"> · {m.promote_run_step_current()}</span>
+          <span class="text-text-secondary">{m.promote_run_step_current()}</span>
         {/if}
       </li>
     {/each}
     {#if step === "outcome"}
-      <li aria-current="step" class="text-sm" data-testid="promotion-step-outcome">
+      <li
+        aria-current="step"
+        class="inline-flex items-baseline gap-x-2 text-sm"
+        data-testid="promotion-step-outcome"
+      >
         <span class="font-medium">{m.promote_run_step_outcome()}</span>
-        <span class="text-text-secondary"> · {m.promote_run_step_current()}</span>
+        <span class="text-text-secondary">{m.promote_run_step_current()}</span>
       </li>
     {/if}
   </ol>

@@ -119,20 +119,25 @@
                 {/if}
               </p>
               <p class="font-mono text-xs text-text-secondary">{key.preview}</p>
-              <p class="mt-1 text-xs text-text-secondary">
-                {m.keys_workspace()}
-                {#if workspaceName}
-                  {#if href}<a class="underline" {href}>{workspaceName}</a
-                    >{:else}{workspaceName}{/if}
-                {:else}
-                  <Unknown reason={m.keys_workspace_unknown()} />
-                {/if}
-                ·
-                {key.last_used_at
-                  ? m.keys_last_used({ when: when(key.last_used_at) ?? "" })
-                  : m.keys_never_used()}
+              <p
+                class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-secondary"
+              >
+                <span>
+                  {m.keys_workspace()}
+                  {#if workspaceName}
+                    {#if href}<a class="underline" {href}>{workspaceName}</a
+                      >{:else}{workspaceName}{/if}
+                  {:else}
+                    <Unknown reason={m.keys_workspace_unknown()} />
+                  {/if}
+                </span>
+                <span>
+                  {key.last_used_at
+                    ? m.keys_last_used({ when: when(key.last_used_at) ?? "" })
+                    : m.keys_never_used()}
+                </span>
                 {#if key.expires_at && !expired(key)}
-                  · {m.keys_expires({ when: when(key.expires_at) ?? "" })}
+                  <span>{m.keys_expires({ when: when(key.expires_at) ?? "" })}</span>
                 {/if}
               </p>
             </div>

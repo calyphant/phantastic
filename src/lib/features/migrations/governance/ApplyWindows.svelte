@@ -138,10 +138,10 @@
               <Badge variant="outline">{m.governance_windows_workspace()}</Badge>
             {/if}
           </div>
-          <p class="text-sm text-text-secondary">
-            {window.timezone} ·
-            {window.days_of_week.map((day) => days[day]).join(", ")} ·
-            {shortTime(window.start_time)}–{shortTime(window.end_time)}
+          <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-secondary">
+            <span>{window.timezone}</span>
+            <span>{window.days_of_week.map((day) => days[day]).join(", ")}</span>
+            <span>{shortTime(window.start_time)}–{shortTime(window.end_time)}</span>
           </p>
           <p class="text-sm text-text-secondary">
             {windowRiskLabel(window.applies_to_risk_levels)}
