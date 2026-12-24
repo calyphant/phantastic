@@ -24,7 +24,7 @@ description: Keep the console fast and accessible. Use when building or reviewin
 - Heavy widgets load on demand with dynamic `import()`: CodeMirror, `@xyflow/svelte` with `elkjs`, `layerchart`, `html-to-image`, `pgsql-ast-parser`. Never pull them into a layout. A failed lazy import offers a reload (`stale-deploy-chunk-load-failure`).
 - Import icons one by one from `@lucide/svelte`. Fonts are self-hosted variable files, no font CDN.
 - Prefer CSS for motion. Animate `transform` and `opacity` only.
-- Avoid layout shift on load and after interaction: reserve space for async content and state changes.
+- Avoid layout shift on load and after interaction: reserve space for async content, hover, and selected states, and never change font weight on selection.
 - Narrow and touch viewports: use `dvh` over `100vh`, gate hover styles behind `@media (hover: hover)`, avoid tap-highlight flashes, respect safe areas, and keep touch input font size at or above 16px where iOS zoom would trigger.
 - No `$effect` that only copies state: use `$derived`. No duplicate requests from two components asking for the same data.
 - Server code runs on Workers: small bundle, no Node-only libraries (C22).
