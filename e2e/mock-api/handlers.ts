@@ -11,6 +11,8 @@ import { migrationHandlers, resetMigrations } from "./migration-handlers.ts";
 import { promotionHandlers, resetPromotion } from "./promotion-handlers.ts";
 import { schemaHandlers } from "./schema-handlers.ts";
 import { resetSchemaWrites } from "./schema-writes.ts";
+import { aiHandlers, resetAiMock } from "./ai-handlers.ts";
+import { queryHandlers, resetQueryMock } from "./query-handlers.ts";
 import { resetTables, tableHandlers } from "./table-handlers.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
@@ -640,6 +642,9 @@ export const handlers = [
     HttpResponse.json(snapshot(String(params.workspaceId)))
   ),
 
+  ...queryHandlers,
+  ...aiHandlers,
+
   // Test control: every e2e spec starts from the fixtures.
   http.post("*/__mock/reset", () => {
     resetState();
@@ -647,6 +652,8 @@ export const handlers = [
     resetSchemaWrites();
     resetMigrations();
     resetPromotion();
+    resetQueryMock();
+    resetAiMock();
     dropAll();
     return new HttpResponse(null, { status: 204 });
   }),
