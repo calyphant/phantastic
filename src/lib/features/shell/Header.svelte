@@ -7,16 +7,20 @@
 </script>
 
 <script lang="ts">
+  import BotIcon from "@lucide/svelte/icons/bot";
   import SearchIcon from "@lucide/svelte/icons/search";
   import type { Snippet } from "svelte";
   import LocaleSwitcher from "#lib/components/LocaleSwitcher.svelte";
   import * as Breadcrumb from "#lib/components/ui/breadcrumb/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Sidebar from "#lib/components/ui/sidebar/index.ts";
+  import { useAiState } from "#lib/features/ai/state.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import Bell from "#lib/features/notifications/Bell.svelte";
   import AccountMenu from "./AccountMenu.svelte";
   import { pageExists } from "./routes.ts";
+
+  const ai = useAiState();
 
   // The bar over every signed-in page (F1): the sidebar toggle (the drawer on narrow screens),
   // where you are, the switchers for the level, the language, and the account menu. On a phone
@@ -83,6 +87,17 @@
       >
         ⌘K
       </kbd>
+    </Button>
+  {/if}
+  {#if ai?.available && ai.pageContext}
+    <Button
+      variant="outline"
+      size="sm"
+      class="h-7 gap-1.5 px-2 text-xs"
+      onclick={() => ai.requestOpen()}
+    >
+      <BotIcon class="size-3.5" aria-hidden="true" />
+      <span class="hidden sm:inline">{m.ai_open_button()}</span>
     </Button>
   {/if}
   <LocaleSwitcher />
