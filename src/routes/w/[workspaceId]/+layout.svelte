@@ -4,7 +4,7 @@
   import { untrack } from "svelte";
   import { invalidate } from "$app/navigation";
   import { page } from "$app/state";
-  import { onRoleRefused, publicClient, type ConnectionResponse } from "#lib/api/index.ts";
+  import { onRoleRefused, type ConnectionResponse } from "#lib/api/index.ts";
   import { setAiState } from "#lib/features/ai/state.svelte.ts";
   import { createConnectionDetail } from "#lib/features/connections/detail.svelte.ts";
   import { createRoleRefresh } from "#lib/features/access/freshness.ts";
@@ -29,14 +29,12 @@
   let { data, children }: LayoutProps = $props();
 
   const ai = setAiState();
+  ai.applyStatus(untrack(() => data.aiStatus));
   $effect(() => {
-    const ac = new AbortController();
-    void ai.loadStatus(publicClient(fetch), ac.signal);
-    return () => {
-      ac.abort();
-      ai.dispose();
-    };
+    const status = data.aiStatus;
+    untrack(() => ai.applyStatus(status));
   });
+  $effect(() => () => ai.dispose());
 
   // The open connection is a query seeded from the guard's read (D17), so a socket refetch or a
   // mutation's answer reaches the sidebar, the breadcrumb and the banners without a reload.

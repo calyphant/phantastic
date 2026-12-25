@@ -5,6 +5,7 @@ import {
   getAiStatus,
   type AiContextPayload,
   type AiQuotaResponse,
+  type AiStatusResponse,
   type Client,
 } from "#lib/api/index.ts";
 
@@ -78,19 +79,26 @@ export class AiState {
     return this.pageContext?.schemaCacheReady ?? true;
   }
 
-  async loadStatus(publicClient: Client, signal?: AbortSignal): Promise<void> {
-    try {
-      const status = await getAiStatus(publicClient, signal);
+  applyStatus(status: AiStatusResponse | null): void {
+    if (status) {
       this.available = status.available;
       this.chatEnabled = status.available && status.chat_enabled;
       this.defaultModel = status.default_model;
       this.thinkingModel = status.thinking_model;
-    } catch {
+    } else {
       // Fail closed when status cannot be read (D18).
       this.available = false;
       this.chatEnabled = false;
-    } finally {
-      this.statusLoaded = true;
+    }
+    this.statusLoaded = true;
+  }
+
+  async loadStatus(publicClient: Client, signal?: AbortSignal): Promise<void> {
+    try {
+      const status = await getAiStatus(publicClient, signal);
+      this.applyStatus(status);
+    } catch {
+      this.applyStatus(null);
     }
   }
 

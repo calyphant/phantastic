@@ -97,7 +97,7 @@
       onclick={() => ai.requestOpen()}
     >
       <BotIcon class="size-3.5" aria-hidden="true" />
-      <span class="hidden sm:inline">{m.ai_open_button()}</span>
+      <span class="sr-only sm:not-sr-only">{m.ai_open_button()}</span>
     </Button>
   {/if}
   <LocaleSwitcher />
