@@ -17,13 +17,19 @@ test("gates saved Delete on is_owner, filters by tag, pages history, and lazily 
   await expect(page.getByRole("button", { name: /Delete Active users/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Delete Daily revenue/ })).toHaveCount(0);
 
+  await page.getByLabel("Filter by tag").fill("billing");
+  await expect(page.getByText("Daily revenue")).toBeVisible();
+  await expect(page.getByText("Active users")).toHaveCount(0);
+  await page.getByLabel("Filter by tag").fill("");
+
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText("SELECT 1 / 0;")).toBeVisible();
 
-  await page
-    .getByLabel("SQL query")
-    .first()
-    .fill("SELECT day, revenue FROM analytics.daily_revenue;");
+  const editor = page.locator('[data-slot="sql-editor"] [contenteditable="true"]');
+  await editor.fill("SELECT day, revenue FROM analytics.daily_revenue;");
   await page.getByRole("tab", { name: "Chart" }).click();
   await expect(page.getByLabel("Chart type")).toBeVisible();
+
+  await editor.fill("DESCRIBE_ERROR");
+  await expect(page.getByRole("alert").filter({ hasText: "Cannot describe query" })).toBeVisible();
 });

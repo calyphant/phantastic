@@ -16,25 +16,61 @@ import { sseResponse } from "#lib/testing/realtime/sse-stream.ts";
 let status: AiStatusResponse = { ...aiStatusAvailable };
 let sessions: AiChatSessionResponse[] = [aiChatSession];
 let seq = 2;
+let schemaCacheNotReady = false;
+let chatSessionLimit = false;
 
 export function resetAiMock(): void {
   status = { ...aiStatusAvailable };
   sessions = [aiChatSession];
   seq = 2;
+  schemaCacheNotReady = false;
+  chatSessionLimit = false;
 }
 
 export const aiHandlers = [
+  http.post("*/__mock/ai", async ({ request }) => {
+    const patch = (await request.json()) as {
+      status?: Partial<AiStatusResponse>;
+      schemaCacheNotReady?: boolean;
+      chatSessionLimit?: boolean;
+    };
+    if (patch.status) status = { ...status, ...patch.status };
+    if (typeof patch.schemaCacheNotReady === "boolean") {
+      schemaCacheNotReady = patch.schemaCacheNotReady;
+    }
+    if (typeof patch.chatSessionLimit === "boolean") {
+      chatSessionLimit = patch.chatSessionLimit;
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.get("*/api/v1/ai/status", () => HttpResponse.json(status)),
   http.get("*/api/v1/ai/quota", () => HttpResponse.json(aiQuotaHealthy)),
 
-  http.post("*/api/v1/ai/:connectionId/sql", () => sseResponse(aiStreamEvents)),
+  http.post("*/api/v1/ai/:connectionId/sql", () => {
+    if (schemaCacheNotReady) {
+      return HttpResponse.json(
+        { code: "SCHEMA_CACHE_NOT_READY", error: "Schema cache is still warming." },
+        { status: 409 }
+      );
+    }
+    return sseResponse(aiStreamEvents);
+  }),
   http.post("*/api/v1/ai/:connectionId/explain", () =>
     sseResponse([
       { type: "chunk", text: "## Plan summary\n\nReads rows from `public.users`." },
       { type: "done" },
     ])
   ),
-  http.post("*/api/v1/ai/:connectionId/optimize", () => HttpResponse.json(aiOptimizeResponse)),
+  http.post("*/api/v1/ai/:connectionId/optimize", () => {
+    if (schemaCacheNotReady) {
+      return HttpResponse.json(
+        { code: "SCHEMA_CACHE_NOT_READY", error: "Schema cache is still warming." },
+        { status: 409 }
+      );
+    }
+    return HttpResponse.json(aiOptimizeResponse);
+  }),
   http.post("*/api/v1/ai/:connectionId/task", () => HttpResponse.json(aiContextTaskResponse)),
   http.post("*/api/v1/ai/:connectionId/task/stream", () =>
     sseResponse([{ type: "chunk", text: "Streaming task analysis." }, { type: "done" }])
@@ -48,7 +84,7 @@ export const aiHandlers = [
     return HttpResponse.json({ sessions: filtered, total: filtered.length });
   }),
   http.post("*/api/v1/ai/:connectionId/chat/sessions", ({ params }) => {
-    if (sessions.length >= 5) {
+    if (chatSessionLimit || sessions.length >= 5) {
       return HttpResponse.json(
         { code: "CHAT_SESSION_LIMIT_REACHED", error: "Session limit reached" },
         { status: 429, headers: { "retry-after": "60" } }

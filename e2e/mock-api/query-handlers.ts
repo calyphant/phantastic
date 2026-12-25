@@ -23,20 +23,35 @@ import { sseResponse } from "#lib/testing/realtime/sse-stream.ts";
 let history: QueryHistoryItem[] = [...queryHistoryResponse.history];
 let saved: SavedQueryItem[] = [...savedQueriesListResponse.saved];
 let seq = 10;
+let expireNextConfirm = false;
+let executeBodies: Array<{ sql: string; confirm_token?: string | null }> = [];
 
 export function resetQueryMock(): void {
   history = [...queryHistoryResponse.history];
   saved = [...savedQueriesListResponse.saved];
   seq = 10;
+  expireNextConfirm = false;
+  executeBodies = [];
 }
 
 export const queryHandlers = [
+  http.get("*/__mock/query", () => HttpResponse.json({ executeBodies })),
+
+  http.post("*/__mock/query", async ({ request }) => {
+    const patch = (await request.json()) as { expireNextConfirm?: boolean };
+    if (typeof patch.expireNextConfirm === "boolean") {
+      expireNextConfirm = patch.expireNextConfirm;
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.post("*/api/v1/query/:connectionId/execute", async ({ request, params }) => {
     const body = (await request.json()) as {
       sql: string;
       confirm_token?: string | null;
       down_sql?: string | null;
     };
+    executeBodies.push({ sql: body.sql, confirm_token: body.confirm_token ?? null });
     const sql = body.sql.trim();
     const upper = sql.toUpperCase();
 
@@ -97,7 +112,8 @@ export const queryHandlers = [
         { status: 409 }
       );
     }
-    if (body.confirm_token === "expired-token") {
+    if (body.confirm_token === "expired-token" || (body.confirm_token && expireNextConfirm)) {
+      expireNextConfirm = false;
       return HttpResponse.json(
         {
           code: "CONFIRMATION_INVALID",
@@ -109,7 +125,7 @@ export const queryHandlers = [
             expires_in_seconds: 300,
             governed_by: "query",
             statement_class: "write",
-            risk_level: "risky",
+            risk_level: "destructive",
             risk_reasons: ["Fresh token issued"],
           },
         },

@@ -14,7 +14,7 @@ test("streams rows with Run all rows, handles STREAM_READ_ONLY, and renders Expl
 }) => {
   void signedIn;
   await page.goto(QUERY_PATH);
-  const editor = page.getByLabel("SQL query").first();
+  const editor = page.locator('[data-slot="sql-editor"] [contenteditable="true"]');
 
   await editor.fill("SELECT id, email FROM public.users;");
   await page.getByRole("button", { name: "Run all rows" }).click();
@@ -28,4 +28,23 @@ test("streams rows with Run all rows, handles STREAM_READ_ONLY, and renders Expl
   await editor.fill("SELECT id FROM public.users;");
   await page.getByRole("button", { name: "Explain", exact: true }).click();
   await expect(page.getByRole("tree")).toBeVisible();
+
+  await editor.fill("RATE_LIMIT");
+  await page.getByRole("button", { name: "Run all rows" }).click();
+  await expect(page.getByRole("button", { name: /Rate limit reached/ })).toBeDisabled();
+
+  await editor.fill("ALTER TABLE public.users ADD COLUMN x text;");
+  await page.getByRole("button", { name: "Explain", exact: true }).click();
+  await expect(page.getByText("SCHEMA_CHANGE_NOT_EXPLAINABLE")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Explain without analyze" })).toBeVisible();
+
+  await editor.fill("SELECT id FROM public.orders;");
+  await page.getByLabel("Explain analyze").check();
+  await page.getByRole("button", { name: "Explain analyze" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Explain analyze" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("tree")).toBeVisible();
+  await expect(page.getByText("Plain-text plan was not returned by the server.")).toBeVisible();
 });

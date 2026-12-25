@@ -14,7 +14,7 @@ test("confirms DELETE with typed confirm, keeps token out of URL/storage, and ke
 }) => {
   void signedIn;
   await page.goto(QUERY_PATH);
-  const editor = page.getByLabel("SQL query").first();
+  const editor = page.locator('[data-slot="sql-editor"] [contenteditable="true"]');
 
   await editor.fill("UNAVAILABLE");
   await page.getByRole("button", { name: "Run", exact: true }).click();
@@ -26,10 +26,49 @@ test("confirms DELETE with typed confirm, keeps token out of URL/storage, and ke
 
   await editor.fill("DELETE FROM public.users;");
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
   expect(page.url()).not.toContain("e2e-del-token");
   const storageDump = await page.evaluate(() =>
     JSON.stringify({ ...sessionStorage, ...localStorage })
   );
   expect(storageDump).not.toContain("e2e-del-token");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Editing SQL drops any prior token; re-running sends no confirm_token and asks fresh.
+  const readExecuteBodies = async () =>
+    (
+      (await (await page.request.get("http://localhost:4174/__mock/query")).json()) as {
+        executeBodies: Array<{ sql: string; confirm_token?: string | null }>;
+      }
+    ).executeBodies;
+
+  await editor.fill("DELETE FROM public.users WHERE id = 1;");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  let bodies = await readExecuteBodies();
+  expect(bodies[bodies.length - 1]?.confirm_token ?? null).toBeNull();
+
+  // CONFIRMATION_INVALID reopens the dialog with a fresh token and does not auto-resend.
+  const expireRes = await page.request.post("http://localhost:4174/__mock/query", {
+    data: { expireNextConfirm: true },
+  });
+  expect(expireRes.status()).toBe(204);
+
+  const countBeforeConfirm = bodies.length;
+  await dialog.getByRole("textbox", { name: "Type CONFIRM to confirm" }).fill("CONFIRM");
+  await dialog.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(dialog.getByText("Earlier confirmation expired", { exact: true })).toBeVisible();
+  bodies = await readExecuteBodies();
+  expect(bodies.length).toBe(countBeforeConfirm + 1);
+  expect(bodies[bodies.length - 1]?.confirm_token).toBe("e2e-del-token");
+
+  await dialog.getByRole("textbox", { name: "Type CONFIRM to confirm" }).fill("CONFIRM");
+  await dialog.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("2 rows")).toBeVisible();
+  bodies = await readExecuteBodies();
+  expect(bodies[bodies.length - 1]?.confirm_token).toBe("e2e-fresh-token");
 });
