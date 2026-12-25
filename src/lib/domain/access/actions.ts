@@ -138,11 +138,14 @@ export const ACTIONS = {
   "migration.activate": write("editor"),
   "migration.governance": write("owner"),
 
-  // plan/rebuild/query-and-ai.md, "Roles" and the query rules (writes: owner, admin, editor)
-  "query.run": read("viewer"),
+  // plan/rebuild/query-and-ai.md, "Roles" and Phase 7 D2 / Q97: guests may read via /query and
+  // call /ai/* read/assist routes; AI schema-change and sql/migration require editor+ role and
+  // write+ API-key scope without needing a writable database connection.
+  "query.run": read("viewer", { guest: true }),
   "query.write": write("editor", { writableConnection: true }),
   "queries.save": write("viewer", { limit: "saved_queries" }),
-  "ai.create": write("editor", { writableConnection: true, limit: "ai_requests_per_day" }),
+  "ai.use": read("viewer", { guest: true }),
+  "ai.register": write("editor", { limit: "ai_requests_per_day" }),
 
   // plan/rebuild/import.md, "Rules" (editor and above on a writable connection)
   "import.run": write("editor", { writableConnection: true, limit: "max_concurrent_imports" }),

@@ -94,6 +94,10 @@ export * from "./migration-refusal";
 export * from "./schema-intelligence";
 export * from "./extensions";
 export * from "./tables";
+export * from "./query";
+export * from "./query-refusal";
+export * from "./ai";
+export * from "./ai-refusal";
 export type {
   InsufficientRoleDetail,
   AdoptDriftRequest,
@@ -187,6 +191,7 @@ export type {
   RewindApprovalRoleMinimum,
   RiskLevel,
   SchemaChangeApplyResponse,
+  SchemaChangeResult,
   SeriesSimulationResponse,
   SqlRedactionPolicyInput,
   SqlPreviewResponse,
