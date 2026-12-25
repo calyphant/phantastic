@@ -85,6 +85,23 @@ describe("challengeFromQueryError", () => {
       message: "This statement changes schema, access or many rows.",
       riskLevel: "destructive",
       riskReasons: ["DeleteStmt classified destructive"],
+      governedBy: null,
+      statementClass: "write",
+      statementIndexes: [],
+    });
+  });
+
+  it("extracts governedBy, statementClass, and statementIndexes for batch and DDL challenges", () => {
+    const batch = {
+      ...detail,
+      governed_by: "migration",
+      statement_class: "ddl",
+      statement_indexes: [1, 3],
+    };
+    expect(challengeFromQueryError(queryRefusal(batch), 5)).toMatchObject({
+      governedBy: "migration",
+      statementClass: "ddl",
+      statementIndexes: [1, 3],
     });
   });
 

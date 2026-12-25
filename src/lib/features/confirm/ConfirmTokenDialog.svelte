@@ -54,10 +54,13 @@
   let asked = $state(0);
   // The question whose token was sent and refused for a reason other than a fresh challenge.
   let failedFor = $state<number | null>(null);
+  // Set when CONFIRMATION_INVALID issued a fresh token so the dialog explains why it reopened.
+  let reopenedNotice = $state(false);
 
   /** Show this challenge. A new one replaces any token held before. */
-  export function ask(challenge: Challenge): void {
+  export function ask(challenge: Challenge, options: { reopened?: boolean } = {}): void {
     hold.hold(challenge);
+    reopenedNotice = Boolean(options.reopened);
     asked += 1;
     open = true;
   }
@@ -71,6 +74,7 @@
       if (!now) {
         hold.clear();
         failedFor = null;
+        reopenedNotice = false;
         if (wasOpen && !succeeded) onDismiss?.();
       }
       if (now && !wasOpen) succeeded = false;
@@ -85,6 +89,7 @@
       // The body changed under the question: the token answers a request that will not be sent.
       untrack(() => {
         hold.clear();
+        reopenedNotice = false;
         open = false;
       });
     }
@@ -116,13 +121,37 @@
   }
 
   const view = $derived(hold.view);
+  const statementList = $derived(
+    view?.statementIndexes?.length ? view.statementIndexes.map((i) => i + 1).join(", ") : null
+  );
 </script>
 
 {#snippet details()}
   {#if view}
     <div class="grid gap-3">
+      {#if reopenedNotice}
+        <Alert.Root>
+          <Alert.Title>{m.confirm_token_reopened()}</Alert.Title>
+          <Alert.Description>{m.confirm_token_reopened_hint()}</Alert.Description>
+        </Alert.Root>
+      {/if}
       {#if view.message}
         <p class="text-sm">{view.message}</p>
+      {/if}
+      {#if view.governedBy || view.statementClass || statementList}
+        <div class="flex flex-wrap gap-2 text-xs text-muted-foreground">
+          {#if view.governedBy === "migration"}
+            <span>{m.confirm_governed_migration()}</span>
+          {:else if view.governedBy === "query"}
+            <span>{m.confirm_governed_query()}</span>
+          {/if}
+          {#if view.statementClass}
+            <span>{m.confirm_statement_class({ kind: view.statementClass })}</span>
+          {/if}
+          {#if statementList}
+            <span>{m.confirm_statement_indexes({ indexes: statementList })}</span>
+          {/if}
+        </div>
       {/if}
       <RiskView level={view.riskLevel} reasons={view.riskReasons} sql={sql ?? ""} />
       {#if failedFor === asked}
