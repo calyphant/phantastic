@@ -245,14 +245,7 @@ All eight questions were answered in `ac9fced` (`openapi.json` and `src/docs/api
 
 ### Stale doc shapes (task 61)
 
-Remaining minor wording drift in the API docs (all contract-blocking items from Q94–Q101 were fixed in `ac9fced`):
-
-| Doc                                                  | Says                                                                            | Schema / behaviour says                                         |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `src/docs/api/query.md` lines 252, 353               | Use `EventSource` for `POST .../stream`                                         | `EventSource` only supports `GET` without custom headers; use `fetch` + `readSse` |
-| `src/docs/api/ai.md` lines 163, 220, 246, 560, 989   | Use `EventSource` for `POST /ai/*` SSE routes                                   | Same: `POST` with Bearer/proxy headers requires `fetch` + `readSse` |
-| `src/docs/api/ai.md` lines 300 vs 314                | Lists `400 SCHEMA_CACHE_NOT_READY` on `/explain`, then says it never returns `400` | Line 314 explains `/explain` does not need the cache; remove the `400` row |
-| `src/docs/api/ai.md` line 914 vs 1235                | Changelog says `+00:00` offset; examples lines 746–755, 824–828, 893–902 use `Z` | Parse as ISO 8601 with any offset |
+All stale doc shapes raised during Phase 7 planning were fixed in `ac9fced` and `3636e94` (`EventSource` → streaming `fetch` POST + `readSse`, `Z` → `+00:00` in chat examples, and removal of the stale `400` row on `POST /ai/{connection_id}/explain`). None remain open.
 
 ### Deferred closures
 
