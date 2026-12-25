@@ -55,15 +55,15 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 
 One slide-in panel available on every connection page, as decided. It knows which page opened it and passes that as context.
 
-| Ask                                     | Route                                                                         | Result lands                                                                               |
-| --------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Write SQL from a sentence               | `POST /ai/{id}/sql` (SSE, `chunk.text`)                                       | In the query editor, never run automatically                                               |
-| Explain this SQL                        | `POST /ai/{id}/explain` (SSE; an `error` event may carry `status`)            | In the panel                                                                               |
-| Optimise this query                     | `POST /ai/{id}/optimize`                                                      | Cards: index SQL, rewrite diff, warnings                                                   |
-| Ask about a table, a result or an error | `POST /ai/{id}/task/stream` (SSE), or `POST .../task` for a structured answer | In the panel, with evidence and confidence                                                 |
+| Ask                                     | Route                                                                         | Result lands                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Write SQL from a sentence               | `POST /ai/{id}/sql` (SSE, `chunk.text`)                                       | In the query editor, never run automatically                                                                      |
+| Explain this SQL                        | `POST /ai/{id}/explain` (SSE; an `error` event may carry `status`)            | In the panel                                                                                                      |
+| Optimise this query                     | `POST /ai/{id}/optimize`                                                      | Cards: index SQL, rewrite diff, warnings                                                                          |
+| Ask about a table, a result or an error | `POST /ai/{id}/task/stream` (SSE), or `POST .../task` for a structured answer | In the panel, with evidence and confidence                                                                        |
 | Propose a schema change                 | `POST /ai/{id}/schema-change`                                                 | Into the schema-change flow (`dry_run: true` returns `SqlPreviewResponse`). Never applied from the panel directly |
-| Save AI SQL as a migration              | `POST /ai/{id}/sql/migration`                                                 | A pending migration on the timeline, with conflicts shown                                  |
-| Chat                                    | `/ai/{id}/chat/sessions`, `POST /ai/chat/sessions/{s}/turn` (SSE)             | Conversation history in the panel; only when `GET /ai/status` reports `chat_enabled: true` |
+| Save AI SQL as a migration              | `POST /ai/{id}/sql/migration`                                                 | A pending migration on the timeline, with conflicts shown                                                         |
+| Chat                                    | `/ai/{id}/chat/sessions`, `POST /ai/chat/sessions/{s}/turn` (SSE)             | Conversation history in the panel; only when `GET /ai/status` reports `chat_enabled: true`                        |
 
 **Rules**
 
