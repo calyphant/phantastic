@@ -49,7 +49,7 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col gap-3" data-slot="saved-queries-panel">
-  <h3 class="text-sm font-medium">{m.query_saved_tab()}</h3>
+  <h2 class="text-sm font-medium">{m.query_saved_tab()}</h2>
   <Input
     type="search"
     bind:value={tagFilter}

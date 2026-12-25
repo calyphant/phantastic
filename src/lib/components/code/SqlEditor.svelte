@@ -76,6 +76,7 @@
             ...historyKeymap,
           ]),
           tokenTheme,
+          EditorView.lineWrapping,
           language.of(languageFor(schema)),
           editable.of(editableFor(disabled)),
           attributes.of(attributesFor(label, disabled)),

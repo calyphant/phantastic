@@ -34,7 +34,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col gap-3" data-slot="history-panel">
   <div class="flex items-center justify-between gap-2">
-    <h3 class="text-sm font-medium">{m.query_history_tab()}</h3>
+    <h2 class="text-sm font-medium">{m.query_history_tab()}</h2>
     {#if items.length > 0}
       <Button variant="ghost" size="sm" onclick={() => (confirmOpen = true)}>
         <Trash2Icon class="size-3.5" aria-hidden="true" />

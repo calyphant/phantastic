@@ -134,7 +134,11 @@
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
     url.searchParams.set("rail", next);
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
   }
   let replacePending = $state<{ sql: string; title?: string } | null>(null);
   let replaceDialogOpen = $state(false);
@@ -360,36 +364,34 @@
 <div class="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row" data-slot="sql-workbench">
   <div class="flex min-w-0 flex-1 flex-col gap-3">
     <!-- Tab bar -->
-    <div
-      class="flex items-center gap-1 overflow-x-auto border-b pb-1"
-      role="tablist"
-      aria-label={m.query_title()}
-    >
-      {#each drafts.tabs as tab (tab.id)}
-        <div
-          class="flex items-center rounded-t-md border border-b-0 {tab.id === drafts.activeTabId
-            ? 'bg-background'
-            : 'bg-muted/40'}"
-        >
+    <div class="flex items-center gap-1 overflow-x-auto border-b pb-1">
+      <div class="flex items-center gap-1" role="tablist" aria-label={m.query_title()}>
+        {#each drafts.tabs as tab (tab.id)}
           <button
             type="button"
             role="tab"
             aria-selected={tab.id === drafts.activeTabId}
-            class="px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring"
+            class="shrink-0 rounded-t-md border border-b-0 px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring {tab.id ===
+            drafts.activeTabId
+              ? 'bg-background'
+              : 'bg-muted/40'}"
             onclick={() => drafts.selectTab(tab.id)}
           >
             {tab.title}
           </button>
-          <button
-            type="button"
-            class="mr-1 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            aria-label={m.query_close_tab({ title: tab.title })}
-            onclick={() => drafts.closeTab(tab.id)}
-          >
-            <XIcon class="size-3" aria-hidden="true" />
-          </button>
-        </div>
-      {/each}
+        {/each}
+      </div>
+      {#if drafts.activeTab}
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+          aria-label={m.query_close_tab({ title: drafts.activeTab.title })}
+          onclick={() => drafts.closeTab(drafts.activeTabId)}
+        >
+          <XIcon class="size-3" aria-hidden="true" />
+        </Button>
+      {/if}
       <Button
         variant="ghost"
         size="icon"
@@ -436,7 +438,7 @@
         <Checkbox bind:checked={analyze} />
         <span>{m.query_explain_analyze()}</span>
       </label>
-      <label class="flex items-center gap-1.5 text-xs {analyze ? '' : 'opacity-50'}">
+      <label class="flex items-center gap-1.5 text-xs {analyze ? '' : 'text-muted-foreground'}">
         <Checkbox bind:checked={buffers} disabled={!analyze} />
         <span>{m.query_explain_buffers()}</span>
       </label>
@@ -475,12 +477,7 @@
             requestedLimit = clampQueryLimit(Number((e.currentTarget as HTMLInputElement).value));
           }}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          class="lg:hidden"
-          onclick={() => (mobileRailOpen = true)}
-        >
+        <Button size="sm" variant="ghost" class="lg:hidden" onclick={() => (mobileRailOpen = true)}>
           <HistoryIcon class="size-3.5" aria-hidden="true" />
           {m.query_history_tab()}
         </Button>
@@ -489,7 +486,7 @@
 
     <!-- SQL Editor -->
     <SqlEditor
-      value={activeSql}
+      bind:value={() => activeSql, (next) => drafts.updateSql(next)}
       label={m.query_title()}
       schema={sqlSchema}
       placeholder={m.query_editor_placeholder()}
@@ -745,7 +742,9 @@
   <Sheet.Root bind:open={mobileRailOpen}>
     <Sheet.Content side="bottom" class="flex max-h-[80vh] flex-col gap-3 p-4 lg:hidden">
       <Sheet.Header class="p-0">
-        <Sheet.Title>{railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}</Sheet.Title>
+        <Sheet.Title
+          >{railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}</Sheet.Title
+        >
       </Sheet.Header>
       {@render railContent()}
     </Sheet.Content>

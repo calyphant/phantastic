@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browserClient, workspace } from "#lib/api/index.ts";
+  import PageHeader from "#lib/components/page/PageHeader.svelte";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
@@ -29,6 +30,7 @@
   const schemaCacheReady = $derived(data.connection.schema_cache_ready ?? false);
 </script>
 
+<PageHeader title={m.query_title()} compact />
 <section class="flex min-h-0 flex-1 flex-col gap-3" aria-label={m.query_title()}>
   <SqlWorkbench
     client={browserClient(scope)}

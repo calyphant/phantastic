@@ -162,11 +162,11 @@
                         <button
                           type="button"
                           class="w-full truncate text-inherit focus-visible:outline-2 focus-visible:outline-ring"
-                          aria-label={m.query_copy_cell()}
+                          title={m.query_copy_cell()}
                           onclick={() =>
                             copyText(`${vRow.index}:${col}`, adhocCellCopyText(display))}
                         >
-                          {display.text}
+                          {display.text}<span class="sr-only">, {m.query_copy_cell()}</span>
                         </button>
                       {/if}
                     {/if}
