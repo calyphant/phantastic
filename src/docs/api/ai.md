@@ -167,7 +167,7 @@ Translate natural language to SQL and stream the result via SSE.
 
 ### Frontend intent
 
-Call when the user types a natural-language question in the query editor. Open an `EventSource` to the response URL. Append `chunk` events to the SQL editor. On `done`, the SQL is complete. On `error`, show the error message.
+Call when the user types a natural-language question in the query editor. Send a streaming `fetch` POST request with an `AbortController` and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). Append `chunk` events to the SQL editor. On `done`, the SQL is complete. On `error`, show the error message.
 
 ### Authentication
 
@@ -226,7 +226,7 @@ The initial `: <4096 spaces>` comment line forces proxy buffers to flush.
 
 ### Frontend behavior
 
-- Open `EventSource` on this URL.
+- Send a `fetch` POST request and read the response stream as SSE (e.g., `readSse`).
 - Accumulate `chunk` text into the SQL editor.
 - On `done`, mark the SQL as complete and enable the "Run" button.
 - On `error`, show the error message and close the connection.
@@ -252,7 +252,7 @@ Explain a SQL query in plain English via SSE stream.
 
 ### Frontend intent
 
-Call when the user clicks "Explain" on a SQL query. Open an `EventSource`. The `chunk` event contains the full explanation text. On `done`, display the explanation.
+Call when the user clicks "Explain" on a SQL query. Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). The `chunk` event contains the full explanation text. On `done`, display the explanation.
 
 ### Authentication
 
@@ -306,7 +306,6 @@ data: {"type": "done"}
 | `200` | Stream opened (errors delivered as SSE events) |
 | `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
-| `400` | Schema cache is not ready. Please sync the database connection first. |
 | `413` | AI context payload exceeds allowed size. |
 | `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
@@ -566,7 +565,7 @@ Streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract, 
 
 ### Frontend intent
 
-Call instead of `POST /{connection_id}/task` when the UI wants incremental token reveal (e.g. a live-typing AI panel) rather than a spinner-then-full-response experience. Open an `EventSource`, append each `chunk` event's `text` to the displayed answer, and stop on `done`.
+Call instead of `POST /{connection_id}/task` when the UI wants incremental token reveal (e.g. a live-typing AI panel) rather than a spinner-then-full-response experience. Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body), append each `chunk` event's `text` to the displayed answer, and stop on `done`.
 
 ### Authentication
 
@@ -752,16 +751,16 @@ Status: `200`
         {
           "role": "user",
           "text": "Find active customers with more than 5 orders",
-          "ts": "2026-11-14T17:00:00Z"
+          "ts": "2026-11-14T17:00:00+00:00"
         },
         {
           "role": "model",
           "text": "SELECT u.id, u.email, COUNT(o.id) ...",
-          "ts": "2026-11-14T17:00:02Z"
+          "ts": "2026-11-14T17:00:02+00:00"
         }
       ],
-      "created_at": "2026-11-14T17:00:00Z",
-      "updated_at": "2026-11-14T17:00:02Z"
+      "created_at": "2026-11-14T17:00:00+00:00",
+      "updated_at": "2026-11-14T17:00:02+00:00"
     }
   ],
   "total": 1
@@ -830,11 +829,11 @@ Status: `200`
         {
           "role": "user",
           "text": "Find active customers with more than 5 orders",
-          "ts": "2026-11-14T17:00:00Z"
+          "ts": "2026-11-14T17:00:00+00:00"
         }
       ],
-      "created_at": "2026-11-14T17:00:00Z",
-      "updated_at": "2026-11-14T17:00:02Z"
+      "created_at": "2026-11-14T17:00:00+00:00",
+      "updated_at": "2026-11-14T17:00:02+00:00"
     }
   ],
   "total": 1
@@ -899,16 +898,16 @@ Status: `200`
     {
       "role": "user",
       "text": "Show monthly signup counts for 2026",
-      "ts": "2026-11-14T17:05:00Z"
+      "ts": "2026-11-14T17:05:00+00:00"
     },
     {
       "role": "model",
       "text": "SELECT DATE_TRUNC('month', created_at) AS m, COUNT(*) ...",
-      "ts": "2026-11-14T17:05:03Z"
+      "ts": "2026-11-14T17:05:03+00:00"
     }
   ],
-  "created_at": "2026-11-14T17:05:00Z",
-  "updated_at": "2026-11-14T17:05:03Z"
+  "created_at": "2026-11-14T17:05:00+00:00",
+  "updated_at": "2026-11-14T17:05:03+00:00"
 }
 ```
 
@@ -995,7 +994,7 @@ Append user turn and stream model reply via SSE. Burns quota per turn (1 or 3).
 
 ### Frontend intent
 
-Open `EventSource` to stream. Each `chunk` is incremental text; `done` ends; `error` with `status` on failure.
+Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). Each `chunk` is incremental text; `done` ends; `error` with `status` on failure.
 
 ### Request
 
@@ -1038,7 +1037,7 @@ HTTP statuses, answered before the stream opens:
 | --- | --- |
 | `404` | The session does not exist or is not yours. |
 
-Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: an `EventSource` to a dead session fails at open. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
+Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: check `response.ok` on the `fetch` response before reading the stream. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
 
 ---
 
@@ -1265,7 +1264,7 @@ Status: `200`
 **Frontend Migration**
 - Switch `task/stream` failure handling to `status === 502` for all upstream failures; expect HTTP `422` (not SSE) for bad `task` values.
 - Parse chat timestamps as ISO 8601 with offset, not `Z`-suffixed.
-- Do not rely on turn `429` for session-cap UX; handle pre-stream HTTP errors on the turn `EventSource` open.
+- Do not rely on turn `429` for session-cap UX; handle pre-stream HTTP errors on the turn `fetch` response before reading the SSE stream.
 
 ### 2026-07-05
 

@@ -249,7 +249,7 @@ Stream large query results as Server-Sent Events. The server enforces a statemen
 
 ### Frontend intent
 
-Call this route when the user explicitly requests a "full export" or "stream all results" action, or when the result set is expected to be large. Open an EventSource connection and process chunks as they arrive. Use the PID from the first `meta` event to enable a "Cancel Query" button.
+Call this route when the user explicitly requests a "full export" or "stream all results" action, or when the result set is expected to be large. Open a streaming `fetch` POST request (not `EventSource`, which is GET-only and cannot send auth headers or a JSON body) and parse SSE chunks as they arrive. Use the PID from the first `meta` event to enable a "Cancel Query" button.
 
 ### Authentication
 
@@ -350,12 +350,12 @@ Emitted when the stream encounters an error. The stream closes after this event.
 
 ### Frontend behavior
 
-- Open an `EventSource` or `fetch` with streaming body parsing.
+- Open a `fetch` POST request with an `AbortController` and parse the SSE response body stream (e.g., via `ReadableStream` / `readSse`). Do not use native `EventSource` — it is GET-only and cannot attach `Authorization` headers or a JSON request body.
 - Store the `pid` from the first `meta` event for the cancel button.
 - Accumulate `chunk` events into the result display (progressive rendering).
 - On `done`, finalize the display.
 - On `error`, display the error message and stop processing.
-- On disconnect or navigation, close the EventSource — the backend will cancel the query automatically.
+- On disconnect or navigation, abort the `fetch` request via `AbortController` — the backend will cancel the query automatically.
 
 ### Status Codes
 
