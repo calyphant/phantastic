@@ -14,6 +14,11 @@ The AI domain provides AI-powered SQL assistance for database workspaces. It tra
 
 All routes require `Authorization: Bearer <token>` — a JWT access token or a valid Calyphant API key — except `GET /ai/status`, which is public (rate-limited).
 
+### Authorization & Guest Policy
+
+- **Read/assist routes** (`GET /ai/quota`, `POST /ai/{id}/sql`, `POST /ai/{id}/explain`, `POST /ai/{id}/optimize`, `POST /ai/{id}/task`, `POST /ai/{id}/task/stream`, and chat routes): any authenticated workspace member (including read-only viewers and share-link guests) who owns access to the active workspace's connection.
+- **Mutation routes** (`POST /ai/{id}/schema-change`, including `dry_run: true`, and `POST /ai/{id}/sql/migration`): require `editor` role or above and, for API keys, `write` scope or above. Viewers and share-link guests are rejected with `403 INSUFFICIENT_ROLE` (and `read`-scoped API keys with `403 API_KEY_SCOPE_INSUFFICIENT`) before plan compilation or migration registration.
+
 ### Headers
 
 | Header          | Required        | Description        |
@@ -50,7 +55,7 @@ Most endpoints are rate-limited at `RATE_LIMIT_AI` (default: 10/minute per calle
 | `404` | 404 | Connection not found (migration registration only) |
 | `413` | 413 | AI context payload exceeds allowed size |
 | `422` | 422 | Pydantic validation failure, missing required context field, unsupported task, or invalid safety mode |
-| `429` | 429 | Daily AI quota exhausted or rate limit exceeded |
+| `429` | 429 | Daily AI quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | 502 | Upstream AI provider rejected the request or returned empty/unparseable response |
 | `503` | 503 | AI features globally disabled, task router disabled, or quota service (Redis) unavailable |
 
@@ -62,7 +67,7 @@ Check whether AI features are globally enabled and which models are active.
 
 ### Frontend intent
 
-Call on app load or settings page to determine whether to show AI-related UI. If `available` is `false`, hide all AI features.
+Call on app load or settings page to determine whether to show AI-related UI. If `available` is `false`, hide all AI features. If `chat_enabled` is `false`, hide chat UI instead of probing chat routes for `503 CHAT_DISABLED`.
 
 ### Authentication
 
@@ -79,6 +84,7 @@ Status: `200`
 ```json
 {
   "available": true,
+  "chat_enabled": false,
   "default_model": "gemini-2.5-flash",
   "thinking_model": "gemini-2.5-flash-thinking"
 }
@@ -87,6 +93,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `available` | boolean | `false` means AI generation endpoints return `503` (`GET /quota` still returns `200`) |
+| `chat_enabled` | boolean | Reflects `AI_CHAT_ENABLED`; when `false`, all `/chat/*` routes return `503 CHAT_DISABLED` |
 | `default_model` | string | Model used for standard requests |
 | `thinking_model` | string | Model used when `use_thinking_model: true` |
 
@@ -185,6 +192,8 @@ Body: `application/json`
 ### Response
 
 Status: `200` — `text/event-stream`
+
+The server prompts the model to output pure PostgreSQL SQL with no markdown fences and strips surrounding markdown code fences (` ```sql ... ``` `) server-side across chunk boundaries before emitting `chunk` events. Clients should still treat streamed SQL as untrusted before execution.
 
 The response is an SSE stream. Events:
 
@@ -1079,14 +1088,31 @@ Body: `application/json`
 
 ### Response (dry run)
 
-Status: `200`
+Status: `200` — returns `SqlPreviewResponse` (matching the schema-editor preview contract; see [schema-editor.md](./schema-editor.md)).
 
 ```json
 {
   "sql": ["CREATE INDEX idx_orders_user_created ON public.orders (user_id, created_at)"],
   "dry_run": true,
   "status": null,
-  "error": null
+  "code": null,
+  "error": null,
+  "requires_confirmation": false,
+  "affected_objects": [
+    {
+      "type": "index",
+      "schema_name": "public",
+      "table_name": "orders",
+      "name": "idx_orders_user_created",
+      "operation": "create"
+    }
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "client_schema_epoch": null
 }
 ```
 
