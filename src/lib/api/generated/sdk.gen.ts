@@ -8918,7 +8918,9 @@ export const explainQueryApiV1QueryConnectionIdExplainPost = <ThrowOnError exten
 /**
  * Explain Query With Ai
  *
- * Get an AI-generated natural language explanation of a SQL query. Consumes AI quota from the user's billing plan.
+ * Get an AI-generated natural language explanation of a SQL query. Consumes AI quota from the user's billing plan. Deprecated: use `POST /api/v1/ai/{connection_id}/explain` (SSE) instead.
+ *
+ * @deprecated
  */
 export const explainQueryWithAiApiV1QueryConnectionIdExplainAiPost = <
   ThrowOnError extends boolean = false,
@@ -8992,7 +8994,7 @@ export const getHistoryApiV1QueryConnectionIdHistoryGet = <ThrowOnError extends 
 /**
  * List Saved
  *
- * List all saved queries for a connection within the current workspace.
+ * List public saved queries and the caller's own saved queries for a connection within the current workspace.
  */
 export const listSavedApiV1QueryConnectionIdSavedGet = <ThrowOnError extends boolean = false>(
   options: Options<ListSavedApiV1QueryConnectionIdSavedGetData, ThrowOnError>

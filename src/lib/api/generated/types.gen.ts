@@ -356,20 +356,6 @@ export type AiEvidenceSql = {
 };
 
 /**
- * AIExplainProviderPayload
- *
- * The request sent to the AI provider for an explanation, in the provider's own field names.
- */
-export type AiExplainProviderPayload = {
-  /**
-   * Contents
-   */
-  contents: Array<AiProviderContent>;
-  generationConfig: AiProviderGenerationConfig;
-  systemInstruction: AiProviderContent;
-};
-
-/**
  * AIGovernedContext
  *
  * What the model was shown: the request context after governance.
@@ -445,40 +431,6 @@ export type AiGovernedContext = {
       }
     | "***"
     | null;
-};
-
-/**
- * AIProviderContent
- */
-export type AiProviderContent = {
-  /**
-   * Parts
-   */
-  parts: Array<AiProviderPart>;
-  /**
-   * Role
-   */
-  role: "user" | "model" | "system";
-};
-
-/**
- * AIProviderGenerationConfig
- */
-export type AiProviderGenerationConfig = {
-  /**
-   * Temperature
-   */
-  temperature: number;
-};
-
-/**
- * AIProviderPart
- */
-export type AiProviderPart = {
-  /**
-   * Text
-   */
-  text: string;
 };
 
 /**
@@ -3919,6 +3871,10 @@ export type AiStatusResponse = {
    * Available
    */
   available: boolean;
+  /**
+   * Chat Enabled
+   */
+  chat_enabled: boolean;
   /**
    * Default Model
    */
@@ -11668,6 +11624,10 @@ export type ConnectionResponse = {
    */
   port: number | null;
   /**
+   * Schema Cache Ready
+   */
+  schema_cache_ready?: boolean;
+  /**
    * Slug
    */
   slug: string;
@@ -14703,6 +14663,36 @@ export type ErrorEnvelope = {
 };
 
 /**
+ * ErrorResponse
+ *
+ * Standard Calyphant error envelope returned by every error response. `detail` is null unless the error carries structured context (for request validation failures it is an array of field errors).
+ */
+export type ErrorResponse = {
+  /**
+   * Code
+   */
+  code: string;
+  /**
+   * Detail
+   */
+  detail?:
+    | Array<ValidationError>
+    | {
+        [key: string]: JsonValue;
+      }
+    | string
+    | null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
+};
+
+/**
  * EventBackfillFinding
  */
 export type EventBackfillFinding = {
@@ -14963,10 +14953,6 @@ export type ExplainAiResponse = {
    * Model
    */
   model: string;
-  /**
-   * The request that was sent to the AI provider.
-   */
-  payload: AiExplainProviderPayload;
 };
 
 /**
@@ -29845,6 +29831,7 @@ export type QueryErrorDetail = {
     | "AI_PROVIDER_FAILED"
     | "AI_EXPLANATION_FAILED"
     | "COLUMN_DESCRIPTION_FAILED"
+    | "CONFIRMATION_UNAVAILABLE"
     | "QUERY_EXECUTION_FAILED"
     | "EXPLAIN_FAILED"
     | "EXPLAIN_REJECTED"
@@ -29876,6 +29863,7 @@ export type QueryErrorResponse = {
     | "AI_PROVIDER_FAILED"
     | "AI_EXPLANATION_FAILED"
     | "COLUMN_DESCRIPTION_FAILED"
+    | "CONFIRMATION_UNAVAILABLE"
     | "QUERY_EXECUTION_FAILED"
     | "EXPLAIN_FAILED"
     | "EXPLAIN_REJECTED"
@@ -30125,7 +30113,8 @@ export type QueryRefusalDetail = {
     | "SESSION_STATEMENT_NOT_SUPPORTED"
     | "TRANSACTION_CONTROL_NOT_SUPPORTED"
     | "SCHEMA_CHANGE_NOT_EXPLAINABLE"
-    | "STREAM_READ_ONLY";
+    | "STREAM_READ_ONLY"
+    | "INVALID_ROLLBACK_SQL";
   /**
    * Message
    */
@@ -30161,7 +30150,8 @@ export type QueryRefusalResponse = {
     | "SESSION_STATEMENT_NOT_SUPPORTED"
     | "TRANSACTION_CONTROL_NOT_SUPPORTED"
     | "SCHEMA_CHANGE_NOT_EXPLAINABLE"
-    | "STREAM_READ_ONLY";
+    | "STREAM_READ_ONLY"
+    | "INVALID_ROLLBACK_SQL";
   detail: QueryRefusalDetail;
   /**
    * Error
@@ -30284,6 +30274,30 @@ export type QueryStreamMetaEvent = {
    * Type
    */
   type: "meta";
+};
+
+/**
+ * RateLimitErrorResponse
+ *
+ * The body of a generic `429` from the `@limiter.limit` middleware.
+ */
+export type RateLimitErrorResponse = {
+  /**
+   * Code
+   */
+  code: "RATE_LIMITED";
+  /**
+   * Detail
+   */
+  detail?: null;
+  /**
+   * Error
+   */
+  error: string;
+  /**
+   * Request Id
+   */
+  request_id?: string | null;
 };
 
 /**
@@ -33650,6 +33664,10 @@ export type SavedQueryItem = {
    * Id
    */
   id: string;
+  /**
+   * Is Owner
+   */
+  is_owner: boolean;
   /**
    * Is Public
    */
@@ -42627,7 +42645,7 @@ export type RootGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
 };
 
 export type RootGetError = RootGetErrors[keyof RootGetErrors];
@@ -42703,7 +42721,7 @@ export type AuditLogApiV1AdminAuditGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -42775,7 +42793,7 @@ export type ListConnectionsApiV1AdminConnectionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -42837,7 +42855,7 @@ export type DeleteConnectionApiV1AdminConnectionsConnectionIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -42895,7 +42913,7 @@ export type GetConnectionDetailApiV1AdminConnectionsConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -42957,7 +42975,7 @@ export type ForceUnlockConnectionApiV1AdminConnectionsConnectionIdUnlockPostErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43002,7 +43020,7 @@ export type DiagnosticsOverviewApiV1AdminDiagnosticsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43060,7 +43078,7 @@ export type DiagnosticsSingleApiV1AdminDiagnosticsCheckIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43124,7 +43142,7 @@ export type RecalculateExtensionCatalogApiV1AdminExtensionsRecalculatePostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43177,7 +43195,7 @@ export type SetFeatureFlagApiV1AdminFlagsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43239,7 +43257,7 @@ export type RemoveFeatureFlagApiV1AdminFlagsFlagNameTargetUserIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43297,7 +43315,7 @@ export type ListAllInvoicesApiV1AdminInvoicesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43355,7 +43373,7 @@ export type GetInvoiceApiV1AdminInvoicesInvoiceIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43431,7 +43449,7 @@ export type ListMigrationsApiV1AdminMigrationsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43489,7 +43507,7 @@ export type GetMigrationApiV1AdminMigrationsMigrationIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43551,7 +43569,7 @@ export type ForceApplyMigrationApiV1AdminMigrationsMigrationIdForceApplyPostErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43613,7 +43631,7 @@ export type RollbackMigrationApiV1AdminMigrationsMigrationIdRollbackPostErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43671,7 +43689,7 @@ export type ListAllPaymentsApiV1AdminPaymentsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43729,7 +43747,7 @@ export type GetPaymentApiV1AdminPaymentsPaymentIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43791,7 +43809,7 @@ export type RefundPaymentApiV1AdminPaymentsPaymentIdRefundPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43836,7 +43854,7 @@ export type PlatformStatsApiV1AdminStatsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43889,7 +43907,7 @@ export type SetSystemFlagApiV1AdminSystemFlagsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -43942,7 +43960,7 @@ export type ListSystemFlagsApiV1AdminSystemFlagsListPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44002,7 +44020,7 @@ export type GetSystemFlagApiV1AdminSystemFlagsFlagNameGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44064,7 +44082,7 @@ export type GetSystemSettingApiV1AdminSystemSettingsKeyGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44122,7 +44140,7 @@ export type SetSystemSettingApiV1AdminSystemSettingsKeyPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44180,7 +44198,7 @@ export type ListTempUsersApiV1AdminTempUsersGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44233,7 +44251,7 @@ export type CreateTempUserApiV1AdminTempUsersPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44295,7 +44313,7 @@ export type DeleteTempUserApiV1AdminTempUsersTempUserIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44361,7 +44379,7 @@ export type ListUsersApiV1AdminUsersGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44414,7 +44432,7 @@ export type BulkBanUsersApiV1AdminUsersBulkBanPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44476,7 +44494,7 @@ export type HardDeleteUserApiV1AdminUsersTargetUserIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44534,7 +44552,7 @@ export type GetUserDetailApiV1AdminUsersTargetUserIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44588,7 +44606,7 @@ export type ListUserApiKeysApiV1AdminUsersTargetUserIdApiKeysGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44650,7 +44668,7 @@ export type RevokeUserApiKeyApiV1AdminUsersTargetUserIdApiKeysKeyIdDeleteErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44712,7 +44730,7 @@ export type BanOrUnbanUserApiV1AdminUsersTargetUserIdBanPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44774,7 +44792,7 @@ export type ImpersonateUserApiV1AdminUsersTargetUserIdImpersonatePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44832,7 +44850,7 @@ export type VerifyUserApiV1AdminUsersTargetUserIdVerifyPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44894,7 +44912,7 @@ export type ExportUserDataApiV1AdminUsersUserIdExportGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -44952,7 +44970,7 @@ export type SetRateLimitOverrideApiV1AdminUsersUserIdRateLimitsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45014,7 +45032,7 @@ export type RemoveRateLimitOverrideApiV1AdminUsersUserIdRateLimitsEndpointPatter
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45088,7 +45106,7 @@ export type ListWorkspacesApiV1AdminWorkspacesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45150,7 +45168,7 @@ export type ForceDeleteWorkspaceApiV1AdminWorkspacesWorkspaceIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45208,7 +45226,7 @@ export type GetWorkspaceDetailApiV1AdminWorkspacesWorkspaceIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45270,7 +45288,7 @@ export type GetWorkspaceAiBalanceApiV1AdminWorkspacesWorkspaceIdAiCreditsGetErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45332,7 +45350,7 @@ export type DeductAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsDeductPostErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45394,7 +45412,7 @@ export type GrantAiCreditsApiV1AdminWorkspacesWorkspaceIdAiCreditsGrantPostError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45456,7 +45474,7 @@ export type ExportWorkspaceDataApiV1AdminWorkspacesWorkspaceIdExportGetErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45518,7 +45536,7 @@ export type SetWorkspaceSubdomainApiV1AdminWorkspacesWorkspaceIdSubdomainPatchEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45580,7 +45598,7 @@ export type CancelSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionDeleteE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45638,7 +45656,7 @@ export type GetSubscriptionApiV1AdminWorkspacesWorkspaceIdSubscriptionGetErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45700,7 +45718,7 @@ export type TransferWorkspaceApiV1AdminWorkspacesWorkspaceIdTransferPostErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -45739,13 +45757,13 @@ export type ListAllChatSessionsApiV1AiChatSessionsGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 List All Chat Sessions Api V1 Ai Chat Sessions Get
    *
@@ -45801,13 +45819,13 @@ export type DeleteChatSessionApiV1AiChatSessionsSessionIdDeleteErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Delete Chat Session Api V1 Ai Chat Sessions  Session Id  Delete
    *
@@ -45863,13 +45881,13 @@ export type GetChatSessionApiV1AiChatSessionsSessionIdGetErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Get Chat Session Api V1 Ai Chat Sessions  Session Id  Get
    *
@@ -45929,13 +45947,13 @@ export type PostChatTurnApiV1AiChatSessionsSessionIdTurnPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Post Chat Turn Api V1 Ai Chat Sessions  Session Id  Turn Post
    *
@@ -45976,13 +45994,13 @@ export type GetQuotaStatusApiV1AiQuotaGetErrors = {
    */
   403: InsufficientRoleErrorResponse | ForbiddenErrorResponse;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -46011,13 +46029,13 @@ export type GetAiStatusApiV1AiStatusGetData = {
 
 export type GetAiStatusApiV1AiStatusGetErrors = {
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
 };
 
 export type GetAiStatusApiV1AiStatusGetError =
@@ -46061,13 +46079,13 @@ export type ListChatSessionsForConnectionApiV1AiConnectionIdChatSessionsGetError
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 List Chat Sessions For Connection Api V1 Ai  Connection Id  Chat Sessions Get
    *
@@ -46127,9 +46145,11 @@ export type CreateChatSessionEndpointApiV1AiConnectionIdChatSessionsPostErrors =
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Response 429 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
+   *
+   * `CHAT_SESSION_LIMIT_REACHED`: Maximum active chat sessions reached, or `RATE_LIMITED` when rate limit is exceeded.
    */
-  429: HttpValidationError;
+  429: AiErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse;
   /**
    * Response 500 Create Chat Session Endpoint Api V1 Ai  Connection Id  Chat Sessions Post
    *
@@ -46197,13 +46217,13 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Explain Sql Api V1 Ai  Connection Id  Explain Post
    *
@@ -46271,13 +46291,15 @@ export type OptimizeQueryApiV1AiConnectionIdOptimizePostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Response 429 Optimize Query Api V1 Ai  Connection Id  Optimize Post
+   *
+   * `AI_QUOTA_EXHAUSTED`: Insufficient AI quota, or `RATE_LIMITED` when rate limit is exceeded.
    */
-  429: HttpValidationError;
+  429: AiErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Optimize Query Api V1 Ai  Connection Id  Optimize Post
    *
@@ -46337,13 +46359,13 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostE
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -46359,7 +46381,7 @@ export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostR
    *
    * Successful Response
    */
-  200: SchemaChangeResult | SchemaChangeDryRun;
+  200: SchemaChangeResult | SqlPreviewResponse;
 };
 
 export type RegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponse =
@@ -46399,13 +46421,15 @@ export type StreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Response 429 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
+   *
+   * `AI_QUOTA_EXHAUSTED`: Insufficient AI quota, or `RATE_LIMITED` when rate limit is exceeded.
    */
-  429: HttpValidationError;
+  429: AiErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Stream Natural Language To Sql Api V1 Ai  Connection Id  Sql Post
    *
@@ -46467,13 +46491,13 @@ export type RegisterAiSqlMigrationApiV1AiConnectionIdSqlMigrationPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -46533,13 +46557,15 @@ export type RunAiTaskApiV1AiConnectionIdTaskPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Response 429 Run Ai Task Api V1 Ai  Connection Id  Task Post
+   *
+   * `AI_QUOTA_EXHAUSTED`: Insufficient AI quota, or `RATE_LIMITED` when rate limit is exceeded.
    */
-  429: HttpValidationError;
+  429: AiErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Run Ai Task Api V1 Ai  Connection Id  Task Post
    *
@@ -46605,13 +46631,13 @@ export type RunAiTaskStreamApiV1AiConnectionIdTaskStreamPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Rate limit exceeded (`RATE_LIMITED`).
    */
-  429: HttpValidationError;
+  429: RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Run Ai Task Stream Api V1 Ai  Connection Id  Task Stream Post
    *
@@ -46689,7 +46715,7 @@ export type ListWorkspaceAuditApiV1AuditGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -46732,7 +46758,7 @@ export type ConfirmEmailChangeApiV1AuthChangeEmailConfirmPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -46785,7 +46811,7 @@ export type RequestEmailChangeApiV1AuthChangeEmailRequestPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -46838,7 +46864,7 @@ export type ChangePasswordApiV1AuthChangePasswordPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -46881,7 +46907,7 @@ export type ForgotPasswordApiV1AuthForgotPasswordPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -46934,7 +46960,7 @@ export type LoginApiV1AuthLoginPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -46987,7 +47013,7 @@ export type LogoutApiV1AuthLogoutPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47032,7 +47058,7 @@ export type LogoutAllApiV1AuthLogoutAllPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47085,7 +47111,7 @@ export type RefreshTokensApiV1AuthRefreshPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47128,7 +47154,7 @@ export type RegisterApiV1AuthRegisterPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -47171,7 +47197,7 @@ export type ResendVerificationApiV1AuthResendVerificationPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -47218,7 +47244,7 @@ export type ResetPasswordApiV1AuthResetPasswordPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -47265,7 +47291,7 @@ export type VerifyEmailApiV1AuthVerifyEmailPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Authentication temporarily unavailable
    */
@@ -47332,7 +47358,7 @@ export type ImportSignedBackupApiV1BackupsImportPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47398,7 +47424,7 @@ export type GetRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionId
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47465,7 +47491,7 @@ export type AbortRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -47540,7 +47566,7 @@ export type PreflightRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSes
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 503 Preflight Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Preflight Post
      *
@@ -47617,7 +47643,7 @@ export type SimulateRewindEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSim
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -47692,7 +47718,7 @@ export type StagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSes
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 503 Stage Pre Restore Snapshot Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Snapshot Post
      *
@@ -47769,7 +47795,7 @@ export type AcknowledgePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRest
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -47843,7 +47869,7 @@ export type StartRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSession
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 503 Start Restore Session Endpoint Api V1 Backups Restore Sessions  Restore Session Id  Start Post
      *
@@ -47906,7 +47932,7 @@ export type GetRestoreJobStatusApiV1BackupsRestoreJobIdStatusGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -47957,7 +47983,7 @@ export type DisableStorageConfigApiV1BackupsStorageDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48008,7 +48034,7 @@ export type GetStorageConfigApiV1BackupsStorageGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48063,7 +48089,7 @@ export type SetStorageConfigApiV1BackupsStoragePutErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48124,7 +48150,7 @@ export type RotateStorageCredentialsApiV1BackupsStorageCredentialsPatchErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48179,7 +48205,7 @@ export type SetStorageLimitApiV1BackupsStorageLimitPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48230,7 +48256,7 @@ export type GetStorageSummaryApiV1BackupsStorageSummaryGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48299,7 +48325,7 @@ export type ListBackupsApiV1BackupsConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48377,7 +48403,7 @@ export type CreateBackupEndpointApiV1BackupsConnectionIdPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Backup Endpoint Api V1 Backups  Connection Id  Post
    *
@@ -48439,7 +48465,7 @@ export type DiffBackupsEndpointApiV1BackupsConnectionIdDiffPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48516,7 +48542,7 @@ export type ListRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48576,7 +48602,7 @@ export type DeleteScheduleApiV1BackupsConnectionIdScheduleDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48636,7 +48662,7 @@ export type GetScheduleApiV1BackupsConnectionIdScheduleGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48702,7 +48728,7 @@ export type CreateOrUpdateScheduleApiV1BackupsConnectionIdSchedulePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48766,7 +48792,7 @@ export type DeleteBackupApiV1BackupsConnectionIdBackupIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Delete Backup Api V1 Backups  Connection Id   Backup Id  Delete
    *
@@ -48836,7 +48862,7 @@ export type GetBackupApiV1BackupsConnectionIdBackupIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48919,7 +48945,7 @@ export type DownloadBackupApiV1BackupsConnectionIdBackupIdDownloadGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -48983,7 +49009,7 @@ export type GetBackupHealthApiV1BackupsConnectionIdBackupIdHealthGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49053,7 +49079,7 @@ export type TriggerFullRestoreDrillApiV1BackupsConnectionIdBackupIdHealthDrillPo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49125,7 +49151,7 @@ export type RecreateTablesFromBackupEndpointApiV1BackupsConnectionIdBackupIdRecr
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 503 Recreate Tables From Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Recreate Tables Post
      *
@@ -49204,7 +49230,7 @@ export type RestoreBackupEndpointApiV1BackupsConnectionIdBackupIdRestorePostErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Restore Backup Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Post
    *
@@ -49287,7 +49313,7 @@ export type RestoreProposalEndpointApiV1BackupsConnectionIdBackupIdRestorePropos
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Restore Proposal Endpoint Api V1 Backups  Connection Id   Backup Id  Restore Proposal Post
    *
@@ -49366,7 +49392,7 @@ export type CreateRestoreSessionEndpointApiV1BackupsConnectionIdBackupIdRestoreS
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -49416,7 +49442,7 @@ export type PersonalBillingAccountApiV1BillingBillingAccountGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49469,7 +49495,7 @@ export type PersonalBillingAccountUpdateApiV1BillingBillingAccountPatchErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49530,7 +49556,7 @@ export type CheckoutApiV1BillingCheckoutPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
    */
@@ -49604,7 +49630,7 @@ export type CheckoutAuthorizeApiV1BillingCheckoutCheckoutIntentIdAuthorizePostEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Provider rejected the request (Flutterwave 4xx). Not retryable.
    */
@@ -49670,7 +49696,7 @@ export type UserInvoicesApiV1BillingInvoicesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49730,7 +49756,7 @@ export type UserInvoiceApiV1BillingInvoicesInvoiceIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49792,7 +49818,7 @@ export type UserInvoicePdfApiV1BillingInvoicesInvoiceIdPdfGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49850,7 +49876,7 @@ export type LimitsApiV1BillingLimitsWorkspaceIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49908,7 +49934,7 @@ export type BillingMeApiV1BillingMeWorkspaceIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -49966,7 +49992,7 @@ export type PaymentInstrumentListApiV1BillingPaymentInstrumentsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50025,7 +50051,7 @@ export type PaymentInstrumentCreateApiV1BillingPaymentInstrumentsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Provider unavailable.
    */
@@ -50087,7 +50113,7 @@ export type PaymentInstrumentDeleteApiV1BillingPaymentInstrumentsInstrumentIdDel
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50145,7 +50171,7 @@ export type PaymentInstrumentGetApiV1BillingPaymentInstrumentsInstrumentIdGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50184,7 +50210,7 @@ export type PlansApiV1BillingPlansGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50225,7 +50251,7 @@ export type ProductsApiV1BillingProductsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50283,7 +50309,7 @@ export type ProductApiV1BillingProductsProductTypeProductCodeGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50344,7 +50370,7 @@ export type CreateIntentApiV1BillingPurchaseIntentsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50402,7 +50428,7 @@ export type ReadIntentApiV1BillingPurchaseIntentsIntentIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50460,7 +50486,7 @@ export type RolloutControlsApiV1BillingRolloutControlsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50517,7 +50543,7 @@ export type RolloutControlCreateApiV1BillingRolloutControlsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50588,7 +50614,7 @@ export type RolloutControlApiV1BillingRolloutControlsKeyGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50659,7 +50685,7 @@ export type RolloutControlUpdateApiV1BillingRolloutControlsKeyPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50730,7 +50756,7 @@ export type RolloutControlAuditApiV1BillingRolloutControlsKeyAuditGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50836,7 +50862,7 @@ export type WorkspaceSlotsApiV1BillingWorkspaceSlotsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -50897,7 +50923,7 @@ export type WorkspaceSlotCheckoutApiV1BillingWorkspaceSlotsCheckoutPostErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
    */
@@ -50950,7 +50976,7 @@ export type WorkspaceSlotLedgerApiV1BillingWorkspaceSlotsLedgerGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51010,7 +51036,7 @@ export type AiCreditsApiV1BillingWorkspaceWorkspaceIdAiCreditsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51077,7 +51103,7 @@ export type AiCreditGrantsApiV1BillingWorkspaceWorkspaceIdAiCreditsGrantsGetErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51143,7 +51169,7 @@ export type AiRefillCheckoutApiV1BillingWorkspaceWorkspaceIdAiCreditsRefillsChec
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Provider rejected the request (Flutterwave 4xx). Not retryable — see `payment_provider_rejected`.
    */
@@ -51223,7 +51249,7 @@ export type AiCreditUsageApiV1BillingWorkspaceWorkspaceIdAiCreditsUsageGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51281,7 +51307,7 @@ export type WorkspaceBillingAccountApiV1BillingWorkspaceWorkspaceIdBillingAccoun
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51344,7 +51370,7 @@ export type WorkspaceBillingAccountUpdateApiV1BillingWorkspaceWorkspaceIdBilling
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -51412,7 +51438,7 @@ export type InvoicesApiV1BillingWorkspaceWorkspaceIdInvoicesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51476,7 +51502,7 @@ export type InvoiceApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdGetErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51542,7 +51568,7 @@ export type InvoicePdfApiV1BillingWorkspaceWorkspaceIdInvoicesInvoiceIdPdfGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51609,7 +51635,7 @@ export type PaymentsApiV1BillingWorkspaceWorkspaceIdPaymentsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51673,7 +51699,7 @@ export type PaymentApiV1BillingWorkspaceWorkspaceIdPaymentsPaymentIdGetErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51740,7 +51766,7 @@ export type WorkspaceIntentsApiV1BillingWorkspaceWorkspaceIdPurchaseIntentsGetEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51800,7 +51826,7 @@ export type SubscriptionApiV1BillingWorkspaceWorkspaceIdSubscriptionGetErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51862,7 +51888,7 @@ export type SubscriptionCancelApiV1BillingWorkspaceWorkspaceIdSubscriptionCancel
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51928,7 +51954,7 @@ export type SubscriptionDowngradeApiV1BillingWorkspaceWorkspaceIdSubscriptionDow
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -51998,7 +52024,7 @@ export type SubscriptionResumeApiV1BillingWorkspaceWorkspaceIdSubscriptionResume
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52064,7 +52090,7 @@ export type SubscriptionUpgradeApiV1BillingWorkspaceWorkspaceIdSubscriptionUpgra
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52122,7 +52148,7 @@ export type ListConnectionsApiV1ConnectionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52189,7 +52215,7 @@ export type CreateConnectionApiV1ConnectionsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52234,7 +52260,7 @@ export type GetWorkspaceSummaryApiV1ConnectionsSummaryGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52295,7 +52321,7 @@ export type TestConnectionApiV1ConnectionsTestPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52355,7 +52381,7 @@ export type DeleteConnectionApiV1ConnectionsConnectionIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52415,7 +52441,7 @@ export type GetConnectionApiV1ConnectionsConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52487,7 +52513,7 @@ export type UpdateConnectionApiV1ConnectionsConnectionIdPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52555,7 +52581,7 @@ export type ReonboardConnectionBaselineApiV1ConnectionsConnectionIdBaselineReonb
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52616,7 +52642,7 @@ export type RetryConnectionBaselineApiV1ConnectionsConnectionIdBaselineRetryPost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52678,7 +52704,7 @@ export type RemoveConnectionCaBundleApiV1ConnectionsConnectionIdCaBundleDeleteEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52750,7 +52776,7 @@ export type UploadConnectionCaBundleApiV1ConnectionsConnectionIdCaBundlePostErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52810,7 +52836,7 @@ export type ConnectionPresenceHeartbeatApiV1ConnectionsConnectionIdHeartbeatPost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52870,7 +52896,7 @@ export type PingConnectionApiV1ConnectionsConnectionIdPingPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -52934,7 +52960,7 @@ export type RefreshConnectionApiV1ConnectionsConnectionIdRefreshPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53060,7 +53086,7 @@ export type ListAllExtensionsApiV1ExtensionsConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
    */
@@ -53118,7 +53144,7 @@ export type EnableApiV1ExtensionsConnectionIdEnablePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53176,7 +53202,7 @@ export type ListInstalledApiV1ExtensionsConnectionIdInstalledGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
    */
@@ -53250,7 +53276,7 @@ export type DisableApiV1ExtensionsConnectionIdExtensionNameDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53314,7 +53340,7 @@ export type GetExtensionApiV1ExtensionsConnectionIdExtensionNameGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `DATABASE_POOL_UNAVAILABLE` or `EXTENSION_CATALOG_UNAVAILABLE`: The target database cannot be reached or its extension catalog cannot be read.
    */
@@ -53371,7 +53397,7 @@ export type ListPromotionEnvironmentsApiV1MigrationsEnvironmentsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53432,7 +53458,7 @@ export type CreatePromotionEnvironmentApiV1MigrationsEnvironmentsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53498,7 +53524,7 @@ export type DeletePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdDe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53564,7 +53590,7 @@ export type UpdatePromotionEnvironmentApiV1MigrationsEnvironmentsEnvironmentIdPa
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53630,7 +53656,7 @@ export type GetPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdGetErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53696,7 +53722,7 @@ export type ApplyPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdApplyPost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Apply Promotion Run Api V1 Migrations Promotion Runs  Promotion Run Id  Apply Post
    *
@@ -53764,7 +53790,7 @@ export type GetPromotionBundleApiV1MigrationsPromotionRunsPromotionRunIdBundleGe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53830,7 +53856,7 @@ export type CancelPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdCancelPo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53896,7 +53922,7 @@ export type CheckPromotionDriftApiV1MigrationsPromotionRunsPromotionRunIdDriftCh
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -53962,7 +53988,7 @@ export type ImportPromotionRunApiV1MigrationsPromotionRunsPromotionRunIdImportPo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54041,7 +54067,7 @@ export type ListMigrationsApiV1MigrationsConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54109,7 +54135,7 @@ export type CreateMigrationApiV1MigrationsConnectionIdPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54175,7 +54201,7 @@ export type GetMigrationRolloutDiagnosticsApiV1MigrationsConnectionIdAdminDiagno
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54325,7 +54351,7 @@ export type GetApplyStatusApiV1MigrationsConnectionIdApplyStatusGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54414,7 +54440,7 @@ export type ListMigrationApplyWindowsApiV1MigrationsConnectionIdApplyWindowsGetE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54480,7 +54506,7 @@ export type CreateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsPos
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54551,7 +54577,7 @@ export type DeleteMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -54622,7 +54648,7 @@ export type UpdateMigrationApplyWindowApiV1MigrationsConnectionIdApplyWindowsWin
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54724,7 +54750,7 @@ export type ListMigrationApprovalRequestsApiV1MigrationsConnectionIdApprovalRequ
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54784,7 +54810,7 @@ export type GetPendingConflictsApiV1MigrationsConnectionIdConflictsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54854,7 +54880,7 @@ export type AdoptLiveDriftApiV1MigrationsConnectionIdDriftAdoptPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -54951,7 +54977,7 @@ export type ListMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55017,7 +55043,7 @@ export type VerifyMigrationGovernanceEventsApiV1MigrationsConnectionIdEventsVeri
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55089,7 +55115,7 @@ export type UpdateMigrationEventRetentionApiV1MigrationsConnectionIdEventsEventI
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -55187,7 +55213,7 @@ export type ListMigrationForceAuditsApiV1MigrationsConnectionIdForceAuditsGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55259,7 +55285,7 @@ export type UpdateForceAuditRetentionApiV1MigrationsConnectionIdForceAuditsAudit
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -55335,7 +55361,7 @@ export type GetMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55406,7 +55432,7 @@ export type PutMigrationGovernancePolicyApiV1MigrationsConnectionIdGovernancePol
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55503,7 +55529,7 @@ export type ListMigrationNotificationsApiV1MigrationsConnectionIdNotificationsGe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55569,7 +55595,7 @@ export type ClaimMigrationNotificationsApiV1MigrationsConnectionIdNotificationsC
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -55638,7 +55664,7 @@ export type DispatchMigrationNotificationsApiV1MigrationsConnectionIdNotificatio
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -55711,7 +55737,7 @@ export type CancelMigrationNotificationApiV1MigrationsConnectionIdNotificationsN
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -55825,7 +55851,7 @@ export type DeadLetterMigrationNotificationApiV1MigrationsConnectionIdNotificati
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -55939,7 +55965,7 @@ export type MarkMigrationNotificationFailedApiV1MigrationsConnectionIdNotificati
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -56053,7 +56079,7 @@ export type RetryMigrationNotificationApiV1MigrationsConnectionIdNotificationsNo
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -56167,7 +56193,7 @@ export type MarkMigrationNotificationSentApiV1MigrationsConnectionIdNotification
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -56355,7 +56381,7 @@ export type PlanCompensatingRewindApiV1MigrationsConnectionIdRewindPlanPostError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56425,7 +56451,7 @@ export type SimulateRewindPlanApiV1MigrationsConnectionIdRewindPlanSimulatePostE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56578,7 +56604,7 @@ export type SimulateRollbackToApiV1MigrationsConnectionIdRollbackToTargetMigrati
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -56668,7 +56694,7 @@ export type ListMigrationSeriesApiV1MigrationsConnectionIdSeriesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56734,7 +56760,7 @@ export type CreateMigrationSeriesApiV1MigrationsConnectionIdSeriesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56823,7 +56849,7 @@ export type GetMigrationSeriesTreeApiV1MigrationsConnectionIdSeriesTreeGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56893,7 +56919,7 @@ export type DeleteMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdDelete
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -56963,7 +56989,7 @@ export type GetMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57033,7 +57059,7 @@ export type UpdateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdPatchE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57108,7 +57134,7 @@ export type ActivateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdActi
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57182,7 +57208,7 @@ export type ArchiveMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdArchi
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57255,7 +57281,7 @@ export type RestoreMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdResto
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57323,7 +57349,7 @@ export type SimulateMigrationSeriesApiV1MigrationsConnectionIdSeriesSeriesIdSimu
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57400,7 +57426,7 @@ export type CompareMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesI
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -57471,7 +57497,7 @@ export type MergeMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesIdM
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57548,7 +57574,7 @@ export type GetSeriesMergeConflictsApiV1MigrationsConnectionIdSeriesSourceSeries
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -57619,7 +57645,7 @@ export type RebaseMigrationSeriesApiV1MigrationsConnectionIdSeriesSourceSeriesId
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57684,7 +57710,7 @@ export type ValidateMigrationApiV1MigrationsConnectionIdValidatePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57754,7 +57780,7 @@ export type DeleteMigrationApiV1MigrationsConnectionIdMigrationIdDeleteErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57818,7 +57844,7 @@ export type GetMigrationApiV1MigrationsConnectionIdMigrationIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -57983,7 +58009,7 @@ export type CancelMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58075,7 +58101,7 @@ export type ListMigrationApprovalCommentsApiV1MigrationsConnectionIdMigrationIdA
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58148,7 +58174,7 @@ export type CreateMigrationApprovalCommentApiV1MigrationsConnectionIdMigrationId
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58221,7 +58247,7 @@ export type CreateMigrationApprovalRequestApiV1MigrationsConnectionIdMigrationId
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58294,7 +58320,7 @@ export type CreateMigrationApprovalReviewApiV1MigrationsConnectionIdMigrationIdA
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58367,7 +58393,7 @@ export type GetMigrationApprovalStatusApiV1MigrationsConnectionIdMigrationIdAppr
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58443,7 +58469,7 @@ export type GetMigrationConflictDiffApiV1MigrationsConnectionIdMigrationIdConfli
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -58522,7 +58548,7 @@ export type ExplainMigrationConflictsApiV1MigrationsConnectionIdMigrationIdExpla
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 502 Explain Migration Conflicts Api V1 Migrations  Connection Id   Migration Id  Explain Conflicts Post
      *
@@ -58595,7 +58621,7 @@ export type ExportMigrationApiV1MigrationsConnectionIdMigrationIdExportGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -58669,7 +58695,7 @@ export type ResolveConflictApiV1MigrationsConnectionIdMigrationIdResolvePostErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -58819,7 +58845,7 @@ export type SplitMigrationApiV1MigrationsConnectionIdMigrationIdSplitPostErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -58891,7 +58917,7 @@ export type SuggestRenameResolutionApiV1MigrationsConnectionIdMigrationIdSuggest
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -58964,7 +58990,7 @@ export type CreatePromotionRunApiV1MigrationsSourceConnectionIdSeriesSeriesIdPro
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -59028,7 +59054,7 @@ export type BloatEstimatesApiV1MonitoringConnectionIdBloatGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59086,7 +59112,7 @@ export type CacheStatsApiV1MonitoringConnectionIdCacheGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59144,7 +59170,7 @@ export type CheckpointStatsApiV1MonitoringConnectionIdCheckpointsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59202,7 +59228,7 @@ export type ConnectionStatsApiV1MonitoringConnectionIdConnectionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59347,7 +59373,7 @@ export type PreviewFindingActionsApiV1MonitoringConnectionIdFindingsMetricAction
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -59411,7 +59437,7 @@ export type HealthReportApiV1MonitoringConnectionIdHealthReportGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59470,7 +59496,7 @@ export type SnapshotHistoryApiV1MonitoringConnectionIdHistoryGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -59533,7 +59559,7 @@ export type IndexStatsApiV1MonitoringConnectionIdIndexesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59591,7 +59617,7 @@ export type ActiveLocksApiV1MonitoringConnectionIdLocksGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59649,7 +59675,7 @@ export type OverviewApiV1MonitoringConnectionIdOverviewGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59716,7 +59742,7 @@ export type SlowQueriesApiV1MonitoringConnectionIdQueriesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59907,7 +59933,7 @@ export type ReplicationLagApiV1MonitoringConnectionIdReplicationGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -59970,7 +59996,7 @@ export type SeqScanStatsApiV1MonitoringConnectionIdSeqScansGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60033,7 +60059,7 @@ export type TableSizesApiV1MonitoringConnectionIdTablesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60091,7 +60117,7 @@ export type TempFileUsageApiV1MonitoringConnectionIdTempFilesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60149,7 +60175,7 @@ export type LongRunningTxnsApiV1MonitoringConnectionIdTransactionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60212,7 +60238,7 @@ export type VacuumHealthApiV1MonitoringConnectionIdVacuumGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60270,7 +60296,7 @@ export type XidWraparoundApiV1MonitoringConnectionIdXidGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `TARGET_DATABASE_UNREACHABLE`: The target database cannot be reached.
    */
@@ -60364,7 +60390,7 @@ export type ListUserNotificationsApiV1NotificationsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60420,7 +60446,7 @@ export type MarkAllNotificationsReadApiV1NotificationsReadAllPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60465,7 +60491,7 @@ export type EmptyNotificationTrashApiV1NotificationsTrashDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60510,7 +60536,7 @@ export type GetUnreadCountApiV1NotificationsUnreadCountGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60568,7 +60594,7 @@ export type SoftDeleteUserNotificationApiV1NotificationsNotificationIdDeleteErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60626,7 +60652,7 @@ export type HardDeleteUserNotificationApiV1NotificationsNotificationIdHardDelete
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60688,7 +60714,7 @@ export type ToggleNotificationPinApiV1NotificationsNotificationIdPinPatchErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60746,7 +60772,7 @@ export type MarkNotificationReadApiV1NotificationsNotificationIdReadPatchErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60804,7 +60830,7 @@ export type RestoreUserNotificationApiV1NotificationsNotificationIdRestorePatchE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60862,7 +60888,7 @@ export type MarkNotificationUnreadApiV1NotificationsNotificationIdUnreadPatchErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60926,7 +60952,7 @@ export type CancelQueryApiV1QueryConnectionIdCancelPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -60990,7 +61016,7 @@ export type DescribeResultColumnsApiV1QueryConnectionIdDescribePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Describe Result Columns Api V1 Query  Connection Id  Describe Post
    *
@@ -61026,7 +61052,7 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostData = {
 
 export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
   /**
-   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
+   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED, INVALID_ROLLBACK_SQL (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
    */
   400: QueryRefusalResponse;
   /**
@@ -61060,7 +61086,7 @@ export type ExecuteQueryApiV1QueryConnectionIdExecutePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Execute Query Api V1 Query  Connection Id  Execute Post
    *
@@ -61096,7 +61122,7 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostData = {
 
 export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
   /**
-   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
+   * SQL the editor never runs: UNPARSEABLE_SQL, SESSION_STATEMENT_NOT_SUPPORTED, TRANSACTION_CONTROL_NOT_SUPPORTED, BATCH_TOO_LARGE, BATCH_STATEMENT_NOT_ALLOWED, INVALID_ROLLBACK_SQL (or, for explain, MULTI_STATEMENT_NOT_SUPPORTED and SCHEMA_CHANGE_NOT_EXPLAINABLE).
    */
   400: QueryRefusalResponse;
   /**
@@ -61130,7 +61156,7 @@ export type ExplainQueryApiV1QueryConnectionIdExplainPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Explain Query Api V1 Query  Connection Id  Explain Post
    *
@@ -61190,13 +61216,15 @@ export type ExplainQueryWithAiApiV1QueryConnectionIdExplainAiPostErrors = {
    */
   422: HttpValidationError;
   /**
-   * Rate limit exceeded
+   * Response 429 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
+   *
+   * `AI_QUOTA_EXHAUSTED`: Insufficient AI quota, or `RATE_LIMITED` when rate limit is exceeded.
    */
-  429: HttpValidationError;
+  429: QueryErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse;
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Explain Query With Ai Api V1 Query  Connection Id  Explain Ai Post
    *
@@ -61258,7 +61286,7 @@ export type ClearHistoryApiV1QueryConnectionIdHistoryDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61321,7 +61349,7 @@ export type GetHistoryApiV1QueryConnectionIdHistoryGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61381,7 +61409,7 @@ export type ListSavedApiV1QueryConnectionIdSavedGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61445,7 +61473,7 @@ export type SaveQueryApiV1QueryConnectionIdSavedPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61509,7 +61537,7 @@ export type DeleteSavedQueryApiV1QueryConnectionIdSavedQueryIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61573,7 +61601,7 @@ export type StreamQueryApiV1QueryConnectionIdStreamPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61612,7 +61640,7 @@ export type ListColumnTypesApiV1SchemaColumnTypesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61673,7 +61701,7 @@ export type RequestSchemaDiffApiV1SchemaDiffPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61733,7 +61761,7 @@ export type GetDiffStatusApiV1SchemaDiffJobIdStatusGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61772,7 +61800,7 @@ export type ListIndexMethodsApiV1SchemaIndexMethodsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61811,7 +61839,7 @@ export type ListPolicyCapabilitiesApiV1SchemaPolicyCapabilitiesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61882,7 +61910,7 @@ export type GetFullSnapshotApiV1SchemaConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -61953,7 +61981,7 @@ export type GetAccessMatrixApiV1SchemaConnectionIdAccessMatrixGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -62013,7 +62041,7 @@ export type AutoMigrateFromSnapshotApiV1SchemaConnectionIdAutoMigratePostErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Auto Migrate From Snapshot Api V1 Schema  Connection Id  Auto Migrate Post
    *
@@ -62083,7 +62111,7 @@ export type DropColumnApiV1SchemaConnectionIdColumnsDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Column Api V1 Schema  Connection Id  Columns Delete
    *
@@ -62153,7 +62181,7 @@ export type AlterColumnApiV1SchemaConnectionIdColumnsPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Column Api V1 Schema  Connection Id  Columns Patch
    *
@@ -62223,7 +62251,7 @@ export type AddColumnApiV1SchemaConnectionIdColumnsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Column Api V1 Schema  Connection Id  Columns Post
    *
@@ -62370,7 +62398,7 @@ export type AddCheckConstraintApiV1SchemaConnectionIdConstraintsCheckPostErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Check Constraint Api V1 Schema  Connection Id  Constraints Check Post
    *
@@ -62440,7 +62468,7 @@ export type AddForeignKeyApiV1SchemaConnectionIdConstraintsFkPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Foreign Key Api V1 Schema  Connection Id  Constraints Fk Post
    *
@@ -62514,7 +62542,7 @@ export type AlterForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNamePut
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Put
    *
@@ -62588,7 +62616,7 @@ export type RenameForeignKeyApiV1SchemaConnectionIdConstraintsFkConstraintNameRe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Rename Foreign Key Api V1 Schema  Connection Id  Constraints Fk  Constraint Name  Rename Patch
    *
@@ -62659,7 +62687,7 @@ export type AddPrimaryKeyApiV1SchemaConnectionIdConstraintsPkPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Primary Key Api V1 Schema  Connection Id  Constraints Pk Post
    *
@@ -62729,7 +62757,7 @@ export type AddUniqueConstraintApiV1SchemaConnectionIdConstraintsUniquePostError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Unique Constraint Api V1 Schema  Connection Id  Constraints Unique Post
    *
@@ -62803,7 +62831,7 @@ export type DropConstraintApiV1SchemaConnectionIdConstraintsConstraintNameDelete
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Constraint Api V1 Schema  Connection Id  Constraints  Constraint Name  Delete
    *
@@ -62950,7 +62978,7 @@ export type DiffLiveSchemasApiV1SchemaConnectionIdDiffPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63024,7 +63052,7 @@ export type DiffLiveAgainstCalyphApiV1SchemaConnectionIdDiffAgainstCalyphPostErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63090,7 +63118,7 @@ export type DiffLiveAgainstSqlApiV1SchemaConnectionIdDiffAgainstSqlPostErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63156,7 +63184,7 @@ export type CreateDiffMigrationApiV1SchemaConnectionIdDiffMigrationPostErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63227,7 +63255,7 @@ export type ListEnumsApiV1SchemaConnectionIdEnumsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63295,7 +63323,7 @@ export type CreateEnumApiV1SchemaConnectionIdEnumsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Enum Api V1 Schema  Connection Id  Enums Post
    *
@@ -63369,7 +63397,7 @@ export type DropEnumApiV1SchemaConnectionIdEnumsEnumNameDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Enum Api V1 Schema  Connection Id  Enums  Enum Name  Delete
    *
@@ -63443,7 +63471,7 @@ export type RenameEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPatchErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Rename Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Patch
    *
@@ -63517,7 +63545,7 @@ export type AddEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Add Enum Value Api V1 Schema  Connection Id  Enums  Enum Name  Values Post
    *
@@ -63598,7 +63626,7 @@ export type DropEnumValueApiV1SchemaConnectionIdEnumsEnumNameValuesValueDeleteEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63663,7 +63691,7 @@ export type ExportSchemaSqlApiV1SchemaConnectionIdExportGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 502 Export Schema Sql Api V1 Schema  Connection Id  Export Get
    *
@@ -63737,7 +63765,7 @@ export type RevokePrivilegeApiV1SchemaConnectionIdGrantsDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Revoke Privilege Api V1 Schema  Connection Id  Grants Delete
    *
@@ -63807,7 +63835,7 @@ export type GrantPrivilegeApiV1SchemaConnectionIdGrantsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Grant Privilege Api V1 Schema  Connection Id  Grants Post
    *
@@ -63875,7 +63903,7 @@ export type MigrationHistoryDiffApiV1SchemaConnectionIdHistoryDiffPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -63943,7 +63971,7 @@ export type CreateIndexApiV1SchemaConnectionIdIndexesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Index Api V1 Schema  Connection Id  Indexes Post
    *
@@ -64020,7 +64048,7 @@ export type DropIndexApiV1SchemaConnectionIdIndexesIndexNameDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Index Api V1 Schema  Connection Id  Indexes  Index Name  Delete
    *
@@ -64094,7 +64122,7 @@ export type RenameIndexApiV1SchemaConnectionIdIndexesIndexNameRenamePatchErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Rename Index Api V1 Schema  Connection Id  Indexes  Index Name  Rename Patch
    *
@@ -64193,7 +64221,7 @@ export type ListPendingChangesForObjectApiV1SchemaConnectionIdPendingChangesGetE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64268,7 +64296,7 @@ export type GetProjectedSchemaApiV1SchemaConnectionIdProjectedGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64334,7 +64362,7 @@ export type ListRolesApiV1SchemaConnectionIdRolesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64417,7 +64445,7 @@ export type GetSchemaEpochsApiV1SchemaConnectionIdSchemaEpochsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64483,7 +64511,7 @@ export type ListSchemasApiV1SchemaConnectionIdSchemasGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64624,7 +64652,7 @@ export type CreateSequenceApiV1SchemaConnectionIdSequencesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Sequence Api V1 Schema  Connection Id  Sequences Post
    *
@@ -64698,7 +64726,7 @@ export type DropSequenceApiV1SchemaConnectionIdSequencesSequenceNameDeleteErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Delete
    *
@@ -64854,7 +64882,7 @@ export type AlterSequenceApiV1SchemaConnectionIdSequencesSequenceNamePatchErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Sequence Api V1 Schema  Connection Id  Sequences  Sequence Name  Patch
    *
@@ -64921,7 +64949,7 @@ export type CapturePreEditSnapshotApiV1SchemaConnectionIdSnapshotPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -64992,7 +65020,7 @@ export type ListTablesApiV1SchemaConnectionIdTablesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -65060,7 +65088,7 @@ export type CreateTableApiV1SchemaConnectionIdTablesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Table Api V1 Schema  Connection Id  Tables Post
    *
@@ -65137,7 +65165,7 @@ export type DropTableApiV1SchemaConnectionIdTablesTableNameDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Table Api V1 Schema  Connection Id  Tables  Table Name  Delete
    *
@@ -65214,7 +65242,7 @@ export type GetTableApiV1SchemaConnectionIdTablesTableNameGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -65290,7 +65318,7 @@ export type AlterColumnAtomicApiV1SchemaConnectionIdTablesTableNameColumnsColumn
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Column Atomic Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Put
    *
@@ -65370,7 +65398,7 @@ export type SetColumnCommentApiV1SchemaConnectionIdTablesTableNameColumnsColumnN
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * Response 503 Set Column Comment Api V1 Schema  Connection Id  Tables  Table Name  Columns  Column Name  Comment Put
      *
@@ -65445,7 +65473,7 @@ export type SetTableCommentApiV1SchemaConnectionIdTablesTableNameCommentPutError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Set Table Comment Api V1 Schema  Connection Id  Tables  Table Name  Comment Put
    *
@@ -65530,7 +65558,7 @@ export type ExportTableStructureApiV1SchemaConnectionIdTablesTableNameExportGetE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -65605,7 +65633,7 @@ export type ListTableGrantsApiV1SchemaConnectionIdTablesTableNameGrantsGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -65680,7 +65708,7 @@ export type ListTablePoliciesApiV1SchemaConnectionIdTablesTableNamePoliciesGetEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -65752,7 +65780,7 @@ export type CreatePolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies Post
    *
@@ -65830,7 +65858,7 @@ export type DropPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameDe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Delete
    *
@@ -65908,7 +65936,7 @@ export type AlterPolicyApiV1SchemaConnectionIdTablesTableNamePoliciesPolicyNameP
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Policy Api V1 Schema  Connection Id  Tables  Table Name  Policies  Policy Name  Patch
    *
@@ -65989,7 +66017,7 @@ export type GetProjectedTableApiV1SchemaConnectionIdTablesTableNameProjectedGetE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -66066,7 +66094,7 @@ export type ListReferencingForeignKeysApiV1SchemaConnectionIdTablesTableNameRefe
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -66139,7 +66167,7 @@ export type RenameTableApiV1SchemaConnectionIdTablesTableNameRenamePatchErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Rename Table Api V1 Schema  Connection Id  Tables  Table Name  Rename Patch
    *
@@ -66213,7 +66241,7 @@ export type DisableRlsApiV1SchemaConnectionIdTablesTableNameRlsDisablePostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Disable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Disable Post
    *
@@ -66287,7 +66315,7 @@ export type EnableRlsApiV1SchemaConnectionIdTablesTableNameRlsEnablePostErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Enable Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Enable Post
    *
@@ -66361,7 +66389,7 @@ export type ForceRlsApiV1SchemaConnectionIdTablesTableNameRlsForcePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls Force Post
    *
@@ -66435,7 +66463,7 @@ export type NoForceRlsApiV1SchemaConnectionIdTablesTableNameRlsNoForcePostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 No Force Rls Api V1 Schema  Connection Id  Tables  Table Name  Rls No Force Post
    *
@@ -66509,7 +66537,7 @@ export type CreateTriggerApiV1SchemaConnectionIdTablesTableNameTriggersPostError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Create Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers Post
    *
@@ -66590,7 +66618,7 @@ export type DropTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerName
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Drop Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Delete
    *
@@ -66668,7 +66696,7 @@ export type AlterTriggerApiV1SchemaConnectionIdTablesTableNameTriggersTriggerNam
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Alter Trigger Api V1 Schema  Connection Id  Tables  Table Name  Triggers  Trigger Name  Patch
    *
@@ -66743,7 +66771,7 @@ export type ListTriggerFunctionsApiV1SchemaConnectionIdTriggerFunctionsGetErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -66820,7 +66848,7 @@ export type ListTypesApiV1SchemaConnectionIdTypesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -66882,7 +66910,7 @@ export type ListAccessRequestsApiV1SupportAccessRequestsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -66943,7 +66971,7 @@ export type RequestAccessApiV1SupportAccessRequestsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Too many access requests for this workspace. Try again later.
    */
@@ -67001,7 +67029,7 @@ export type ReadAccessRequestApiV1SupportAccessRequestsGrantIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67071,7 +67099,7 @@ export type VerifyAccessCodeApiV1SupportAccessRequestsGrantIdVerifyPostErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67143,7 +67171,7 @@ export type ListCasesApiV1SupportAccountRecoveryCasesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67200,7 +67228,7 @@ export type OpenCaseApiV1SupportAccountRecoveryCasesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67258,7 +67286,7 @@ export type GetCaseApiV1SupportAccountRecoveryCasesCaseIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67316,7 +67344,7 @@ export type CloseCaseApiV1SupportAccountRecoveryCasesCaseIdClosePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67374,7 +67402,7 @@ export type ListEmailChangesApiV1SupportAccountRecoveryCasesCaseIdEmailChangesGe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67440,7 +67468,7 @@ export type RequestEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67502,7 +67530,7 @@ export type ReadEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChangesCha
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67571,7 +67599,7 @@ export type ApproveEmailChangeApiV1SupportAccountRecoveryCasesCaseIdEmailChanges
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * The owner could not be notified
      */
@@ -67634,7 +67662,7 @@ export type SendPasswordResetApiV1SupportAccountRecoveryCasesCaseIdPasswordReset
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * The reset link could not be sent
    */
@@ -67696,7 +67724,7 @@ export type RevokeSessionsApiV1SupportAccountRecoveryCasesCaseIdRevokeSessionsPo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67762,7 +67790,7 @@ export type RecordVerificationApiV1SupportAccountRecoveryCasesCaseIdVerification
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67805,7 +67833,7 @@ export type ApplyEmailChangeNowApiV1SupportAccountRecoveryEmailChangesApplyNowPo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Temporarily unavailable
    */
@@ -67848,7 +67876,7 @@ export type CancelEmailChangeApiV1SupportAccountRecoveryEmailChangesCancelPostEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Temporarily unavailable
    */
@@ -67887,7 +67915,7 @@ export type GetSessionApiV1SupportSessionGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67926,7 +67954,7 @@ export type ListBackupsApiV1SupportSessionBackupsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -67965,7 +67993,7 @@ export type ListConnectionsApiV1SupportSessionConnectionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68021,7 +68049,7 @@ export type FreeImportSlotsApiV1SupportSessionConnectionsConnectionIdFreeImportS
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * The lease store could not be reached
    */
@@ -68079,7 +68107,7 @@ export type ReleaseApplyLeaseApiV1SupportSessionConnectionsConnectionIdReleaseAp
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * The lease store could not be reached
      */
@@ -68119,7 +68147,7 @@ export type EndSessionApiV1SupportSessionEndPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68158,7 +68186,7 @@ export type ListMigrationsApiV1SupportSessionMigrationsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68197,7 +68225,7 @@ export type GetWorkspaceOverviewApiV1SupportSessionWorkspaceGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68268,7 +68296,7 @@ export type ListTablesApiV1TablesConnectionIdGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 List Tables Api V1 Tables  Connection Id  Get
    *
@@ -68330,7 +68358,7 @@ export type GetDisplayColumnsEndpointApiV1TablesConnectionIdDisplayColumnsGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68396,7 +68424,7 @@ export type SetDisplayColumnApiV1TablesConnectionIdDisplayColumnsPutErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Set Display Column Api V1 Tables  Connection Id  Display Columns Put
    *
@@ -68547,7 +68575,7 @@ export type CompleteChunkedImportApiV1TablesConnectionIdImportCompletePostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68619,7 +68647,7 @@ export type InitChunkedImportApiV1TablesConnectionIdImportInitPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Init Chunked Import Api V1 Tables  Connection Id  Import Init Post
    *
@@ -68688,7 +68716,7 @@ export type ImportAddMissingColumnsApiV1TablesConnectionIdImportSchemaAddMissing
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -68759,7 +68787,7 @@ export type ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPost
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -68828,7 +68856,7 @@ export type ImportCreateNewTableApiV1TablesConnectionIdImportSchemaCreateTablePo
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68890,7 +68918,7 @@ export type GetSensitiveColumnsEndpointApiV1TablesConnectionIdSensitiveColumnsGe
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -68956,7 +68984,7 @@ export type SetSensitiveColumnsApiV1TablesConnectionIdSensitiveColumnsPutErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -69039,7 +69067,7 @@ export type ExportTableCsvApiV1TablesConnectionIdTableNameExportCsvGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -69122,7 +69150,7 @@ export type ExportTableJsonApiV1TablesConnectionIdTableNameExportJsonGetErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -69199,7 +69227,7 @@ export type ListRowLocksEndpointApiV1TablesConnectionIdTableNameLocksGetErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -69274,7 +69302,7 @@ export type GetPrimaryKeyApiV1TablesConnectionIdTableNamePkGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Get Primary Key Api V1 Tables  Connection Id   Table Name  Pk Get
    *
@@ -69364,7 +69392,7 @@ export type UpdateRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsPatchError
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Update Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Patch
    *
@@ -69458,7 +69486,7 @@ export type InsertRowEndpointApiV1TablesConnectionIdTableNameRowsPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Insert Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows Post
    *
@@ -69552,7 +69580,7 @@ export type BulkDeleteEndpointApiV1TablesConnectionIdTableNameRowsBulkDeletePost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Bulk Delete Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Delete Post
    *
@@ -69642,7 +69670,7 @@ export type BulkUpdateEndpointApiV1TablesConnectionIdTableNameRowsBulkUpdatePost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Bulk Update Endpoint Api V1 Tables  Connection Id   Table Name  Rows Bulk Update Post
    *
@@ -69732,7 +69760,7 @@ export type DeleteRowByKeyEndpointApiV1TablesConnectionIdTableNameRowsDeletePost
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Delete Row By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Delete Post
    *
@@ -69809,7 +69837,7 @@ export type ReleaseRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockD
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Release Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Delete
    *
@@ -69890,7 +69918,7 @@ export type ClaimRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPos
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Claim Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Post
    *
@@ -69967,7 +69995,7 @@ export type RenewRowLockByKeyEndpointApiV1TablesConnectionIdTableNameRowsLockPut
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Renew Row Lock By Key Endpoint Api V1 Tables  Connection Id   Table Name  Rows Lock Put
    *
@@ -70044,7 +70072,7 @@ export type FetchRowsEndpointApiV1TablesConnectionIdTableNameRowsQueryPostErrors
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Fetch Rows Endpoint Api V1 Tables  Connection Id   Table Name  Rows Query Post
    *
@@ -70166,7 +70194,7 @@ export type DeleteRowEndpointApiV1TablesConnectionIdTableNameRowsPkValueDeleteEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Delete Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Delete
    *
@@ -70264,7 +70292,7 @@ export type UpdateRowEndpointApiV1TablesConnectionIdTableNameRowsPkValuePatchErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Update Row Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Patch
    *
@@ -70353,7 +70381,7 @@ export type ReleaseRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLoc
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Release Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Delete
    *
@@ -70442,7 +70470,7 @@ export type ClaimRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Claim Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Post
    *
@@ -70527,7 +70555,7 @@ export type RenewRowLockEndpointApiV1TablesConnectionIdTableNameRowsPkValueLockP
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Response 503 Renew Row Lock Endpoint Api V1 Tables  Connection Id   Table Name  Rows  Pk Value  Lock Put
    *
@@ -70604,7 +70632,7 @@ export type StreamTableEndpointApiV1TablesConnectionIdTableNameStreamGetErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70666,7 +70694,7 @@ export type AcceptWorkspaceInviteApiV1TeamsInvitesTokenAcceptPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70731,7 +70759,7 @@ export type RedeemPublicShareLinkApiV1TeamsShareLinksTokenRedeemPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70776,7 +70804,7 @@ export type ListWorkspacesApiV1TeamsWorkspacesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70839,7 +70867,7 @@ export type CreateWorkspaceEndpointApiV1TeamsWorkspacesPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70897,7 +70925,7 @@ export type LookupWorkspaceBySlugApiV1TeamsWorkspacesBySlugSlugGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -70955,7 +70983,7 @@ export type LookupWorkspaceBySubdomainApiV1TeamsWorkspacesBySubdomainLabelGetErr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71013,7 +71041,7 @@ export type DeleteWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdDeleteErrors =
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71079,7 +71107,7 @@ export type RenameWorkspaceApiV1TeamsWorkspacesWorkspaceIdPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71137,7 +71165,7 @@ export type RemoveWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71204,7 +71232,7 @@ export type UploadWorkspaceCaBundleEndpointApiV1TeamsWorkspacesWorkspaceIdCaBund
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71262,7 +71290,7 @@ export type GetWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSchem
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71328,7 +71356,7 @@ export type UpdateWorkspaceDefaultSchemaApiV1TeamsWorkspacesWorkspaceIdDefaultSc
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71391,7 +71419,7 @@ export type InviteMemberApiV1TeamsWorkspacesWorkspaceIdInvitePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Workspace invites are temporarily unavailable. Please try again shortly.
    */
@@ -71445,7 +71473,7 @@ export type ListWorkspaceInvitesApiV1TeamsWorkspacesWorkspaceIdInvitesGetErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71507,7 +71535,7 @@ export type RevokeWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdD
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71569,7 +71597,7 @@ export type ResendWorkspaceInviteApiV1TeamsWorkspacesWorkspaceIdInvitesInviteIdR
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Rate limiter unavailable
    */
@@ -71632,7 +71660,7 @@ export type LeaveWorkspaceEndpointApiV1TeamsWorkspacesWorkspaceIdLeaveDeleteErro
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71690,7 +71718,7 @@ export type ListWorkspaceMembersApiV1TeamsWorkspacesWorkspaceIdMembersGetErrors 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71752,7 +71780,7 @@ export type RemoveWorkspaceMemberApiV1TeamsWorkspacesWorkspaceIdMembersTargetUse
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71819,7 +71847,7 @@ export type UpdateMemberRoleApiV1TeamsWorkspacesWorkspaceIdMembersTargetUserIdPa
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71877,7 +71905,7 @@ export type ResolveWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdResolveGetEr
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -71935,7 +71963,7 @@ export type GetWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurityPol
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72002,7 +72030,7 @@ export type UpdateWorkspaceSecurityPolicyApiV1TeamsWorkspacesWorkspaceIdSecurity
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -72065,7 +72093,7 @@ export type ListWorkspaceShareLinksApiV1TeamsWorkspacesWorkspaceIdShareLinksGetE
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72127,7 +72155,7 @@ export type CreateWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksPos
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72193,7 +72221,7 @@ export type RevokeWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72257,7 +72285,7 @@ export type RedeemWorkspaceShareLinkApiV1TeamsWorkspacesWorkspaceIdShareLinksTok
     /**
      * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
      */
-    500: HttpValidationError;
+    500: ErrorResponse;
     /**
      * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
      */
@@ -72324,7 +72352,7 @@ export type UpdateWorkspaceSubdomainApiV1TeamsWorkspacesWorkspaceIdSubdomainPatc
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72386,7 +72414,7 @@ export type TransferWorkspaceOwnerApiV1TeamsWorkspacesWorkspaceIdTransferOwnersh
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72431,7 +72459,7 @@ export type GetAvatarOptionsApiV1UsersAvatarOptionsGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72480,7 +72508,7 @@ export type DeleteAccountApiV1UsersMeDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * A required dependency is unavailable.
    */
@@ -72529,7 +72557,7 @@ export type GetCurrentUserProfileApiV1UsersMeGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72586,7 +72614,7 @@ export type UpdateUserProfileApiV1UsersMePatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72631,7 +72659,7 @@ export type RevokeAllUserApiKeysApiV1UsersMeApiKeysDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72676,7 +72704,7 @@ export type ListUserApiKeysApiV1UsersMeApiKeysGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72729,7 +72757,7 @@ export type CreateUserApiKeyApiV1UsersMeApiKeysPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72787,7 +72815,7 @@ export type RevokeUserApiKeyApiV1UsersMeApiKeysKeyIdDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -72836,7 +72864,7 @@ export type DeleteCustomAvatarApiV1UsersMeAvatarDeleteErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * A required dependency is unavailable.
    */
@@ -72901,7 +72929,7 @@ export type UploadCustomAvatarApiV1UsersMeAvatarPostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * Avatar storage is not available; Avatar storage public URL is not configured.
    */
@@ -72950,7 +72978,7 @@ export type GetMyOnboardingApiV1UsersMeOnboardingGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73003,7 +73031,7 @@ export type CompleteMyOnboardingApiV1UsersMeOnboardingCompletePostErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73052,7 +73080,7 @@ export type GetUserPreferencesApiV1UsersMePreferencesGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73109,7 +73137,7 @@ export type UpdateUserPreferencesApiV1UsersMePreferencesPatchErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73163,7 +73191,7 @@ export type ListSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGetErrors = 
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73225,7 +73253,7 @@ export type RevokeSupportAccessApiV1WorkspacesWorkspaceIdSupportAccessGrantIdRev
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * `AUTH_UNAVAILABLE`: the credential cannot be checked because the database is not ready.
    */
@@ -73260,7 +73288,7 @@ export type HealthCheckHealthGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
 };
 
 export type HealthCheckHealthGetError =
@@ -73291,7 +73319,7 @@ export type ReadinessCheckHealthReadyGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * A dependency check failed.
    */
@@ -73326,7 +73354,7 @@ export type ReadinessCheckReadyGetErrors = {
   /**
    * `INTERNAL_ERROR`: an unexpected failure; the request id in the body identifies it.
    */
-  500: HttpValidationError;
+  500: ErrorResponse;
   /**
    * A dependency check failed.
    */
