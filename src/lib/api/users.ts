@@ -8,6 +8,7 @@ import {
   getMyOnboardingApiV1UsersMeOnboardingGet,
   getUserPreferencesApiV1UsersMePreferencesGet,
   listUserApiKeysApiV1UsersMeApiKeysGet,
+  revokeAllUserApiKeysApiV1UsersMeApiKeysDelete,
   revokeUserApiKeyApiV1UsersMeApiKeysKeyIdDelete,
   updateUserPreferencesApiV1UsersMePreferencesPatch,
   updateUserProfileApiV1UsersMePatch,
@@ -22,6 +23,7 @@ import type {
   PlatformAvatarResponse,
   PreferencesResponse,
   PreferenceUpdates,
+  RevokeAllApiKeysResponse,
   UpdateProfileRequest,
   UserResponse,
 } from "./generated/types.gen";
@@ -35,6 +37,7 @@ export type {
   PlatformAvatarResponse,
   PreferencesResponse,
   PreferenceUpdates,
+  RevokeAllApiKeysResponse,
   UpdateProfileRequest,
 };
 
@@ -155,6 +158,18 @@ export async function revokeApiKey(client: Client, keyId: string): Promise<void>
     throwOnError: true,
     path: { key_id: keyId },
   });
+}
+
+/**
+ * `DELETE /users/me/api-keys`: revokes every active key owned by the signed-in account user
+ * across all workspaces without ending other sessions. Returns the count revoked.
+ */
+export async function revokeAllApiKeys(client: Client): Promise<number> {
+  const { data } = await revokeAllUserApiKeysApiV1UsersMeApiKeysDelete({
+    client,
+    throwOnError: true,
+  });
+  return data.revoked;
 }
 
 /**

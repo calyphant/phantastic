@@ -238,6 +238,27 @@ test("api keys: revoke one, and an expired key is marked", async ({ page, signed
   await expect(page.getByText("CI deploys was revoked.")).toBeVisible();
 });
 
+test("api keys: revoke all clears every active key and keeps the session signed in", async ({
+  page,
+  signedIn,
+}) => {
+  void signedIn;
+  await page.goto("/account/api-keys");
+  await expect(page.getByTestId("key-row")).toHaveCount(3);
+  await page.getByRole("button", { name: "Revoke all keys" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("3 active keys across workspaces");
+  await expect(dialog).toContainText("Your signed-in sessions stay active.");
+  await dialog.getByRole("button", { name: "Revoke all keys" }).click();
+  await expect(page.getByText("3 API keys were revoked.")).toBeVisible();
+  await expect(page.getByText("No API keys")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Revoke all keys" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "API keys" })).toBeVisible();
+  await expect(page.getByText("No API keys")).toBeVisible();
+});
+
 for (const width of WIDTHS) {
   test(`every account page passes axe at ${width} px`, async ({ page, signedIn }) => {
     void signedIn;

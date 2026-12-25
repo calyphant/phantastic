@@ -654,6 +654,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `GET /users/me/api-keys`             | /account/api-keys; /w/[workspaceId]/settings/api-keys | Page    | account token lists every workspace's keys; workspace token lists this workspace's |
 | `POST /users/me/api-keys`            | /w/[workspaceId]/settings/api-keys                    | Dialog  | secret shown once; keys are workspace-scoped, an account token is refused          |
 | `DELETE /users/me/api-keys/{key_id}` | /account/api-keys; /w/[workspaceId]/settings/api-keys | Dialog  |                                                                                    |
+| `DELETE /users/me/api-keys`          | /account/api-keys                                     | Dialog  | revokes every active key across all workspaces without ending other sessions       |
 | `POST /users/me/avatar`              | /account/profile                                      | Popover |                                                                                    |
 | `DELETE /users/me/avatar`            | /account/profile                                      | Popover |                                                                                    |
 | `GET /users/me/onboarding`           | /welcome                                              | Page    | first-run steps: name, then connection                                             |

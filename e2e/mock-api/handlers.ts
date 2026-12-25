@@ -446,6 +446,14 @@ export const handlers = [
     return undefined;
   }),
 
+  handle(op.revokeAllUserApiKeysApiV1UsersMeApiKeysDelete, ({ request }) => {
+    const sub = accountSub(request);
+    if (!sub) return unauthorized();
+    const keys = state.apiKeys.get(sub) ?? [];
+    state.apiKeys.set(sub, []);
+    return { revoked: keys.length };
+  }),
+
   // ── Workspaces and slots (teams.md, billing.md) ──────────────────────────────────────────
 
   handle(op.workspaceSlotsApiV1BillingWorkspaceSlotsGet, ({ request }) => {
