@@ -16,8 +16,6 @@
     "@types/d3-scale",
     "html-to-image",
     "jsonc-parser",
-    "layerchart",
-    "marked",
     "pgsql-ast-parser"
   ]
 }

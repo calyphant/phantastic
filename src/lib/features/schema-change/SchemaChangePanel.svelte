@@ -1,12 +1,11 @@
 <script lang="ts" generics="Body extends object">
-  import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import LockIcon from "@lucide/svelte/icons/lock";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import { untrack, type Snippet } from "svelte";
-  import { schemaRefusal, type ApplyMode } from "#lib/api/index.ts";
+  import { schemaRefusal, type ApplyMode, type SchemaChangeResult } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -20,6 +19,7 @@
   import { m } from "#paraglide/messages.js";
   import { schemaChangeMessage } from "./code-message.ts";
   import type { SchemaChangeFlow } from "./flow.svelte.ts";
+  import SchemaChangeOutcome from "./SchemaChangeOutcome.svelte";
   import WarningView from "./WarningView.svelte";
 
   // The preview and apply half of every schema edit (schema.md, "The schema-change flow"). The
@@ -296,41 +296,26 @@
     </fieldset>
   {/if}
 
-  {#if current.status === "applied"}
-    <Alert.Root role="status">
-      <CircleCheckIcon aria-hidden="true" />
-      <Alert.Title>{m.schema_change_applied()}</Alert.Title>
-      {#if current.answer.message}<Alert.Description>{current.answer.message}</Alert.Description
-        >{/if}
-    </Alert.Root>
-  {:else if current.status === "pending"}
-    <Alert.Root role="status">
-      <ClockIcon aria-hidden="true" />
-      <Alert.Title>
-        {m.schema_change_registered({
-          label:
-            current.answer.migration_label ??
-            current.answer.migration_version ??
-            current.migrationId,
-        })}
-      </Alert.Title>
-      <Alert.Description>
-        {current.answer.status === "applying"
-          ? m.schema_change_applying()
-          : current.answer.status === "needs-review"
-            ? m.schema_change_needs_review()
-            : m.schema_change_saved_for_later()}
-        {#if migrationHref}
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the caller resolves it -->
-          <a
-            href={migrationHref(current.migrationId)}
-            class="font-medium underline underline-offset-4"
-          >
-            {m.schema_change_open_migration()}
-          </a>
-        {/if}
-      </Alert.Description>
-    </Alert.Root>
+  {#if current.status === "applied" || current.status === "pending"}
+    {@const outcome: SchemaChangeResult = {
+      status: current.answer.status ?? (current.status === "applied" ? "applied" : "pending"),
+      applied: current.status === "applied",
+      code: current.answer.code ?? null,
+      message: current.answer.message ?? null,
+      migration_id:
+        current.status === "pending"
+          ? current.migrationId
+          : (current.answer.migration_id ?? null),
+      migration_label: current.answer.migration_label ?? null,
+      migration_version: current.answer.migration_version ?? null,
+      affected_objects: [],
+      risk_level: current.answer.risk_level ?? "safe",
+      risk_reasons: current.answer.risk_reasons ?? [],
+      sql: current.answer.sql ?? [],
+      next_actions: current.answer.next_actions ?? [],
+      warnings: current.answer.warnings ?? [],
+    }}
+    <SchemaChangeOutcome result={outcome} {migrationHref} />
   {:else if current.status === "blocked"}
     <Alert.Root data-slot="schema-change-refused">
       <TriangleAlertIcon aria-hidden="true" />

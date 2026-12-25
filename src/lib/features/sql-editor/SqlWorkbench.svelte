@@ -28,6 +28,7 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
+  import * as Sheet from "#lib/components/ui/sheet/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { useAiState } from "#lib/features/ai/state.svelte.ts";
   import ConfirmTokenDialog from "#lib/features/confirm/ConfirmTokenDialog.svelte";
@@ -39,6 +40,7 @@
   import { m } from "#paraglide/messages.js";
   import BatchResults from "./BatchResults.svelte";
   import ChartTab from "./ChartTab.svelte";
+  import { sqlEditorKeys } from "./keys.ts";
   import { QueryDraftStore } from "./drafts.svelte.ts";
   import { QueryExplainController } from "./explain.svelte.ts";
   import HistoryPanel from "./HistoryPanel.svelte";
@@ -117,8 +119,23 @@
   let analyze = $state(false);
   let buffers = $state(false);
   let resultTab = $state<"results" | "plan" | "chart">("results");
-  let railTab = $state<"saved" | "history" | null>("saved");
+  function initialRailTab(): "saved" | "history" {
+    if (typeof window === "undefined") return "saved";
+    const param = new URLSearchParams(window.location.search).get("rail");
+    return param === "history" ? "history" : "saved";
+  }
+
+  let railTab = $state<"saved" | "history">(initialRailTab());
+  let mobileRailOpen = $state(false);
   let saveDialogOpen = $state(false);
+
+  function setRailTab(next: "saved" | "history") {
+    railTab = next;
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("rail", next);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
   let replacePending = $state<{ sql: string; title?: string } | null>(null);
   let replaceDialogOpen = $state(false);
 
@@ -310,6 +327,7 @@
     await clearQueryHistory(client, connectionId, signal);
     historyItems = [];
     historyHasMore = false;
+    void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.history(scope, connectionId) });
   }
 
   async function handleSaveQuery(body: SaveQueryRequest) {
@@ -318,6 +336,7 @@
     savedError = null;
     try {
       savedItems = (await listSavedQueries(client, connectionId)).saved;
+      void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.saved(scope, connectionId) });
     } finally {
       savedLoading = false;
     }
@@ -334,6 +353,7 @@
       }
     }
     savedItems = savedItems.filter((item) => item.id !== id);
+    void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.saved(scope, connectionId) });
   }
 </script>
 
@@ -459,7 +479,7 @@
           size="sm"
           variant="ghost"
           class="lg:hidden"
-          onclick={() => (railTab = railTab ? null : "saved")}
+          onclick={() => (mobileRailOpen = true)}
         >
           <HistoryIcon class="size-3.5" aria-hidden="true" />
           {m.query_history_tab()}
@@ -663,55 +683,73 @@
     {/if}
   </div>
 
-  <!-- Collapsible Saved / History side rail -->
-  {#if railTab}
-    <aside
-      class="flex w-full shrink-0 flex-col gap-3 rounded-md border p-3 lg:w-72"
-      aria-label={m.query_saved_tab()}
-    >
-      <div class="flex gap-1.5 border-b pb-2" role="tablist">
-        <Button
-          role="tab"
-          size="sm"
-          variant={railTab === "saved" ? "default" : "ghost"}
-          aria-selected={railTab === "saved"}
-          onclick={() => (railTab = "saved")}
-        >
-          {m.query_saved_tab()}
-        </Button>
-        <Button
-          role="tab"
-          size="sm"
-          variant={railTab === "history" ? "default" : "ghost"}
-          aria-selected={railTab === "history"}
-          onclick={() => (railTab = "history")}
-        >
-          {m.query_history_tab()}
-        </Button>
-      </div>
-      {#if railTab === "saved"}
-        <SavedQueriesPanel
-          items={savedItems}
-          loading={savedLoading}
-          error={savedError}
-          onSelect={requestLoadSql}
-          onDelete={handleDeleteSaved}
-        />
-      {:else}
-        <HistoryPanel
-          items={historyItems}
-          loading={historyLoading}
-          hasMore={historyHasMore}
-          error={historyError}
-          {locale}
-          {zone}
-          onLoadMore={() => void loadMoreHistory()}
-          onSelect={(sql) => requestLoadSql(sql)}
-          onClear={handleClearHistory}
-        />
-      {/if}
-    </aside>
-  {/if}
+  {#snippet railContent()}
+    <div class="flex gap-1.5 border-b pb-2" role="tablist">
+      <Button
+        role="tab"
+        size="sm"
+        variant={railTab === "saved" ? "default" : "ghost"}
+        aria-selected={railTab === "saved"}
+        onclick={() => setRailTab("saved")}
+      >
+        {m.query_saved_tab()}
+      </Button>
+      <Button
+        role="tab"
+        size="sm"
+        variant={railTab === "history" ? "default" : "ghost"}
+        aria-selected={railTab === "history"}
+        onclick={() => setRailTab("history")}
+      >
+        {m.query_history_tab()}
+      </Button>
+    </div>
+    {#if railTab === "saved"}
+      <SavedQueriesPanel
+        items={savedItems}
+        loading={savedLoading}
+        error={savedError}
+        onSelect={(sql, title) => {
+          mobileRailOpen = false;
+          requestLoadSql(sql, title);
+        }}
+        onDelete={handleDeleteSaved}
+      />
+    {:else}
+      <HistoryPanel
+        items={historyItems}
+        loading={historyLoading}
+        hasMore={historyHasMore}
+        error={historyError}
+        {locale}
+        {zone}
+        onLoadMore={() => void loadMoreHistory()}
+        onSelect={(sql) => {
+          mobileRailOpen = false;
+          requestLoadSql(sql);
+        }}
+        onClear={handleClearHistory}
+      />
+    {/if}
+  {/snippet}
+
+  <!-- Desktop side rail -->
+  <aside
+    class="hidden w-72 shrink-0 flex-col gap-3 rounded-md border p-3 lg:flex"
+    aria-label={m.query_saved_tab()}
+  >
+    {@render railContent()}
+  </aside>
+
+  <!-- Phone bottom sheet -->
+  <Sheet.Root bind:open={mobileRailOpen}>
+    <Sheet.Content side="bottom" class="flex max-h-[80vh] flex-col gap-3 p-4 lg:hidden">
+      <Sheet.Header class="p-0">
+        <Sheet.Title>{railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}</Sheet.Title>
+      </Sheet.Header>
+      {@render railContent()}
+    </Sheet.Content>
+  </Sheet.Root>
 </div>
 
 <SaveQueryDialog bind:open={saveDialogOpen} sql={activeSql} onSave={handleSaveQuery} />

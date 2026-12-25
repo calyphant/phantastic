@@ -15,9 +15,9 @@ import {
 // D11). Stores `pid` in memory only (never URL/storage), handles 429 cooldowns, aborts cleanly on
 // cancel/unmount/`pagehide`, and never auto-reconnects (C14, C15).
 
-export const DEFAULT_CHUNK_SIZE = 500;
-export const MIN_CHUNK_SIZE = 100;
-export const MAX_CHUNK_SIZE = 2000;
+const DEFAULT_CHUNK_SIZE = 500;
+const MIN_CHUNK_SIZE = 100;
+const MAX_CHUNK_SIZE = 2000;
 
 export function clampChunkSize(value: number | null | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_CHUNK_SIZE;

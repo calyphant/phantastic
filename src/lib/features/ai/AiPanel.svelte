@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { type Client } from "#lib/api/index.ts";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { ACCOUNT, type Client } from "#lib/api/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
@@ -11,6 +12,7 @@
   import AiSqlMigrationForm from "./AiSqlMigrationForm.svelte";
   import ChatTab from "./ChatTab.svelte";
   import ContextTaskView from "./ContextTaskView.svelte";
+  import { aiKeys } from "./keys.ts";
   import OptimizeView from "./OptimizeView.svelte";
   import SqlAssistTab from "./SqlAssistTab.svelte";
   import type { AiState } from "./state.svelte.ts";
@@ -60,7 +62,11 @@
     return () => ac.abort();
   });
 
-  const refreshQuota = () => void ai.refreshQuota(accountClient);
+  const queryClient = useQueryClient();
+  const refreshQuota = () => {
+    void queryClient.invalidateQueries({ queryKey: aiKeys.quota(ACCOUNT) });
+    void ai.refreshQuota(accountClient);
+  };
 </script>
 
 <div class="grid gap-4" data-slot="ai-panel">
