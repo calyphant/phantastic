@@ -131,6 +131,19 @@ The 2026-12-13 contract in commit 248f11a answers all three, in `src/docs/api/mi
 
 93. **How is review approval evidence supplied for a `requires_review` drift?**: `src/docs/api/migrations.md` says a `requires_review` drift report without review approval evidence answers `409 PROMOTION_DRIFT_STALE` and leaves the run `ready`, but no field on `ApplyPromotionRunRequest` carries that evidence — the request has `force_apply` and `force_reason` for a force approval, and no review field. The console shows the findings and waits, and offers no way to attach the evidence. Is there a field, a separate route, or is the evidence the review approval recorded against the run by another call?
 
+## Unanswered (raised 2026-12-24, Phase 7 query and AI)
+
+Raised while slicing [phase-7.md](./phase-7.md).
+
+94. **`CONFIRMATION_UNAVAILABLE` and `INVALID_ROLLBACK_SQL` missing from declared enums**: `CONFIRMATION_UNAVAILABLE` is documented in `/execute` and `/explain`'s `503` description, and `INVALID_ROLLBACK_SQL` is documented as a `400` on `/execute`, yet `QueryErrorResponse.code` omits `CONFIRMATION_UNAVAILABLE` and `QueryRefusalResponse.code` omits `INVALID_ROLLBACK_SQL`. Add both to the declared response schemas.
+95. **`SavedQueryItem` ownership and `is_public`**: `SavedQueryItem` has no `created_by` or `is_owner` field, so the console cannot hide Delete for other users' queries; also `is_public` defaults to `false` yet `query.md` says `GET .../saved` returns all saved queries for the workspace and connection regardless of creator. Return `is_owner` (or `created_by`) and clarify `is_public`.
+96. **`GET /ai/status` omits `chat_enabled`**: `ai.md` says to hide chat when `AI_CHAT_ENABLED=false` (chat routes return `503 CHAT_DISABLED`), forcing the client to probe `GET /ai/{id}/chat/sessions` and trigger a `503`. Add `chat_enabled: boolean` to `AiStatusResponse`.
+97. **Share-link guests on Query and AI, and `ai/sql/migration` connection gate**: `query.md:15` says "no share-link routes" while `query.md:144` says share-link guests get `403 INSUFFICIENT_ROLE` on writes (implying reads work); `ai.md` never mentions guests. Also confirm whether `POST /ai/{id}/sql/migration` and `POST /ai/{id}/schema-change` (`dry_run` / `pending`) require `can_write` on the target connection.
+98. **Schema cache readiness signal**: is Google Prompt Cache readiness exposed on `ConnectionResponse` or `GET /ai/status`, or is `400 SCHEMA_CACHE_NOT_READY` on submit the only signal?
+99. **`POST /ai/{id}/schema-change` dry-run shape**: `dry_run: true` returns `SchemaChangeDryRun` (`{sql, dry_run, status: null, error: null}`) instead of `SqlPreviewResponse` — no `risk_level`, `risk_reasons`, `conflicts`, `warnings`, `client_schema_epoch` or confirmation challenge. Should dry-run return `SqlPreviewResponse`?
+100. **`POST /query/{id}/explain-ai` vs `POST /ai/{id}/explain`**: `explain-ai` is synchronous JSON returning the raw outbound provider `payload` (and omits a `429` row in `query.md`), while `/ai/{id}/explain` is SSE. Which route is canonical, and should `payload` stay in `ExplainAiResponse`?
+101. **Pre-stream AI error schemas and NL→SQL chunk format**: several `/ai/*` routes type `429` as `HTTPValidationError` and `503` as `AuthErrorResponse` in `openapi.json` instead of `AIErrorResponse`, and `POST /ai/{id}/sql` does not specify whether streamed chunks are pure SQL or may include markdown fences/prose. Fix the error response schemas and document the chunk format.
+
 ## Answered on 2026-12-05 (10f6b0c)
 
 74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.

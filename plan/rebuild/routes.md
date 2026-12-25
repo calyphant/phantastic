@@ -440,9 +440,9 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | ------------------------------------------------ | --------------------------------------- | ------- | -------------------------------- |
 | `POST /query/{connection_id}/cancel`             | /w/[workspaceId]/c/[connectionId]/query | Page    | stream is SSE                    |
 | `POST /query/{connection_id}/describe`           | /w/[workspaceId]/c/[connectionId]/query | Tab     | Chart tab; column kinds for axes |
-| `POST /query/{connection_id}/execute`            | /w/[workspaceId]/c/[connectionId]/query | Page    | stream is SSE                    |
+| `POST /query/{connection_id}/execute`            | /w/[workspaceId]/c/[connectionId]/query | Page    | synchronous JSON (`ExecuteResponse`) |
 | `POST /query/{connection_id}/explain`            | /w/[workspaceId]/c/[connectionId]/query | Tab     | plan tab in results              |
-| `POST /query/{connection_id}/explain-ai`         | /w/[workspaceId]/c/[connectionId]/query | Panel   | AI panel, SSE                    |
+| `POST /query/{connection_id}/explain-ai`         | /w/[workspaceId]/c/[connectionId]/query | Panel   | AI panel, synchronous JSON (`ExplainAiResponse`) |
 | `GET /query/{connection_id}/history`             | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |
 | `DELETE /query/{connection_id}/history`          | /w/[workspaceId]/c/[connectionId]/query | Dialog  |                                  |
 | `GET /query/{connection_id}/saved`               | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |
