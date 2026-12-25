@@ -3941,5 +3941,6 @@
   "ai_untrusted_sql_note": "Review AI-generated SQL carefully before running it.",
   "ai_confidence": "Confidence: {level}",
   "ai_assumptions": "Assumptions",
-  "ai_evidence": "Evidence"
+  "ai_evidence": "Evidence",
+  "ai_stream_task": "Stream analysis"
 }

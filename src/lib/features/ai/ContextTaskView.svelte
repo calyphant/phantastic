@@ -2,6 +2,7 @@
   import {
     classifyAiFailure,
     runAiTask,
+    streamAiTask,
     type AiContextTaskResponse,
     type Client,
   } from "#lib/api/index.ts";
@@ -12,6 +13,7 @@
   import { m } from "#paraglide/messages.js";
   import AiMarkdown from "./AiMarkdown.svelte";
   import type { AiState } from "./state.svelte.ts";
+  import { AiStreamRunner } from "./stream.svelte.ts";
 
   type ContextTaskName =
     | "query_explain"
@@ -46,6 +48,7 @@
   let tooLarge = $state(false);
   let result = $state<AiContextTaskResponse | null>(null);
   let controller: AbortController | null = null;
+  const streamRunner = new AiStreamRunner();
 
   const built = $derived(
     buildAiContext(
@@ -54,11 +57,39 @@
   );
 
   $effect(() => {
-    return () => controller?.abort();
+    return () => {
+      controller?.abort();
+      streamRunner.stop();
+    };
   });
+
+  function runStreamTask() {
+    if (!ai.canSendRequest || streamRunner.active) return;
+    result = null;
+    void streamRunner.run(
+      (signal) =>
+        streamAiTask(
+          client,
+          connectionId,
+          {
+            task,
+            intent,
+            context: built.payload,
+            safety: READ_ONLY_AI_SAFETY,
+            use_thinking_model: ai.activeThinking,
+          },
+          signal
+        ),
+      {
+        onComplete: onQuotaChanged,
+        onRateLimit: (s) => ai.startCooldown(s),
+      }
+    );
+  }
 
   async function runTask() {
     if (!ai.canSendRequest || status === "loading") return;
+    streamRunner.reset();
     controller?.abort();
     const ac = new AbortController();
     controller = ac;
@@ -109,21 +140,58 @@
     </Alert.Root>
   {/if}
 
-  <Button
-    size="sm"
-    variant="outline"
-    class="w-fit"
-    disabled={!ai.canSendRequest || status === "loading"}
-    onclick={runTask}
-  >
-    {task === "error_fix"
-      ? m.ai_suggest_fix()
-      : task === "table_explain"
-        ? m.ai_explain_table()
-        : task === "schema_assist"
-          ? m.ai_ask_schema()
-          : m.ai_analyze_results()}
-  </Button>
+  <div class="flex flex-wrap gap-2">
+    <Button
+      size="sm"
+      variant="outline"
+      class="w-fit"
+      disabled={!ai.canSendRequest || status === "loading" || streamRunner.active}
+      onclick={runTask}
+    >
+      {task === "error_fix"
+        ? m.ai_suggest_fix()
+        : task === "table_explain"
+          ? m.ai_explain_table()
+          : task === "schema_assist"
+            ? m.ai_ask_schema()
+            : m.ai_analyze_results()}
+    </Button>
+    {#if streamRunner.active}
+      <Button size="sm" variant="outline" onclick={() => streamRunner.stop()}>
+        {m.ai_stop()}
+      </Button>
+    {:else}
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={!ai.canSendRequest || status === "loading"}
+        onclick={runStreamTask}
+      >
+        {m.ai_stream_task()}
+      </Button>
+    {/if}
+  </div>
+
+  {#if streamRunner.failure?.kind === "context_too_large"}
+    <Alert.Root role="status">
+      <Alert.Description>{m.ai_context_too_large()}</Alert.Description>
+    </Alert.Root>
+  {:else if streamRunner.status === "torn"}
+    <Alert.Root role="status">
+      <Alert.Title>{m.ai_stream_torn()}</Alert.Title>
+      <Button size="sm" variant="outline" onclick={runStreamTask}>{m.ai_retry()}</Button>
+    </Alert.Root>
+  {:else if streamRunner.failure}
+    <Alert.Root variant="destructive" role="alert">
+      <Alert.Description>{streamRunner.failure.message}</Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  {#if streamRunner.text}
+    <div class="rounded-md border p-3" data-slot="ai-context-task-stream">
+      <AiMarkdown text={streamRunner.text} onInsertSql={ai.pageContext?.onInsertSql} />
+    </div>
+  {/if}
 
   {#if tooLarge}
     <Alert.Root role="status">

@@ -3941,5 +3941,6 @@
   "ai_untrusted_sql_note": "Prüfe KI-generiertes SQL vor dem Ausführen sorgfältig.",
   "ai_confidence": "Konfidenz: {level}",
   "ai_assumptions": "Annahmen",
-  "ai_evidence": "Nachweise"
+  "ai_evidence": "Nachweise",
+  "ai_stream_task": "Analyse streamen"
 }
