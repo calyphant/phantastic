@@ -58,7 +58,7 @@
 
   $effect(() => {
     const ac = new AbortController();
-    void ai.refreshQuota(accountClient, ac.signal);
+    untrack(() => void ai.refreshQuota(accountClient, ac.signal));
     return () => ac.abort();
   });
 
