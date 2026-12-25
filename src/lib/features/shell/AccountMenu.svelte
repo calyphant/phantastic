@@ -4,6 +4,7 @@
   import { userPrefersMode } from "mode-watcher";
   import { goto } from "$app/navigation";
   import { signOut } from "#lib/api/index.ts";
+  import { clearAllQueryDrafts } from "#lib/features/sql-editor/drafts.svelte.ts";
   import { chooseTheme as pickTheme } from "#lib/features/account/theme.svelte.ts";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.ts";
   import { m } from "#paraglide/messages.js";
@@ -44,6 +45,7 @@
     signingOut = true;
     try {
       await signOut();
+      clearAllQueryDrafts();
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
       await goto(localizeHref("/"), { refreshAll: true });
     } finally {
