@@ -92,7 +92,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | Create-table panel   | Tables list, Schema list                                                                        | `POST /schema/{id}/tables`                                                                                          |
 | Branch switcher      | every migrations page; Schema section from Phase 6.7 (phase-5.md D33)                           | `GET /migrations/{id}/series/tree?limit=500` (phase-6.md D23)                                                       |
 | Bell                 | Shell, every signed-in page                                                                     | `GET /notifications/unread-count`, `GET /notifications`, row actions                                                |
-| AI panel             | every connection page                                                                           | `/ai/*`, `POST /query/{id}/explain-ai`                                                                              |
+| AI panel             | every connection page                                                                           | `/ai/*` (`POST /query/{id}/explain-ai` deprecated in favor of `POST /ai/{id}/explain`)                               |
 | Schema-change flow   | Schema section, Structure panel, extensions, table import, AI schema change, monitoring actions | every route returning `SqlPreviewResponse` or `SchemaChangeApplyResponse`; `GET /migrations/{id}/governance-policy` |
 | Confirm-token dialog | apply, rollback, restore, destructive schema changes                                            | the mutation it wraps                                                                                               |
 | Access module        | every gated control                                                                             | `GET /billing/limits/{id}`, role from `GET /teams/workspaces`, `capabilities` from `GET /connections/{id}`          |
@@ -442,7 +442,7 @@ In the tables, "Used in" lists every place, separated by `;`. The first entry is
 | `POST /query/{connection_id}/describe`           | /w/[workspaceId]/c/[connectionId]/query | Tab     | Chart tab; column kinds for axes |
 | `POST /query/{connection_id}/execute`            | /w/[workspaceId]/c/[connectionId]/query | Page    | synchronous JSON (`ExecuteResponse`) |
 | `POST /query/{connection_id}/explain`            | /w/[workspaceId]/c/[connectionId]/query | Tab     | plan tab in results              |
-| `POST /query/{connection_id}/explain-ai`         | /w/[workspaceId]/c/[connectionId]/query | Panel   | AI panel, synchronous JSON (`ExplainAiResponse`) |
+| `POST /query/{connection_id}/explain-ai`         | —                                       | Not used | deprecated; use `POST /ai/{connection_id}/explain` SSE (Q100) |
 | `GET /query/{connection_id}/history`             | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |
 | `DELETE /query/{connection_id}/history`          | /w/[workspaceId]/c/[connectionId]/query | Dialog  |                                  |
 | `GET /query/{connection_id}/saved`               | /w/[workspaceId]/c/[connectionId]/query | Tab     |                                  |

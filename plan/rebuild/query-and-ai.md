@@ -42,14 +42,14 @@ Sources: `src/docs/api/query.md`, `ai.md`, `sse-pubsub-websocket.md` (stream eve
 **Explain**
 
 - **Explain** and **Explain analyze** (`POST .../explain`): a plan tree from the JSON plan with the text plan beside it. "Analyze" runs the query and rolls it back, so it goes through the same write rules and takes the same `confirm_token`. It refuses a schema change with `400 SCHEMA_CHANGE_NOT_EXPLAINABLE`, and the editor offers plain Explain instead.
-- **Explain with AI** (`POST .../explain-ai`) opens the AI panel with the answer.
+- **Explain with AI** calls `POST /ai/{id}/explain` (SSE) and opens the AI panel with the streamed answer (`POST /query/{id}/explain-ai` is deprecated, Q100).
 
 **Chart**: a Chart tab on results. `POST .../describe` returns each column's kind; numeric columns can be values, temporal columns the time axis, categorical columns groups. Chart choices follow the `dataviz` skill.
 
 **History and saved**
 
 - History (`GET .../history`): the user's own runs on this connection, newest first, with duration, rows and failures; click to load into the editor; "Clear history" confirms.
-- Saved (`GET`/`POST .../saved`, `DELETE .../saved/{id}`): name, description, tags; anyone in the workspace sees them, only the author can delete (others get 404, shown as "You can only delete your own").
+- Saved (`GET`/`POST .../saved`, `DELETE .../saved/{id}`): name, description, tags; returns queries where `is_public = true` or created by the caller; `is_owner` gates the Delete button (others get 404).
 
 ## AI panel
 
@@ -61,23 +61,23 @@ One slide-in panel available on every connection page, as decided. It knows whic
 | Explain this SQL                        | `POST /ai/{id}/explain` (SSE; an `error` event may carry `status`)            | In the panel                                                                               |
 | Optimise this query                     | `POST /ai/{id}/optimize`                                                      | Cards: index SQL, rewrite diff, warnings                                                   |
 | Ask about a table, a result or an error | `POST /ai/{id}/task/stream` (SSE), or `POST .../task` for a structured answer | In the panel, with evidence and confidence                                                 |
-| Propose a schema change                 | `POST /ai/{id}/schema-change`                                                 | Into the schema-change flow: preview, risk, confirm. Never applied from the panel directly |
+| Propose a schema change                 | `POST /ai/{id}/schema-change`                                                 | Into the schema-change flow (`dry_run: true` returns `SqlPreviewResponse`). Never applied from the panel directly |
 | Save AI SQL as a migration              | `POST /ai/{id}/sql/migration`                                                 | A pending migration on the timeline, with conflicts shown                                  |
-| Chat                                    | `/ai/{id}/chat/sessions`, `POST /ai/chat/sessions/{s}/turn` (SSE)             | Conversation history in the panel; only when chat is enabled                               |
+| Chat                                    | `/ai/{id}/chat/sessions`, `POST /ai/chat/sessions/{s}/turn` (SSE)             | Conversation history in the panel; only when `GET /ai/status` reports `chat_enabled: true` |
 
 **Rules**
 
-- **Availability**: `GET /ai/status` on app load. When AI is off, every AI entry point is hidden.
-- **Quota**: `GET /ai/quota` shows units left today and when they reset. A request costs 1 unit, or 3 with the thinking model (a switch in the panel shows the cost). At zero, AI buttons are disabled with the reset time; a 429 from any AI route says the same.
-- **Schema cache**: AI routes answer 400 while the connection's schema cache is not ready; the panel says "AI is still learning this database's schema" instead of an error.
-- **Nothing AI produces runs by itself.** SQL goes into the editor, schema changes into the preview flow, migrations onto the timeline as pending.
+- **Availability**: `GET /ai/status` on app load. When `available` is `false`, every AI entry point is hidden. When `chat_enabled` is `false`, chat UI is hidden without probing `/chat/*`.
+- **Quota**: `GET /ai/quota` shows units left today and when they reset. A request costs 1 unit, or 3 with the thinking model (a switch in the panel shows the cost). At zero, AI buttons are disabled with the reset time; a 429 from any AI route says the same (honouring `Retry-After`).
+- **Schema cache**: `ConnectionResponse.schema_cache_ready` (populated on `GET /connections` and `GET /connections/{id}`, defaults to `false` on mutations) is a pre-flight signal before NL→SQL. AI routes still answer `400 SCHEMA_CACHE_NOT_READY` while the cache is not ready; the panel says "AI is still learning this database's schema" instead of an error.
+- **Nothing AI produces runs by itself.** SQL goes into the editor (fences stripped server-side, still untrusted), schema changes into the preview flow, migrations onto the timeline as pending.
 - **Streams** use the one SSE parser (`readSse(response, "ai")`, against the published `AiStreamEvent`), close on panel close or page leave, and show partial text as it arrives.
 
 ## Roles
 
-- Query: anyone with access to the connection can run; history is per user; saved queries are shared in the workspace.
-- AI: editor and above for actions that create things (schema change, migration); explain and chat follow the route's own gate.
+- Query: authenticated workspace members (share-link guests included) can run reads; writes, maintenance and schema changes require `editor`+. History is per user; saved queries return `is_public` or caller-owned rows, and `is_owner` gates Delete.
+- AI: read/assist routes (`quota`, `sql`, `explain`, `optimize`, `task`, `task/stream`, chat) allow any authenticated workspace member with connection access (guests included). Mutations (`schema-change` including `dry_run`, and `sql/migration`) require `editor`+ role and `write`+ API-key scope.
 
 ## Backend answers
 
-The confirmation flow, which statements the editor may run and for whom, batches and schema changes through the migration registry (above, c79dc60); the stream has no row or byte cap, runs reads only and is limited to 5 a minute; every stream's events are published schemas.
+The confirmation flow, which statements the editor may run and for whom, batches and schema changes through the migration registry (above, c79dc60); the stream has no row or byte cap, runs reads only and is limited to 5 a minute; every stream's events are published schemas; Q94–Q101 answered in `ac9fced` (enums, `is_owner`, `chat_enabled`, guest read-only, `schema_cache_ready`, `SqlPreviewResponse` on AI dry-run, `explain-ai` deprecated, `Retry-After` and fence stripping).
