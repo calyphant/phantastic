@@ -264,6 +264,23 @@ describe("Phase 4 table actions (D20, D22)", () => {
   });
 });
 
+describe("Phase 7 query and AI actions (D2, Q97)", () => {
+  it("allows share-link guests to read queries and use AI assist, while refusing writes and registration", () => {
+    expect(codeOf("query.run", as(null, { guest: true }))).toBe("allowed");
+    expect(codeOf("ai.use", as(null, { guest: true }))).toBe("allowed");
+    expect(codeOf("query.write", as(null, { guest: true }))).toBe("hidden:guest");
+    expect(codeOf("queries.save", as(null, { guest: true }))).toBe("hidden:guest");
+    expect(codeOf("ai.register", as(null, { guest: true }))).toBe("hidden:guest");
+  });
+
+  it("allows ai.register for editors on a read-only connection and denies viewers", () => {
+    expect(codeOf("ai.register", as("editor", { connection: readOnly }))).toBe("allowed");
+    expect(codeOf("ai.register", as("editor", { connection: unverified }))).toBe("allowed");
+    expect(codeOf("ai.register", as("viewer"))).toBe("hidden:role_required");
+    expect(codeOf("queries.save", as("viewer"))).toBe("allowed");
+  });
+});
+
 describe("can, plan limits", () => {
   it.each(actions)("limit reached: %s", (action, rule) => {
     const reached = new Set(rule.limit ? [rule.limit] : []);

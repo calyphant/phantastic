@@ -21,6 +21,12 @@ export interface Challenge {
   message: string | null;
   riskLevel: string | null;
   riskReasons: string[];
+  /** Whether the token is governed by query execution (300s) or migration registry (600s). */
+  governedBy?: "query" | "migration" | null;
+  /** Statement classification reported by the server (`write`, `ddl`, or `unknown`). */
+  statementClass?: "write" | "ddl" | "unknown" | null;
+  /** Zero-based indexes of statements in a batch that triggered confirmation. */
+  statementIndexes?: number[];
 }
 
 type SchemaChangeAnswer = Pick<
@@ -86,6 +92,21 @@ export function challengeFromQueryError(
   const detail = error.detail;
   if (!isRecord(detail) || !validToken(detail.confirm_token)) return null;
   if (!validLifetime(detail.expires_in_seconds)) return null;
+  const governedBy =
+    detail.governed_by === "query" || detail.governed_by === "migration"
+      ? detail.governed_by
+      : null;
+  const statementClass =
+    detail.statement_class === "write" ||
+    detail.statement_class === "ddl" ||
+    detail.statement_class === "unknown"
+      ? detail.statement_class
+      : null;
+  const statementIndexes = Array.isArray(detail.statement_indexes)
+    ? detail.statement_indexes.filter(
+        (n): n is number => typeof n === "number" && Number.isInteger(n)
+      )
+    : [];
   return {
     token: detail.confirm_token,
     expiresInSeconds: detail.expires_in_seconds,
@@ -93,6 +114,9 @@ export function challengeFromQueryError(
     message: typeof detail.message === "string" ? detail.message : null,
     riskLevel: typeof detail.risk_level === "string" ? detail.risk_level : null,
     riskReasons: strings(detail.risk_reasons),
+    governedBy,
+    statementClass,
+    statementIndexes,
   };
 }
 

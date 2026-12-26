@@ -246,6 +246,8 @@ Sliced in [phase-6.md](./phase-6.md), with the decisions that settle where [migr
 
 ### Phase 7: query and AI
 
+Sliced in [phase-7.md](./phase-7.md), with the decisions settling disagreements against `openapi.json` and the API docs, and the backend questions it raised (94 to 101).
+
 | #   | Task                                                           | Done when                                                                   |
 | --- | -------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | 7.1 | Editor, run, results grid, error codes                         | Tests: `error_code` hints; `row_count` used                                 |

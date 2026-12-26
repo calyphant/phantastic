@@ -1466,9 +1466,14 @@ All routes that return connection data use this shape:
   "ca_bundle_fingerprint": "string | null",
   "ssl_mode": "disable | allow | prefer | require | verify-ca | verify-full | null",
   "connectivity_error": "string | null",
+  "schema_cache_ready": "boolean",
   "created_at": "ISO timestamp"
 }
 ```
+
+### schema_cache_ready
+
+`true` when the Google Prompt Cache key (`schema_cache:google:{connection_id}`) for this connection is present in Redis. Populated by `GET /api/v1/connections` and `GET /api/v1/connections/{connection_id}`; mutation routes that return `ConnectionResponse` (`POST`, `PATCH`, `/refresh`, `/ssl-mode`, baseline retries) default to `false` without querying Redis. Defaults to `false` when absent, timed out, or when Redis cannot be reached (fails safe so connection reads never error or stall on Redis outage). Clients can use this as a pre-flight signal before calling `POST /api/v1/ai/{connection_id}/sql`, which otherwise fails with `400 SCHEMA_CACHE_NOT_READY`.
 
 ### connectivity_error
 

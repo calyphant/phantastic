@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { toApiError } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
+  import { useAiState } from "#lib/features/ai/state.svelte.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import ConflictBanner from "#lib/features/migrations/ConflictBanner.svelte";
@@ -26,6 +28,15 @@
     connection: data.connection,
     loadedAt: data.connectionLoadedAt,
   }));
+  const ai = useAiState();
+  $effect(() => {
+    if (!ai) return;
+    const connectionId = data.connection.id;
+    const ready = live.current.schema_cache_ready ?? false;
+    untrack(() => {
+      ai.setContext({ connectionId, surface: "migrations", schemaCacheReady: ready });
+    });
+  });
   const tableName = $derived(page.url.searchParams.get("table") || null);
 
   const timeline = timelineRows(() => ({

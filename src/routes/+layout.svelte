@@ -8,11 +8,20 @@
   import { beforeNavigate, invalidateAll } from "$app/navigation";
   import { onMount } from "svelte";
   import { Toaster, toast } from "svelte-sonner";
-  import { keepSessionFresh, onImpersonationEnded } from "#lib/api/index.ts";
+  import {
+    keepSessionFresh,
+    onImpersonationEnded,
+    onSessionEnded,
+    onWorkspaceLeft,
+  } from "#lib/api/index.ts";
   import { connectivity } from "#lib/features/connectivity/connectivity.svelte.ts";
   import { holdWhileOffline } from "#lib/features/connectivity/hold.ts";
   import OfflineOverlay from "#lib/features/connectivity/OfflineOverlay.svelte";
   import { createQueryClient } from "#lib/features/query/client.ts";
+  import {
+    clearAllQueryDrafts,
+    clearWorkspaceQueryDrafts,
+  } from "#lib/features/sql-editor/drafts.svelte.ts";
   import { NOTICES } from "#lib/notices.ts";
   import type { LayoutProps } from "./$types";
 
@@ -24,6 +33,10 @@
 
   // Browser only (C19); the returned teardown removes the listener.
   onMount(keepSessionFresh);
+
+  // Drop persisted SQL drafts whenever the session ends or access to a workspace is revoked (C9, C30).
+  onMount(() => onSessionEnded(clearAllQueryDrafts));
+  onMount(() => onWorkspaceLeft(clearWorkspaceQueryDrafts));
 
   // Marks the page as interactive, so a test (or a script) knows the forms are wired up and not
   // about to be sent the old-fashioned way.

@@ -131,6 +131,19 @@ The 2026-12-13 contract in commit 248f11a answers all three, in `src/docs/api/mi
 
 93. **How is review approval evidence supplied for a `requires_review` drift?**: `src/docs/api/migrations.md` says a `requires_review` drift report without review approval evidence answers `409 PROMOTION_DRIFT_STALE` and leaves the run `ready`, but no field on `ApplyPromotionRunRequest` carries that evidence — the request has `force_apply` and `force_reason` for a force approval, and no review field. The console shows the findings and waits, and offers no way to attach the evidence. Is there a field, a separate route, or is the evidence the review approval recorded against the run by another call?
 
+## Answered on 2026-12-25 (ac9fced, Phase 7 query and AI)
+
+Raised while slicing [phase-7.md](./phase-7.md) and answered in `ac9fced` (`openapi.json` and `src/docs/api/{ai,connections,query}.md`). Each is applied in `phase-7.md`.
+
+94. **`CONFIRMATION_UNAVAILABLE` and `INVALID_ROLLBACK_SQL` missing from declared enums**: `CONFIRMATION_UNAVAILABLE` is now in `QueryErrorCode` (`503`) and `INVALID_ROLLBACK_SQL` is in `QueryRefusalCode` (`400`), both exported in `openapi.json`.
+95. **`SavedQueryItem` ownership and `is_public`**: `GET /query/{connection_id}/saved` returns only rows where `is_public = true` or `created_by == user_id`, and each item now carries `is_owner: boolean` to gate the Delete button.
+96. **`GET /ai/status` omits `chat_enabled`**: `AiStatusResponse` now carries `chat_enabled: boolean` reflecting `AI_CHAT_ENABLED`. Hide chat UI when `false` instead of probing `/chat/*` for `503 CHAT_DISABLED`.
+97. **Share-link guests on Query and AI, and `ai/*` write gates**: `/ai/*` read/assist routes (`quota`, `sql`, `explain`, `optimize`, `task`, `task/stream`, chat) allow any authenticated workspace member including viewers and share-link guests; `/ai/*` mutation routes (`POST /ai/{id}/schema-change` including `dry_run: true`, and `POST /ai/{id}/sql/migration`) require `editor`+ role and `write`+ API-key scope (`403 INSUFFICIENT_ROLE` / `403 API_KEY_SCOPE_INSUFFICIENT`). `/query/*` has no unauthenticated share-link URL routes; authenticated share-link guests are read-only (`403 INSUFFICIENT_ROLE` on writes, maintenance, and schema changes).
+98. **Schema cache readiness signal**: `ConnectionResponse` now includes `schema_cache_ready: boolean` (default `false`), populated via batched fail-safe Redis `mget` only on `GET /connections` and `GET /connections/{connection_id}` (mutation responses default to `false` without querying Redis).
+99. **`POST /ai/{id}/schema-change` dry-run shape**: `dry_run: true` now returns `SqlPreviewResponse` (`affected_objects`, `risk_level`, `risk_reasons`, `client_schema_epoch`, `requires_confirmation`).
+100.  **`POST /query/{id}/explain-ai` vs `POST /ai/{id}/explain`**: raw Gemini `payload` was removed from `ExplainAiResponse` (now `{model, explanation}`). `POST /query/{id}/explain-ai` is marked `deprecated=True` in favor of `POST /ai/{id}/explain` (SSE), and its `429` schema now includes `QueryErrorResponse | ConnectionErrorResponse | RateLimitErrorResponse` with `Retry-After`.
+101.  **Pre-stream AI error schemas and NL→SQL chunk format**: `POST /ai/{id}/sql` strips surrounding markdown code fences server-side across chunk boundaries (treat streamed SQL as untrusted before executing). All 15 `/ai/*` `429` responses carry `Retry-After` (`RateLimitErrorResponse`, plus `AI_QUOTA_EXHAUSTED` on `sql`/`task`/`optimize` and `CHAT_SESSION_LIMIT_REACHED` on session create). Misleading route-level `503` entries were removed from `GET /ai/quota`, `POST /ai/{id}/schema-change`, and `POST /ai/{id}/sql/migration`; default `500` responses reference `ErrorResponse`.
+
 ## Answered on 2026-12-05 (10f6b0c)
 
 74. **The `413` on `diff-against-calyph`**: `openapi.json` now declares it.

@@ -27,6 +27,7 @@
   import { workspacesQuery } from "#lib/features/workspaces/queries.ts";
   import { checkBeforeSend } from "#lib/features/forms/check-before-send.ts";
   import { keepFocus } from "#lib/features/forms/keep-focus.ts";
+  import { clearAllQueryDrafts } from "#lib/features/sql-editor/drafts.svelte.ts";
   import { m } from "#paraglide/messages.js";
   import { localizeHref } from "#paraglide/runtime.js";
   import type { PageProps } from "./$types";
@@ -80,7 +81,13 @@
   const { form: emForm, errors: emErrors, submitting: emBusy, message: emMessage } = email;
 
   // svelte-ignore state_referenced_locally
-  const logoutAll = superForm(data.logoutAll, { invalidateAll: false });
+  const logoutAll = superForm(data.logoutAll, {
+    invalidateAll: false,
+    onResult: ({ result }) => {
+      // The action redirects only after revoking all sessions (or discovering a 401 session end).
+      if (result.type === "redirect") clearAllQueryDrafts();
+    },
+  });
   const { submitting: outBusy, message: outMessage } = logoutAll;
 
   /** A server-set code on a field ("wrong", "same") reads as its own sentence. */
@@ -178,8 +185,9 @@
         deleteProblem = errorText(presentError(error, accountMessages, { operation: "mutation" }));
       throw error;
     }
-    // The account is gone; its session goes with it.
+    // The account is gone; its session and local SQL drafts go with it.
     await signOut();
+    clearAllQueryDrafts();
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
     await goto(localizeHref("/login"), { refreshAll: true });
   }

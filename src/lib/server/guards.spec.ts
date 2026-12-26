@@ -79,6 +79,7 @@ function event(options: {
     depends,
     event: {
       depends,
+      fetch: upstream,
       url,
       cookies,
       params: options.params ?? {},
@@ -196,6 +197,7 @@ describe("w/[workspaceId] guard", () => {
         name: null,
         role: null,
         impersonating: false,
+        aiStatus: null,
       },
     });
   });

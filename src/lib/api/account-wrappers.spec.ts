@@ -22,6 +22,7 @@ import {
   removeAvatar,
   requestEmailChange,
   restore,
+  revokeAllApiKeys,
   revokeApiKey,
   setPinned,
   updateMe,
@@ -151,6 +152,18 @@ describe("users wrappers (task 2)", () => {
     );
     await deleteMe(client);
     expect((await completeOnboarding(client)).complete).toBe(true);
+  });
+
+  it("revokeAllApiKeys sends DELETE with no body and returns the revoked count", async () => {
+    const c = capture();
+    server.use(
+      handle(op.revokeAllUserApiKeysApiV1UsersMeApiKeysDelete, async ({ request }) => {
+        await c.take(request);
+        return { revoked: 2 };
+      })
+    );
+    expect(await revokeAllApiKeys(client)).toBe(2);
+    expect(c.seen[0]).toMatchObject({ method: "DELETE", body: null });
   });
 });
 

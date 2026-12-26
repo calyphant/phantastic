@@ -5,6 +5,7 @@
   import { invalidate } from "$app/navigation";
   import { page } from "$app/state";
   import { onRoleRefused, type ConnectionResponse } from "#lib/api/index.ts";
+  import { setAiState } from "#lib/features/ai/state.svelte.ts";
   import { createConnectionDetail } from "#lib/features/connections/detail.svelte.ts";
   import { createRoleRefresh } from "#lib/features/access/freshness.ts";
   import { subscribe } from "#lib/features/realtime/dispatch.ts";
@@ -26,6 +27,14 @@
   // the connection's sections; the connection's own layout supplies it through the page data.
 
   let { data, children }: LayoutProps = $props();
+
+  const ai = setAiState();
+  ai.applyStatus(untrack(() => data.aiStatus));
+  $effect(() => {
+    const status = data.aiStatus;
+    untrack(() => ai.applyStatus(status));
+  });
+  $effect(() => () => ai.dispose());
 
   // The open connection is a query seeded from the guard's read (D17), so a socket refetch or a
   // mutation's answer reaches the sidebar, the breadcrumb and the banners without a reload.

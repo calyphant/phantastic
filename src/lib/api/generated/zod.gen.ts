@@ -96,39 +96,6 @@ export const zAiEvidenceSql = z.object({
 });
 
 /**
- * AIProviderGenerationConfig
- */
-export const zAiProviderGenerationConfig = z.object({
-  temperature: z.number(),
-});
-
-/**
- * AIProviderPart
- */
-export const zAiProviderPart = z.object({
-  text: z.string(),
-});
-
-/**
- * AIProviderContent
- */
-export const zAiProviderContent = z.object({
-  parts: z.array(zAiProviderPart),
-  role: z.enum(["user", "model", "system"]),
-});
-
-/**
- * AIExplainProviderPayload
- *
- * The request sent to the AI provider for an explanation, in the provider's own field names.
- */
-export const zAiExplainProviderPayload = z.object({
-  contents: z.array(zAiProviderContent),
-  generationConfig: zAiProviderGenerationConfig,
-  systemInstruction: zAiProviderContent,
-});
-
-/**
  * AIResponseMeta
  */
 export const zAiResponseMeta = z.object({
@@ -1159,6 +1126,7 @@ export const zAiSqlMigrationRequest = z.object({
  */
 export const zAiStatusResponse = z.object({
   available: z.boolean(),
+  chat_enabled: z.boolean(),
   default_model: z.string(),
   thinking_model: z.string(),
 });
@@ -5038,7 +5006,6 @@ export const zExplainAiRequest = z.object({
 export const zExplainAiResponse = z.object({
   explanation: z.string(),
   model: z.string(),
-  payload: zAiExplainProviderPayload,
 });
 
 /**
@@ -11618,6 +11585,7 @@ export const zQueryErrorDetail = z.object({
     "AI_PROVIDER_FAILED",
     "AI_EXPLANATION_FAILED",
     "COLUMN_DESCRIPTION_FAILED",
+    "CONFIRMATION_UNAVAILABLE",
     "QUERY_EXECUTION_FAILED",
     "EXPLAIN_FAILED",
     "EXPLAIN_REJECTED",
@@ -11644,6 +11612,7 @@ export const zQueryErrorResponse = z.object({
     "AI_PROVIDER_FAILED",
     "AI_EXPLANATION_FAILED",
     "COLUMN_DESCRIPTION_FAILED",
+    "CONFIRMATION_UNAVAILABLE",
     "QUERY_EXECUTION_FAILED",
     "EXPLAIN_FAILED",
     "EXPLAIN_REJECTED",
@@ -11760,6 +11729,7 @@ export const zQueryRefusalDetail = z.object({
     "TRANSACTION_CONTROL_NOT_SUPPORTED",
     "SCHEMA_CHANGE_NOT_EXPLAINABLE",
     "STREAM_READ_ONLY",
+    "INVALID_ROLLBACK_SQL",
   ]),
   message: z.string(),
   statement_count: z.int().nullish(),
@@ -11781,6 +11751,7 @@ export const zQueryRefusalResponse = z.object({
     "TRANSACTION_CONTROL_NOT_SUPPORTED",
     "SCHEMA_CHANGE_NOT_EXPLAINABLE",
     "STREAM_READ_ONLY",
+    "INVALID_ROLLBACK_SQL",
   ]),
   detail: zQueryRefusalDetail,
   error: z.string(),
@@ -11912,6 +11883,18 @@ export const zQueryStreamEvent = z.discriminatedUnion("type", [
   zQueryStreamErrorEvent,
   zQueryStreamDoneEvent,
 ]);
+
+/**
+ * RateLimitErrorResponse
+ *
+ * The body of a generic `429` from the `@limiter.limit` middleware.
+ */
+export const zRateLimitErrorResponse = z.object({
+  code: z.literal("RATE_LIMITED"),
+  detail: z.null().optional(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
 
 /**
  * RateLimitOverrideRemovedDiff
@@ -13930,6 +13913,7 @@ export const zSavedQueryItem = z.object({
   created_at: z.string(),
   description: z.string().nullish(),
   id: z.string(),
+  is_owner: z.boolean(),
   is_public: z.boolean(),
   name: z.string(),
   sql: z.string(),
@@ -15578,6 +15562,7 @@ export const zConnectionResponse = z.object({
   name: z.string(),
   pg_version: z.string().nullable(),
   port: z.int().nullable(),
+  schema_cache_ready: z.boolean().optional().default(false),
   slug: z.string(),
   ssl_mode: zSslMode.nullable(),
   status: zConnectionStatus,
@@ -19398,6 +19383,20 @@ export const zValidationError = z.object({
  *
  * Standard Calyphant error envelope returned by every error response. `detail` is null unless the error carries structured context (for request validation failures it is an array of field errors).
  */
+export const zErrorResponse = z.object({
+  code: z.string(),
+  detail: z
+    .union([z.array(zValidationError), z.record(z.string(), zJsonValue), z.string()])
+    .nullish(),
+  error: z.string(),
+  request_id: z.string().nullish(),
+});
+
+/**
+ * ErrorResponse
+ *
+ * Standard Calyphant error envelope returned by every error response. `detail` is null unless the error carries structured context (for request validation failures it is an array of field errors).
+ */
 export const zHttpValidationError = z.object({
   code: z.string(),
   detail: z
@@ -21389,7 +21388,7 @@ export const zRegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePos
  * Successful Response
  */
 export const zRegisterAiStructuredSchemaChangeApiV1AiConnectionIdSchemaChangePostResponse = z.union(
-  [zSchemaChangeResult, zSchemaChangeDryRun]
+  [zSchemaChangeResult, zSqlPreviewResponse]
 );
 
 export const zStreamNaturalLanguageToSqlApiV1AiConnectionIdSqlPostBody = zNlToSqlRequest;

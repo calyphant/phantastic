@@ -1,9 +1,12 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import BotIcon from "@lucide/svelte/icons/bot";
   import TablePropertiesIcon from "@lucide/svelte/icons/table-properties";
+  import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
   import { can, connectionAccess } from "#lib/domain/access/can.ts";
+  import { useAiState } from "#lib/features/ai/state.svelte.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import GuestPrintGuard from "#lib/features/tables/GuestPrintGuard.svelte";
@@ -70,6 +73,25 @@
     };
   });
 
+  const ai = useAiState();
+  $effect(() => {
+    if (!ai) return;
+    const connectionId = data.connection.id;
+    const schema = data.schema;
+    const table = data.table;
+    const ready = live.current.schema_cache_ready ?? false;
+    untrack(() => {
+      ai.setContext({
+        connectionId,
+        surface: "table",
+        schemaCacheReady: ready,
+        context: {
+          table_profile: { schema, table },
+        },
+      });
+    });
+  });
+
   const canPing = $derived(
     can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
   );
@@ -97,6 +119,16 @@
   {#key `${data.connection.id}:${data.schema}.${data.table}`}
     <TableEditor {grid} workspaceId={data.workspaceId} {canPing} structure={columnStructure}>
       {#snippet actions()}
+        {#if ai?.available}
+          <Button
+            size="sm"
+            variant="outline"
+            onclick={() => ai.requestOpen({ tab: "ask", task: "table_explain" })}
+            data-testid="ai-explain-table"
+          >
+            <BotIcon aria-hidden="true" />{m.ai_explain_table()}
+          </Button>
+        {/if}
         <Button
           size="sm"
           variant="outline"

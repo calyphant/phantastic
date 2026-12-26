@@ -12,7 +12,7 @@ The query domain handles all user-authored SQL execution within a workspace conn
 
 ### Authentication
 
-All routes require `Authorization: Bearer <access_token>`. There are no public or share-link routes in this domain. Unauthenticated requests return `401 Unauthorized`.
+All routes require `Authorization: Bearer <access_token>`. There are no unauthenticated public or share-link URL routes in this domain. Authenticated share-link guests calling with a session token are restricted to read statements (`403 INSUFFICIENT_ROLE` on writes, maintenance, and schema changes). Unauthenticated requests return `401 Unauthorized`.
 
 All routes also require an active workspace context. Requests without a workspace context return `403 Forbidden` with detail `"Workspace context is required."`.
 
@@ -249,7 +249,7 @@ Stream large query results as Server-Sent Events. The server enforces a statemen
 
 ### Frontend intent
 
-Call this route when the user explicitly requests a "full export" or "stream all results" action, or when the result set is expected to be large. Open an EventSource connection and process chunks as they arrive. Use the PID from the first `meta` event to enable a "Cancel Query" button.
+Call this route when the user explicitly requests a "full export" or "stream all results" action, or when the result set is expected to be large. Open a streaming `fetch` POST request (not `EventSource`, which is GET-only and cannot send auth headers or a JSON body) and parse SSE chunks as they arrive. Use the PID from the first `meta` event to enable a "Cancel Query" button.
 
 ### Authentication
 
@@ -350,12 +350,12 @@ Emitted when the stream encounters an error. The stream closes after this event.
 
 ### Frontend behavior
 
-- Open an `EventSource` or `fetch` with streaming body parsing.
+- Open a `fetch` POST request with an `AbortController` and parse the SSE response body stream (e.g., via `ReadableStream` / `readSse`). Do not use native `EventSource` — it is GET-only and cannot attach `Authorization` headers or a JSON request body.
 - Store the `pid` from the first `meta` event for the cancel button.
 - Accumulate `chunk` events into the result display (progressive rendering).
 - On `done`, finalize the display.
 - On `error`, display the error message and stop processing.
-- On disconnect or navigation, close the EventSource — the backend will cancel the query automatically.
+- On disconnect or navigation, abort the `fetch` request via `AbortController` — the backend will cancel the query automatically.
 
 ### Status Codes
 
@@ -546,12 +546,11 @@ Body: `application/json`
 
 ### Response
 
-Status: `200`
+Status: `200` (Deprecated: use `POST /api/v1/ai/{connection_id}/explain` SSE instead.)
 
 ```json
 {
   "model": "gemini-2.0-flash",
-  "payload": {"contents": [{"role": "user", "parts": [{"text": "SELECT ..."}]}]},
   "explanation": "This query finds all users who have placed more than 5 orders..."
 }
 ```
@@ -559,7 +558,6 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `model` | string | The AI model used for the explanation. |
-| `payload` | object | The outbound request sent to the AI provider. Useful for debugging but not needed for display. |
 | `explanation` | string | The AI-generated explanation. May contain markdown formatting. |
 
 ### Backend behavior
@@ -574,6 +572,7 @@ Status: `200`
 
 - Render `explanation` as markdown.
 - On `403`, show "AI features are disabled for your account."
+- On `429`, show "Insufficient AI quota — upgrade plan or wait for quota reset."
 - On `503`, show "AI explanation failed — try again later."
 
 ### Status Codes
@@ -584,6 +583,7 @@ Status: `200`
 | `403 Forbidden` | User is flagged or no workspace context. |
 | `404 Not Found` | Connection not found. |
 | `422 Unprocessable Entity` | Request body validation failed. |
+| `429 Too Many Requests` | `AI_QUOTA_EXHAUSTED`: Insufficient AI quota, or `RATE_LIMITED` when rate limit is exceeded (`Retry-After` header included). |
 | `503 Service Unavailable` | AI provider unreachable or returned an error. |
 | `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
@@ -815,6 +815,7 @@ Status: `200`
       "sql": "SELECT * FROM users WHERE last_login > now() - interval '30 days'",
       "tags": ["users", "analytics"],
       "is_public": false,
+      "is_owner": true,
       "workspace_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
       "created_at": "2025-06-20T14:00:00+00:00"
     }
@@ -831,18 +832,19 @@ Status: `200`
 | `saved[].sql` | string | The saved SQL statement. |
 | `saved[].tags` | string[] | User-assigned tags. May be empty. |
 | `saved[].is_public` | boolean | Whether this query is visible to all workspace members. |
+| `saved[].is_owner` | boolean | `true` if the calling user created this saved query (and may delete it). |
 | `saved[].workspace_id` | UUID string | The workspace this query belongs to. |
 | `saved[].created_at` | ISO 8601 UTC | When the query was saved. |
 
 ### Backend behavior
 
-- Returns all saved queries for the workspace and connection, regardless of who created them.
+- Returns saved queries for the workspace and connection where `is_public = true` or `created_by` equals the calling user.
 - Ordered by `created_at DESC`.
 
 ### Frontend behavior
 
 - Filter or group by `tags` if the UI supports it.
-- Show `is_public` as a visibility badge.
+- Show `is_public` as a visibility badge and gate the Delete action on `is_owner`.
 - The `id` is needed for delete — store it with each rendered item.
 
 ### Status Codes

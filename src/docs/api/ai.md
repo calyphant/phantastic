@@ -14,6 +14,11 @@ The AI domain provides AI-powered SQL assistance for database workspaces. It tra
 
 All routes require `Authorization: Bearer <token>` — a JWT access token or a valid Calyphant API key — except `GET /ai/status`, which is public (rate-limited).
 
+### Authorization & Guest Policy
+
+- **Read/assist routes** (`GET /ai/quota`, `POST /ai/{id}/sql`, `POST /ai/{id}/explain`, `POST /ai/{id}/optimize`, `POST /ai/{id}/task`, `POST /ai/{id}/task/stream`, and chat routes): any authenticated workspace member (including read-only viewers and share-link guests) who owns access to the active workspace's connection.
+- **Mutation routes** (`POST /ai/{id}/schema-change`, including `dry_run: true`, and `POST /ai/{id}/sql/migration`): require `editor` role or above and, for API keys, `write` scope or above. Viewers and share-link guests are rejected with `403 INSUFFICIENT_ROLE` (and `read`-scoped API keys with `403 API_KEY_SCOPE_INSUFFICIENT`) before plan compilation or migration registration.
+
 ### Headers
 
 | Header          | Required        | Description        |
@@ -50,7 +55,7 @@ Most endpoints are rate-limited at `RATE_LIMIT_AI` (default: 10/minute per calle
 | `404` | 404 | Connection not found (migration registration only) |
 | `413` | 413 | AI context payload exceeds allowed size |
 | `422` | 422 | Pydantic validation failure, missing required context field, unsupported task, or invalid safety mode |
-| `429` | 429 | Daily AI quota exhausted or rate limit exceeded |
+| `429` | 429 | Daily AI quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | 502 | Upstream AI provider rejected the request or returned empty/unparseable response |
 | `503` | 503 | AI features globally disabled, task router disabled, or quota service (Redis) unavailable |
 
@@ -62,7 +67,7 @@ Check whether AI features are globally enabled and which models are active.
 
 ### Frontend intent
 
-Call on app load or settings page to determine whether to show AI-related UI. If `available` is `false`, hide all AI features.
+Call on app load or settings page to determine whether to show AI-related UI. If `available` is `false`, hide all AI features. If `chat_enabled` is `false`, hide chat UI instead of probing chat routes for `503 CHAT_DISABLED`.
 
 ### Authentication
 
@@ -79,6 +84,7 @@ Status: `200`
 ```json
 {
   "available": true,
+  "chat_enabled": false,
   "default_model": "gemini-2.5-flash",
   "thinking_model": "gemini-2.5-flash-thinking"
 }
@@ -87,6 +93,7 @@ Status: `200`
 | Field | Type | Notes |
 | --- | --- | --- |
 | `available` | boolean | `false` means AI generation endpoints return `503` (`GET /quota` still returns `200`) |
+| `chat_enabled` | boolean | Reflects `AI_CHAT_ENABLED`; when `false`, all `/chat/*` routes return `503 CHAT_DISABLED` |
 | `default_model` | string | Model used for standard requests |
 | `thinking_model` | string | Model used when `use_thinking_model: true` |
 
@@ -160,7 +167,7 @@ Translate natural language to SQL and stream the result via SSE.
 
 ### Frontend intent
 
-Call when the user types a natural-language question in the query editor. Open an `EventSource` to the response URL. Append `chunk` events to the SQL editor. On `done`, the SQL is complete. On `error`, show the error message.
+Call when the user types a natural-language question in the query editor. Send a streaming `fetch` POST request with an `AbortController` and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). Append `chunk` events to the SQL editor. On `done`, the SQL is complete. On `error`, show the error message.
 
 ### Authentication
 
@@ -185,6 +192,8 @@ Body: `application/json`
 ### Response
 
 Status: `200` — `text/event-stream`
+
+The server prompts the model to output pure PostgreSQL SQL with no markdown fences and strips surrounding markdown code fences (` ```sql ... ``` `) server-side across chunk boundaries before emitting `chunk` events. Clients should still treat streamed SQL as untrusted before execution.
 
 The response is an SSE stream. Events:
 
@@ -217,7 +226,7 @@ The initial `: <4096 spaces>` comment line forces proxy buffers to flush.
 
 ### Frontend behavior
 
-- Open `EventSource` on this URL.
+- Send a `fetch` POST request and read the response stream as SSE (e.g., `readSse`).
 - Accumulate `chunk` text into the SQL editor.
 - On `done`, mark the SQL as complete and enable the "Run" button.
 - On `error`, show the error message and close the connection.
@@ -243,7 +252,7 @@ Explain a SQL query in plain English via SSE stream.
 
 ### Frontend intent
 
-Call when the user clicks "Explain" on a SQL query. Open an `EventSource`. The `chunk` event contains the full explanation text. On `done`, display the explanation.
+Call when the user clicks "Explain" on a SQL query. Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). The `chunk` event contains the full explanation text. On `done`, display the explanation.
 
 ### Authentication
 
@@ -297,7 +306,6 @@ data: {"type": "done"}
 | `200` | Stream opened (errors delivered as SSE events) |
 | `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
-| `400` | Schema cache is not ready. Please sync the database connection first. |
 | `413` | AI context payload exceeds allowed size. |
 | `502` | `AI_PROVIDER_FAILED`: The AI provider failed to answer. |
 
@@ -398,10 +406,11 @@ Status: `200`
 | --- | --- |
 | `200` | Suggestions generated |
 | `400` | Schema cache not ready |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `413` | Context payload too large |
 | `422` | Missing `sql` or invalid safety policy |
-| `429` | Quota exhausted |
+| `429` | Quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | Upstream AI error |
 | `503` | AI disabled or quota service unavailable |
 
@@ -542,10 +551,11 @@ The `context` request fields stay open JSON objects (the editor decides what it 
 | --- | --- |
 | `200` | Task completed |
 | `400` | Schema cache not ready (optimize tasks) |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `413` | Context payload exceeds size limit |
 | `422` | Missing `context.sql` for query tasks, unsupported task, or invalid safety mode |
-| `429` | Quota exhausted |
+| `429` | Quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | Upstream AI error |
 | `503` | AI disabled, task router disabled, or quota service unavailable |
 
@@ -557,7 +567,7 @@ Streaming variant of `POST /{connection_id}/task`. Same ai.v1 request contract, 
 
 ### Frontend intent
 
-Call instead of `POST /{connection_id}/task` when the UI wants incremental token reveal (e.g. a live-typing AI panel) rather than a spinner-then-full-response experience. Open an `EventSource`, append each `chunk` event's `text` to the displayed answer, and stop on `done`.
+Call instead of `POST /{connection_id}/task` when the UI wants incremental token reveal (e.g. a live-typing AI panel) rather than a spinner-then-full-response experience. Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body), append each `chunk` event's `text` to the displayed answer, and stop on `done`.
 
 ### Authentication
 
@@ -743,16 +753,16 @@ Status: `200`
         {
           "role": "user",
           "text": "Find active customers with more than 5 orders",
-          "ts": "2026-11-14T17:00:00Z"
+          "ts": "2026-11-14T17:00:00+00:00"
         },
         {
           "role": "model",
           "text": "SELECT u.id, u.email, COUNT(o.id) ...",
-          "ts": "2026-11-14T17:00:02Z"
+          "ts": "2026-11-14T17:00:02+00:00"
         }
       ],
-      "created_at": "2026-11-14T17:00:00Z",
-      "updated_at": "2026-11-14T17:00:02Z"
+      "created_at": "2026-11-14T17:00:00+00:00",
+      "updated_at": "2026-11-14T17:00:02+00:00"
     }
   ],
   "total": 1
@@ -821,11 +831,11 @@ Status: `200`
         {
           "role": "user",
           "text": "Find active customers with more than 5 orders",
-          "ts": "2026-11-14T17:00:00Z"
+          "ts": "2026-11-14T17:00:00+00:00"
         }
       ],
-      "created_at": "2026-11-14T17:00:00Z",
-      "updated_at": "2026-11-14T17:00:02Z"
+      "created_at": "2026-11-14T17:00:00+00:00",
+      "updated_at": "2026-11-14T17:00:02+00:00"
     }
   ],
   "total": 1
@@ -890,16 +900,16 @@ Status: `200`
     {
       "role": "user",
       "text": "Show monthly signup counts for 2026",
-      "ts": "2026-11-14T17:05:00Z"
+      "ts": "2026-11-14T17:05:00+00:00"
     },
     {
       "role": "model",
       "text": "SELECT DATE_TRUNC('month', created_at) AS m, COUNT(*) ...",
-      "ts": "2026-11-14T17:05:03Z"
+      "ts": "2026-11-14T17:05:03+00:00"
     }
   ],
-  "created_at": "2026-11-14T17:05:00Z",
-  "updated_at": "2026-11-14T17:05:03Z"
+  "created_at": "2026-11-14T17:05:00+00:00",
+  "updated_at": "2026-11-14T17:05:03+00:00"
 }
 ```
 
@@ -986,7 +996,7 @@ Append user turn and stream model reply via SSE. Burns quota per turn (1 or 3).
 
 ### Frontend intent
 
-Open `EventSource` to stream. Each `chunk` is incremental text; `done` ends; `error` with `status` on failure.
+Send a streaming `fetch` POST request and parse the SSE response body (do not use native `EventSource`, which is GET-only and cannot send auth headers or a JSON body). Each `chunk` is incremental text; `done` ends; `error` with `status` on failure.
 
 ### Request
 
@@ -1029,7 +1039,7 @@ HTTP statuses, answered before the stream opens:
 | --- | --- |
 | `404` | The session does not exist or is not yours. |
 
-Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: an `EventSource` to a dead session fails at open. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
+Errors before the stream opens (missing session, disabled flag — checked up front) surface as plain HTTP `404`/`503`, not SSE `error` events: check `response.ok` on the `fetch` response before reading the stream. Message size is enforced by request validation (HTTP `422` pre-stream); the in-stream `413`/`422` handlers are effectively unreachable today.
 
 ---
 
@@ -1059,7 +1069,7 @@ Body: `application/json`
 | `constraint` | object | Conditional | Required for `add_unique_constraint` | Constraint definition |
 | `policy` | object | Conditional | Required for `create_policy` | RLS policy definition |
 | `dry_run` | boolean | No | default `false` | If `true`, returns SQL without registering |
-| `apply_mode` | string | No | `pending` (default) | Migration apply mode |
+| `apply_mode` | string \| null | No | `pending` (default) | Migration apply mode |
 | `base_schema_epoch` | integer | No | >= 0 | Schema epoch for staleness detection |
 | `confirmed` | boolean | No | default `false` | Whether the user confirmed the change |
 | `confirm_token` | string | No | — | Confirmation token for gated changes |
@@ -1079,14 +1089,31 @@ Body: `application/json`
 
 ### Response (dry run)
 
-Status: `200`
+Status: `200` — returns `SqlPreviewResponse` (matching the schema-editor preview contract; see [schema-editor.md](./schema-editor.md)).
 
 ```json
 {
   "sql": ["CREATE INDEX idx_orders_user_created ON public.orders (user_id, created_at)"],
   "dry_run": true,
   "status": null,
-  "error": null
+  "code": null,
+  "error": null,
+  "requires_confirmation": false,
+  "affected_objects": [
+    {
+      "type": "index",
+      "schema_name": "public",
+      "table_name": "orders",
+      "name": "idx_orders_user_created",
+      "operation": "create"
+    }
+  ],
+  "risk_level": "normal",
+  "risk_reasons": [],
+  "conflicts": [],
+  "warnings": [],
+  "next_actions": [],
+  "client_schema_epoch": null
 }
 ```
 
@@ -1110,6 +1137,7 @@ Returns the schema change registration result from the migrations domain. Shape 
 | Code | When |
 | --- | --- |
 | `200` | Schema change registered or dry-run returned |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `422` | Missing required field for the action (e.g., no `column` for `add_column`) |
 
@@ -1202,6 +1230,7 @@ Status: `200`
 | --- | --- |
 | `200` | Migration registered |
 | `400` | SQL validation failure or other value error |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Insufficient privileges (`{"code": "INSUFFICIENT_PRIVILEGES", "message": ...}` envelope) or connection not in workspace |
 | `404` | Connection not found |
 
@@ -1239,7 +1268,7 @@ Status: `200`
 **Frontend Migration**
 - Switch `task/stream` failure handling to `status === 502` for all upstream failures; expect HTTP `422` (not SSE) for bad `task` values.
 - Parse chat timestamps as ISO 8601 with offset, not `Z`-suffixed.
-- Do not rely on turn `429` for session-cap UX; handle pre-stream HTTP errors on the turn `EventSource` open.
+- Do not rely on turn `429` for session-cap UX; handle pre-stream HTTP errors on the turn `fetch` response before reading the SSE stream.
 
 ### 2026-07-05
 

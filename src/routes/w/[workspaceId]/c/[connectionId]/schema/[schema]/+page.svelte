@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/state";
   import { SvelteURLSearchParams } from "svelte/reactivity";
   import { toApiError } from "#lib/api/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
+  import BotIcon from "@lucide/svelte/icons/bot";
   import DownloadIcon from "@lucide/svelte/icons/download";
-  import { buttonVariants } from "#lib/components/ui/button/index.ts";
+  import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
   import { can } from "#lib/domain/access/can.ts";
   import { isIdentifier } from "#lib/domain/tables/identifier.ts";
+  import { useAiState } from "#lib/features/ai/state.svelte.ts";
   import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
@@ -59,6 +62,22 @@
       : null
   );
 
+  const ai = useAiState();
+  $effect(() => {
+    if (!ai) return;
+    const connectionId = data.connection.id;
+    const schema = data.schema;
+    const ready = live.current.schema_cache_ready ?? false;
+    untrack(() => {
+      ai.setContext({
+        connectionId,
+        surface: "schema",
+        schemaCacheReady: ready,
+        context: { schema_snapshot: { schema } },
+      });
+    });
+  });
+
   // Picking a branch here views that branch's projected schema (`?series=`, Phase 6 task 62);
   // activating it is the switcher's own Make active action, not the pick.
   function selectSeries(seriesId: string) {
@@ -94,6 +113,16 @@
           onActivated={() => void invalidateAll()}
           onSelect={selectSeries}
         />
+        {#if ai?.available}
+          <Button
+            size="sm"
+            variant="outline"
+            onclick={() => ai.requestOpen({ tab: "ask", task: "schema_assist" })}
+            data-testid="ai-ask-schema"
+          >
+            <BotIcon aria-hidden="true" />{m.ai_ask_schema()}
+          </Button>
+        {/if}
         {#if exportHref}
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localises it -->
           <a

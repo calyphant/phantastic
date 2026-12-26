@@ -7,6 +7,9 @@ import { scopedKey } from "#lib/features/query/keys.ts";
 // detail is not here: every tab reads the one `tablesKeys.detail` the table editor owns (D7).
 
 export const schemaKeys = {
+  /** Every per-schema read on one connection, for invalidation after ad-hoc DDL. */
+  ofConnection: (scope: Scope, connectionId: string) =>
+    scopedKey(scope, "schema", "by-schema", connectionId),
   /** Every read of one schema on one connection, for invalidation by schema. */
   ofSchema: (scope: Scope, connectionId: string, schema: string) =>
     scopedKey(scope, "schema", "by-schema", connectionId, schema),

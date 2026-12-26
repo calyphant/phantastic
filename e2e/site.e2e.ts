@@ -97,6 +97,14 @@ test("the mobile menu opens from the header and leads to a product page", async 
     await expect(product).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await product.click();
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined))
+    )
+  );
   await page.getByRole("dialog").getByRole("link", { name: "Security" }).first().click();
   await expect(page).toHaveURL(/\/product\/security$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -92,4 +92,24 @@ describe("ConfirmTokenDialog", () => {
     await userEvent.click(action);
     expect(onConfirm).toHaveBeenCalledWith("tok_secret_123", expect.any(AbortSignal));
   });
+
+  it("renders governedBy, statementClass, 1-based statementIndexes, and reopened notice (Phase 7 D8)", async () => {
+    const onConfirm = vi.fn<Send>(() => Promise.resolve());
+    await render(Fixture, {
+      challenge: challenge({
+        governedBy: "migration",
+        statementClass: "ddl",
+        statementIndexes: [1, 3],
+      }),
+      reopened: true,
+      onConfirm,
+    });
+    const dialog = await ask();
+    await expect.element(dialog.getByText(/Earlier confirmation expired/)).toBeVisible();
+    await expect
+      .element(dialog.getByText(/Migration registry confirmation \(expires in 10 minutes\)/))
+      .toBeVisible();
+    await expect.element(dialog.getByText(/Statement class: ddl/)).toBeVisible();
+    await expect.element(dialog.getByText(/Triggered by statements: 2, 4/)).toBeVisible();
+  });
 });

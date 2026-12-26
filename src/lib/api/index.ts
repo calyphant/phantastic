@@ -66,6 +66,7 @@ export {
   onNetworkFailure,
   onRoleRefused,
   onSessionEnded,
+  onWorkspaceLeft,
   openShareLink,
   setOfflineGate,
   signIn,
@@ -94,6 +95,10 @@ export * from "./migration-refusal";
 export * from "./schema-intelligence";
 export * from "./extensions";
 export * from "./tables";
+export * from "./query";
+export * from "./query-refusal";
+export * from "./ai";
+export * from "./ai-refusal";
 export type {
   InsufficientRoleDetail,
   AdoptDriftRequest,
@@ -187,6 +192,8 @@ export type {
   RewindApprovalRoleMinimum,
   RiskLevel,
   SchemaChangeApplyResponse,
+  SchemaChangeResponseStatus,
+  SchemaChangeResult,
   SeriesSimulationResponse,
   SqlRedactionPolicyInput,
   SqlPreviewResponse,

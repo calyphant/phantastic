@@ -119,6 +119,7 @@ describe("NAV", () => {
       "tables",
       "schema",
       "extensions",
+      "query",
       "migrations",
     ]);
   });
@@ -210,12 +211,13 @@ describe("Phase 3 connection pages (task 38)", () => {
   });
 
   it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["query", "backups", "monitoring"]) {
+    for (const id of ["backups", "monitoring"]) {
       expect(shown("connection", owner), id).not.toContain(id);
     }
-    // Phase 4 built Tables, Phase 5 the Schema list and Phase 6 the Timeline, so they show.
+    // Phase 4 built Tables, Phase 5 the Schema list, Phase 6 the Timeline and Phase 7 Query.
     expect(shown("connection", owner)).toContain("tables");
     expect(shown("connection", owner)).toContain("schema");
+    expect(shown("connection", owner)).toContain("query");
     expect(shown("connection", owner)).toContain("migrations");
   });
 
