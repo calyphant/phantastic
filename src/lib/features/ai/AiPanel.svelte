@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { ACCOUNT, type Client } from "#lib/api/index.ts";
+  import { ACCOUNT, type Client, type Scope } from "#lib/api/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Label } from "#lib/components/ui/label/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { formatRelative } from "#lib/domain/format/time.ts";
   import { m } from "#paraglide/messages.js";
   import AiSchemaChangeView from "./AiSchemaChangeView.svelte";
@@ -15,7 +16,7 @@
   import { aiKeys } from "./keys.ts";
   import OptimizeView from "./OptimizeView.svelte";
   import SqlAssistTab from "./SqlAssistTab.svelte";
-  import type { AiState } from "./state.svelte.ts";
+  import type { AiPageSurface, AiState } from "./state.svelte.ts";
 
   // Shared AI assistant content rendered inside the shell's SlidePanelHost (Phase 7 D18–D22).
   // Hides Chat completely when `ai.chatEnabled` is false (Q96) and hides Changes below `ai.register`
@@ -23,6 +24,8 @@
   let {
     workspaceClient,
     accountClient,
+    quotaScope = ACCOUNT,
+    workspaceScope,
     connectionId,
     ai,
     canRegister = false,
@@ -33,6 +36,8 @@
   }: {
     workspaceClient: Client;
     accountClient: Client;
+    quotaScope?: Scope;
+    workspaceScope?: Scope;
     connectionId: string;
     ai: AiState;
     canRegister?: boolean;
@@ -42,8 +47,36 @@
     onOpenInQuery?: (sql: string) => void;
   } = $props();
 
+  const quotaClient = $derived(quotaScope.kind === "workspace" ? workspaceClient : accountClient);
   let activeTab = $state<"ask" | "chat" | "changes">("ask");
   let migrationSqlDraft = $state("");
+
+  const shownTab = $derived.by<"ask" | "chat" | "changes">(() => {
+    if (activeTab === "chat" && !ai.chatEnabled) return "ask";
+    if (activeTab === "changes" && !canRegister) return "ask";
+    return activeTab;
+  });
+
+  function surfaceLabel(surface: AiPageSurface): string {
+    switch (surface) {
+      case "query":
+        return m.query_title();
+      case "results":
+        return m.query_results_tab();
+      case "error":
+        return m.query_batch_status_error();
+      case "table":
+        return m.ai_surface_table();
+      case "schema":
+        return m.ai_surface_schema();
+      case "overview":
+        return m.ai_surface_overview();
+      case "migrations":
+        return m.ai_surface_migrations();
+      default:
+        return surface;
+    }
+  }
 
   $effect(() => {
     const reqTab = ai.requestedTab;
@@ -57,15 +90,16 @@
   });
 
   $effect(() => {
+    const client = quotaClient;
     const ac = new AbortController();
-    untrack(() => void ai.refreshQuota(accountClient, ac.signal));
+    untrack(() => void ai.refreshQuota(client, ac.signal));
     return () => ac.abort();
   });
 
   const queryClient = useQueryClient();
   const refreshQuota = () => {
-    void queryClient.invalidateQueries({ queryKey: aiKeys.quota(ACCOUNT) });
-    void ai.refreshQuota(accountClient);
+    void queryClient.invalidateQueries({ queryKey: aiKeys.quota(quotaScope) });
+    void ai.refreshQuota(quotaClient);
   };
 </script>
 
@@ -76,10 +110,21 @@
     <div class="flex flex-wrap items-center gap-2">
       <Badge variant="outline">{m.ai_context_read_only()}</Badge>
       {#if ai.pageContext}
-        <Badge variant="secondary">{m.ai_context_label()}: {ai.pageContext.surface}</Badge>
+        <Badge variant="secondary">
+          {m.ai_context_label()}: {surfaceLabel(ai.pageContext.surface)}
+        </Badge>
       {/if}
     </div>
-    {#if ai.quota}
+    {#if ai.quotaLoading && !ai.quota}
+      <span class="text-muted-foreground" role="status">{m.ai_quota_loading()}</span>
+    {:else if ai.quotaError}
+      <div class="flex items-center gap-2 text-destructive" role="alert">
+        <span>{ai.quotaError}</span>
+        <Button size="sm" variant="ghost" class="h-6 px-2 text-xs" onclick={refreshQuota}>
+          {m.ai_retry()}
+        </Button>
+      </div>
+    {:else if ai.quota}
       <div class="flex flex-wrap items-center gap-2 text-muted-foreground">
         <span>
           {#if ai.quota.unlimited}
@@ -93,7 +138,7 @@
         </span>
         <time datetime={ai.quota.resets_at}>
           {m.ai_quota_resets({
-            time: formatRelative(ai.quota.resets_at, Date.now(), locale) ?? ai.quota.resets_at,
+            time: formatRelative(ai.quota.resets_at, Date.now(), locale) ?? m.query_unknown(),
           })}
         </time>
       </div>
@@ -114,46 +159,27 @@
         {m.query_rate_limited({ seconds: ai.retryAfterSeconds })}
       </span>
     {:else if ai.quota && !ai.canUseThinking}
-      <span class="text-[11px] text-muted-foreground">{m.ai_thinking_disabled_hint()}</span>
+      <span class="text-xs text-muted-foreground">{m.ai_thinking_disabled_hint()}</span>
     {/if}
   </div>
 
-  <div class="flex gap-1.5 border-b pb-2" role="tablist" aria-label={m.ai_panel_title()}>
-    <Button
-      role="tab"
-      size="sm"
-      variant={activeTab === "ask" ? "default" : "ghost"}
-      aria-selected={activeTab === "ask"}
-      onclick={() => (activeTab = "ask")}
-    >
-      {m.ai_tab_ask()}
-    </Button>
-    {#if ai.chatEnabled}
-      <Button
-        role="tab"
-        size="sm"
-        variant={activeTab === "chat" ? "default" : "ghost"}
-        aria-selected={activeTab === "chat"}
-        onclick={() => (activeTab = "chat")}
-      >
-        {m.ai_tab_chat()}
-      </Button>
-    {/if}
-    {#if canRegister}
-      <Button
-        role="tab"
-        size="sm"
-        variant={activeTab === "changes" ? "default" : "ghost"}
-        aria-selected={activeTab === "changes"}
-        onclick={() => (activeTab = "changes")}
-      >
-        {m.ai_tab_changes()}
-      </Button>
-    {/if}
-  </div>
+  <Tabs.Root
+    value={shownTab}
+    onValueChange={(next) => {
+      if (next === "ask" || next === "chat" || next === "changes") activeTab = next;
+    }}
+  >
+    <Tabs.List aria-label={m.ai_panel_title()}>
+      <Tabs.Trigger value="ask">{m.ai_tab_ask()}</Tabs.Trigger>
+      {#if ai.chatEnabled}
+        <Tabs.Trigger value="chat">{m.ai_tab_chat()}</Tabs.Trigger>
+      {/if}
+      {#if canRegister}
+        <Tabs.Trigger value="changes">{m.ai_tab_changes()}</Tabs.Trigger>
+      {/if}
+    </Tabs.List>
 
-  {#if activeTab === "ask"}
-    <div class="grid gap-5">
+    <Tabs.Content value="ask" class="mt-3 grid gap-5">
       <SqlAssistTab
         client={workspaceClient}
         {connectionId}
@@ -181,6 +207,7 @@
         client={workspaceClient}
         {connectionId}
         {ai}
+        {locale}
         task={ai.requestedTask === "error_fix" ||
         ai.requestedTask === "table_explain" ||
         ai.requestedTask === "schema_assist" ||
@@ -191,30 +218,37 @@
         onOpenExplain={ai.pageContext?.onOpenExplain}
         onApplyRewrite={ai.pageContext?.onReplaceSql}
       />
-    </div>
-  {:else if activeTab === "chat" && ai.chatEnabled}
-    <ChatTab
-      client={workspaceClient}
-      {connectionId}
-      {ai}
-      {locale}
-      {zone}
-      onQuotaChanged={refreshQuota}
-    />
-  {:else if activeTab === "changes" && canRegister}
-    <div class="grid gap-6">
-      <AiSchemaChangeView
-        client={workspaceClient}
-        {connectionId}
-        baseSchemaEpoch={ai.pageContext?.baseSchemaEpoch ?? null}
-        {migrationHref}
-      />
-      <AiSqlMigrationForm
-        client={workspaceClient}
-        {connectionId}
-        bind:sql={migrationSqlDraft}
-        {migrationHref}
-      />
-    </div>
-  {/if}
+    </Tabs.Content>
+
+    {#if ai.chatEnabled}
+      <Tabs.Content value="chat" class="mt-3">
+        <ChatTab
+          client={workspaceClient}
+          {connectionId}
+          {ai}
+          {locale}
+          {zone}
+          onQuotaChanged={refreshQuota}
+        />
+      </Tabs.Content>
+    {/if}
+
+    {#if canRegister}
+      <Tabs.Content value="changes" class="mt-3 grid gap-6">
+        <AiSchemaChangeView
+          client={workspaceClient}
+          {connectionId}
+          baseSchemaEpoch={ai.pageContext?.baseSchemaEpoch ?? null}
+          {migrationHref}
+        />
+        <AiSqlMigrationForm
+          client={workspaceClient}
+          scope={workspaceScope}
+          {connectionId}
+          bind:sql={migrationSqlDraft}
+          {migrationHref}
+        />
+      </Tabs.Content>
+    {/if}
+  </Tabs.Root>
 </div>

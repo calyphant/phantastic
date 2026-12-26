@@ -51,12 +51,15 @@ export class QueryExplainController {
     if (this.state.kind === "loading") this.state = { kind: "idle" };
   }
 
-  async explain(input: {
-    sql: string;
-    analyze: boolean;
-    buffers: boolean;
-    confirmToken?: string | null;
-  }): Promise<ExplainState> {
+  async explain(
+    input: {
+      sql: string;
+      analyze: boolean;
+      buffers: boolean;
+      confirmToken?: string | null;
+    },
+    signal?: AbortSignal
+  ): Promise<ExplainState> {
     if (this.busy) return this.state;
     const request: ExplainRequest = {
       sql: input.sql,
@@ -66,6 +69,8 @@ export class QueryExplainController {
     };
     const controller = new AbortController();
     this.#controller = controller;
+    const onExternalAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", onExternalAbort, { once: true });
     this.state = { kind: "loading" };
 
     try {
@@ -75,7 +80,12 @@ export class QueryExplainController {
         request,
         controller.signal
       );
-      if (controller.signal.aborted) return this.state;
+      if (controller.signal.aborted) {
+        if (this.#controller === controller && this.state.kind === "loading") {
+          this.state = { kind: "idle" };
+        }
+        return this.state;
+      }
 
       if (outcome.ok) {
         this.state = { kind: "ready", sql: input.sql, response: outcome.data };
@@ -117,22 +127,31 @@ export class QueryExplainController {
       }
       return this.state;
     } catch (err) {
-      if (controller.signal.aborted) return this.state;
+      if (controller.signal.aborted) {
+        if (this.#controller === controller && this.state.kind === "loading") {
+          this.state = { kind: "idle" };
+        }
+        return this.state;
+      }
       this.state = { kind: "error", sql: input.sql, message: classifyQueryFailure(err).message };
       return this.state;
     } finally {
+      signal?.removeEventListener("abort", onExternalAbort);
       if (this.#controller === controller) this.#controller = null;
     }
   }
 
-  confirm(token: string): Promise<ExplainState> {
+  confirm(token: string, signal?: AbortSignal): Promise<ExplainState> {
     if (this.state.kind !== "needs_confirmation") return Promise.resolve(this.state);
     const req = this.state.request;
-    return this.explain({
-      sql: req.sql,
-      analyze: Boolean(req.analyze),
-      buffers: Boolean(req.buffers),
-      confirmToken: token,
-    });
+    return this.explain(
+      {
+        sql: req.sql,
+        analyze: Boolean(req.analyze),
+        buffers: Boolean(req.buffers),
+        confirmToken: token,
+      },
+      signal
+    );
   }
 }

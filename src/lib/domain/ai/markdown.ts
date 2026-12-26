@@ -16,10 +16,12 @@ export type SafeBlock =
   | { type: "heading"; depth: 1 | 2 | 3 | 4 | 5 | 6; children: SafeInline[] }
   | { type: "paragraph"; children: SafeInline[] }
   | { type: "code"; lang: string; text: string }
-  | { type: "list"; ordered: boolean; items: SafeInline[][] }
+  | { type: "list"; ordered: boolean; items: SafeBlock[][] }
   | { type: "blockquote"; blocks: SafeBlock[] }
   | { type: "table"; headers: SafeInline[][]; rows: SafeInline[][][] }
   | { type: "hr" };
+
+export const MAX_MARKDOWN_DEPTH = 10;
 
 /** Allow only `http:` and `https:` URLs; everything else (including `javascript:`/`data:`) is null. */
 export function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -34,24 +36,38 @@ export function safeHttpUrl(raw: string | null | undefined): string | null {
   }
 }
 
-function inlineTokens(tokens: readonly Token[] | undefined): SafeInline[] {
+function plainText(token: Token): string {
+  return "text" in token && typeof token.text === "string" ? token.text : token.raw;
+}
+
+function inlineTokens(tokens: readonly Token[] | undefined, depth = 0): SafeInline[] {
   if (!tokens) return [];
   const out: SafeInline[] = [];
   for (const token of tokens) {
+    if (depth >= MAX_MARKDOWN_DEPTH) {
+      out.push({ type: "text", text: plainText(token) });
+      continue;
+    }
     switch (token.type) {
       case "text":
       case "escape":
-        out.push({ type: "text", text: "text" in token ? String(token.text) : token.raw });
+        out.push({ type: "text", text: plainText(token) });
         break;
       case "html":
         // Never pass raw HTML through; render literally as text.
         out.push({ type: "text", text: token.raw });
         break;
       case "strong":
-        out.push({ type: "strong", children: inlineTokens((token as Tokens.Strong).tokens) });
+        out.push({
+          type: "strong",
+          children: inlineTokens((token as Tokens.Strong).tokens, depth + 1),
+        });
         break;
       case "em":
-        out.push({ type: "em", children: inlineTokens((token as Tokens.Em).tokens) });
+        out.push({
+          type: "em",
+          children: inlineTokens((token as Tokens.Em).tokens, depth + 1),
+        });
         break;
       case "codespan":
         out.push({ type: "code", text: (token as Tokens.Codespan).text });
@@ -62,7 +78,7 @@ function inlineTokens(tokens: readonly Token[] | undefined): SafeInline[] {
       case "link": {
         const link = token as Tokens.Link;
         const href = safeHttpUrl(link.href);
-        const children = inlineTokens(link.tokens);
+        const children = inlineTokens(link.tokens, depth + 1);
         if (href) {
           out.push({ type: "link", href, children });
         } else {
@@ -84,22 +100,30 @@ function inlineTokens(tokens: readonly Token[] | undefined): SafeInline[] {
   return out;
 }
 
-function blockTokens(tokens: readonly Token[]): SafeBlock[] {
+function blockTokens(tokens: readonly Token[], depth = 0): SafeBlock[] {
   const out: SafeBlock[] = [];
   for (const token of tokens) {
+    if (token.type === "space") continue;
+    if (depth >= MAX_MARKDOWN_DEPTH) {
+      const text = plainText(token).trim();
+      if (text) out.push({ type: "paragraph", children: [{ type: "text", text }] });
+      continue;
+    }
     switch (token.type) {
-      case "space":
-        break;
       case "heading": {
         const h = token as Tokens.Heading;
-        const depth = Math.min(6, Math.max(1, h.depth)) as 1 | 2 | 3 | 4 | 5 | 6;
-        out.push({ type: "heading", depth, children: inlineTokens(h.tokens) });
+        const headingDepth = Math.min(6, Math.max(1, h.depth)) as 1 | 2 | 3 | 4 | 5 | 6;
+        out.push({
+          type: "heading",
+          depth: headingDepth,
+          children: inlineTokens(h.tokens, depth + 1),
+        });
         break;
       }
       case "paragraph":
         out.push({
           type: "paragraph",
-          children: inlineTokens((token as Tokens.Paragraph).tokens),
+          children: inlineTokens((token as Tokens.Paragraph).tokens, depth + 1),
         });
         break;
       case "code": {
@@ -110,11 +134,19 @@ function blockTokens(tokens: readonly Token[]): SafeBlock[] {
       case "list": {
         const list = token as Tokens.List;
         const items = list.items.map((item) => {
-          const first = item.tokens?.find((t) => t.type === "text" || t.type === "paragraph");
-          if (first && "tokens" in first && Array.isArray(first.tokens)) {
-            return inlineTokens(first.tokens);
+          if (item.tokens && item.tokens.length > 0) {
+            // Convert `text` tokens inside tight list items to paragraphs so nested code/lists survive.
+            const normalized = item.tokens.map((t) =>
+              t.type === "text" && "tokens" in t && Array.isArray(t.tokens)
+                ? { type: "paragraph", raw: t.raw, text: t.text, tokens: t.tokens }
+                : t
+            ) as Token[];
+            const parsed = blockTokens(normalized, depth + 1);
+            if (parsed.length > 0) return parsed;
           }
-          return [{ type: "text" as const, text: item.text }];
+          return [
+            { type: "paragraph" as const, children: [{ type: "text" as const, text: item.text }] },
+          ];
         });
         out.push({ type: "list", ordered: Boolean(list.ordered), items });
         break;
@@ -122,15 +154,15 @@ function blockTokens(tokens: readonly Token[]): SafeBlock[] {
       case "blockquote":
         out.push({
           type: "blockquote",
-          blocks: blockTokens((token as Tokens.Blockquote).tokens ?? []),
+          blocks: blockTokens((token as Tokens.Blockquote).tokens ?? [], depth + 1),
         });
         break;
       case "table": {
         const t = token as Tokens.Table;
         out.push({
           type: "table",
-          headers: t.header.map((cell) => inlineTokens(cell.tokens)),
-          rows: t.rows.map((row) => row.map((cell) => inlineTokens(cell.tokens))),
+          headers: t.header.map((cell) => inlineTokens(cell.tokens, depth + 1)),
+          rows: t.rows.map((row) => row.map((cell) => inlineTokens(cell.tokens, depth + 1))),
         });
         break;
       }
@@ -153,5 +185,5 @@ function blockTokens(tokens: readonly Token[]): SafeBlock[] {
 /** Parse untrusted AI markdown into a safe allowlisted block AST. */
 export function parseSafeMarkdown(markdown: string): SafeBlock[] {
   if (!markdown) return [];
-  return blockTokens(marked.lexer(markdown));
+  return blockTokens(marked.lexer(markdown), 0);
 }

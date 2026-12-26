@@ -96,9 +96,54 @@ describe("QueryRunController", () => {
     expect(ctrl.state).toMatchObject({ kind: "needs_confirmation", reopened: false });
 
     await ctrl.run({ ...baseInput, sql: "LOCK" });
-    expect(ctrl.state).toMatchObject({ kind: "lock_contention", migrationId: "mig-lock" });
+    expect(ctrl.state).toMatchObject({ kind: "lock_contention", migrationId: null });
 
     await ctrl.run({ ...baseInput, sql: "UNAVAILABLE" });
     expect(ctrl.state.kind).toBe("unavailable");
+  });
+
+  it("resets state to idle when confirm is aborted by an external AbortSignal", async () => {
+    const ac = new AbortController();
+    server.use(
+      http.post(url, async ({ request }) => {
+        const body = (await request.json()) as { confirm_token?: string };
+        if (!body.confirm_token) {
+          return HttpResponse.json(
+            {
+              code: "CONFIRMATION_REQUIRED",
+              error: "Confirm",
+              detail: {
+                code: "CONFIRMATION_REQUIRED",
+                confirm_token: "tok-abort",
+                expires_in_seconds: 300,
+                governed_by: "query",
+                statement_class: "write",
+                risk_level: "destructive",
+                risk_reasons: ["Unfiltered DELETE"],
+              },
+            },
+            { status: 409 }
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        ac.abort();
+        return HttpResponse.json(selectRowsResponse);
+      })
+    );
+
+    const ctrl = new QueryRunController(
+      () => client,
+      () => CONNECTION_ID
+    );
+    await ctrl.run({
+      sql: "DELETE FROM t",
+      requestedLimit: 10,
+      applyMode: "now",
+      baseSchemaEpoch: 1,
+    });
+    expect(ctrl.state.kind).toBe("needs_confirmation");
+
+    await ctrl.confirm("tok-abort", ac.signal);
+    expect(ctrl.state.kind).toBe("idle");
   });
 });

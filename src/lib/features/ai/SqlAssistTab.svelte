@@ -77,10 +77,11 @@
     );
   }
 
-  let didAutoExplain = false;
+  let lastAutoNonce = -1;
   $effect(() => {
-    if (autoExplain && !didAutoExplain && (ai.pageContext?.sql ?? initialSql).trim()) {
-      didAutoExplain = true;
+    const nonce = ai.openNonce;
+    if (autoExplain && nonce !== lastAutoNonce && (ai.pageContext?.sql ?? initialSql).trim()) {
+      lastAutoNonce = nonce;
       untrack(() => explainSql());
     }
   });
@@ -100,6 +101,7 @@
       id="ai-nl-prompt"
       bind:value={prompt}
       rows={3}
+      maxlength={2000}
       placeholder={m.ai_nl_placeholder()}
       disabled={sqlRunner.active}
       onkeydown={(e) => {
@@ -130,24 +132,13 @@
       >
         {m.ai_explain_action()}
       </Button>
+      {#if explainRunner.active}
+        <Button size="sm" variant="outline" onclick={() => explainRunner.stop()}>
+          {m.ai_stop()}
+        </Button>
+      {/if}
     </div>
   </div>
-
-  {#if sqlRunner.failure?.kind === "schema_cache_not_ready"}
-    <Alert.Root role="status">
-      <Alert.Title>{m.ai_cache_not_ready_title()}</Alert.Title>
-      <Alert.Description>{m.ai_cache_not_ready_body()}</Alert.Description>
-    </Alert.Root>
-  {:else if sqlRunner.status === "torn"}
-    <Alert.Root role="status">
-      <Alert.Title>{m.ai_stream_torn()}</Alert.Title>
-      <Button size="sm" variant="outline" onclick={generateSql}>{m.ai_retry()}</Button>
-    </Alert.Root>
-  {:else if sqlRunner.failure}
-    <Alert.Root variant="destructive" role="alert">
-      <Alert.Description>{sqlRunner.failure.message}</Alert.Description>
-    </Alert.Root>
-  {/if}
 
   {#if sqlRunner.text}
     <div class="grid gap-2 rounded-md border p-3" data-slot="ai-sql-preview">
@@ -178,16 +169,19 @@
     </div>
   {/if}
 
-  {#if explainRunner.failure}
-    <Alert.Root
-      variant={explainRunner.failure.kind === "schema_cache_not_ready" ? "default" : "destructive"}
-      role={explainRunner.failure.kind === "schema_cache_not_ready" ? "status" : "alert"}
-    >
-      <Alert.Description>
-        {explainRunner.failure.kind === "schema_cache_not_ready"
-          ? m.ai_cache_not_ready_title()
-          : explainRunner.failure.message}
-      </Alert.Description>
+  {#if sqlRunner.failure?.kind === "schema_cache_not_ready"}
+    <Alert.Root role="status">
+      <Alert.Title>{m.ai_cache_not_ready_title()}</Alert.Title>
+      <Alert.Description>{m.ai_cache_not_ready_body()}</Alert.Description>
+    </Alert.Root>
+  {:else if sqlRunner.status === "torn"}
+    <Alert.Root role="status">
+      <Alert.Title>{m.ai_stream_torn()}</Alert.Title>
+      <Button size="sm" variant="outline" onclick={generateSql}>{m.ai_retry()}</Button>
+    </Alert.Root>
+  {:else if sqlRunner.failure}
+    <Alert.Root variant="destructive" role="alert">
+      <Alert.Description>{sqlRunner.failure.message}</Alert.Description>
     </Alert.Root>
   {/if}
 
@@ -195,5 +189,20 @@
     <div class="rounded-md border p-3" data-slot="ai-explain-output">
       <AiMarkdown text={explainRunner.text} onInsertSql={ai.pageContext?.onInsertSql} />
     </div>
+  {/if}
+
+  {#if explainRunner.failure?.kind === "schema_cache_not_ready"}
+    <Alert.Root role="status">
+      <Alert.Description>{m.ai_cache_not_ready_title()}</Alert.Description>
+    </Alert.Root>
+  {:else if explainRunner.status === "torn"}
+    <Alert.Root role="status">
+      <Alert.Title>{m.ai_stream_torn()}</Alert.Title>
+      <Button size="sm" variant="outline" onclick={explainSql}>{m.ai_retry()}</Button>
+    </Alert.Root>
+  {:else if explainRunner.failure}
+    <Alert.Root variant="destructive" role="alert">
+      <Alert.Description>{explainRunner.failure.message}</Alert.Description>
+    </Alert.Root>
   {/if}
 </div>

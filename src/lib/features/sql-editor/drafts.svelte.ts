@@ -23,8 +23,9 @@ function storageKey(workspaceId: string, connectionId: string): string {
 }
 
 function readStorage(key: string): PersistedDrafts | null {
+  if (typeof window === "undefined") return null;
   try {
-    if (typeof window !== "undefined" && window.sessionStorage) {
+    if (window.sessionStorage) {
       const raw = window.sessionStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw) as unknown;
@@ -57,13 +58,14 @@ function readStorage(key: string): PersistedDrafts | null {
 }
 
 function writeStorage(key: string, value: PersistedDrafts): void {
+  if (typeof window === "undefined") return;
   const clean: PersistedDrafts = {
     tabs: value.tabs.map(({ id, title, sql }) => ({ id, title, sql })),
     activeTabId: value.activeTabId,
   };
   memoryFallback.set(key, clean);
   try {
-    if (typeof window !== "undefined" && window.sessionStorage) {
+    if (window.sessionStorage) {
       window.sessionStorage.setItem(key, JSON.stringify(clean));
     }
   } catch {
@@ -71,15 +73,16 @@ function writeStorage(key: string, value: PersistedDrafts): void {
   }
 }
 
-/** Remove all persisted SQL drafts across every connection (called on logout, D16). */
-export function clearAllQueryDrafts(): void {
-  memoryFallback.clear();
+function removeByPrefix(prefix: string): void {
+  for (const k of [...memoryFallback.keys()]) {
+    if (k.startsWith(prefix)) memoryFallback.delete(k);
+  }
   try {
     if (typeof window === "undefined" || !window.sessionStorage) return;
     const toRemove: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i++) {
       const k = window.sessionStorage.key(i);
-      if (k && k.startsWith(STORAGE_PREFIX)) toRemove.push(k);
+      if (k && k.startsWith(prefix)) toRemove.push(k);
     }
     for (const k of toRemove) window.sessionStorage.removeItem(k);
   } catch {
@@ -87,8 +90,19 @@ export function clearAllQueryDrafts(): void {
   }
 }
 
+/** Remove all persisted SQL drafts across every connection (called on logout/session end, D16). */
+export function clearAllQueryDrafts(): void {
+  removeByPrefix(STORAGE_PREFIX);
+}
+
+/** Remove all persisted SQL drafts for one workspace (called when access to it is revoked). */
+export function clearWorkspaceQueryDrafts(workspaceId: string): void {
+  removeByPrefix(`${STORAGE_PREFIX}${workspaceId}:`);
+}
+
 let nextSeq = 1;
-const makeTabId = () => `tab-${Date.now()}-${nextSeq++}`;
+const makeTabId = () =>
+  typeof window === "undefined" ? "tab-1" : `tab-${Date.now()}-${nextSeq++}`;
 
 export class QueryDraftStore {
   readonly key: string;

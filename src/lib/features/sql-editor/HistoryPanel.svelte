@@ -4,6 +4,7 @@
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { formatCount, formatDuration } from "#lib/domain/format/quantity.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { m } from "#paraglide/messages.js";
 
@@ -12,6 +13,7 @@
     loading = false,
     hasMore = false,
     error = null,
+    canClear = true,
     locale = "en-US",
     zone = undefined,
     onLoadMore,
@@ -22,6 +24,7 @@
     loading?: boolean;
     hasMore?: boolean;
     error?: string | null;
+    canClear?: boolean;
     locale?: string;
     zone?: string | undefined;
     onLoadMore: () => void;
@@ -30,13 +33,31 @@
   } = $props();
 
   let confirmOpen = $state(false);
+  let clearError = $state<string | null>(null);
+
+  async function confirmClear(signal: AbortSignal) {
+    clearError = null;
+    try {
+      await onClear(signal);
+    } catch (err) {
+      clearError = err instanceof Error ? err.message : m.history_clear_failed();
+      throw err;
+    }
+  }
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col gap-3" data-slot="history-panel">
   <div class="flex items-center justify-between gap-2">
     <h2 class="text-sm font-medium">{m.query_history_tab()}</h2>
-    {#if items.length > 0}
-      <Button variant="ghost" size="sm" onclick={() => (confirmOpen = true)}>
+    {#if canClear && items.length > 0}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => {
+          clearError = null;
+          confirmOpen = true;
+        }}
+      >
         <Trash2Icon class="size-3.5" aria-hidden="true" />
         {m.history_clear()}
       </Button>
@@ -53,7 +74,7 @@
     </p>
   {:else}
     <ul class="grid min-h-0 flex-1 gap-2 overflow-y-auto">
-      {#each items as item (item.id)}
+      {#each items.slice(0, 200) as item (item.id)}
         <li>
           <button
             type="button"
@@ -63,16 +84,26 @@
             <code class="line-clamp-2 font-mono">{item.sql}</code>
             <div class="flex flex-wrap items-center gap-2 text-muted-foreground">
               <time datetime={item.executed_at}>
-                {formatAbsolute(item.executed_at, zone, locale) ?? item.executed_at}
+                {formatAbsolute(item.executed_at, zone, locale) ?? m.query_unknown()}
               </time>
               {#if item.duration_ms !== null && item.duration_ms !== undefined}
-                <span>{m.query_duration_ms({ ms: item.duration_ms })}</span>
+                <span>{formatDuration(item.duration_ms, locale) ?? m.query_unknown()}</span>
               {/if}
               {#if item.row_count !== null && item.row_count !== undefined}
-                <span>{m.query_row_count({ count: item.row_count })}</span>
+                <span>
+                  {item.row_count === 1
+                    ? m.query_row_count_one()
+                    : m.query_row_count_fmt({
+                        count: formatCount(item.row_count, locale) ?? String(item.row_count),
+                      })}
+                </span>
               {/if}
               {#if item.error}
-                <Badge variant="destructive" class="text-[10px]">{m.history_failed_badge()}</Badge>
+                <Badge
+                  variant="destructive"
+                  class="bg-destructive text-xs text-destructive-foreground"
+                  >{m.history_failed_badge()}</Badge
+                >
               {/if}
             </div>
           </button>
@@ -94,5 +125,9 @@
   target={m.query_history_tab()}
   consequence={m.history_clear_body()}
   confirmLabel={m.history_clear()}
-  onConfirm={onClear}
-/>
+  onConfirm={confirmClear}
+>
+  {#if clearError}
+    <p class="text-xs text-destructive" role="alert">{clearError}</p>
+  {/if}
+</ConfirmDialog>

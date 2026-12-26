@@ -145,7 +145,7 @@ export const ACTIONS = {
   "query.write": write("editor", { writableConnection: true }),
   "queries.save": write("viewer", { limit: "saved_queries" }),
   "ai.use": read("viewer", { guest: true }),
-  "ai.register": write("editor", { limit: "ai_requests_per_day" }),
+  "ai.register": write("editor", { baseline: true }),
 
   // plan/rebuild/import.md, "Rules" (editor and above on a writable connection)
   "import.run": write("editor", { writableConnection: true, limit: "max_concurrent_imports" }),

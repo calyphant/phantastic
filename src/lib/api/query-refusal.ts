@@ -153,7 +153,8 @@ export function classifyQueryFailure(error: unknown): QueryFailure {
       kind: "apply_lock",
       code: "APPLY_LOCK_CONTENTION",
       message,
-      migrationId: text(detail.migration_id) ?? text(detail.existing_migration_id),
+      // ApplyLockDetail carries only { code, message }; DDL migration_id arrives on 200 responses.
+      migrationId: null,
     };
   }
 

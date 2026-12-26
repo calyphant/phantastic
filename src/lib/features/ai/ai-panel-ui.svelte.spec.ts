@@ -105,10 +105,92 @@ describe("AiPanel UI tabs", () => {
 
     await screen.getByRole("tab", { name: "Changes" }).click();
     await screen.getByLabelText("Table").fill("users");
+    await screen.getByLabelText("Column").fill("note");
     await screen.getByRole("button", { name: "Preview change" }).click();
     await expect
       .element(screen.getByRole("button", { name: "Register as pending migration" }))
       .toBeVisible();
+    screen.unmount();
+  });
+
+  it("keeps the confirmation dialog open with the fresh token when register returns a re-challenge", async () => {
+    worker.use(http.get("*/api/v1/ai/status", () => HttpResponse.json(aiStatusAvailable)));
+    mockAiBase();
+    const seenTokens: Array<string | null> = [];
+    let call = 0;
+    worker.use(
+      http.post(`*/api/v1/ai/${CONNECTION_ID}/schema-change`, async ({ request }) => {
+        const body = (await request.json()) as { dry_run?: boolean; confirm_token?: string | null };
+        if (body.dry_run) return HttpResponse.json(aiSchemaChangePreview);
+        seenTokens.push(body.confirm_token ?? null);
+        call += 1;
+        if (call === 1) {
+          return HttpResponse.json({
+            status: "needs-review",
+            message: "Confirm change",
+            warnings: [
+              {
+                code: "CONFIRMATION_CHALLENGE",
+                confirm_token: "tok-1",
+                expires_in_seconds: 300,
+              },
+            ],
+            risk_level: "risky",
+            risk_reasons: ["Modifies schema"],
+          });
+        }
+        if (call === 2) {
+          return HttpResponse.json({
+            status: "needs-review",
+            message: "Confirm again",
+            warnings: [
+              {
+                code: "CONFIRMATION_CHALLENGE",
+                confirm_token: "tok-2",
+                expires_in_seconds: 300,
+              },
+            ],
+            risk_level: "risky",
+            risk_reasons: ["Fresh token required"],
+          });
+        }
+        return HttpResponse.json({
+          status: "pending",
+          migration_id: "mig-123",
+          migration_label: "add note",
+          message: "Registered",
+        });
+      })
+    );
+
+    const ai = new AiState();
+    await ai.loadStatus(client);
+    ai.setContext({ connectionId: CONNECTION_ID, surface: "schema" });
+    const screen = render(AiPanelFixture, {
+      props: {
+        workspaceClient: client,
+        accountClient: client,
+        connectionId: CONNECTION_ID,
+        ai,
+        canRegister: true,
+      },
+    });
+
+    await screen.getByRole("tab", { name: "Changes" }).click();
+    await screen.getByLabelText("Table").fill("users");
+    await screen.getByLabelText("Column").fill("note");
+    await screen.getByRole("button", { name: "Preview change" }).click();
+    await screen.getByRole("button", { name: "Register as pending migration" }).click();
+
+    const dialog = screen.getByRole("alertdialog");
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Register as pending migration" }).click();
+    await expect.element(dialog).toBeVisible();
+    await expect.element(dialog.getByText(/Fresh token required/)).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Register as pending migration" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(seenTokens).toEqual([null, "tok-1", "tok-2"]);
     screen.unmount();
   });
 });

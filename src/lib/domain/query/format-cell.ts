@@ -37,6 +37,21 @@ function textDisplay(
   };
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function formatDateOnly(iso: string, locale: string): string | null {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 /**
  * Format a single cell from an ad-hoc query result.
  *
@@ -65,11 +80,16 @@ export function formatAdhocCell(
 
   if (typeof wire === "string") {
     if (wire === MASK_PLACEHOLDER) return { kind: "masked" };
-    if (wire in SPECIAL_FLOATS) {
+    if (Object.hasOwn(SPECIAL_FLOATS, wire)) {
       return textDisplay(SPECIAL_FLOATS[wire], { align: "end", mono: true });
     }
     if (kind === "numeric" || (kind == null && NUMERIC_STRING_RE.test(wire) && wire.length > 0)) {
       return textDisplay(wire, { align: "end", mono: true });
+    }
+    if (DATE_ONLY_RE.test(wire)) {
+      const formatted = formatDateOnly(wire, context.locale);
+      if (formatted) return textDisplay(formatted, { datetime: wire });
+      return textDisplay(wire, { datetime: wire, mono: true });
     }
     if (kind === "temporal" || ISO_INSTANT_RE.test(wire)) {
       const formatted = formatAbsolute(wire, context.zone, context.locale);

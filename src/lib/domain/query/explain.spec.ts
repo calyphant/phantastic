@@ -47,4 +47,21 @@ describe("parseExplainPlan", () => {
     expect(parseExplainPlan([]).roots).toEqual([]);
     expect(parseExplainPlan(["not-an-object"]).roots).toEqual([]);
   });
+
+  it("caps deep and cyclic plans and marks truncated", () => {
+    const deep: Record<string, unknown> = { "Node Type": "Seq Scan" };
+    let cursor = deep;
+    for (let i = 0; i < 40; i++) {
+      const child: Record<string, unknown> = { "Node Type": `Node ${i}` };
+      cursor.Plans = [child];
+      cursor = child;
+    }
+    expect(parseExplainPlan([{ Plan: deep }]).truncated).toBe(true);
+
+    const cyclic: Record<string, unknown> = { "Node Type": "Cycle" };
+    cyclic.Plans = [cyclic];
+    const parsedCycle = parseExplainPlan([{ Plan: cyclic }]);
+    expect(parsedCycle.truncated).toBe(true);
+    expect(parsedCycle.roots).toHaveLength(1);
+  });
 });

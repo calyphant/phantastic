@@ -62,6 +62,10 @@ describe("AiState", () => {
     s.startCooldown(5);
     expect(s.retryAfterSeconds).toBe(5);
     expect(s.canSendRequest).toBe(false);
+
+    s.startCooldown(Number.NaN);
+    expect(s.retryAfterSeconds).toBe(5);
+    expect(s.schemaCacheReady).toBe(false);
     s.dispose();
   });
 });

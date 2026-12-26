@@ -17,6 +17,7 @@ import {
   streamReadOnlyRefusal,
   timeoutErrorResponse,
   truncatedRowsResponse,
+  WORKSPACE_ID,
 } from "#lib/testing/api/fixtures/query.ts";
 import { sseResponse } from "#lib/testing/realtime/sse-stream.ts";
 
@@ -45,7 +46,7 @@ export const queryHandlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
-  http.post("*/api/v1/query/:connectionId/execute", async ({ request, params }) => {
+  http.post("*/api/v1/query/:connectionId/execute", async ({ request }) => {
     const body = (await request.json()) as {
       sql: string;
       confirm_token?: string | null;
@@ -136,7 +137,7 @@ export const queryHandlers = [
     history = [
       {
         id: `hist-${seq++}`,
-        workspace_id: String(params.connectionId),
+        workspace_id: WORKSPACE_ID,
         sql,
         duration_ms: 14,
         row_count: 2,
@@ -243,11 +244,11 @@ export const queryHandlers = [
 
   http.get("*/api/v1/query/:connectionId/saved", () => HttpResponse.json({ saved })),
 
-  http.post("*/api/v1/query/:connectionId/saved", async ({ request, params }) => {
+  http.post("*/api/v1/query/:connectionId/saved", async ({ request }) => {
     const body = (await request.json()) as SaveQueryRequest;
     const item: SavedQueryItem = {
       id: `sq-${seq++}`,
-      workspace_id: String(params.connectionId),
+      workspace_id: WORKSPACE_ID,
       name: body.name,
       description: body.description ?? null,
       sql: body.sql,

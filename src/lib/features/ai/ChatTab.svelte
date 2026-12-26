@@ -13,7 +13,9 @@
   } from "#lib/api/index.ts";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Label } from "#lib/components/ui/label/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { buildAiContext } from "#lib/domain/ai/context.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
@@ -39,14 +41,24 @@
     onQuotaChanged?: () => void;
   } = $props();
 
+  const fieldId = $props.id();
   let sessions = $state<AiChatSessionResponse[]>([]);
   let recent = $state<AiChatSessionResponse[]>([]);
   let active = $state<AiChatSessionResponse | null>(null);
   let message = $state("");
   let error = $state<string | null>(null);
+  let deleteError = $state<string | null>(null);
+  let creating = $state(false);
   let limitReached = $state(false);
   let deleteOpen = $state(false);
+  let createController: AbortController | null = null;
+  let openController: AbortController | null = null;
+  let openSeq = 0;
   const runner = new AiStreamRunner();
+
+  const activeInsertSql = $derived(
+    active && active.connection_id === connectionId ? ai.pageContext?.onInsertSql : undefined
+  );
 
   async function refreshLists(signal?: AbortSignal) {
     try {
@@ -64,28 +76,44 @@
   }
 
   $effect(() => {
+    const conn = connectionId;
+    void conn;
     const ac = new AbortController();
     void refreshLists(ac.signal);
     return () => {
       ac.abort();
+      createController?.abort();
+      openController?.abort();
       runner.stop();
     };
   });
 
   async function createSession() {
+    if (creating) return;
+    creating = true;
     error = null;
     limitReached = false;
+    createController?.abort();
+    const ac = new AbortController();
+    createController = ac;
     try {
       const built = buildAiContext(
         (ai.pageContext?.context ?? { sql: ai.pageContext?.sql }) as Record<string, unknown>
       );
-      const created = await createChatSession(client, connectionId, {
-        context: built.payload,
-        use_thinking_model: ai.activeThinking,
-      });
+      const created = await createChatSession(
+        client,
+        connectionId,
+        {
+          context: built.payload,
+          use_thinking_model: ai.activeThinking,
+        },
+        ac.signal
+      );
+      if (ac.signal.aborted) return;
       active = created;
       sessions = [created, ...sessions];
     } catch (err) {
+      if (ac.signal.aborted) return;
       const failure = classifyAiFailure(err);
       if (failure.kind === "chat_session_limit") {
         limitReached = true;
@@ -95,30 +123,43 @@
           ai.startCooldown(failure.retryAfter);
         }
       }
+    } finally {
+      if (createController === ac) createController = null;
+      creating = false;
     }
   }
 
   async function openSession(id: string) {
     runner.reset();
     error = null;
+    openController?.abort();
+    const ac = new AbortController();
+    openController = ac;
+    const seq = ++openSeq;
     try {
-      active = await getChatSession(client, id);
+      const loaded = await getChatSession(client, id, ac.signal);
+      if (ac.signal.aborted || seq !== openSeq) return;
+      active = loaded;
     } catch (err) {
+      if (ac.signal.aborted || seq !== openSeq) return;
       const failure = classifyAiFailure(err);
       error = failure.kind === "not_found" ? m.ai_chat_not_found() : failure.message;
       void refreshLists();
+    } finally {
+      if (openController === ac) openController = null;
     }
   }
 
   async function confirmDelete(signal: AbortSignal) {
     if (!active) return;
     const id = active.session_id;
+    deleteError = null;
     try {
       await deleteChatSession(client, id, signal);
     } catch (err) {
       const failure = classifyAiFailure(err);
       if (failure.kind !== "not_found") {
-        error = failure.message;
+        deleteError = failure.message;
         throw err;
       }
     }
@@ -132,10 +173,11 @@
     const text = message.trim();
     if (!active || !text || text.length > 4000 || !ai.canSendRequest || runner.active) return;
     const sessionId = active.session_id;
+    const priorTurns = active.turns;
     const nowIso = new Date().toISOString();
     active = {
       ...active,
-      turns: [...active.turns, { role: "user", text, ts: nowIso }],
+      turns: [...priorTurns, { role: "user", text, ts: nowIso }],
     };
     message = "";
     error = null;
@@ -163,17 +205,29 @@
         ],
       };
       runner.reset();
-    } else if (runner.failure?.kind === "not_found") {
-      error = m.ai_chat_not_found();
+    } else if (active?.session_id === sessionId) {
+      // Backend commits user+model turns atomically; revert the optimistic user turn on failure.
+      active = { ...active, turns: priorTurns };
+      message = text;
+      if (runner.failure?.kind === "not_found") error = m.ai_chat_not_found();
     }
   }
 </script>
 
 <div class="grid gap-3" data-slot="ai-chat-tab">
   <div class="flex items-center justify-between gap-2">
-    <Button size="sm" variant="outline" onclick={createSession}>{m.ai_chat_new()}</Button>
+    <Button size="sm" variant="outline" disabled={creating} onclick={createSession}>
+      {m.ai_chat_new()}
+    </Button>
     {#if active}
-      <Button size="sm" variant="ghost" onclick={() => (deleteOpen = true)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onclick={() => {
+          deleteError = null;
+          deleteOpen = true;
+        }}
+      >
         <Trash2Icon class="size-3.5" aria-hidden="true" />
         {m.ai_chat_delete()}
       </Button>
@@ -214,22 +268,32 @@
         <div class="flex flex-wrap gap-1.5">
           {#each recent.slice(0, 5) as s (s.session_id)}
             <Button size="sm" variant="ghost" onclick={() => openSession(s.session_id)}>
-              {s.session_id.slice(0, 8)}
+              <span>{s.session_id.slice(0, 8)}</span>
+              <Badge variant="outline" class="ml-1 font-mono text-xs">
+                {s.connection_id.slice(0, 6)}
+              </Badge>
             </Button>
           {/each}
         </div>
       </div>
     {/if}
   {:else}
+    {#if active.connection_id !== connectionId}
+      <p class="text-xs text-muted-foreground" role="status">
+        {m.ai_chat_other_connection({ id: active.connection_id.slice(0, 8) })}
+      </p>
+    {/if}
     <div class="grid max-h-80 gap-3 overflow-y-auto rounded-md border p-3">
       {#each active.turns as turn, i (i)}
         <div class="grid gap-1">
-          <div class="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
             <span class="font-medium capitalize">{turn.role}</span>
-            <time datetime={turn.ts}>{formatAbsolute(turn.ts, zone, locale) ?? turn.ts}</time>
+            <time datetime={turn.ts}
+              >{formatAbsolute(turn.ts, zone, locale) ?? m.query_unknown()}</time
+            >
           </div>
           {#if turn.role === "model"}
-            <AiMarkdown text={turn.text} onInsertSql={ai.pageContext?.onInsertSql} />
+            <AiMarkdown text={turn.text} onInsertSql={activeInsertSql} />
           {:else}
             <p class="text-sm">{turn.text}</p>
           {/if}
@@ -238,7 +302,7 @@
 
       {#if runner.text}
         <div class="grid gap-1 border-t pt-2">
-          <AiMarkdown text={runner.text} onInsertSql={ai.pageContext?.onInsertSql} />
+          <AiMarkdown text={runner.text} onInsertSql={activeInsertSql} />
         </div>
       {/if}
 
@@ -250,7 +314,9 @@
     </div>
 
     <div class="grid gap-2">
+      <Label for="{fieldId}-msg" class="sr-only">{m.ai_chat_placeholder()}</Label>
       <Textarea
+        id="{fieldId}-msg"
         bind:value={message}
         rows={2}
         maxlength={4000}
@@ -286,4 +352,8 @@
   consequence={m.ai_chat_delete_body()}
   confirmLabel={m.ai_chat_delete()}
   onConfirm={confirmDelete}
-/>
+>
+  {#if deleteError}
+    <p class="text-xs text-destructive" role="alert">{deleteError}</p>
+  {/if}
+</ConfirmDialog>

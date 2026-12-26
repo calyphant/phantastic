@@ -90,7 +90,7 @@ describe("classifyQueryFailure", () => {
       kind: "apply_lock",
       code: "APPLY_LOCK_CONTENTION",
       message: "Locked",
-      migrationId: "mig-9",
+      migrationId: null,
     });
 
     expect(

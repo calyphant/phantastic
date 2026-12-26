@@ -31,13 +31,19 @@ export const aiStatusUnavailable: AiStatusResponse = {
   chat_enabled: false,
 };
 
+function nextUtcMidnightIso(): string {
+  const d = new Date();
+  d.setUTCHours(24, 0, 0, 0);
+  return d.toISOString();
+}
+
 export const aiQuotaHealthy: AiQuotaResponse = {
   tier: "team",
   daily_limit: 100,
   used_today: 12,
   remaining: 88,
   unlimited: false,
-  resets_at: "2026-12-26T00:00:00+00:00",
+  resets_at: nextUtcMidnightIso(),
 };
 
 export const aiQuotaLow: AiQuotaResponse = {
@@ -46,7 +52,7 @@ export const aiQuotaLow: AiQuotaResponse = {
   used_today: 8,
   remaining: 2,
   unlimited: false,
-  resets_at: "2026-12-26T00:00:00+00:00",
+  resets_at: nextUtcMidnightIso(),
 };
 
 export const aiQuotaExhausted: AiQuotaResponse = {
@@ -55,7 +61,7 @@ export const aiQuotaExhausted: AiQuotaResponse = {
   used_today: 10,
   remaining: 0,
   unlimited: false,
-  resets_at: "2026-12-26T00:00:00+00:00",
+  resets_at: nextUtcMidnightIso(),
 };
 
 export const aiOptimizeResponse: AiOptimizeResponse = {

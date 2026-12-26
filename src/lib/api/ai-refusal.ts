@@ -1,5 +1,6 @@
 import { isApiError } from "./errors";
 import type { AiErrorResponse } from "./generated/types.gen";
+import { STREAM_ERROR } from "./sse";
 
 // Exhaustive classifier for AI route errors (`AIErrorResponse`, `RateLimitErrorResponse`, and
 // in-stream `AiStreamErrorEvent.status`) (Phase 7 D18, D21, Q101).
@@ -20,6 +21,7 @@ export type AiFailureKind =
   | "chat_create_failed"
   | "provider_failed"
   | "quota_unavailable"
+  | "unavailable"
   | "disabled"
   | "chat_disabled"
   | "role"
@@ -84,7 +86,8 @@ export function aiStreamStatusKind(status: number | null | undefined): AiFailure
     case 502:
       return "provider_failed";
     case 503:
-      return "disabled";
+      // Uncoded 503 may be a transient Redis/quota outage rather than AI globally disabled.
+      return "unavailable";
     default:
       return "unknown";
   }
@@ -101,18 +104,18 @@ export function classifyAiFailure(error: unknown): AiFailure {
   const message = messageOf(error.body, detail, error.message);
 
   // In-stream error events (`STREAM_ERROR`) carry `status` in the event payload (`detail.status`).
-  if (error.code === "stream_error") {
+  if (error.code === STREAM_ERROR) {
     const streamStatus = typeof detail.status === "number" ? detail.status : null;
     return {
       kind: aiStreamStatusKind(streamStatus),
-      code: "stream_error",
+      code: STREAM_ERROR,
       status: streamStatus ?? 200,
       message: text(detail.error) ?? message,
       retryAfter: error.retryAfter,
     };
   }
 
-  if (Object.hasOwn(AI_ERROR_KINDS, error.code)) {
+  if (error.code !== "HTTP_ERROR" && Object.hasOwn(AI_ERROR_KINDS, error.code)) {
     const kind = AI_ERROR_KINDS[error.code as AiErrorCode];
     return {
       kind,

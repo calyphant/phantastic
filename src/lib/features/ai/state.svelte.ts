@@ -36,6 +36,7 @@ export interface AiPageContext {
   context?: AiContextPayload;
   onInsertSql?: (sql: string) => void;
   onReplaceSql?: (sql: string) => void;
+  onOpenInQuery?: (sql: string) => void;
   onOpenExplain?: () => void;
 }
 
@@ -76,7 +77,7 @@ export class AiState {
   }
 
   get schemaCacheReady(): boolean {
-    return this.pageContext?.schemaCacheReady ?? true;
+    return this.pageContext?.schemaCacheReady ?? false;
   }
 
   applyStatus(status: AiStatusResponse | null): void {
@@ -96,18 +97,21 @@ export class AiState {
   async loadStatus(publicClient: Client, signal?: AbortSignal): Promise<void> {
     try {
       const status = await getAiStatus(publicClient, signal);
+      if (signal?.aborted) return;
       this.applyStatus(status);
     } catch {
+      if (signal?.aborted) return;
       this.applyStatus(null);
     }
   }
 
-  async refreshQuota(accountClient: Client, signal?: AbortSignal): Promise<void> {
+  async refreshQuota(quotaClient: Client, signal?: AbortSignal): Promise<void> {
     if (!this.available || this.quotaLoading) return;
     this.quotaLoading = true;
     this.quotaError = null;
     try {
-      const q = await getAiQuota(accountClient, signal);
+      const q = await getAiQuota(quotaClient, signal);
+      if (signal?.aborted) return;
       this.quota = q;
       if (!q.unlimited && q.remaining < 3) this.useThinkingModel = false;
     } catch (err) {
@@ -124,6 +128,7 @@ export class AiState {
 
   startCooldown(seconds: number): void {
     this.clearCooldown();
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
     const initial = Math.max(1, Math.ceil(seconds));
     this.retryAfterSeconds = initial;
     this.#cooldownTimer = setInterval(() => {
@@ -161,8 +166,8 @@ export class AiState {
 
 const AI_STATE_KEY = Symbol("ai-state");
 
-export function setAiState(state: AiState = new AiState()): AiState {
-  return setContext(AI_STATE_KEY, state);
+export function setAiState(instance: AiState = new AiState()): AiState {
+  return setContext(AI_STATE_KEY, instance);
 }
 
 export function useAiState(): AiState | undefined {

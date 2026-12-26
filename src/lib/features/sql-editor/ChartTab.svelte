@@ -25,18 +25,29 @@
     rows: readonly Record<string, unknown>[];
   } = $props();
 
+  const MAX_CHART_POINTS = 500;
+  const fieldId = $props.id();
+
   let status = $state<"idle" | "loading" | "ready" | "error">("idle");
   let error = $state<string | null>(null);
   let columns = $state<DescribedColumn[]>([]);
   let xName = $state<string>("");
   let yName = $state<string>("");
   let chartKind = $state<ChartKind>("bar");
-  let lastSql = "";
+  let lastKey = "";
 
   $effect(() => {
     const currentSql = sql.trim();
-    if (!currentSql || currentSql === lastSql) return;
-    lastSql = currentSql;
+    if (!currentSql) {
+      lastKey = "";
+      status = "idle";
+      columns = [];
+      error = null;
+      return;
+    }
+    const key = `${connectionId}\0${currentSql}`;
+    if (key === lastKey) return;
+    lastKey = key;
     const controller = new AbortController();
     status = "loading";
     error = null;
@@ -62,13 +73,21 @@
         status = "error";
         error = err instanceof Error ? err.message : m.chart_error();
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (lastKey === key) lastKey = "";
+    };
   });
 
   const eligibility = $derived(evaluateChartEligibility(columns));
   const xCol = $derived(columns.find((c) => c.name === xName));
   const yCol = $derived(columns.find((c) => c.name === yName));
   const series = $derived(xCol && yCol ? buildChartSeries(rows, xCol, yCol) : []);
+  const plottedSeries = $derived(
+    series.length > MAX_CHART_POINTS ? series.slice(0, MAX_CHART_POINTS) : series
+  );
+  const chartTruncated = $derived(series.length > MAX_CHART_POINTS);
+  const tableTruncated = $derived(series.length > 50);
 
   function updateAxes(nextX: string, nextY: string) {
     xName = nextX;
@@ -97,9 +116,9 @@
   {:else}
     <div class="flex flex-wrap items-end gap-3">
       <div class="grid gap-1">
-        <Label for="chart-kind">{m.chart_type()}</Label>
+        <Label for="{fieldId}-kind">{m.chart_type()}</Label>
         <select
-          id="chart-kind"
+          id="{fieldId}-kind"
           class="h-9 rounded-md border bg-background px-2 text-sm"
           bind:value={chartKind}
         >
@@ -109,45 +128,56 @@
         </select>
       </div>
       <div class="grid gap-1">
-        <Label for="chart-x">{m.chart_x_axis()}</Label>
+        <Label for="{fieldId}-x">{m.chart_x_axis()}</Label>
         <select
-          id="chart-x"
+          id="{fieldId}-x"
           class="h-9 rounded-md border bg-background px-2 text-sm"
           value={xName}
           onchange={(e) => updateAxes((e.currentTarget as HTMLSelectElement).value, yName)}
         >
-          {#each eligibility.dimensionColumns as col (col.name)}
+          {#each eligibility.dimensionColumns as col, i (`${col.name}:${i}`)}
             <option value={col.name}>{col.name} ({col.kind})</option>
           {/each}
         </select>
       </div>
       <div class="grid gap-1">
-        <Label for="chart-y">{m.chart_y_axis()}</Label>
+        <Label for="{fieldId}-y">{m.chart_y_axis()}</Label>
         <select
-          id="chart-y"
+          id="{fieldId}-y"
           class="h-9 rounded-md border bg-background px-2 text-sm"
           value={yName}
           onchange={(e) => updateAxes(xName, (e.currentTarget as HTMLSelectElement).value)}
         >
-          {#each eligibility.numericColumns as col (col.name)}
+          {#each eligibility.numericColumns as col, i (`${col.name}:${i}`)}
             <option value={col.name}>{col.name} ({col.kind})</option>
           {/each}
         </select>
       </div>
     </div>
 
+    {#if chartTruncated}
+      <p class="text-xs text-muted-foreground" role="status">
+        {m.chart_points_capped({ shown: MAX_CHART_POINTS, total: series.length })}
+      </p>
+    {/if}
+
     <div class="h-64 w-full rounded-md border p-3">
       {#if chartKind === "line"}
-        <LineChart data={series} x="xValue" y="yValue" />
+        <LineChart data={plottedSeries} x="xValue" y="yValue" />
       {:else if chartKind === "scatter"}
-        <ScatterChart data={series} x="xValue" y="yValue" />
+        <ScatterChart data={plottedSeries} x="xValue" y="yValue" />
       {:else}
-        <BarChart data={series} x="xValue" y="yValue" />
+        <BarChart data={plottedSeries} x="xValue" y="yValue" />
       {/if}
     </div>
 
     <details class="rounded-md border p-2 text-xs">
       <summary class="cursor-pointer font-medium">{m.chart_data_table()}</summary>
+      {#if tableTruncated}
+        <p class="mt-2 text-muted-foreground" role="status">
+          {m.chart_table_capped({ shown: 50, total: series.length })}
+        </p>
+      {/if}
       <table class="mt-2 w-full text-left">
         <thead class="border-b">
           <tr>

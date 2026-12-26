@@ -74,7 +74,7 @@ describe("classifyAiFailure", () => {
     [422, "invalid"],
     [429, "rate_limited"],
     [502, "provider_failed"],
-    [503, "disabled"],
+    [503, "unavailable"],
   ] as const)("maps SSE stream status %d to %s", (status, expected) => {
     expect(aiStreamStatusKind(status)).toBe(expected);
     const failure = classifyAiFailure(
@@ -88,5 +88,12 @@ describe("classifyAiFailure", () => {
     expect(failure.kind).toBe(expected);
     expect(failure.status).toBe(status);
     expect(failure.message).toBe("Upstream error");
+  });
+
+  it("maps uncoded HTTP 503 to unavailable instead of disabled", () => {
+    const failure = classifyAiFailure(
+      new ApiError({ status: 503, code: "HTTP_ERROR", message: "Service temporarily down" })
+    );
+    expect(failure.kind).toBe("unavailable");
   });
 });

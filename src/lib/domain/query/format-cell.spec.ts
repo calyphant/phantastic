@@ -70,4 +70,22 @@ describe("formatAdhocCell", () => {
       expect(adhocCellCopyText(cell)).toBe(longStr);
     }
   });
+
+  it("guards SPECIAL_FLOATS against prototype keys and formats date-only values in UTC", () => {
+    const ctor = formatAdhocCell("constructor", "categorical", ctx);
+    expect(ctor).toMatchObject({ kind: "text", text: "constructor" });
+
+    const toStr = formatAdhocCell("toString", "categorical", ctx);
+    expect(toStr).toMatchObject({ kind: "text", text: "toString" });
+
+    const dateOnly = formatAdhocCell("2026-01-15", "temporal", {
+      locale: "en-US",
+      zone: "America/Los_Angeles",
+    });
+    expect(dateOnly.kind).toBe("text");
+    if (dateOnly.kind === "text") {
+      expect(dateOnly.datetime).toBe("2026-01-15");
+      expect(dateOnly.text).toContain("15");
+    }
+  });
 });

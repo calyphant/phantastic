@@ -5,6 +5,7 @@ import { expect, resetMock, test } from "./fixtures/session.ts";
 const WS = workspaces.owner.id;
 const CONN = readWriteConnection.id;
 const QUERY_PATH = `/w/${WS}/c/${CONN}/query`;
+const MOCK_API_URL = process.env.MOCK_API_URL ?? "http://localhost:4174";
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
@@ -40,7 +41,7 @@ test("confirms DELETE with typed confirm, keeps token out of URL/storage, and ke
   // Editing SQL drops any prior token; re-running sends no confirm_token and asks fresh.
   const readExecuteBodies = async () =>
     (
-      (await (await page.request.get("http://localhost:4174/__mock/query")).json()) as {
+      (await (await page.request.get(`${MOCK_API_URL}/__mock/query`)).json()) as {
         executeBodies: Array<{ sql: string; confirm_token?: string | null }>;
       }
     ).executeBodies;
@@ -52,7 +53,7 @@ test("confirms DELETE with typed confirm, keeps token out of URL/storage, and ke
   expect(bodies[bodies.length - 1]?.confirm_token ?? null).toBeNull();
 
   // CONFIRMATION_INVALID reopens the dialog with a fresh token and does not auto-resend.
-  const expireRes = await page.request.post("http://localhost:4174/__mock/query", {
+  const expireRes = await page.request.post(`${MOCK_API_URL}/__mock/query`, {
     data: { expireNextConfirm: true },
   });
   expect(expireRes.status()).toBe(204);

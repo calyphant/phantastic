@@ -2,8 +2,8 @@ import {
   getDefaultSchema,
   getPreferences,
   getQueryHistory,
+  getSchemaEpochs,
   listSavedQueries,
-  workspace,
 } from "#lib/api/index.ts";
 import { settle } from "#lib/features/workspace/settled.ts";
 import type { PageServerLoad } from "./$types";
@@ -25,11 +25,16 @@ export const load: PageServerLoad = async ({ locals, params, parent }) => {
     settle(() => listSavedQueries(wsClient, params.connectionId)),
   ]);
 
+  const defaultSchema = defaults.ok ? (defaults.data.default_schema ?? "public") : "public";
+  const epochs = await settle(() => getSchemaEpochs(wsClient, params.connectionId, defaultSchema));
+
   return {
-    scope: workspace(params.workspaceId),
-    defaultSchema: defaults.ok ? (defaults.data.default_schema ?? "public") : "public",
+    defaultSchema,
+    baseSchemaEpoch: epochs.ok ? (epochs.data.schema_epoch ?? null) : null,
     queryLimit: prefs && prefs.ok ? prefs.data.query_limit : 100,
     history: history.ok ? history.data.history : [],
+    historyFailed: !history.ok,
     saved: saved.ok ? saved.data.saved : [],
+    savedFailed: !saved.ok,
   };
 };

@@ -7,12 +7,16 @@
   import SquareIcon from "@lucide/svelte/icons/square";
   import XIcon from "@lucide/svelte/icons/x";
   import type { SQLNamespace } from "@codemirror/lang-sql";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy, onMount, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import {
     clearQueryHistory,
     deleteSavedQuery,
     getQueryHistory,
+    getSchemaEpochs,
     isApiError,
     listSavedQueries,
     saveQuery,
@@ -73,8 +77,13 @@
     schemaCacheReady = true,
     initialLimit = DEFAULT_QUERY_LIMIT,
     initialHistory = [],
+    initialHistoryError = null,
     initialSaved = [],
+    initialSavedError = null,
     canSave = true,
+    canDeleteSaved = true,
+    canClearHistory = true,
+    canWriteDdl = true,
     locale = "en-US",
     zone = undefined,
     migrationHref,
@@ -88,8 +97,13 @@
     schemaCacheReady?: boolean;
     initialLimit?: number;
     initialHistory?: readonly QueryHistoryItem[];
+    initialHistoryError?: string | null;
     initialSaved?: readonly SavedQueryItem[];
+    initialSavedError?: string | null;
     canSave?: boolean;
+    canDeleteSaved?: boolean;
+    canClearHistory?: boolean;
+    canWriteDdl?: boolean;
     locale?: string;
     zone?: string | undefined;
     migrationHref?: (id: string) => string;
@@ -113,45 +127,88 @@
     () => connectionId
   );
 
+  // Live schema epoch synced via `schemaKeys.epochs` so DDL stays protected after invalidation.
+  const epochsQuery = createQuery(() => ({
+    queryKey: schemaKeys.epochs(scope, connectionId, defaultSchema),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      getSchemaEpochs(client, connectionId, defaultSchema, signal),
+    initialData: baseSchemaEpoch !== null ? { schema_epoch: baseSchemaEpoch } : undefined,
+  }));
+  const liveEpoch = $derived(epochsQuery.data?.schema_epoch ?? baseSchemaEpoch);
+
+  const savedQuery = createQuery(() => ({
+    queryKey: sqlEditorKeys.saved(scope, connectionId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await listSavedQueries(client, connectionId, signal)).saved,
+    initialData: initialSavedError ? undefined : [...initialSaved],
+  }));
+
+  const historyQuery = createQuery(() => ({
+    queryKey: sqlEditorKeys.history(scope, connectionId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await getQueryHistory(client, connectionId, { limit: 50, offset: 0 }, signal)).history,
+    initialData: initialHistoryError ? undefined : [...initialHistory],
+  }));
+
   let requestedLimit = $state(untrack(() => clampQueryLimit(initialLimit)));
   let applyMode = $state<ApplyMode>("now");
   let downSql = $state("");
   let analyze = $state(false);
   let buffers = $state(false);
   let resultTab = $state<"results" | "plan" | "chart">("results");
-  function initialRailTab(): "saved" | "history" {
-    if (typeof window === "undefined") return "saved";
-    const param = new URLSearchParams(window.location.search).get("rail");
-    return param === "history" ? "history" : "saved";
-  }
+  let activeOutput = $state<"run" | "stream">("run");
 
-  let railTab = $state<"saved" | "history">(initialRailTab());
+  // Read `?rail` from `$app/state` `page.url` so SSR and client hydration always agree (C19).
+  let railTab = $state<"saved" | "history">(
+    untrack(() => (page.url.searchParams.get("rail") === "history" ? "history" : "saved"))
+  );
   let mobileRailOpen = $state(false);
   let saveDialogOpen = $state(false);
+  const tabGroupId = $props.id();
+  const railTabGroupId = `${tabGroupId}-rail`;
+  const resultTabGroupId = `${tabGroupId}-result`;
 
   function setRailTab(next: "saved" | "history") {
     railTab = next;
     if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
+    const url = new URL(page.url.href);
     url.searchParams.set("rail", next);
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${url.pathname}${url.search}${url.hash}`
-    );
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- stays on current route
+    void goto(url.pathname + url.search + url.hash, { replace: true, reset: false });
   }
+
   let replacePending = $state<{ sql: string; title?: string } | null>(null);
   let replaceDialogOpen = $state(false);
 
   let sqlSchema = $state<SQLNamespace | undefined>(undefined);
-  let historyItems = $state<QueryHistoryItem[]>(untrack(() => [...initialHistory]));
+  let extraHistory = $state<QueryHistoryItem[]>([]);
   let historyHasMore = $state(untrack(() => initialHistory.length >= 50));
-  let historyLoading = $state(false);
-  let historyError = $state<string | null>(null);
+  let historyLoadingMore = $state(false);
+  let historyActionError = $state<string | null>(null);
+  let savedActionError = $state<string | null>(null);
 
-  let savedItems = $state<SavedQueryItem[]>(untrack(() => [...initialSaved]));
-  let savedLoading = $state(false);
-  let savedError = $state<string | null>(null);
+  const historyItems = $derived.by(() => {
+    const base = historyQuery.data ?? [];
+    if (extraHistory.length === 0) return base;
+    const seen = new SvelteSet(base.map((item) => item.id));
+    const out = [...base];
+    for (const item of extraHistory) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        out.push(item);
+      }
+    }
+    return out;
+  });
+  const historyError = $derived(
+    historyActionError ??
+      (historyQuery.error instanceof Error ? historyQuery.error.message : initialHistoryError)
+  );
+  const savedItems = $derived(savedQuery.data ?? []);
+  const savedError = $derived(
+    savedActionError ??
+      (savedQuery.error instanceof Error ? savedQuery.error.message : initialSavedError)
+  );
 
   let runConfirmDialog = $state<ReturnType<typeof ConfirmTokenDialog>>();
   let explainConfirmDialog = $state<ReturnType<typeof ConfirmTokenDialog>>();
@@ -161,8 +218,8 @@
   const activeExplain = $derived(explainer.state);
 
   const runInputKey = $derived.by(() => {
-    if (activeRun.kind === "needs_confirmation" && activeRun.challenge.governedBy === "migration") {
-      return `${activeSql}\0${applyMode}\0${baseSchemaEpoch}\0${downSql}`;
+    if (activeRun.kind === "needs_confirmation" && activeRun.challenge.governedBy !== "query") {
+      return `${activeSql}\0${applyMode}\0${liveEpoch}\0${downSql}`;
     }
     return activeSql;
   });
@@ -188,8 +245,9 @@
         queryKey: migrationsKeys.connection(scope, connectionId),
       });
       if (status === "applied") {
+        // Invalidate every schema read for this connection in case DDL touched a non-default schema.
         void queryClient.invalidateQueries({
-          queryKey: schemaKeys.ofSchema(scope, connectionId, defaultSchema),
+          queryKey: schemaKeys.ofConnection(scope, connectionId),
         });
         void queryClient.invalidateQueries({
           queryKey: tablesKeys.schemas(scope, connectionId),
@@ -201,19 +259,22 @@
     });
   });
 
-  // Register governed context for the shared AI panel (D19, Q98).
+  // Register governed context for the shared AI panel (D19, Q98), clearing on unmount so customer
+  // SQL/rows and unmounted closures never leak across pages.
   $effect(() => {
     if (!ai) return;
     const sql = activeSql;
     const runState = activeRun;
+    const ready = schemaCacheReady;
+    const epoch = liveEpoch;
     untrack(() => {
       ai.setContext({
         connectionId,
         surface:
           runState.kind === "error" ? "error" : runState.kind === "rows" ? "results" : "query",
         sql,
-        schemaCacheReady,
-        baseSchemaEpoch,
+        schemaCacheReady: ready,
+        baseSchemaEpoch: epoch,
         context:
           runState.kind === "error"
             ? { sql, error_payload: { error: runState.error, error_code: runState.errorCode } }
@@ -232,6 +293,7 @@
           drafts.updateSql(next);
         },
         onReplaceSql: (nextSql) => drafts.updateSql(nextSql),
+        onOpenInQuery: (nextSql) => drafts.addTab(nextSql),
         onOpenExplain: () => {
           resultTab = "plan";
           void runExplain(false);
@@ -245,6 +307,11 @@
     void loadSqlCompletion(client, connectionId, defaultSchema, ac.signal).then((ns) => {
       if (!ac.signal.aborted) sqlSchema = ns;
     });
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onBreakpoint = (e: MediaQueryListEvent) => {
+      if (e.matches) mobileRailOpen = false;
+    };
+    mq.addEventListener("change", onBreakpoint);
     const onPageHide = () => {
       runner.abort();
       streamer.dispose();
@@ -253,6 +320,7 @@
     window.addEventListener("pagehide", onPageHide);
     return () => {
       ac.abort();
+      mq.removeEventListener("change", onBreakpoint);
       window.removeEventListener("pagehide", onPageHide);
     };
   });
@@ -261,17 +329,22 @@
     runner.abort();
     streamer.dispose();
     explainer.abort();
+    if (ai?.pageContext?.connectionId === connectionId && ai.pageContext.onOpenInQuery) {
+      ai.setContext(null);
+    }
   });
 
   async function runQuery(sqlOverride?: string) {
     const sql = (sqlOverride ?? activeSql).trim();
-    if (!sql) return;
+    if (!sql || streamer.active) return;
+    streamer.reset();
+    activeOutput = "run";
     resultTab = "results";
     const next = await runner.run({
       sql,
       requestedLimit,
       applyMode,
-      baseSchemaEpoch,
+      baseSchemaEpoch: liveEpoch,
       downSql: downSql.trim() || null,
     });
     if (next.kind === "needs_confirmation") {
@@ -281,7 +354,8 @@
 
   async function runStream() {
     const sql = activeSql.trim();
-    if (!sql) return;
+    if (!sql || runner.busy) return;
+    activeOutput = "stream";
     resultTab = "results";
     await streamer.start(sql);
   }
@@ -310,39 +384,42 @@
   }
 
   async function loadMoreHistory() {
-    if (historyLoading || !historyHasMore) return;
-    historyLoading = true;
-    historyError = null;
+    if (historyLoadingMore || !historyHasMore) return;
+    historyLoadingMore = true;
+    historyActionError = null;
     try {
       const res = await getQueryHistory(client, connectionId, {
         limit: 50,
         offset: historyItems.length,
       });
-      historyItems = [...historyItems, ...res.history];
+      const existing = new Set(historyItems.map((item) => item.id));
+      const fresh = res.history.filter((item) => !existing.has(item.id));
+      extraHistory = [...extraHistory, ...fresh];
       historyHasMore = res.history.length >= 50;
     } catch (err) {
-      historyError = err instanceof Error ? err.message : "Failed to load history";
+      historyActionError = err instanceof Error ? err.message : m.history_load_failed();
     } finally {
-      historyLoading = false;
+      historyLoadingMore = false;
     }
   }
 
   async function handleClearHistory(signal: AbortSignal) {
     await clearQueryHistory(client, connectionId, signal);
-    historyItems = [];
+    extraHistory = [];
     historyHasMore = false;
+    historyActionError = null;
+    queryClient.setQueryData<QueryHistoryItem[]>(sqlEditorKeys.history(scope, connectionId), []);
     void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.history(scope, connectionId) });
   }
 
-  async function handleSaveQuery(body: SaveQueryRequest) {
-    await saveQuery(client, connectionId, body);
-    savedLoading = true;
-    savedError = null;
+  async function handleSaveQuery(body: SaveQueryRequest, signal: AbortSignal) {
+    await saveQuery(client, connectionId, body, signal);
+    savedActionError = null;
     try {
-      savedItems = (await listSavedQueries(client, connectionId)).saved;
-      void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.saved(scope, connectionId) });
-    } finally {
-      savedLoading = false;
+      await queryClient.invalidateQueries({ queryKey: sqlEditorKeys.saved(scope, connectionId) });
+    } catch (err) {
+      // The save itself already committed; surface refresh failure without re-opening Save.
+      savedActionError = err instanceof Error ? err.message : m.saved_refresh_failed();
     }
   }
 
@@ -351,12 +428,14 @@
       await deleteSavedQuery(client, connectionId, id, signal);
     } catch (err) {
       if (isApiError(err) && err.status === 404) {
-        savedError = m.saved_not_found();
+        savedActionError = m.saved_not_found();
       } else {
         throw err;
       }
     }
-    savedItems = savedItems.filter((item) => item.id !== id);
+    queryClient.setQueryData<SavedQueryItem[]>(sqlEditorKeys.saved(scope, connectionId), (list) =>
+      list ? list.filter((item) => item.id !== id) : []
+    );
     void queryClient.invalidateQueries({ queryKey: sqlEditorKeys.saved(scope, connectionId) });
   }
 </script>
@@ -405,12 +484,21 @@
 
     <!-- Toolbar -->
     <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={!activeSql.trim() || runner.busy} onclick={() => void runQuery()}>
+      <Button
+        size="sm"
+        disabled={!activeSql.trim() || runner.busy || streamer.active}
+        onclick={() => void runQuery()}
+      >
         <PlayIcon class="size-3.5" aria-hidden="true" />
         {runner.busy ? m.query_running() : m.query_run()}
       </Button>
       {#if streamer.active}
-        <Button size="sm" variant="destructive" onclick={() => void streamer.cancel()}>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={streamer.status === "cancelling"}
+          onclick={() => void streamer.cancel()}
+        >
           <SquareIcon class="size-3.5" aria-hidden="true" />
           {streamer.status === "cancelling" ? m.query_cancelling() : m.query_cancel()}
         </Button>
@@ -418,7 +506,7 @@
         <Button
           size="sm"
           variant="outline"
-          disabled={!activeSql.trim() || streamer.rateLimited}
+          disabled={!activeSql.trim() || streamer.rateLimited || runner.busy}
           onclick={() => void runStream()}
         >
           {streamer.rateLimited
@@ -436,7 +524,7 @@
       </Button>
       <label class="flex items-center gap-1.5 text-xs">
         <Checkbox bind:checked={analyze} />
-        <span>{m.query_explain_analyze()}</span>
+        <span>{m.query_explain_include_analyze()}</span>
       </label>
       <label class="flex items-center gap-1.5 text-xs {analyze ? '' : 'text-muted-foreground'}">
         <Checkbox bind:checked={buffers} disabled={!analyze} />
@@ -474,12 +562,14 @@
           class="h-8 w-24 font-mono"
           value={requestedLimit}
           onchange={(e) => {
-            requestedLimit = clampQueryLimit(Number((e.currentTarget as HTMLInputElement).value));
+            const next = clampQueryLimit(Number((e.currentTarget as HTMLInputElement).value));
+            requestedLimit = next;
+            (e.currentTarget as HTMLInputElement).value = String(next);
           }}
         />
         <Button size="sm" variant="ghost" class="lg:hidden" onclick={() => (mobileRailOpen = true)}>
           <HistoryIcon class="size-3.5" aria-hidden="true" />
-          {m.query_history_tab()}
+          {railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}
         </Button>
       </div>
     </div>
@@ -497,250 +587,355 @@
     />
 
     <!-- Optional DDL disclosure (never sniffs SQL client-side, D6) -->
-    <details class="rounded-md border px-3 py-2 text-xs">
-      <summary class="cursor-pointer font-medium">{m.query_ddl_options()}</summary>
-      <div class="mt-2 grid gap-3 sm:grid-cols-2">
-        <div class="grid gap-1">
-          <Label for="query-apply-mode">{m.query_apply_mode()}</Label>
-          <select
-            id="query-apply-mode"
-            class="h-8 rounded-md border bg-background px-2 text-xs"
-            bind:value={applyMode}
-          >
-            <option value="now">{m.schema_change_mode_now()}</option>
-            <option value="pending">{m.schema_change_mode_pending()}</option>
-            <option value="background">{m.schema_change_mode_background()}</option>
-            <option value="review_required">{m.schema_change_mode_review()}</option>
-          </select>
+    {#if canWriteDdl}
+      <details class="rounded-md border px-3 py-2 text-xs">
+        <summary class="cursor-pointer font-medium">{m.query_ddl_options()}</summary>
+        <div class="mt-2 grid gap-3 sm:grid-cols-2">
+          <div class="grid gap-1">
+            <Label for="query-apply-mode">{m.query_apply_mode()}</Label>
+            <select
+              id="query-apply-mode"
+              class="h-8 rounded-md border bg-background px-2 text-xs"
+              bind:value={applyMode}
+            >
+              <option value="now">{m.schema_change_mode_now()}</option>
+              <option value="pending">{m.schema_change_mode_pending()}</option>
+              <option value="background">{m.schema_change_mode_background()}</option>
+              <option value="review_required">{m.schema_change_mode_review()}</option>
+            </select>
+          </div>
+          <div class="grid gap-1">
+            <Label for="query-down-sql">{m.query_rollback_sql()}</Label>
+            <Textarea
+              id="query-down-sql"
+              rows={2}
+              class="font-mono text-xs"
+              placeholder={m.query_rollback_sql_placeholder()}
+              bind:value={downSql}
+            />
+          </div>
         </div>
-        <div class="grid gap-1">
-          <Label for="query-down-sql">{m.query_rollback_sql()}</Label>
-          <Textarea
-            id="query-down-sql"
-            rows={2}
-            class="font-mono text-xs"
-            placeholder={m.query_rollback_sql_placeholder()}
-            bind:value={downSql}
-          />
-        </div>
-      </div>
-    </details>
+      </details>
+    {/if}
 
     <!-- Results / Plan / Chart tabs -->
-    <div class="flex gap-1.5 border-b pb-1" role="tablist">
+    <div
+      class="flex gap-1.5 border-b pb-1"
+      role="tablist"
+      tabindex="-1"
+      aria-label={m.query_results_tab()}
+      onkeydown={(e) => {
+        const order = ["results", "plan", "chart"] as const;
+        const idx = order.indexOf(resultTab);
+        let next: (typeof order)[number] | null = null;
+        if (e.key === "ArrowRight") next = order[(idx + 1) % order.length];
+        else if (e.key === "ArrowLeft") next = order[(idx - 1 + order.length) % order.length];
+        else if (e.key === "Home") next = order[0];
+        else if (e.key === "End") next = order[order.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        resultTab = next;
+        document.getElementById(`${resultTabGroupId}-${next}`)?.focus();
+      }}
+    >
       <Button
+        id="{resultTabGroupId}-results"
         role="tab"
+        tabindex={resultTab === "results" ? 0 : -1}
         size="sm"
         variant={resultTab === "results" ? "default" : "ghost"}
         aria-selected={resultTab === "results"}
+        aria-controls="{resultTabGroupId}-panel"
         onclick={() => (resultTab = "results")}
       >
         {m.query_results_tab()}
       </Button>
       <Button
+        id="{resultTabGroupId}-plan"
         role="tab"
+        tabindex={resultTab === "plan" ? 0 : -1}
         size="sm"
         variant={resultTab === "plan" ? "default" : "ghost"}
         aria-selected={resultTab === "plan"}
+        aria-controls="{resultTabGroupId}-panel"
         onclick={() => (resultTab = "plan")}
       >
         {m.query_plan_tab()}
       </Button>
       <Button
+        id="{resultTabGroupId}-chart"
         role="tab"
+        tabindex={resultTab === "chart" ? 0 : -1}
         size="sm"
         variant={resultTab === "chart" ? "default" : "ghost"}
         aria-selected={resultTab === "chart"}
+        aria-controls="{resultTabGroupId}-panel"
         onclick={() => (resultTab = "chart")}
       >
         {m.query_chart_tab()}
       </Button>
     </div>
 
-    {#if resultTab === "results"}
-      {#if streamer.status === "refused" && streamer.refusalCode}
-        <RefusalNotice
-          code={streamer.refusalCode}
-          message={streamer.message ?? streamer.refusalCode}
-          onRunInstead={() => void runQuery()}
-        />
-      {:else if streamer.status !== "idle" && (streamer.active || streamer.rows.length > 0 || streamer.status === "torn" || streamer.status === "cancelled")}
-        {#if streamer.status === "torn"}
-          <p class="text-xs text-muted-foreground" role="status">{m.query_stream_torn()}</p>
+    <div
+      id="{resultTabGroupId}-panel"
+      role="tabpanel"
+      aria-labelledby="{resultTabGroupId}-{resultTab}"
+      class="flex min-h-0 flex-1 flex-col gap-2"
+    >
+      {#if resultTab === "results"}
+        {#if activeOutput === "stream"}
+          {#if streamer.status === "refused" && streamer.refusalCode}
+            <RefusalNotice
+              code={streamer.refusalCode}
+              message={streamer.message ?? streamer.refusalCode}
+              onRunInstead={() => void runQuery()}
+            />
+          {:else if streamer.status === "rate_limited"}
+            <QueryErrorView
+              kind="rate_limited"
+              message={streamer.message ?? m.query_rate_limited_title()}
+              retryAfter={streamer.retryAfterSeconds || null}
+              onRetry={streamer.rateLimited ? undefined : () => void runStream()}
+            />
+          {:else if streamer.status === "error"}
+            <QueryErrorView
+              kind="error"
+              message={streamer.message ?? m.query_title()}
+              onRetry={() => void runStream()}
+            />
+          {:else if streamer.status !== "idle"}
+            {#if streamer.status === "torn"}
+              <p class="text-xs text-muted-foreground" role="status">{m.query_stream_torn()}</p>
+            {/if}
+            {#if streamer.message}
+              <p class="text-xs text-muted-foreground" role="status">{streamer.message}</p>
+            {/if}
+            <ResultsGrid
+              columns={streamer.columns}
+              rows={streamer.rows}
+              rowCount={streamer.rowCount}
+              clientTruncated={streamer.truncatedByClient}
+              streaming={streamer.active}
+              {locale}
+              {zone}
+            />
+          {:else}
+            <p
+              class="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground"
+            >
+              {m.query_empty_results()}
+            </p>
+          {/if}
+        {:else if activeRun.kind === "idle"}
+          <p class="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+            {m.query_empty_results()}
+          </p>
+        {:else if activeRun.kind === "running"}
+          <p class="text-sm text-muted-foreground" role="status">{m.query_running()}</p>
+        {:else if activeRun.kind === "rows"}
+          <ResultsGrid
+            columns={activeRun.columns}
+            rows={activeRun.rows}
+            rowCount={activeRun.rowCount}
+            durationMs={activeRun.durationMs}
+            truncated={activeRun.truncated}
+            {locale}
+            {zone}
+            onRunAll={() => void runStream()}
+          />
+        {:else if activeRun.kind === "batch"}
+          <BatchResults
+            results={activeRun.results}
+            transaction={activeRun.transaction}
+            firstErrorIndex={activeRun.firstErrorIndex}
+            {locale}
+            {zone}
+          />
+        {:else if activeRun.kind === "migration"}
+          <SchemaChangeOutcome result={activeRun.migration} {migrationHref} />
+        {:else if activeRun.kind === "refused"}
+          <RefusalNotice
+            code={activeRun.code}
+            message={activeRun.message}
+            statementCount={activeRun.statementCount}
+            statementIndex={activeRun.statementIndex}
+          />
+        {:else if activeRun.kind === "error"}
+          <QueryErrorView
+            kind="error"
+            message={activeRun.error}
+            errorCode={activeRun.errorCode}
+            isTimeout={activeRun.isTimeout}
+            onSuggestFix={ai?.available
+              ? () => ai.requestOpen({ tab: "ask", task: "error_fix" })
+              : undefined}
+          />
+        {:else if activeRun.kind === "unavailable"}
+          <QueryErrorView
+            kind="unavailable"
+            message={activeRun.message}
+            onRetry={() => void runQuery()}
+          />
+        {:else if activeRun.kind === "role_refused" || activeRun.kind === "access_refused"}
+          <QueryErrorView
+            kind={activeRun.kind}
+            message={activeRun.message}
+            onRetry={() => void runQuery()}
+          />
+        {:else if activeRun.kind === "lock_contention"}
+          <QueryErrorView
+            kind="lock_contention"
+            message={activeRun.message}
+            migrationId={activeRun.migrationId}
+            {migrationHref}
+          />
+        {:else if activeRun.kind === "rate_limited"}
+          <QueryErrorView
+            kind="rate_limited"
+            message={activeRun.message}
+            retryAfter={activeRun.retryAfter}
+            onRetry={() => void runQuery()}
+          />
         {/if}
-        {#if streamer.message}
-          <p class="text-xs text-muted-foreground" role="status">{streamer.message}</p>
+      {:else if resultTab === "plan"}
+        {#if activeExplain.kind === "loading"}
+          <p class="text-sm text-muted-foreground" role="status">{m.query_running()}</p>
+        {:else if activeExplain.kind === "ready"}
+          <PlanTree response={activeExplain.response} />
+        {:else if activeExplain.kind === "refused"}
+          <RefusalNotice
+            code={activeExplain.code}
+            message={activeExplain.message}
+            onExplainPlain={() => void runExplain(false)}
+          />
+        {:else if activeExplain.kind === "error"}
+          <QueryErrorView kind="error" message={activeExplain.message} />
+        {:else if activeExplain.kind === "unavailable"}
+          <QueryErrorView kind="unavailable" message={activeExplain.message} />
+        {:else if activeExplain.kind === "lock_contention"}
+          <QueryErrorView
+            kind="lock_contention"
+            message={activeExplain.message}
+            migrationId={activeExplain.migrationId}
+            {migrationHref}
+          />
+        {:else}
+          <PlanTree response={null} />
         {/if}
-        <ResultsGrid
-          columns={streamer.columns}
-          rows={streamer.rows}
-          rowCount={streamer.rowCount}
-          streaming={streamer.active}
-          {locale}
-          {zone}
+      {:else if resultTab === "chart"}
+        <ChartTab
+          {client}
+          {connectionId}
+          sql={activeOutput === "stream"
+            ? activeSql
+            : activeRun.kind === "rows"
+              ? activeRun.sql
+              : activeSql}
+          rows={activeOutput === "stream"
+            ? streamer.rows
+            : activeRun.kind === "rows"
+              ? activeRun.rows
+              : []}
         />
-      {:else if activeRun.kind === "idle"}
-        <p class="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-          {m.query_empty_results()}
-        </p>
-      {:else if activeRun.kind === "running"}
-        <p class="text-sm text-muted-foreground" role="status">{m.query_running()}</p>
-      {:else if activeRun.kind === "rows"}
-        <ResultsGrid
-          columns={activeRun.columns}
-          rows={activeRun.rows}
-          rowCount={activeRun.rowCount}
-          durationMs={activeRun.durationMs}
-          truncated={activeRun.truncated}
-          {locale}
-          {zone}
-          onRunAll={() => void runStream()}
-        />
-      {:else if activeRun.kind === "batch"}
-        <BatchResults
-          results={activeRun.results}
-          transaction={activeRun.transaction}
-          firstErrorIndex={activeRun.firstErrorIndex}
-          {locale}
-          {zone}
-        />
-      {:else if activeRun.kind === "migration"}
-        <SchemaChangeOutcome result={activeRun.migration} {migrationHref} />
-      {:else if activeRun.kind === "refused"}
-        <RefusalNotice
-          code={activeRun.code}
-          message={activeRun.message}
-          statementCount={activeRun.statementCount}
-          statementIndex={activeRun.statementIndex}
-        />
-      {:else if activeRun.kind === "error"}
-        <QueryErrorView
-          kind="error"
-          message={activeRun.error}
-          errorCode={activeRun.errorCode}
-          isTimeout={activeRun.isTimeout}
-          onSuggestFix={ai?.available
-            ? () => ai.requestOpen({ tab: "ask", task: "error_fix" })
-            : undefined}
-        />
-      {:else if activeRun.kind === "unavailable"}
-        <QueryErrorView
-          kind="unavailable"
-          message={activeRun.message}
-          onRetry={() => void runQuery()}
-        />
-      {:else if activeRun.kind === "role_refused" || activeRun.kind === "access_refused"}
-        <QueryErrorView
-          kind={activeRun.kind}
-          message={activeRun.message}
-          onRetry={() => void runQuery()}
-        />
-      {:else if activeRun.kind === "lock_contention"}
-        <QueryErrorView
-          kind="lock_contention"
-          message={activeRun.message}
-          migrationId={activeRun.migrationId}
-          {migrationHref}
-        />
-      {:else if activeRun.kind === "rate_limited"}
-        <QueryErrorView kind="rate_limited" message={activeRun.message} />
       {/if}
-    {:else if resultTab === "plan"}
-      {#if activeExplain.kind === "loading"}
-        <p class="text-sm text-muted-foreground" role="status">{m.query_running()}</p>
-      {:else if activeExplain.kind === "ready"}
-        <PlanTree response={activeExplain.response} />
-      {:else if activeExplain.kind === "refused"}
-        <RefusalNotice
-          code={activeExplain.code}
-          message={activeExplain.message}
-          onExplainPlain={() => void runExplain(false)}
-        />
-      {:else if activeExplain.kind === "error"}
-        <QueryErrorView kind="error" message={activeExplain.message} />
-      {:else if activeExplain.kind === "unavailable"}
-        <QueryErrorView kind="unavailable" message={activeExplain.message} />
-      {:else if activeExplain.kind === "lock_contention"}
-        <QueryErrorView
-          kind="lock_contention"
-          message={activeExplain.message}
-          migrationId={activeExplain.migrationId}
-          {migrationHref}
-        />
-      {:else}
-        <PlanTree response={null} />
-      {/if}
-    {:else if resultTab === "chart"}
-      <ChartTab
-        {client}
-        {connectionId}
-        sql={activeRun.kind === "rows" ? activeRun.sql : activeSql}
-        rows={activeRun.kind === "rows" ? activeRun.rows : streamer.rows}
-      />
-    {/if}
+    </div>
   </div>
 
   {#snippet railContent()}
-    <div class="flex gap-1.5 border-b pb-2" role="tablist">
+    <div
+      class="flex gap-1.5 border-b pb-2"
+      role="tablist"
+      tabindex="-1"
+      aria-label={railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}
+      onkeydown={(e) => {
+        let next: "saved" | "history" | null = null;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+          next = railTab === "saved" ? "history" : "saved";
+        else if (e.key === "Home") next = "saved";
+        else if (e.key === "End") next = "history";
+        if (!next) return;
+        e.preventDefault();
+        setRailTab(next);
+        document.getElementById(`${railTabGroupId}-${next}`)?.focus();
+      }}
+    >
       <Button
+        id="{railTabGroupId}-saved"
         role="tab"
+        tabindex={railTab === "saved" ? 0 : -1}
         size="sm"
         variant={railTab === "saved" ? "default" : "ghost"}
         aria-selected={railTab === "saved"}
+        aria-controls="{railTabGroupId}-panel"
         onclick={() => setRailTab("saved")}
       >
         {m.query_saved_tab()}
       </Button>
       <Button
+        id="{railTabGroupId}-history"
         role="tab"
+        tabindex={railTab === "history" ? 0 : -1}
         size="sm"
         variant={railTab === "history" ? "default" : "ghost"}
         aria-selected={railTab === "history"}
+        aria-controls="{railTabGroupId}-panel"
         onclick={() => setRailTab("history")}
       >
         {m.query_history_tab()}
       </Button>
     </div>
-    {#if railTab === "saved"}
-      <SavedQueriesPanel
-        items={savedItems}
-        loading={savedLoading}
-        error={savedError}
-        onSelect={(sql, title) => {
-          mobileRailOpen = false;
-          requestLoadSql(sql, title);
-        }}
-        onDelete={handleDeleteSaved}
-      />
-    {:else}
-      <HistoryPanel
-        items={historyItems}
-        loading={historyLoading}
-        hasMore={historyHasMore}
-        error={historyError}
-        {locale}
-        {zone}
-        onLoadMore={() => void loadMoreHistory()}
-        onSelect={(sql) => {
-          mobileRailOpen = false;
-          requestLoadSql(sql);
-        }}
-        onClear={handleClearHistory}
-      />
-    {/if}
+    <div
+      id="{railTabGroupId}-panel"
+      role="tabpanel"
+      aria-labelledby="{railTabGroupId}-{railTab}"
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
+    >
+      {#if railTab === "saved"}
+        <SavedQueriesPanel
+          items={savedItems}
+          loading={savedQuery.isFetching}
+          error={savedError}
+          canDelete={canDeleteSaved}
+          onSelect={(sql, title) => {
+            mobileRailOpen = false;
+            requestLoadSql(sql, title);
+          }}
+          onDelete={handleDeleteSaved}
+        />
+      {:else}
+        <HistoryPanel
+          items={historyItems}
+          loading={historyQuery.isFetching || historyLoadingMore}
+          hasMore={historyHasMore}
+          error={historyError}
+          canClear={canClearHistory}
+          {locale}
+          {zone}
+          onLoadMore={() => void loadMoreHistory()}
+          onSelect={(sql) => {
+            mobileRailOpen = false;
+            requestLoadSql(sql);
+          }}
+          onClear={handleClearHistory}
+        />
+      {/if}
+    </div>
   {/snippet}
 
   <!-- Desktop side rail -->
   <aside
     class="hidden w-72 shrink-0 flex-col gap-3 rounded-md border p-3 lg:flex"
-    aria-label={m.query_saved_tab()}
+    aria-label={railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}
   >
     {@render railContent()}
   </aside>
 
   <!-- Phone bottom sheet -->
   <Sheet.Root bind:open={mobileRailOpen}>
-    <Sheet.Content side="bottom" class="flex max-h-[80vh] flex-col gap-3 p-4 lg:hidden">
+    <Sheet.Content
+      side="bottom"
+      class="flex max-h-[80vh] min-h-0 flex-col gap-3 overflow-y-auto p-4 lg:hidden"
+    >
       <Sheet.Header class="p-0">
         <Sheet.Title
           >{railTab === "saved" ? m.query_saved_tab() : m.query_history_tab()}</Sheet.Title
@@ -773,7 +968,7 @@
   target={connectionId}
   consequence={m.schema_change_confirm_consequence()}
   confirmLabel={m.query_run()}
-  sql={activeSql}
+  sql={activeRun.kind === "needs_confirmation" ? activeRun.sql : activeSql}
   expected={runTypedExpected}
   inputKey={runInputKey}
   onConfirm={async (token, signal) => {
@@ -791,11 +986,11 @@
   target={connectionId}
   consequence={m.schema_change_confirm_consequence()}
   confirmLabel={m.query_explain_analyze()}
-  sql={activeSql}
+  sql={activeExplain.kind === "needs_confirmation" ? activeExplain.sql : activeSql}
   expected={explainTypedExpected}
-  inputKey={activeSql}
-  onConfirm={async (token) => {
-    const next = await explainer.confirm(token);
+  inputKey={`${activeSql}\0${analyze}\0${buffers}`}
+  onConfirm={async (token, signal) => {
+    const next = await explainer.confirm(token, signal);
     if (next.kind === "needs_confirmation") {
       explainConfirmDialog?.ask(next.challenge, { reopened: true });
       throw new Error("confirmation asked again");

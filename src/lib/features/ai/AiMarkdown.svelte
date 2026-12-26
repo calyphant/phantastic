@@ -59,7 +59,7 @@
         <div
           class="flex items-center justify-between border-b px-3 py-1.5 text-xs text-muted-foreground"
         >
-          <span class="font-mono">{block.lang || "code"}</span>
+          <span class="font-mono">{block.lang || m.ai_code_label()}</span>
           <div class="flex items-center gap-1">
             {#if onInsertSql && (block.lang === "sql" || block.lang === "postgresql" || block.lang === "pgsql")}
               <Button variant="ghost" size="sm" onclick={() => onInsertSql(block.text)}>
@@ -88,13 +88,13 @@
       {#if block.ordered}
         <ol class="list-decimal space-y-1 pl-5">
           {#each block.items as item, j (j)}
-            <li><AiMarkdownInline nodes={item} /></li>
+            <li><Self blocks={item} {onInsertSql} /></li>
           {/each}
         </ol>
       {:else}
         <ul class="list-disc space-y-1 pl-5">
           {#each block.items as item, j (j)}
-            <li><AiMarkdownInline nodes={item} /></li>
+            <li><Self blocks={item} {onInsertSql} /></li>
           {/each}
         </ul>
       {/if}

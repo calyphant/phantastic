@@ -69,4 +69,21 @@ describe("QueryExplainController", () => {
     await ctrl.explain({ sql: "DDL", analyze: false, buffers: false });
     expect(ctrl.state).toMatchObject({ kind: "refused", code: "SCHEMA_CHANGE_NOT_EXPLAINABLE" });
   });
+
+  it("resets loading state to idle when aborted externally", async () => {
+    const ac = new AbortController();
+    server.use(
+      http.post(url, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        ac.abort();
+        return HttpResponse.json(explainPlainResponse);
+      })
+    );
+    const ctrl = new QueryExplainController(
+      () => client,
+      () => CONNECTION_ID
+    );
+    await ctrl.explain({ sql: "SELECT 1", analyze: false, buffers: false }, ac.signal);
+    expect(ctrl.state.kind).toBe("idle");
+  });
 });

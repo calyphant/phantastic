@@ -34,8 +34,18 @@
   let error = $state<string | null>(null);
   let result = $state<AiOptimizeResponse | null>(null);
   let controller: AbortController | null = null;
+  let lastKey = "";
 
   $effect(() => {
+    const key = `${connectionId}\0${sql}`;
+    if (lastKey && lastKey !== key) {
+      controller?.abort();
+      controller = null;
+      status = "idle";
+      error = null;
+      result = null;
+    }
+    lastKey = key;
     return () => controller?.abort();
   });
 
@@ -67,15 +77,26 @@
         error = failure.message;
         if (failure.kind === "rate_limited" && failure.retryAfter) {
           ai.startCooldown(failure.retryAfter);
+        } else if (failure.kind === "quota_exhausted") {
+          onQuotaChanged?.();
         }
       }
     } finally {
       if (controller === ac) controller = null;
     }
   }
+
+  const hasSuggestions = $derived(
+    Boolean(
+      result &&
+      (result.suggestions.warnings.length > 0 ||
+        result.suggestions.indexes.length > 0 ||
+        result.suggestions.rewrites.length > 0)
+    )
+  );
 </script>
 
-<div class="grid gap-3" data-slot="ai-optimize-view">
+<div class="grid gap-3" data-slot="ai-optimize-view" aria-busy={status === "loading"}>
   <Button
     size="sm"
     variant="outline"
@@ -86,7 +107,9 @@
     {m.ai_optimize_action()}
   </Button>
 
-  {#if status === "cache_not_ready"}
+  {#if status === "loading"}
+    <p class="text-xs text-muted-foreground" role="status">{m.query_running()}</p>
+  {:else if status === "cache_not_ready"}
     <Alert.Root role="status">
       <Alert.Title>{m.ai_cache_not_ready_title()}</Alert.Title>
       <Alert.Description>{m.ai_cache_not_ready_body()}</Alert.Description>
@@ -95,6 +118,10 @@
     <Alert.Root variant="destructive" role="alert">
       <Alert.Description>{error}</Alert.Description>
     </Alert.Root>
+  {/if}
+
+  {#if result && !hasSuggestions}
+    <p class="text-xs text-muted-foreground" role="status">{m.ai_optimize_empty()}</p>
   {/if}
 
   {#if result}

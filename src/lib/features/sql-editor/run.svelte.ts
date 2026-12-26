@@ -142,7 +142,12 @@ export class QueryRunController {
         request,
         controller.signal
       );
-      if (controller.signal.aborted) return this.state;
+      if (controller.signal.aborted) {
+        if (this.#controller === controller && this.state.kind === "running") {
+          this.state = { kind: "idle" };
+        }
+        return this.state;
+      }
 
       if (outcome.ok) {
         const classified = classifyExecuteResponse(outcome.data);
@@ -256,7 +261,12 @@ export class QueryRunController {
       }
       return this.state;
     } catch (err) {
-      if (controller.signal.aborted) return this.state;
+      if (controller.signal.aborted) {
+        if (this.#controller === controller && this.state.kind === "running") {
+          this.state = { kind: "idle" };
+        }
+        return this.state;
+      }
       const failure = classifyQueryFailure(err);
       this.state = {
         kind: "error",

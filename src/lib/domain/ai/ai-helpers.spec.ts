@@ -42,4 +42,24 @@ describe("parseSafeMarkdown and safeHttpUrl", () => {
     expect(serialized).toContain("https://example.com/");
     expect(blocks.some((b) => b.type === "code" && b.lang === "sql")).toBe(true);
   });
+
+  it("preserves nested code blocks inside list items and caps nesting depth", () => {
+    const nested = parseSafeMarkdown("- item one\n\n  ```sql\n  SELECT 1;\n  ```");
+    expect(nested[0].type).toBe("list");
+    if (nested[0].type === "list") {
+      expect(nested[0].items[0].some((b) => b.type === "code")).toBe(true);
+    }
+
+    const deeplyNested = "> ".repeat(20) + "deep text";
+    const parsedDeep = parseSafeMarkdown(deeplyNested);
+    expect(parsedDeep.length).toBeGreaterThan(0);
+  });
+
+  it("sets serializationFailed without throwing on circular sample_rows", () => {
+    const row: Record<string, unknown> = { id: 1 };
+    row.self = row;
+    const built = buildAiContext({ sql: "SELECT 1;", sample_rows: [row] });
+    expect(built.serializationFailed).toBe(true);
+    expect(built.byteEstimate).toBe(0);
+  });
 });

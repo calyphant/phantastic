@@ -39,7 +39,7 @@ test("streams rows with Run all rows, handles STREAM_READ_ONLY, and renders Expl
   await expect(page.getByRole("button", { name: "Explain without analyze" })).toBeVisible();
 
   await editor.fill("SELECT id FROM public.orders;");
-  await page.getByLabel("Explain analyze").check();
+  await page.getByLabel("Include ANALYZE (executes the query)").check();
   await page.getByRole("button", { name: "Explain analyze" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();

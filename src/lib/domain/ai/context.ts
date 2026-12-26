@@ -28,9 +28,21 @@ export interface BuiltAiContext {
   byteEstimate: number;
   truncatedSampleRows: number;
   nearLimit: boolean;
+  serializationFailed: boolean;
 }
 
 const encoder = new TextEncoder();
+
+function estimateBytes(payload: AiContextPayload): { bytes: number; failed: boolean } {
+  try {
+    const json = JSON.stringify(payload, (_key, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value
+    );
+    return { bytes: encoder.encode(json).byteLength, failed: false };
+  } catch {
+    return { bytes: 0, failed: true };
+  }
+}
 
 /**
  * Strip keys outside the 8 allowed context fields, cap `sample_rows` at 20, and estimate UTF-8
@@ -66,12 +78,13 @@ export function buildAiContext(input: Record<string, unknown>): BuiltAiContext {
     }
   }
 
-  const byteEstimate = encoder.encode(JSON.stringify(payload)).byteLength;
+  const estimate = estimateBytes(payload);
   return {
     payload,
-    byteEstimate,
+    byteEstimate: estimate.bytes,
     truncatedSampleRows,
-    nearLimit: byteEstimate >= CONTEXT_SOFT_WARN_BYTES,
+    nearLimit: !estimate.failed && estimate.bytes >= CONTEXT_SOFT_WARN_BYTES,
+    serializationFailed: estimate.failed,
   };
 }
 

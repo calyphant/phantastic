@@ -35,4 +35,41 @@ describe("AiStreamRunner", () => {
     expect(runner.status).toBe("error");
     expect(runner.failure?.kind).toBe("rate_limited");
   });
+
+  it("rejects duplicate concurrent runs and prevents stopped runs from overwriting newer ones", async () => {
+    const onCompleteFirst = vi.fn();
+    const onCompleteSecond = vi.fn();
+    const runner = new AiStreamRunner();
+
+    const first = runner.run(
+      async (signal) =>
+        new Promise<Response>((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+          setTimeout(
+            () => resolve(sseResponse([{ type: "chunk", text: "stale" }, { type: "done" }])),
+            50
+          );
+        }),
+      { onComplete: onCompleteFirst }
+    );
+
+    const rejected = await runner.run(async () =>
+      sseResponse([{ type: "chunk", text: "dup" }, { type: "done" }])
+    );
+    expect(rejected).toBe(false);
+
+    runner.stop();
+    const second = runner.run(
+      async () => sseResponse([{ type: "chunk", text: "fresh" }, { type: "done" }]),
+      { onComplete: onCompleteSecond }
+    );
+
+    const [ok1, ok2] = await Promise.all([first, second]);
+    expect(ok1).toBe(false);
+    expect(ok2).toBe(true);
+    expect(runner.status).toBe("done");
+    expect(runner.text).toBe("fresh");
+    expect(onCompleteFirst).not.toHaveBeenCalled();
+    expect(onCompleteSecond).toHaveBeenCalledTimes(1);
+  });
 });

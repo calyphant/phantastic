@@ -7,6 +7,7 @@ import { slidePanel } from "./migrations-shared.ts";
 const WS = workspaces.owner.id;
 const CONN = readWriteConnection.id;
 const QUERY_PATH = `/w/${WS}/c/${CONN}/query`;
+const MOCK_API_URL = process.env.MOCK_API_URL ?? "http://localhost:4174";
 
 test.beforeEach(async ({ request }) => resetMock(request));
 
@@ -37,7 +38,7 @@ test("hides all AI UI when status reports available: false", async ({
   signedIn,
 }) => {
   void signedIn;
-  const res = await request.post("http://localhost:4174/__mock/ai", {
+  const res = await request.post(`${MOCK_API_URL}/__mock/ai`, {
     data: { status: { available: false, chat_enabled: false } },
   });
   expect(res.status()).toBe(204);
@@ -55,7 +56,7 @@ test("hides Chat tab without probing /chat/* when chat_enabled is false", async 
   signedIn,
 }) => {
   void signedIn;
-  const res = await request.post("http://localhost:4174/__mock/ai", {
+  const res = await request.post(`${MOCK_API_URL}/__mock/ai`, {
     data: { status: { available: true, chat_enabled: false } },
   });
   expect(res.status()).toBe(204);
@@ -111,6 +112,7 @@ test("runs optimize, structured and streamed context tasks, chat lifecycle, and 
 
   await panel.getByRole("tab", { name: "Changes" }).click();
   await panel.getByLabel("Table").fill("users");
+  await panel.getByLabel("Column").fill("nickname");
   await panel.getByRole("button", { name: "Preview change" }).click();
   await expect(
     panel.getByText(/ALTER TABLE public\.users ADD COLUMN nickname text;/)

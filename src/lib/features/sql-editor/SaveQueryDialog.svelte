@@ -16,22 +16,28 @@
   }: {
     open?: boolean;
     sql: string;
-    onSave: (body: SaveQueryRequest) => Promise<void>;
+    onSave: (body: SaveQueryRequest, signal: AbortSignal) => Promise<void>;
   } = $props();
 
+  const fieldId = $props.id();
   let name = $state("");
   let description = $state("");
   let tagsText = $state("");
   let isPublic = $state(false);
   let pending = $state(false);
   let error = $state<string | null>(null);
+  let controller: AbortController | null = null;
 
-  const parsedTags = $derived(
-    tagsText
-      .split(",")
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0)
-  );
+  $effect(() => () => controller?.abort());
+
+  const parsedTags = $derived([
+    ...new Set(
+      tagsText
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0)
+    ),
+  ]);
   const valid = $derived(
     name.trim().length >= 1 &&
       name.trim().length <= 255 &&
@@ -45,6 +51,8 @@
     if (!next && pending) return;
     open = next;
     if (!next) {
+      controller?.abort();
+      controller = null;
       error = null;
       name = "";
       description = "";
@@ -58,23 +66,35 @@
     if (!valid || pending) return;
     pending = true;
     error = null;
+    const ac = new AbortController();
+    controller = ac;
     try {
-      await onSave({
-        name: name.trim(),
-        sql,
-        description: description.trim() || null,
-        tags: parsedTags,
-        is_public: isPublic,
-      });
+      await onSave(
+        {
+          name: name.trim(),
+          sql,
+          description: description.trim() || null,
+          tags: parsedTags,
+          is_public: isPublic,
+        },
+        ac.signal
+      );
+      if (ac.signal.aborted) return;
       pending = false;
       setOpen(false);
     } catch (err) {
+      if (ac.signal.aborted) {
+        pending = false;
+        return;
+      }
       pending = false;
       if (isApiError(err) && err.status === 402) {
         error = m.saved_limit_reached();
       } else {
         error = err instanceof Error ? err.message : m.saved_limit_reached();
       }
+    } finally {
+      if (controller === ac) controller = null;
     }
   }
 </script>
@@ -86,21 +106,24 @@
     </Dialog.Header>
     <form class="grid gap-3" onsubmit={submit}>
       <div class="grid gap-1.5">
-        <Label for="save-query-name">{m.saved_name()}</Label>
-        <Input id="save-query-name" bind:value={name} maxlength={255} required disabled={pending} />
+        <Label for="{fieldId}-name">{m.saved_name()}</Label>
+        <Input id="{fieldId}-name" bind:value={name} maxlength={255} required disabled={pending} />
       </div>
       <div class="grid gap-1.5">
-        <Label for="save-query-desc">{m.saved_description()}</Label>
-        <Input id="save-query-desc" bind:value={description} maxlength={2000} disabled={pending} />
+        <Label for="{fieldId}-desc">{m.saved_description()}</Label>
+        <Input id="{fieldId}-desc" bind:value={description} maxlength={2000} disabled={pending} />
       </div>
       <div class="grid gap-1.5">
-        <Label for="save-query-tags">{m.saved_tags()}</Label>
-        <Input id="save-query-tags" bind:value={tagsText} disabled={pending} />
+        <Label for="{fieldId}-tags">{m.saved_tags()}</Label>
+        <Input id="{fieldId}-tags" bind:value={tagsText} disabled={pending} />
       </div>
       <div class="flex items-center gap-2">
-        <Checkbox id="save-query-public" bind:checked={isPublic} disabled={pending} />
-        <Label for="save-query-public">{m.saved_is_public()}</Label>
+        <Checkbox id="{fieldId}-public" bind:checked={isPublic} disabled={pending} />
+        <Label for="{fieldId}-public">{m.saved_is_public()}</Label>
       </div>
+      {#if pending}
+        <p class="text-xs text-muted-foreground" role="status">{m.saved_saving_locked()}</p>
+      {/if}
       {#if error}
         <p class="text-xs text-destructive" role="alert">{error}</p>
       {/if}

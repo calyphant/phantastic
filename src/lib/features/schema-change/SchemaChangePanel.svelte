@@ -309,7 +309,7 @@
       migration_label: current.answer.migration_label ?? null,
       migration_version: current.answer.migration_version ?? null,
       affected_objects: [],
-      risk_level: current.answer.risk_level ?? "safe",
+      risk_level: current.answer.risk_level ?? "risky",
       risk_reasons: current.answer.risk_reasons ?? [],
       sql: current.answer.sql ?? [],
       next_actions: current.answer.next_actions ?? [],

@@ -15,6 +15,7 @@
     errorCode = null,
     isTimeout = false,
     migrationId = null,
+    retryAfter = null,
     migrationHref,
     onRetry,
     onSuggestFix,
@@ -30,6 +31,7 @@
     errorCode?: QueryErrorCodeHint | null;
     isTimeout?: boolean;
     migrationId?: string | null;
+    retryAfter?: number | null;
     migrationHref?: (id: string) => string;
     onRetry?: () => void;
     onSuggestFix?: () => void;
@@ -85,6 +87,23 @@
         <a href={migrationHref(migrationId)} class="font-medium underline underline-offset-4">
           {m.query_open_migration()}
         </a>
+      {/if}
+    </Alert.Description>
+  </Alert.Root>
+{:else if kind === "rate_limited"}
+  <Alert.Root role="status" data-slot="query-rate-limited">
+    <PauseCircleIcon aria-hidden="true" />
+    <Alert.Title>
+      {retryAfter && retryAfter > 0
+        ? m.query_rate_limited({ seconds: retryAfter })
+        : m.query_rate_limited_title()}
+    </Alert.Title>
+    <Alert.Description class="grid gap-2">
+      <p>{message}</p>
+      {#if onRetry}
+        <Button variant="outline" size="sm" class="w-fit" onclick={onRetry}>
+          {m.query_try_again()}
+        </Button>
       {/if}
     </Alert.Description>
   </Alert.Root>

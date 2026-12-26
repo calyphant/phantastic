@@ -18,6 +18,11 @@
 
   let expanded = $state(true);
   const hasChildren = $derived(node.children.length > 0);
+  const toggleLabel = $derived(
+    expanded
+      ? m.plan_collapse_node({ node: node.nodeType })
+      : m.plan_expand_node({ node: node.nodeType })
+  );
 </script>
 
 <li
@@ -31,7 +36,7 @@
       <button
         type="button"
         class="inline-flex size-5 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-ring"
-        aria-label={node.nodeType}
+        aria-label={toggleLabel}
         onclick={() => (expanded = !expanded)}
       >
         {#if expanded}
@@ -48,7 +53,7 @@
       <span class="font-mono text-muted-foreground">{node.relation}</span>
     {/if}
     {#if node.indexName}
-      <Badge variant="outline" class="font-mono text-[10px]">{node.indexName}</Badge>
+      <Badge variant="outline" class="font-mono text-xs">{node.indexName}</Badge>
     {/if}
     {#if node.startupCost !== null && node.totalCost !== null}
       <span class="font-mono text-muted-foreground">
@@ -59,7 +64,7 @@
       <span class="font-mono text-muted-foreground">{m.plan_rows({ count: node.planRows })}</span>
     {/if}
     {#if analyzed && node.actualTotalTime !== null && node.actualRows !== null && node.actualLoops !== null}
-      <Badge variant="secondary" class="font-mono text-[10px]">
+      <Badge variant="secondary" class="font-mono text-xs">
         {m.plan_actual({
           time: node.actualTotalTime,
           rows: node.actualRows,
@@ -68,16 +73,17 @@
       </Badge>
     {/if}
     {#if node.buffers && (node.buffers.sharedHit !== null || node.buffers.sharedRead !== null)}
-      <Badge variant="outline" class="font-mono text-[10px]">
-        {m.plan_buffers({
-          hit: node.buffers.sharedHit ?? 0,
-          read: node.buffers.sharedRead ?? 0,
+      <Badge variant="outline" class="font-mono text-xs">
+        {m.plan_buffers_fmt({
+          hit: node.buffers.sharedHit !== null ? String(node.buffers.sharedHit) : m.query_unknown(),
+          read:
+            node.buffers.sharedRead !== null ? String(node.buffers.sharedRead) : m.query_unknown(),
         })}
       </Badge>
     {/if}
   </div>
   {#if node.filters.length > 0}
-    <ul class="space-y-0.5 pl-9 font-mono text-[11px] text-muted-foreground">
+    <ul class="space-y-0.5 pl-9 font-mono text-xs text-muted-foreground">
       {#each node.filters as filter, idx (idx)}
         <li>{filter}</li>
       {/each}

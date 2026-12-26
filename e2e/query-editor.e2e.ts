@@ -92,14 +92,20 @@ test("passes axe across 390, 900, and 1440 viewports and persists phone rail tab
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(QUERY_PATH);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
   await sheet.getByRole("tab", { name: "History" }).click();
   await expect(page).toHaveURL(/rail=history/);
   await expect(sheet.getByText("SELECT 1 / 0;")).toBeVisible();
+  await expectAxeClean(page);
+  const overflows = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(overflows).toBe(false);
 
   await page.reload();
+  await expect(page).toHaveURL(/rail=history/);
   await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("tab", { name: "History" })).toHaveAttribute(
     "aria-selected",

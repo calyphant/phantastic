@@ -13,12 +13,14 @@
     items,
     loading = false,
     error = null,
+    canDelete = true,
     onSelect,
     onDelete,
   }: {
     items: readonly SavedQueryItem[];
     loading?: boolean;
     error?: string | null;
+    canDelete?: boolean;
     onSelect: (sql: string, title?: string) => void;
     onDelete: (id: string, signal: AbortSignal) => Promise<void>;
   } = $props();
@@ -26,6 +28,7 @@
   let tagFilter = $state("");
   let pendingDelete = $state<SavedQueryItem | null>(null);
   let deleteOpen = $state(false);
+  let deleteError = $state<string | null>(null);
 
   const filtered = $derived.by(() => {
     const q = tagFilter.trim().toLowerCase();
@@ -38,13 +41,20 @@
 
   function askDelete(item: SavedQueryItem) {
     pendingDelete = item;
+    deleteError = null;
     deleteOpen = true;
   }
 
   async function confirmDelete(signal: AbortSignal) {
     if (!pendingDelete) return;
-    await onDelete(pendingDelete.id, signal);
-    pendingDelete = null;
+    deleteError = null;
+    try {
+      await onDelete(pendingDelete.id, signal);
+      pendingDelete = null;
+    } catch (err) {
+      deleteError = err instanceof Error ? err.message : m.saved_delete_failed();
+      throw err;
+    }
   }
 </script>
 
@@ -67,7 +77,7 @@
     </p>
   {:else}
     <ul class="grid min-h-0 flex-1 gap-2 overflow-y-auto">
-      {#each filtered as item (item.id)}
+      {#each filtered.slice(0, 200) as item (item.id)}
         <li class="grid gap-1 rounded-md border p-2.5 text-xs">
           <div class="flex items-start justify-between gap-2">
             <button
@@ -81,7 +91,7 @@
               {/if}
               <code class="line-clamp-2 font-mono text-muted-foreground">{item.sql}</code>
             </button>
-            {#if item.is_owner}
+            {#if canDelete && item.is_owner}
               <Button
                 variant="ghost"
                 size="icon"
@@ -95,10 +105,10 @@
           </div>
           <div class="flex flex-wrap items-center gap-1">
             {#if item.is_public}
-              <Badge variant="outline" class="text-[10px]">{m.saved_public_badge()}</Badge>
+              <Badge variant="outline" class="text-xs">{m.saved_public_badge()}</Badge>
             {/if}
-            {#each item.tags as tag (tag)}
-              <Badge variant="secondary" class="text-[10px]">{tag}</Badge>
+            {#each item.tags as tag, i (`${tag}:${i}`)}
+              <Badge variant="secondary" class="text-xs">{tag}</Badge>
             {/each}
           </div>
         </li>
@@ -114,4 +124,8 @@
   consequence={m.saved_delete_body({ name: pendingDelete?.name ?? "" })}
   confirmLabel={m.saved_delete()}
   onConfirm={confirmDelete}
-/>
+>
+  {#if deleteError}
+    <p class="text-xs text-destructive" role="alert">{deleteError}</p>
+  {/if}
+</ConfirmDialog>

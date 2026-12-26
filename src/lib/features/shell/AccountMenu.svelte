@@ -45,10 +45,10 @@
     signingOut = true;
     try {
       await signOut();
-      clearAllQueryDrafts();
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- localizeHref resolves it
       await goto(localizeHref("/"), { refreshAll: true });
     } finally {
+      clearAllQueryDrafts();
       signingOut = false;
     }
   }

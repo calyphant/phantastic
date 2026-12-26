@@ -406,10 +406,11 @@ Status: `200`
 | --- | --- |
 | `200` | Suggestions generated |
 | `400` | Schema cache not ready |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `413` | Context payload too large |
 | `422` | Missing `sql` or invalid safety policy |
-| `429` | Quota exhausted |
+| `429` | Quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | Upstream AI error |
 | `503` | AI disabled or quota service unavailable |
 
@@ -550,10 +551,11 @@ The `context` request fields stay open JSON objects (the editor decides what it 
 | --- | --- |
 | `200` | Task completed |
 | `400` | Schema cache not ready (optimize tasks) |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `413` | Context payload exceeds size limit |
 | `422` | Missing `context.sql` for query tasks, unsupported task, or invalid safety mode |
-| `429` | Quota exhausted |
+| `429` | Quota exhausted (`AI_QUOTA_EXHAUSTED`) or rate limit exceeded (`RATE_LIMITED`, via `RateLimitErrorResponse`) |
 | `502` | Upstream AI error |
 | `503` | AI disabled, task router disabled, or quota service unavailable |
 
@@ -1067,7 +1069,7 @@ Body: `application/json`
 | `constraint` | object | Conditional | Required for `add_unique_constraint` | Constraint definition |
 | `policy` | object | Conditional | Required for `create_policy` | RLS policy definition |
 | `dry_run` | boolean | No | default `false` | If `true`, returns SQL without registering |
-| `apply_mode` | string | No | `pending` (default) | Migration apply mode |
+| `apply_mode` | string \| null | No | `pending` (default) | Migration apply mode |
 | `base_schema_epoch` | integer | No | >= 0 | Schema epoch for staleness detection |
 | `confirmed` | boolean | No | default `false` | Whether the user confirmed the change |
 | `confirm_token` | string | No | — | Confirmation token for gated changes |
@@ -1135,6 +1137,7 @@ Returns the schema change registration result from the migrations domain. Shape 
 | Code | When |
 | --- | --- |
 | `200` | Schema change registered or dry-run returned |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Connection not in workspace |
 | `422` | Missing required field for the action (e.g., no `column` for `add_column`) |
 
@@ -1227,6 +1230,7 @@ Status: `200`
 | --- | --- |
 | `200` | Migration registered |
 | `400` | SQL validation failure or other value error |
+| `401` | Missing, expired, or invalid credential |
 | `403` | Insufficient privileges (`{"code": "INSUFFICIENT_PRIVILEGES", "message": ...}` envelope) or connection not in workspace |
 | `404` | Connection not found |
 

@@ -27,7 +27,7 @@ describe("SQL editor components", () => {
         truncated: true,
       },
     });
-    await expect.element(screen.getByText("50000 rows", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("50K rows", { exact: true })).toBeVisible();
     await expect.element(screen.getByText(/Showing the first 50000 rows/)).toBeVisible();
     const domRows = document.querySelectorAll("tbody tr").length;
     expect(domRows).toBeLessThan(100);

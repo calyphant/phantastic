@@ -56,6 +56,9 @@
     });
   const hintFor = (text: string | undefined) => (text ? placeholderText(text) : []);
 
+  let latestOnSubmit = $derived(onSubmit);
+  let latestDisabled = $derived(disabled);
+
   $effect(() => {
     if (!host) return;
     const created = new EditorView({
@@ -71,7 +74,15 @@
           autocompletion(),
           // Tab is left to the browser so the editor never traps keyboard focus (C29).
           keymap.of([
-            { key: "Mod-Enter", run: (v) => (onSubmit?.(v.state.doc.toString()), true) },
+            {
+              key: "Mod-Enter",
+              run: (v) => {
+                if (v.composing || latestDisabled) return false;
+                if (!latestOnSubmit) return false;
+                latestOnSubmit(v.state.doc.toString());
+                return true;
+              },
+            },
             ...defaultKeymap,
             ...historyKeymap,
           ]),

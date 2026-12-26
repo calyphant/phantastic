@@ -2,7 +2,7 @@
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
-  import type { SchemaChangeResult } from "#lib/api/index.ts";
+  import type { SchemaChangeResponseStatus, SchemaChangeResult } from "#lib/api/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { m } from "#paraglide/messages.js";
   import { schemaChangeMessage } from "./code-message.ts";
@@ -18,6 +18,39 @@
     migrationHref?: (migrationId: string) => string;
   } = $props();
 
+  type OutcomeKind = "applied" | "waiting" | "problem";
+  const STATUS_KIND = {
+    applied: "applied",
+    pending: "waiting",
+    queued: "waiting",
+    applying: "waiting",
+    "needs-review": "waiting",
+    blocked: "problem",
+    failed: "problem",
+    "refresh-needed": "problem",
+  } as const satisfies Record<SchemaChangeResponseStatus, OutcomeKind>;
+
+  const outcomeKind = $derived<OutcomeKind>(
+    Object.hasOwn(STATUS_KIND, result.status) ? STATUS_KIND[result.status] : "problem"
+  );
+  const problemTitle = $derived.by(() => {
+    switch (result.status) {
+      case "failed":
+        return m.schema_change_failed();
+      case "blocked":
+        return m.schema_change_refused();
+      case "refresh-needed":
+        return m.schema_change_refresh_needed();
+      case "applied":
+      case "pending":
+      case "queued":
+      case "applying":
+      case "needs-review":
+        return m.schema_change_refused();
+      default:
+        return m.schema_change_unknown_status();
+    }
+  });
   const label = $derived(
     result.migration_label ?? result.migration_version ?? result.migration_id ?? ""
   );
@@ -25,7 +58,7 @@
   const isLockContention = $derived(result.code === "APPLY_LOCK_CONTENTION");
 </script>
 
-{#if result.status === "applied"}
+{#if outcomeKind === "applied"}
   <Alert.Root role="status" data-slot="schema-change-outcome">
     <CircleCheckIcon aria-hidden="true" />
     <Alert.Title>{m.schema_change_applied()}</Alert.Title>
@@ -42,7 +75,7 @@
       {/if}
     </Alert.Description>
   </Alert.Root>
-{:else if result.status === "pending" || result.status === "queued" || result.status === "applying" || result.status === "needs-review"}
+{:else if outcomeKind === "waiting"}
   <Alert.Root role="status" data-slot="schema-change-outcome">
     <ClockIcon aria-hidden="true" />
     <Alert.Title>
@@ -76,8 +109,7 @@
   >
     <TriangleAlertIcon aria-hidden="true" />
     <Alert.Title>
-      {result.message ??
-        (result.status === "failed" ? m.schema_change_failed() : m.schema_change_refused())}
+      {result.message ?? problemTitle}
     </Alert.Title>
     <Alert.Description class="grid gap-1">
       {#if isLockContention}

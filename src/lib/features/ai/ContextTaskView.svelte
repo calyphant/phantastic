@@ -10,6 +10,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { buildAiContext, READ_ONLY_AI_SAFETY } from "#lib/domain/ai/context.ts";
+  import { formatBytes, formatDuration } from "#lib/domain/format/quantity.ts";
   import { m } from "#paraglide/messages.js";
   import AiMarkdown from "./AiMarkdown.svelte";
   import type { AiState } from "./state.svelte.ts";
@@ -27,6 +28,7 @@
     client,
     connectionId,
     ai,
+    locale = "en-US",
     task = "result_analyze",
     intent = "Summarize and explain what matters here.",
     onQuotaChanged,
@@ -36,6 +38,7 @@
     client: Client;
     connectionId: string;
     ai: AiState;
+    locale?: string;
     task?: ContextTaskName;
     intent?: string;
     onQuotaChanged?: () => void;
@@ -66,6 +69,9 @@
   function runStreamTask() {
     if (!ai.canSendRequest || streamRunner.active) return;
     result = null;
+    error = null;
+    tooLarge = false;
+    status = "idle";
     void streamRunner.run(
       (signal) =>
         streamAiTask(
@@ -122,6 +128,8 @@
         error = failure.message;
         if (failure.kind === "rate_limited" && failure.retryAfter) {
           ai.startCooldown(failure.retryAfter);
+        } else if (failure.kind === "quota_exhausted") {
+          onQuotaChanged?.();
         }
       }
       status = "error";
@@ -131,11 +139,17 @@
   }
 </script>
 
-<div class="grid gap-3" data-slot="ai-context-task-view">
-  {#if built.nearLimit}
+<div class="grid gap-3" data-slot="ai-context-task-view" aria-busy={status === "loading"}>
+  {#if built.serializationFailed}
+    <Alert.Root role="status">
+      <Alert.Description>{m.ai_context_estimate_failed()}</Alert.Description>
+    </Alert.Root>
+  {:else if built.nearLimit}
     <Alert.Root role="status">
       <Alert.Description>
-        {m.ai_context_near_limit({ bytes: built.byteEstimate })}
+        {m.ai_context_near_limit_fmt({
+          size: formatBytes(built.byteEstimate, locale) ?? m.query_unknown(),
+        })}
       </Alert.Description>
     </Alert.Root>
   {/if}
@@ -172,6 +186,12 @@
     {/if}
   </div>
 
+  {#if streamRunner.text}
+    <div class="rounded-md border p-3" data-slot="ai-context-task-stream">
+      <AiMarkdown text={streamRunner.text} onInsertSql={ai.pageContext?.onInsertSql} />
+    </div>
+  {/if}
+
   {#if streamRunner.failure?.kind === "context_too_large"}
     <Alert.Root role="status">
       <Alert.Description>{m.ai_context_too_large()}</Alert.Description>
@@ -185,12 +205,6 @@
     <Alert.Root variant="destructive" role="alert">
       <Alert.Description>{streamRunner.failure.message}</Alert.Description>
     </Alert.Root>
-  {/if}
-
-  {#if streamRunner.text}
-    <div class="rounded-md border p-3" data-slot="ai-context-task-stream">
-      <AiMarkdown text={streamRunner.text} onInsertSql={ai.pageContext?.onInsertSql} />
-    </div>
   {/if}
 
   {#if tooLarge}
@@ -211,12 +225,27 @@
         <span class="font-mono text-muted-foreground">
           {result.meta.model_used || m.query_unknown()}
         </span>
-        <span class="font-mono text-muted-foreground">{result.meta.latency_ms} ms</span>
+        <span class="font-mono text-muted-foreground">
+          {formatDuration(result.meta.latency_ms, locale) ?? m.query_unknown()}
+        </span>
       </div>
 
       {#if result.safety.destructive_possible}
         <Alert.Root>
           <Alert.Description>{m.ai_safety_destructive_warning()}</Alert.Description>
+        </Alert.Root>
+      {/if}
+
+      {#if result.warnings && result.warnings.length > 0}
+        <Alert.Root>
+          <Alert.Title>{m.ai_optimize_warnings()}</Alert.Title>
+          <Alert.Description>
+            <ul class="list-disc pl-4">
+              {#each result.warnings as w, i (i)}
+                <li>{w}</li>
+              {/each}
+            </ul>
+          </Alert.Description>
         </Alert.Root>
       {/if}
 
@@ -244,15 +273,38 @@
                 <Button size="sm" variant="outline" class="w-fit" onclick={onOpenExplain}>
                   {m.ai_run_explain_action()}
                 </Button>
-              {:else if action.type === "sql_rewrite" && action.payload.rewrites[0] && onApplyRewrite}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  class="w-fit"
-                  onclick={() => onApplyRewrite(action.payload.rewrites[0].improved)}
-                >
-                  {m.ai_apply_rewrite_action()}
-                </Button>
+              {:else if action.type === "sql_rewrite" && action.payload.rewrites[0]}
+                {#each action.payload.rewrites as rw, rIdx (rIdx)}
+                  <div class="grid gap-1 rounded bg-muted/50 p-2">
+                    <p class="text-muted-foreground">{rw.reason}</p>
+                    <pre class="overflow-x-auto rounded bg-muted p-2 font-mono"><code
+                        >{rw.original}</code
+                      ></pre>
+                    <pre class="overflow-x-auto rounded border bg-background p-2 font-mono"><code
+                        >{rw.improved}</code
+                      ></pre>
+                    {#if onApplyRewrite}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        class="w-fit"
+                        onclick={() => onApplyRewrite(rw.improved)}
+                      >
+                        {m.ai_apply_rewrite_action()}
+                      </Button>
+                    {/if}
+                  </div>
+                {/each}
+                {#if action.payload.indexes?.length}
+                  <div class="grid gap-1">
+                    <span class="font-medium">{m.ai_optimize_indexes()}</span>
+                    {#each action.payload.indexes as idxSql, idxI (idxI)}
+                      <pre class="overflow-x-auto rounded bg-muted p-2 font-mono"><code
+                          >{idxSql}</code
+                        ></pre>
+                    {/each}
+                  </div>
+                {/if}
               {/if}
             </div>
           {/each}

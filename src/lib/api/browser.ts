@@ -16,6 +16,17 @@ export function onSessionEnded(listener: Listener): () => void {
 
 const notifyEnded = () => sessionEndedListeners.forEach((listener) => listener());
 
+const workspaceLeftListeners = new Set<(workspaceId: string) => void>();
+
+/** Called when this browser drops access to one workspace, so feature state for it can be cleared. */
+export function onWorkspaceLeft(listener: (workspaceId: string) => void): () => void {
+  workspaceLeftListeners.add(listener);
+  return () => workspaceLeftListeners.delete(listener);
+}
+
+const notifyWorkspaceLeft = (workspaceId: string) =>
+  workspaceLeftListeners.forEach((listener) => listener(workspaceId));
+
 const impersonationEndedListeners = new Set<Listener>();
 
 /**
@@ -204,6 +215,7 @@ export async function leaveWorkspace(workspaceId: string, notice?: string): Prom
   const key = scopeKey({ kind: "workspace", workspaceId });
   used.delete(key);
   clients.delete(key);
+  notifyWorkspaceLeft(workspaceId);
   const query = notice ? `?notice=${encodeURIComponent(notice)}` : "";
   await fetch(`/api/session/workspace/${encodeURIComponent(workspaceId)}${query}`, {
     method: "DELETE",

@@ -12,9 +12,12 @@ import {
 
 export type AiStreamStatus = "idle" | "streaming" | "done" | "stopped" | "torn" | "error";
 
+const MAX_AI_STREAM_CHARS = 250_000;
+
 export class AiStreamRunner {
   status = $state<AiStreamStatus>("idle");
   text = $state("");
+  truncated = $state(false);
   failure = $state<AiFailure | null>(null);
   #controller: AbortController | null = null;
 
@@ -33,6 +36,7 @@ export class AiStreamRunner {
     this.stop();
     this.status = "idle";
     this.text = "";
+    this.truncated = false;
     this.failure = null;
   }
 
@@ -46,22 +50,32 @@ export class AiStreamRunner {
     this.#controller = controller;
     this.status = "streaming";
     this.text = "";
+    this.truncated = false;
     this.failure = null;
 
     try {
       const response = await open(controller.signal);
       for await (const event of readSse(response, "ai", controller.signal)) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted || this.#controller !== controller) break;
         if (event.type === "chunk") {
-          this.text += event.text;
+          const remaining = MAX_AI_STREAM_CHARS - this.text.length;
+          if (remaining > 0) {
+            this.text +=
+              event.text.length > remaining ? event.text.slice(0, remaining) : event.text;
+            if (event.text.length > remaining) this.truncated = true;
+          } else {
+            this.truncated = true;
+          }
         } else if (event.type === "done") {
           this.status = "done";
         }
       }
+      if (this.#controller !== controller || controller.signal.aborted) return false;
       if (this.status === "streaming") this.status = "done";
-      options.onComplete?.();
+      if (this.status === "done") options.onComplete?.();
       return this.status === "done";
     } catch (err) {
+      if (this.#controller !== controller) return false;
       if (controller.signal.aborted) {
         this.status = "stopped";
         return false;
@@ -76,6 +90,8 @@ export class AiStreamRunner {
       this.failure = classified;
       if (classified.kind === "rate_limited" && classified.retryAfter) {
         options.onRateLimit?.(classified.retryAfter);
+      } else if (classified.kind === "quota_exhausted") {
+        options.onComplete?.();
       }
       return false;
     } finally {

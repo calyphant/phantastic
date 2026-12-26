@@ -18,6 +18,7 @@ import {
 const DEFAULT_CHUNK_SIZE = 500;
 const MIN_CHUNK_SIZE = 100;
 const MAX_CHUNK_SIZE = 2000;
+const MAX_STREAM_ROWS = 50_000;
 
 export function clampChunkSize(value: number | null | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_CHUNK_SIZE;
@@ -37,17 +38,20 @@ export type StreamStatus =
 
 export class QueryStreamController {
   status = $state<StreamStatus>("idle");
-  columns = $state<string[]>([]);
-  rows = $state<Record<string, unknown>[]>([]);
+  columns = $state.raw<string[]>([]);
+  rows = $state.raw<Record<string, unknown>[]>([]);
   rowCount = $state(0);
+  truncatedByClient = $state(false);
   pid = $state<number | null>(null);
   message = $state<string | null>(null);
   refusalCode = $state<QueryRefusalCode | null>(null);
   retryAfterSeconds = $state(0);
 
   #controller: AbortController | null = null;
+  #cancelController: AbortController | null = null;
   #cooldownTimer: ReturnType<typeof setInterval> | null = null;
   #cancelling = false;
+  #cancelFailed = false;
   #client: () => Client;
   #connectionId: () => string;
 
@@ -66,6 +70,7 @@ export class QueryStreamController {
 
   #startCooldown(seconds: number): void {
     this.#clearCooldown();
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
     const initial = Math.max(1, Math.ceil(seconds));
     this.retryAfterSeconds = initial;
     this.#cooldownTimer = setInterval(() => {
@@ -85,11 +90,32 @@ export class QueryStreamController {
     }
   }
 
+  /** Clear completed/errored stream output before launching a new synchronous run. */
+  reset(): void {
+    this.#cancelling = false;
+    this.#cancelFailed = false;
+    this.#controller?.abort();
+    this.#controller = null;
+    this.#cancelController?.abort();
+    this.#cancelController = null;
+    this.status = "idle";
+    this.columns = [];
+    this.rows = [];
+    this.rowCount = 0;
+    this.truncatedByClient = false;
+    this.pid = null;
+    this.message = null;
+    this.refusalCode = null;
+  }
+
   /** Abort any active stream and release cooldown timers. Safe during SSR and unmount. */
   dispose(): void {
     this.#cancelling = false;
+    this.#cancelFailed = false;
     this.#controller?.abort();
     this.#controller = null;
+    this.#cancelController?.abort();
+    this.#cancelController = null;
     this.#clearCooldown();
   }
 
@@ -100,11 +126,13 @@ export class QueryStreamController {
     const controller = new AbortController();
     this.#controller = controller;
     this.#cancelling = false;
+    this.#cancelFailed = false;
 
     this.status = "streaming";
     this.columns = [];
     this.rows = [];
     this.rowCount = 0;
+    this.truncatedByClient = false;
     this.pid = null;
     this.message = null;
     this.refusalCode = null;
@@ -124,15 +152,25 @@ export class QueryStreamController {
           if (this.columns.length === 0 && event.columns.length > 0) {
             this.columns = event.columns;
           }
-          this.rows = [...this.rows, ...event.rows];
+          const remaining = MAX_STREAM_ROWS - this.rows.length;
+          if (remaining > 0) {
+            const slice =
+              event.rows.length > remaining ? event.rows.slice(0, remaining) : event.rows;
+            // Mutate copy minimally via concat on a `$state.raw` array to avoid deep proxy overhead.
+            this.rows = this.rows.concat(slice);
+            if (event.rows.length > remaining) this.truncatedByClient = true;
+          } else {
+            this.truncatedByClient = true;
+          }
           this.rowCount += event.count;
         } else if (event.type === "done") {
           if (this.status === "streaming") this.status = "done";
         }
       }
     } catch (err) {
+      if (this.#controller !== controller) return;
       if (controller.signal.aborted) {
-        this.status = "cancelled";
+        if (!this.#cancelFailed && this.status === "streaming") this.status = "cancelled";
         return;
       }
       if (isApiError(err)) {
@@ -178,6 +216,7 @@ export class QueryStreamController {
 
   /** Cancel the active server query using `pid` from `meta`, then abort local reading. */
   async cancel(): Promise<void> {
+    if (this.status === "cancelling") return;
     const pid = this.pid;
     if (pid === null) {
       this.#cancelling = true;
@@ -186,20 +225,29 @@ export class QueryStreamController {
       return;
     }
     this.#cancelling = true;
+    this.#cancelFailed = false;
     this.status = "cancelling";
+    this.#cancelController?.abort();
+    const cancelController = new AbortController();
+    this.#cancelController = cancelController;
     try {
-      const res = await cancelQuery(this.#client(), this.#connectionId(), { pid });
+      const res = await cancelQuery(
+        this.#client(),
+        this.#connectionId(),
+        { pid },
+        cancelController.signal
+      );
+      if (cancelController.signal.aborted) return;
       this.message = res.message;
       this.status = "cancelled";
     } catch (err) {
+      if (cancelController.signal.aborted) return;
       const failure = classifyQueryFailure(err);
-      if (failure.kind === "access" && failure.code === "QUERY_NOT_OWNED") {
-        this.message = failure.message;
-      } else {
-        this.message = failure.message;
-      }
+      this.#cancelFailed = true;
+      this.message = failure.message;
       this.status = "error";
     } finally {
+      if (this.#cancelController === cancelController) this.#cancelController = null;
       this.#controller?.abort();
     }
   }

@@ -18,6 +18,7 @@ let sessions: AiChatSessionResponse[] = [aiChatSession];
 let seq = 2;
 let schemaCacheNotReady = false;
 let chatSessionLimit = false;
+let deniedRole = false;
 
 export function resetAiMock(): void {
   status = { ...aiStatusAvailable };
@@ -25,6 +26,7 @@ export function resetAiMock(): void {
   seq = 2;
   schemaCacheNotReady = false;
   chatSessionLimit = false;
+  deniedRole = false;
 }
 
 export const aiHandlers = [
@@ -33,6 +35,7 @@ export const aiHandlers = [
       status?: Partial<AiStatusResponse>;
       schemaCacheNotReady?: boolean;
       chatSessionLimit?: boolean;
+      deniedRole?: boolean;
     };
     if (patch.status) status = { ...status, ...patch.status };
     if (typeof patch.schemaCacheNotReady === "boolean") {
@@ -41,17 +44,28 @@ export const aiHandlers = [
     if (typeof patch.chatSessionLimit === "boolean") {
       chatSessionLimit = patch.chatSessionLimit;
     }
+    if (typeof patch.deniedRole === "boolean") {
+      deniedRole = patch.deniedRole;
+    }
     return new HttpResponse(null, { status: 204 });
   }),
 
   http.get("*/api/v1/ai/status", () => HttpResponse.json(status)),
-  http.get("*/api/v1/ai/quota", () => HttpResponse.json(aiQuotaHealthy)),
+  http.get("*/api/v1/ai/quota", () => {
+    if (deniedRole) {
+      return HttpResponse.json(
+        { code: "INSUFFICIENT_ROLE", error: "Insufficient role" },
+        { status: 403 }
+      );
+    }
+    return HttpResponse.json(aiQuotaHealthy);
+  }),
 
   http.post("*/api/v1/ai/:connectionId/sql", () => {
     if (schemaCacheNotReady) {
       return HttpResponse.json(
         { code: "SCHEMA_CACHE_NOT_READY", error: "Schema cache is still warming." },
-        { status: 409 }
+        { status: 400 }
       );
     }
     return sseResponse(aiStreamEvents);
@@ -66,7 +80,7 @@ export const aiHandlers = [
     if (schemaCacheNotReady) {
       return HttpResponse.json(
         { code: "SCHEMA_CACHE_NOT_READY", error: "Schema cache is still warming." },
-        { status: 409 }
+        { status: 400 }
       );
     }
     return HttpResponse.json(aiOptimizeResponse);
@@ -120,10 +134,22 @@ export const aiHandlers = [
   ),
 
   http.post("*/api/v1/ai/:connectionId/schema-change", async ({ request }) => {
+    if (deniedRole) {
+      return HttpResponse.json(
+        { code: "INSUFFICIENT_ROLE", error: "Insufficient role" },
+        { status: 403 }
+      );
+    }
     const body = (await request.json()) as { dry_run?: boolean };
     return HttpResponse.json(body.dry_run ? aiSchemaChangePreview : appliedMigrationResult);
   }),
-  http.post("*/api/v1/ai/:connectionId/sql/migration", () =>
-    HttpResponse.json(aiSqlMigrationResponse)
-  ),
+  http.post("*/api/v1/ai/:connectionId/sql/migration", () => {
+    if (deniedRole) {
+      return HttpResponse.json(
+        { code: "INSUFFICIENT_ROLE", error: "Insufficient role" },
+        { status: 403 }
+      );
+    }
+    return HttpResponse.json(aiSqlMigrationResponse);
+  }),
 ];
