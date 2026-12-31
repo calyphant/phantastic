@@ -7315,6 +7315,7 @@ export type BackupErrorDetail = {
     | "STORAGE_LIMIT_REACHED"
     | "BACKUP_COUNT_LIMIT_REACHED"
     | "BANDWIDTH_LIMIT_REACHED"
+    | "ENTITLEMENT_EXCEEDED"
     | "CONNECTION_NOT_FOUND"
     | "BACKUP_NOT_FOUND"
     | "RESTORE_SESSION_NOT_FOUND"
@@ -7329,18 +7330,34 @@ export type BackupErrorDetail = {
     | "DATABASE_LOCKED"
     | "RESTORE_INITIALIZING"
     | "RESTORE_SESSION_STATE_INVALID"
+    | "RESTORE_PROPOSAL_STALE"
+    | "IDEMPOTENCY_KEY_REUSED"
+    | "RESTORE_SESSION_TRANSITION_INVALID"
+    | "RESTORE_LOCK_CONTENTION"
+    | "PRE_REWIND_SNAPSHOT_REQUIRED"
+    | "REWIND_SIMULATION_UNAVAILABLE"
+    | "SCHEMA_RECONCILIATION_REQUIRED"
+    | "RESTORE_TABLE_MISSING_LIVE"
     | "BACKUP_IMPORT_TOO_LARGE"
     | "BACKUP_IMPORT_INVALID"
     | "RESTORE_PROPOSAL_INVALID"
     | "RESTORE_DRILL_UNSUPPORTED"
     | "SNAPSHOT_ACK_MISMATCH"
     | "STORAGE_CONFIG_INVALID"
+    | "REWIND_ANCHOR_REQUIRED"
+    | "CONFLICT_STRATEGY_REQUIRED"
+    | "TABLE_FILTER_NOT_ALLOWED"
+    | "TABLE_SELECTION_REQUIRED"
+    | "RECONCILIATION_INPUT_REQUIRED"
+    | "INVALID_CAST_TYPE"
+    | "RECREATE_NOT_POSSIBLE"
     | "WORKSPACE_BACKUP_LIMIT_REACHED"
     | "RESTORE_DRILL_RATE_LIMITED"
     | "STORAGE_DELETE_FAILED"
     | "DATABASE_UNREACHABLE"
     | "LIVE_SCHEMA_UNAVAILABLE"
     | "PRE_RESTORE_SNAPSHOT_FAILED"
+    | "RESTORE_LEASE_UNAVAILABLE"
     | "HTTP_ERROR";
   /**
    * Message
@@ -7372,6 +7389,7 @@ export type BackupErrorResponse = {
     | "STORAGE_LIMIT_REACHED"
     | "BACKUP_COUNT_LIMIT_REACHED"
     | "BANDWIDTH_LIMIT_REACHED"
+    | "ENTITLEMENT_EXCEEDED"
     | "CONNECTION_NOT_FOUND"
     | "BACKUP_NOT_FOUND"
     | "RESTORE_SESSION_NOT_FOUND"
@@ -7386,18 +7404,34 @@ export type BackupErrorResponse = {
     | "DATABASE_LOCKED"
     | "RESTORE_INITIALIZING"
     | "RESTORE_SESSION_STATE_INVALID"
+    | "RESTORE_PROPOSAL_STALE"
+    | "IDEMPOTENCY_KEY_REUSED"
+    | "RESTORE_SESSION_TRANSITION_INVALID"
+    | "RESTORE_LOCK_CONTENTION"
+    | "PRE_REWIND_SNAPSHOT_REQUIRED"
+    | "REWIND_SIMULATION_UNAVAILABLE"
+    | "SCHEMA_RECONCILIATION_REQUIRED"
+    | "RESTORE_TABLE_MISSING_LIVE"
     | "BACKUP_IMPORT_TOO_LARGE"
     | "BACKUP_IMPORT_INVALID"
     | "RESTORE_PROPOSAL_INVALID"
     | "RESTORE_DRILL_UNSUPPORTED"
     | "SNAPSHOT_ACK_MISMATCH"
     | "STORAGE_CONFIG_INVALID"
+    | "REWIND_ANCHOR_REQUIRED"
+    | "CONFLICT_STRATEGY_REQUIRED"
+    | "TABLE_FILTER_NOT_ALLOWED"
+    | "TABLE_SELECTION_REQUIRED"
+    | "RECONCILIATION_INPUT_REQUIRED"
+    | "INVALID_CAST_TYPE"
+    | "RECREATE_NOT_POSSIBLE"
     | "WORKSPACE_BACKUP_LIMIT_REACHED"
     | "RESTORE_DRILL_RATE_LIMITED"
     | "STORAGE_DELETE_FAILED"
     | "DATABASE_UNREACHABLE"
     | "LIVE_SCHEMA_UNAVAILABLE"
     | "PRE_RESTORE_SNAPSHOT_FAILED"
+    | "RESTORE_LEASE_UNAVAILABLE"
     | "HTTP_ERROR";
   detail?: BackupErrorDetail | null;
   /**
@@ -38785,6 +38819,7 @@ export type TableErrorDetail = {
     | "ROW_NOT_FOUND"
     | "IMPORT_SESSION_EXPIRED"
     | "IMPORT_FOREIGN_KEY_VIOLATION"
+    | "IMPORT_SCHEMA_NOT_READY"
     | "IMPORT_INSERT_FAILED"
     | "DATABASE_UNAVAILABLE"
     | "IMPORT_UNAVAILABLE"
@@ -38805,6 +38840,14 @@ export type TableErrorDetail = {
    * Message
    */
   message: string;
+  /**
+   * Missing Columns
+   */
+  missing_columns?: Array<string> | null;
+  /**
+   * Required Schema Changes
+   */
+  required_schema_changes?: Array<unknown> | null;
   /**
    * Rows In Chunk
    */
@@ -38843,6 +38886,7 @@ export type TableErrorResponse = {
     | "ROW_NOT_FOUND"
     | "IMPORT_SESSION_EXPIRED"
     | "IMPORT_FOREIGN_KEY_VIOLATION"
+    | "IMPORT_SCHEMA_NOT_READY"
     | "IMPORT_INSERT_FAILED"
     | "DATABASE_UNAVAILABLE"
     | "IMPORT_UNAVAILABLE"
@@ -42431,6 +42475,18 @@ export type XidResponse = {
    * Restriction Message
    */
   restriction_message?: string | null;
+};
+
+/**
+ * _ImportChunkPayloadTooLargeResponse
+ *
+ * Raw 413 body emitted by ``MaxBodySizeMiddleware`` before FastAPI runs.
+ */
+export type ImportChunkPayloadTooLargeResponse = {
+  /**
+   * Detail
+   */
+  detail: string;
 };
 
 /**
@@ -46191,11 +46247,9 @@ export type ExplainSqlApiV1AiConnectionIdExplainPostData = {
 
 export type ExplainSqlApiV1AiConnectionIdExplainPostErrors = {
   /**
-   * Response 400 Explain Sql Api V1 Ai  Connection Id  Explain Post
-   *
-   * Schema cache is not ready. Please sync the database connection first.
+   * Malformed request body (not valid JSON)
    */
-  400: AiErrorResponse | ConnectionErrorResponse;
+  400: HttpValidationError;
   /**
    * Authentication required
    */
@@ -68490,9 +68544,13 @@ export type ProcessImportChunkApiV1TablesConnectionIdImportChunkPostErrors = {
   /**
    * Response 409 Process Import Chunk Api V1 Tables  Connection Id  Import Chunk Post
    *
-   * Required import schema migrations must be applied before chunks can be imported.
+   * `IMPORT_SCHEMA_NOT_READY`: Required import schema migrations must be applied before chunks can be imported.
    */
   409: TableErrorResponse | ConnectionErrorResponse;
+  /**
+   * Request body exceeds the 5 MiB ingress limit. Returned by `MaxBodySizeMiddleware` before the handler runs, without the standard `{error, code, detail, request_id}` envelope.
+   */
+  413: ImportChunkPayloadTooLargeResponse;
   /**
    * Validation Error
    */

@@ -50,3 +50,4 @@ Sources: `src/docs/api/monitoring.md` (tier gating, authorization matrix, privil
 ## Backend answers
 
 - **Finding actions**: role and read-only checks shipped on `execute`.
+- **Plan-gating signal**: `403 ENTITLEMENT_EXCEEDED` from monitoring plan gates carries `detail.required_plan` (`"team"` or `"business"`) so Team vs Business gates render deterministically without parsing `message`.

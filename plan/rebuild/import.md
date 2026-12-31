@@ -2,7 +2,7 @@
 
 Loading a CSV, JSON or Excel file into a table, creating the table or its missing columns on the way. Lives at `/w/[ws]/c/[connectionId]/tables/import`, opened from the Tables list ("Import") and from a table's spreadsheet ("Import into this table"). Routes are placed in [routes.md](./routes.md).
 
-Sources: `src/docs/api/tables.md` (the import routes, value encoding, the 1 MiB body cap and row caps), the schema-change flow in [schema.md](./schema.md), field rules in [spreadsheet.md](./spreadsheet.md).
+Sources: `src/docs/api/tables.md` (the import routes, value encoding, the 5 MiB `import/chunk` body cap and row caps), the schema-change flow in [schema.md](./schema.md), field rules in [spreadsheet.md](./spreadsheet.md).
 
 ## Steps
 
@@ -19,7 +19,7 @@ file -> target -> mapping -> schema (only when needed) -> upload -> done
    - `schema_changes_required`: go to the schema step.
 5. **Schema step** (only when needed). Each `required_schema_changes` offer (`create_table`, `add_missing_columns`) runs through the shared schema-change flow: dry-run preview of the SQL and risk, then apply. The import cannot load rows until the change is applied, so the wizard applies with `apply_mode: "now"` when the governance policy allows it; when the policy requires review, it sends `review_required`, says the import will wait for approval, and offers to come back once it is applied. The values are the shared `ApplyMode`; `manual` does not exist. After the change is applied, init is called again with the same body for a session id.
 6. **Upload.** Rows are sent in chunks (`POST .../import/chunk`) with a running `chunk_index`, in order, one at a time:
-   - A chunk holds at most `chunk_size_limit` rows (5,000) **and** stays under the 1 MiB request cap: the wizard measures each chunk's encoded size and splits it further when needed, so wide rows never hit 413.
+   - A chunk holds at most `chunk_size_limit` rows (5,000) **and** stays under the 5 MiB request cap: the wizard measures each chunk's encoded size and splits it further when needed, so wide rows never hit 413.
    - Values are converted to the documented wire forms (`bigint` and `numeric` as strings, ISO 8601 dates and timestamps, base64 for `bytea`, JSON text for `json`).
    - A progress bar shows rows sent of total, with the rate and time left. "Pause" stops after the current chunk; "Cancel" stops and calls `complete` to free the import slot.
 7. **Complete** (`POST .../import/complete`), then, when indexes were chosen, `POST .../import/schema/add-post-import-indexes` through the schema-change flow.
