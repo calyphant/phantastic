@@ -174,11 +174,13 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
         endpoint: body.endpoint ?? storageConfigResponse.endpoint,
         force_path_style: body.force_path_style ?? false,
         verify_ssl: body.verify_ssl ?? true,
-        capabilities: {
-          ...storageConfigResponse.capabilities,
-          presigned_downloads_supported: body.verify_ssl ?? true,
-          download_must_proxy_through_backend: !(body.verify_ssl ?? true),
-        },
+        capabilities: storageConfigResponse.capabilities
+          ? {
+              ...structuredClone(storageConfigResponse.capabilities),
+              presigned_downloads_supported: body.verify_ssl ?? true,
+              download_must_proxy_through_backend: !(body.verify_ssl ?? true),
+            }
+          : null,
       };
       storage = {
         enabled: true,
@@ -294,7 +296,7 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
         if (!/^[0-9a-f]{64}$/i.test(body.sha256)) {
           return coded(422, "SNAPSHOT_ACK_INVALID", "Invalid SHA-256 checksum.") as never;
         }
-        session.state = "snapshot_acked";
+        session.state = "snapshot_downloaded";
         return structuredClone(session) as never;
       }
     ),
@@ -363,7 +365,7 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
           ) as never;
         }
         const _body = (await info.request.json()) as RestoreExecutionRequest;
-        session.state = "completed";
+        session.state = "committed";
         session.completed_at = new Date().toISOString();
         const jobId = `job-run-${seq++}`;
         jobs.set(jobId, {
@@ -371,14 +373,17 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
           status: "COMPLETED",
           error: null,
           result: {
-            kind: "apply",
+            kind: "restored",
             phase: 2,
-            restore_session_id: sessionId,
-            rows_inserted: 120,
-            rows_updated: 0,
-            rows_skipped: 0,
-            tables_restored: ["public.orders"],
-            message: "Restore completed.",
+            audit_warning: false,
+            restore_migration_id: null,
+            restored_tables: ["public.orders"],
+            rewind_hops: null,
+            rewind_series_id: null,
+            schema_order_index: 5,
+            schema_version: "20261231001",
+            skipped_rows: {},
+            strategy: _body.conflict_strategy ?? "skip",
           },
         });
         emit(auth.workspaceId, {
@@ -386,7 +391,7 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
           workspace_id: auth.workspaceId,
           connection_id: session.connection_id,
           restore_session_id: sessionId,
-          state: "completed",
+          state: "committed",
           emitted_at: new Date().toISOString(),
         } as never);
         return { job_id: jobId } as never;
@@ -534,7 +539,6 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
           strategy: body.strategy,
           state: "proposed",
           proposal_fingerprint: body.proposal_fingerprint,
-          choices: body.choices ?? null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
           completed_at: null,
@@ -599,9 +603,14 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
       const ctx = requireConnection(info, "editor");
       if (ctx instanceof Response) return ctx as never;
       if (flags.admissionError) {
-        return coded(409, "BACKUP_STORAGE_QUOTA_EXCEEDED", "Storage cap reached.", {
-          code: "BACKUP_STORAGE_QUOTA_EXCEEDED",
-          suggested_deletions: backups.slice(0, 2).map((b) => b.id),
+        return coded(409, "EXTERNAL_STORAGE_LIMIT_EXCEEDED", "Storage cap reached.", {
+          code: "EXTERNAL_STORAGE_LIMIT_EXCEEDED",
+          suggested_deletions: backups.slice(0, 2).map((b) => ({
+            backup_id: b.id,
+            label: b.label,
+            size_bytes: b.size_bytes ?? null,
+            created_at: b.created_at,
+          })),
         }) as never;
       }
       const body = (await info.request.json()) as CreateBackupRequest;

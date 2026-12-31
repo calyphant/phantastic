@@ -93,18 +93,22 @@ describe("pre-restore snapshot helpers", () => {
     const list: BackupListItem[] = [
       {
         id: "b-old",
-        connection_id: "c1",
         label: "pre-restore-00000000",
         status: "completed",
         format: "sql",
+        part_count: 1,
+        privilege_warnings: [],
+        schema_order_index: 0,
         created_at: "2026-12-30T08:00:00Z",
       },
       {
         id: "b-new",
-        connection_id: "c1",
         label: "pre-restore-00000000",
         status: "completed",
         format: "sql",
+        part_count: 1,
+        privilege_warnings: [],
+        schema_order_index: 0,
         created_at: "2026-12-30T09:00:00Z",
       },
     ];
@@ -122,9 +126,9 @@ describe("pre-restore snapshot helpers", () => {
   });
 
   it("identifies terminal restore session states", () => {
-    expect(isRestoreSessionTerminal("completed")).toBe(true);
-    expect(isRestoreSessionTerminal("rolled_back")).toBe(true);
-    expect(isRestoreSessionTerminal("running")).toBe(false);
+    expect(isRestoreSessionTerminal("committed")).toBe(true);
+    expect(isRestoreSessionTerminal("aborted")).toBe(true);
+    expect(isRestoreSessionTerminal("applying")).toBe(false);
     expect(isRestoreSessionTerminal("needs_decision")).toBe(false);
   });
 });

@@ -76,7 +76,7 @@ export function importHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
       if (mockState.schemaRequiredUntilCreated && !mockState.createdTable) {
         return {
           ...structuredClone(importInitSchemaRequiredResponse),
-          message: `Table ${body.schema}.${body.table} does not exist yet.`,
+          message: `Table ${body.schema_name ?? "public"}.${body.table_name} does not exist yet.`,
         } as never;
       }
       return {

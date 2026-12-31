@@ -179,10 +179,10 @@ export function snapshotTtlStatus(
 }
 
 export const RESTORE_SESSION_TERMINAL_STATES = new Set<RestoreSessionState>([
-  "completed",
+  "committed",
   "aborted",
-  "rolled_back",
-  "failed",
+  "aborted_snapshot_expired",
+  "recovery_required",
 ]);
 
 export function isRestoreSessionTerminal(state: RestoreSessionState): boolean {

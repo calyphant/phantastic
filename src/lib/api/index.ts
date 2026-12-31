@@ -189,6 +189,7 @@ export type {
   PolicyExpressionInput,
   PolicyExpressionOperator,
   PolicyOperand,
+  JsonValue,
   PlanLimits,
   RestoreJobResponse,
   RestoreReconcileSeverity,
