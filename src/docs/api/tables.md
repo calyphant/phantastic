@@ -129,13 +129,13 @@ Row values are never in the body, and the database's own detail text (which quot
 
 ### Request size and row limits
 
-Every JSON body is capped at **1 MiB** (the avatar upload route has its own cap). A larger body is refused before the route runs with `413` and this body, which is **not** the standard error envelope (no `code`, no `request_id`):
+Every JSON body is capped at **1 MiB**, except `POST /{connection_id}/import/chunk`, which has a **5 MiB** cap (and the avatar upload route has its own cap). A larger body is refused before the route runs with `413` and this body, which is **not** the standard error envelope (no `code`, no `request_id`):
 
 ```json
 {"detail": "Payload Too Large. Ingress connection severed."}
 ```
 
-There is no separate per-value limit for `bytea`, `json`/`jsonb` or `text`; the body cap and PostgreSQL's own limits apply. Row caps per request: bulk update 500 rows (`rows`), bulk delete 1000 keys (`pk_values`), import chunk 5000 rows. A batch of large rows reaches the 1 MiB cap before the row cap, so size chunks by bytes.
+There is no separate per-value limit for `bytea`, `json`/`jsonb` or `text`; the body cap and PostgreSQL's own limits apply. Row caps per request: bulk update 500 rows (`rows`), bulk delete 1000 keys (`pk_values`), import chunk 5000 rows. A batch of large rows can reach the body cap (1 MiB for row writes, 5 MiB for `import/chunk`) before the row cap, so size chunks by bytes.
 
 ### Value encoding
 
@@ -1509,7 +1509,8 @@ Status: `202`
 | `402` | The plan's row cap for this table in the current hour is exceeded, counting all sessions. Stop sending chunks and prompt upgrade. |
 | `403` | Caller lacks owner/admin/editor role, the connection is read-only, or the session belongs to a different connection/workspace. |
 | `404` | Session expired or invalid. |
-| `409` | FK violation in chunk data, or schema migrations still required. |
+| `409` | FK violation in chunk data, or schema migrations still required (`IMPORT_SCHEMA_NOT_READY`). |
+| `413` | Request body exceeds the 5 MiB ingress limit. Returned by middleware as `{"detail": "Payload Too Large. Ingress connection severed."}` (no `code` or `request_id`). Split into smaller chunks and retry. |
 | `429` | Rate limit exceeded (60/minute). |
 | `500` | Database insertion failure. |
 
@@ -2254,6 +2255,12 @@ All endpoints are rate-limited per user (authenticated) or per IP (unauthenticat
 | Exports / Stream | export/csv, export/json, stream | 10/minute |
 
 ### Changelog
+
+### 2026-12-31 NON-BREAKING
+
+**Changed**
+- Added `IMPORT_SCHEMA_NOT_READY` (with optional `required_schema_changes` and `missing_columns` on `TableErrorDetail`) to the closed `TableErrorCode` enum in OpenAPI.
+- Raised `POST /{connection_id}/import/chunk` ingress body limit from 1 MiB to **5 MiB** and declared its raw middleware `413` response in OpenAPI.
 
 ### 2026-12-04 NON-BREAKING
 
