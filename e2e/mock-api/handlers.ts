@@ -13,6 +13,9 @@ import { schemaHandlers } from "./schema-handlers.ts";
 import { resetSchemaWrites } from "./schema-writes.ts";
 import { aiHandlers, resetAiMock } from "./ai-handlers.ts";
 import { queryHandlers, resetQueryMock } from "./query-handlers.ts";
+import { backupHandlers, resetBackupsMock } from "./backup-handlers.ts";
+import { importHandlers, resetImportMock } from "./import-handlers.ts";
+import { monitoringHandlers, resetMonitoringMock } from "./monitoring-handlers.ts";
 import { resetTables, tableHandlers } from "./table-handlers.ts";
 import { workspaceHandlers } from "./workspace-handlers.ts";
 
@@ -160,12 +163,16 @@ export const handlers = [
     connections: () => state.connections,
   }),
   ...connectionHandlers({ claimsOf, unauthorized }),
+  // Before tableHandlers so /tables/{id}/import/* is not matched as /:schema/:table.
+  ...importHandlers({ claimsOf, unauthorized }),
   ...tableHandlers({ claimsOf, unauthorized }),
   ...schemaHandlers({ claimsOf, unauthorized }),
   ...promotionHandlers({ claimsOf, unauthorized }),
   // After the promotion handlers, so `/migrations/environments` and
   // `/migrations/promotion-runs/{id}` are not read as a connection id (task 64).
   ...migrationHandlers({ claimsOf, unauthorized }),
+  ...backupHandlers({ claimsOf, unauthorized }),
+  ...monitoringHandlers({ claimsOf, unauthorized }),
 
   handle(op.loginApiV1AuthLoginPost, async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
@@ -662,6 +669,9 @@ export const handlers = [
     resetPromotion();
     resetQueryMock();
     resetAiMock();
+    resetBackupsMock();
+    resetImportMock();
+    resetMonitoringMock();
     dropAll();
     return new HttpResponse(null, { status: 204 });
   }),

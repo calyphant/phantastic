@@ -9,7 +9,6 @@ import type {
 import {
   activityEvents,
   applyWindows,
-  backupList,
   conflictDiff,
   conflictedDetail,
   conflictReport,
@@ -1545,11 +1544,6 @@ export function migrationHandlers(h: Helpers): HttpHandler[] {
         { status: "applying", task_id: taskId, count: set.length, message: "Queued." } as never,
         { status: 202 }
       );
-    }),
-    handle(op.listBackupsApiV1BackupsConnectionIdGet, (info) => {
-      const connection = connectionOf(info);
-      if (typeof connection !== "string") return connection;
-      return structuredClone(backupList);
     }),
     handle(op.deleteMigrationApiV1MigrationsConnectionIdMigrationIdDelete, (info) => {
       const connection = connectionOf(info);
