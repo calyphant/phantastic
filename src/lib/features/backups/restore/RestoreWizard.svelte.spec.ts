@@ -111,4 +111,39 @@ describe("RestoreWizard", () => {
     await screen.getByTestId("start-restore-btn").click();
     await expect.element(screen.getByTestId("restore-refusal-alert")).toBeVisible();
   });
+
+  it("renders needs_decision conflict actions and handpick table picker", async () => {
+    const screen = await render(RestoreFixture, {
+      workspaceId: WS,
+      connection: { ...readWriteConnection, id: CONNECTION_ID },
+      backup: { ...backupDetailResponse, id: BACKUP_ID },
+      initialProposal: restoreProposalResponse,
+      initialSession: { ...restoreSessionResponse, state: "needs_decision" as const },
+      policy: null,
+      role: "admin",
+      guest: false,
+      impersonating: false,
+    });
+
+    await expect.element(screen.getByTestId("restore-needs-decision-alert")).toBeVisible();
+    await expect.element(screen.getByTestId("handpick-tables-picker")).toBeVisible();
+  });
+
+  it("renders recovery_required support link and disables controls", async () => {
+    const screen = await render(RestoreFixture, {
+      workspaceId: WS,
+      connection: { ...readWriteConnection, id: CONNECTION_ID },
+      backup: { ...backupDetailResponse, id: BACKUP_ID },
+      initialProposal: restoreProposalResponse,
+      initialSession: { ...restoreSessionResponse, state: "recovery_required" as const },
+      policy: null,
+      role: "admin",
+      guest: false,
+      impersonating: false,
+    });
+
+    await expect.element(screen.getByTestId("restore-recovery-alert")).toBeVisible();
+    await expect.element(screen.getByTestId("run-preflight-btn")).toBeDisabled();
+    await expect.element(screen.getByTestId("start-restore-btn")).toBeDisabled();
+  });
 });

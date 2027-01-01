@@ -544,6 +544,48 @@
         </Button>
       </Alert.Description>
     </Alert.Root>
+  {:else if session?.state === "needs_decision"}
+    <Alert.Root data-testid="restore-needs-decision-alert">
+      <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+      <Alert.Title>Conflict decision required</Alert.Title>
+      <Alert.Description class="flex flex-col gap-2 text-sm">
+        <p>
+          Row conflicts were detected for this restore session. Choose a conflict strategy below
+          (`skip`, `overwrite`, or `review`) to continue, or abort the session.
+        </p>
+        {#if preflightJob?.result && preflightJob.result.kind === "preflight"}
+          {@const conflictTables = Object.keys(preflightJob.result.conflict_report)}
+          {#if conflictTables.length > 0}
+            <p class="font-mono text-xs">Tables: {conflictTables.join(", ")}</p>
+          {/if}
+        {/if}
+        <div class="flex flex-wrap gap-2 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onclick={() => {
+              conflictStrategy = "skip";
+            }}
+          >
+            Choose skip
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onclick={() => {
+              conflictStrategy = "overwrite";
+            }}
+          >
+            Choose overwrite
+          </Button>
+          <Button type="button" size="sm" variant="destructive" onclick={() => (abortOpen = true)}>
+            {m.restore_abort()}
+          </Button>
+        </div>
+      </Alert.Description>
+    </Alert.Root>
   {/if}
 
   {#if refusal}

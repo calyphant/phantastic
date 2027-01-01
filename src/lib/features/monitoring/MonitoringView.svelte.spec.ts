@@ -51,6 +51,8 @@ describe("MonitoringView", () => {
     });
 
     await expect.element(screen.getByTestId("monitoring-score-card")).toHaveTextContent("82");
+    await expect.element(screen.getByTestId("monitoring-severity-donut")).toBeVisible();
+    await expect.element(screen.getByTestId("monitoring-history-chart")).toBeVisible();
     await expect.element(screen.getByTestId("monitoring-findings-card")).toBeVisible();
 
     await screen.getByTestId("finding-action-cache_hit_ratio-analyze_table").click();

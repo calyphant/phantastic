@@ -8,6 +8,7 @@
   import InfoIcon from "@lucide/svelte/icons/info";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+  import { LineChart, PieChart } from "layerchart";
   import { toast } from "svelte-sonner";
   import {
     applyMonitoringRecommendation,
@@ -320,6 +321,39 @@
         })
       : null;
   }
+  function severityBreakdown(items: readonly DiagnosticFinding[]) {
+    const counts = { critical: 0, warning: 0, healthy: 0, unknown: 0 };
+    for (const item of items) {
+      counts[item.status] = (counts[item.status] ?? 0) + 1;
+    }
+    return [
+      { label: "Critical", value: counts.critical, tone: "critical" as const },
+      { label: "Warning", value: counts.warning, tone: "warning" as const },
+      { label: "Healthy", value: counts.healthy, tone: "healthy" as const },
+      { label: "Unknown", value: counts.unknown, tone: "unknown" as const },
+    ].filter((slice) => slice.value > 0);
+  }
+
+  function historySeries(points: HistoryResponse["trend"]) {
+    return points.slice(0, 120).map((point) => ({
+      t: new Date(point.t),
+      tLabel: formatAbsolute(point.t, undefined, locale) ?? point.t,
+      score: point.score,
+    }));
+  }
+
+  let replicationEmpty = $state(false);
+  $effect(() => {
+    if (activeTab !== "replication" || !tabMetricQuery.data) return;
+    const env = metricEnvelope(tabMetricQuery.data);
+    replicationEmpty = Array.isArray(env?.data) && env.data.length === 0;
+  });
+
+  const visibleTabs = $derived(
+    MONITORING_TABS.filter((tabId) =>
+      tabId === "replication" && replicationEmpty && activeTab !== "replication" ? false : true
+    )
+  );
 </script>
 
 <PageHeader title={m.monitoring_title()} lead={`${connection.name} · ${m.monitoring_lead()}`}>
@@ -339,7 +373,7 @@
 
 <Tabs.Root value={activeTab} onValueChange={selectTab}>
   <Tabs.List class="flex h-auto flex-wrap justify-start gap-1">
-    {#each MONITORING_TABS as tabId (tabId)}
+    {#each visibleTabs as tabId (tabId)}
       <Tabs.Trigger value={tabId} data-testid={`monitoring-tab-${tabId}`}>
         {TAB_LABELS[tabId]()}
       </Tabs.Trigger>
@@ -420,7 +454,36 @@
         </div>
       {/if}
 
+      {#if report.findings.length > 0}
+        {@const slices = severityBreakdown(report.findings)}
+        <Card.Root data-testid="monitoring-severity-card">
+          <Card.Header>
+            <Card.Title class="text-base">Findings by severity</Card.Title>
+          </Card.Header>
+          <Card.Content class="flex flex-wrap items-center gap-6">
+            <div
+              class="relative h-40 w-40 shrink-0"
+              style="width: 160px; height: 160px;"
+              data-testid="monitoring-severity-donut"
+            >
+              <PieChart data={slices} key="label" value="value" c="label" innerRadius={0.6} />
+            </div>
+            <ul class="flex flex-col gap-1.5 text-sm">
+              {#each slices as slice (slice.label)}
+                <li class="flex items-center gap-2">
+                  <Badge class={cn("border", TONE_CLASS[metricStatusTone(slice.tone)])}>
+                    {slice.label}
+                  </Badge>
+                  <span class="font-medium tabular-nums">{slice.value}</span>
+                </li>
+              {/each}
+            </ul>
+          </Card.Content>
+        </Card.Root>
+      {/if}
+
       {#if historyQuery.data}
+        {@const series = historySeries(historyQuery.data.trend)}
         <Card.Root data-testid="monitoring-history-card">
           <Card.Header>
             <Card.Title class="text-base">24h score history</Card.Title>
@@ -428,15 +491,37 @@
               <Card.Description>{m.monitoring_history_truncated()}</Card.Description>
             {/if}
           </Card.Header>
-          <Card.Content>
-            <div class="flex flex-wrap gap-2">
-              {#each historyQuery.data.trend as point (point.t)}
-                <div class="rounded border px-2.5 py-1 text-xs tabular-nums">
-                  <span>{formatAbsolute(point.t, undefined, locale)}</span>:
-                  <span class="font-semibold">{point.score}</span>
-                </div>
-              {/each}
-            </div>
+          <Card.Content class="flex flex-col gap-3">
+            {#if series.length > 0}
+              <div
+                class="relative h-56 w-full rounded-md border p-3"
+                style="height: 224px; width: 100%;"
+                data-testid="monitoring-history-chart"
+              >
+                <LineChart data={series} x="t" y="score" />
+              </div>
+              <details class="rounded-md border p-2 text-xs">
+                <summary class="cursor-pointer font-medium">Data table</summary>
+                <table class="mt-2 w-full text-left">
+                  <thead class="border-b">
+                    <tr>
+                      <th class="px-2 py-1">Time</th>
+                      <th class="px-2 py-1 text-right">Score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each series as point (point.tLabel)}
+                      <tr class="border-b last:border-b-0">
+                        <td class="px-2 py-1">{point.tLabel}</td>
+                        <td class="px-2 py-1 text-right font-mono tabular-nums">{point.score}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </details>
+            {:else}
+              <p class="text-sm text-text-secondary">No history points recorded yet.</p>
+            {/if}
           </Card.Content>
         </Card.Root>
       {/if}

@@ -16,6 +16,7 @@
     getSensitiveColumns,
     getTableDetail,
     importAddMissingColumns,
+    importAddPostImportIndexes,
     importCreateTable,
     initChunkedImport,
     listTables,
@@ -27,6 +28,7 @@
     type ImportFailure,
     type ImportInitResponse,
     type ImportSchemaAnswer,
+    type IndexDefinition,
     type JsonValue,
     type SchemaChangeApplyResponse,
     type SqlPreviewResponse,
@@ -147,6 +149,10 @@
   let uploadFailure = $state<ImportFailure | null>(null);
   let cooldownSeconds = $state(0);
   let uploadController: AbortController | null = null;
+  let importedColumnNames = $state<string[]>([]);
+  let selectedIndexCols = $state<string[]>([]);
+  let postIndexesApplied = $state(false);
+  let postIndexStarted = $state(false);
 
   const mappingCheck = $derived(validateColumnMappings(mappings));
 
@@ -165,7 +171,10 @@
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       getSchemaEpochs(browserClient(scope), connection.id, targetSchema, signal),
     initialData: initialSchemaEpoch != null ? { schema_epoch: initialSchemaEpoch } : undefined,
-    enabled: Boolean(initResponse && initResponse.status !== "ready_for_chunks"),
+    enabled: Boolean(
+      (initResponse && initResponse.status !== "ready_for_chunks") ||
+      (completed && selectedIndexCols.length > 0)
+    ),
   }));
 
   function toSchemaAnswer(raw: ImportSchemaAnswer): Answer {
@@ -222,6 +231,56 @@
           existingDetail = { ...existingDetail, schema_epoch: epoch };
         }
         await checkAndInitImport();
+      }
+    },
+  });
+
+  const postIndexFlow = new SchemaChangeFlow<{
+    schema_name: string;
+    table_name: string;
+    indexes: IndexDefinition[];
+  }>({
+    draft: () => ({
+      schema_name: targetSchema,
+      table_name: targetTable.trim(),
+      indexes: selectedIndexCols.map((col) => ({
+        name: `idx_${targetTable.trim()}_${col}`,
+        columns: [col],
+        method: "btree",
+        concurrently: true,
+        unique: false,
+      })),
+    }),
+    send: async (body, signal) => {
+      const raw = await importAddPostImportIndexes(
+        browserClient(scope),
+        connection.id,
+        {
+          schema_name: body.schema_name,
+          table_name: body.table_name,
+          indexes: body.indexes,
+          dry_run: body.dry_run,
+          apply_mode: body.apply_mode === "queued" ? "background" : body.apply_mode,
+          base_schema_epoch: body.base_schema_epoch,
+          confirmed: body.confirmed,
+          confirm_token: body.confirm_token,
+        },
+        signal
+      );
+      return toSchemaAnswer(raw);
+    },
+    epoch: () =>
+      existingDetail?.schema_epoch ?? epochsQuery.data?.schema_epoch ?? initialSchemaEpoch ?? null,
+    access: () => importAccess,
+    applyAccess: () => can("schema.apply", ctx),
+    policy: () => policy,
+    securityChange: false,
+    onSettled: (settled) => {
+      if (settled.status === "applied") {
+        postIndexesApplied = true;
+        postIndexStarted = false;
+        postIndexFlow.close();
+        toast.success("Post-import indexes applied.");
       }
     },
   });
@@ -524,6 +583,12 @@
       );
 
       completed = true;
+      importedColumnNames = mappingCheck.ok
+        ? mappingCheck.included.map((c) => c.targetName.trim()).filter(Boolean)
+        : [];
+      selectedIndexCols = [];
+      postIndexesApplied = false;
+      postIndexStarted = false;
       committedRowsOffset = 0;
       // Clear large parsed array buffers after successful commit to free browser RAM.
       parsed = null;
@@ -595,26 +660,81 @@
           })}
         </Card.Description>
       </Card.Header>
-      <Card.Content class="flex flex-wrap gap-2">
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
-        <Button
-          href={`/w/${workspaceId}/c/${connection.id}/tables/${targetSchema}/${targetTable.trim()}`}
-          data-testid="import-open-table-link"
-        >
-          {m.import_view_table()}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onclick={() => {
-            completed = false;
-            selectedFile = null;
-            importSessionId = null;
-            initResponse = null;
-          }}
-        >
-          {m.import_another()}
-        </Button>
+      <Card.Content class="flex flex-col gap-4">
+        <div class="flex flex-wrap gap-2">
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+          <Button
+            href={`/w/${workspaceId}/c/${connection.id}/tables/${targetSchema}/${targetTable.trim()}`}
+            data-testid="import-open-table-link"
+          >
+            {m.import_view_table()}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onclick={() => {
+              completed = false;
+              selectedFile = null;
+              importSessionId = null;
+              initResponse = null;
+              importedColumnNames = [];
+              selectedIndexCols = [];
+              postIndexesApplied = false;
+              postIndexStarted = false;
+              postIndexFlow.close();
+            }}
+          >
+            {m.import_another()}
+          </Button>
+        </div>
+
+        {#if importedColumnNames.length > 0 && !postIndexesApplied && importAccess.allowed}
+          <div
+            class="flex flex-col gap-3 rounded-lg border p-3"
+            data-testid="import-post-index-section"
+          >
+            <p class="text-sm font-medium">Optional post-import indexes</p>
+            <div class="flex flex-wrap gap-3">
+              {#each importedColumnNames as colName (colName)}
+                <label class="flex items-center gap-2 font-mono text-xs">
+                  <Checkbox
+                    checked={selectedIndexCols.includes(colName)}
+                    onCheckedChange={(checked) => {
+                      if (checked && !selectedIndexCols.includes(colName)) {
+                        selectedIndexCols = [...selectedIndexCols, colName];
+                      } else if (!checked) {
+                        selectedIndexCols = selectedIndexCols.filter((c) => c !== colName);
+                      }
+                    }}
+                  />
+                  {colName}
+                </label>
+              {/each}
+            </div>
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={selectedIndexCols.length === 0}
+                onclick={() => {
+                  postIndexStarted = true;
+                  postIndexFlow.edit();
+                }}
+                data-testid="import-post-index-btn"
+              >
+                Preview post-import indexes
+              </Button>
+            </div>
+            {#if postIndexStarted}
+              <SchemaChangePanel
+                flow={postIndexFlow}
+                title="Add post-import indexes"
+                target={`${targetSchema}.${targetTable.trim()}`}
+              />
+            {/if}
+          </div>
+        {/if}
       </Card.Content>
     </Card.Root>
   {:else}
