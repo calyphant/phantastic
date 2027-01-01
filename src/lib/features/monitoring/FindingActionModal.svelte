@@ -42,11 +42,13 @@
 
   let previewed = $state<RemediationAction | null>(null);
   let loadingPreview = $state(false);
+  let previewError = $state<string | null>(null);
   let confirmed = $state(false);
   let executing = $state(false);
   let errorText = $state<string | null>(null);
   let executionResult = $state<ActionExecuteResponse | null>(null);
   let idempotencyKey = $state<string>(crypto.randomUUID());
+  let execController: AbortController | null = null;
 
   const activeAction = $derived(previewed ?? action);
   const needsConfirm = $derived(
@@ -58,6 +60,11 @@
 
   $effect(() => {
     if (!open) return;
+    // Track action.kind and metric so reopening or switching actions clears stale preview state.
+    const currentMetric = metric;
+    const currentKind = action.kind;
+    previewed = null;
+    previewError = null;
     confirmed = false;
     errorText = null;
     executionResult = null;
@@ -69,17 +76,18 @@
     void previewFindingActions(
       browserClient(scope),
       connectionId,
-      metric,
+      currentMetric,
       undefined,
       controller.signal
     )
       .then((res) => {
         if (cancelled) return;
-        const match = res.actions.find((a) => a.kind === action.kind);
+        const match = res.actions.find((a) => a.kind === currentKind);
         if (match) previewed = match;
       })
-      .catch(() => {
-        // Fallback to action metadata already carried by finding.
+      .catch((failure) => {
+        if (cancelled || controller.signal.aborted) return;
+        previewError = classifyMonitoringFailure(failure).message;
       })
       .finally(() => {
         if (!cancelled) loadingPreview = false;
@@ -90,28 +98,52 @@
     };
   });
 
+  $effect(() => {
+    return () => {
+      execController?.abort();
+    };
+  });
+
+  function onOpenChange(next: boolean) {
+    // Keep the dialog locked while an execution mutation is in flight (C25).
+    if (!next && executing) return;
+    open = next;
+  }
+
   async function execute() {
-    if (executing || !canExecute || (needsConfirm && !confirmed)) return;
+    if (executing || loadingPreview || !canExecute || (needsConfirm && !confirmed)) return;
     executing = true;
     errorText = null;
+    const controller = new AbortController();
+    execController = controller;
     try {
-      const res = await executeFindingAction(browserClient(scope), connectionId, metric, {
-        action_kind: activeAction.kind,
-        confirm: needsConfirm ? confirmed : true,
-        idempotency_key: idempotencyKey,
-      });
+      const res = await executeFindingAction(
+        browserClient(scope),
+        connectionId,
+        metric,
+        {
+          action_kind: activeAction.kind,
+          confirm: needsConfirm ? confirmed : false,
+          idempotency_key: idempotencyKey,
+        },
+        undefined,
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
       executionResult = res;
       toast.success(activeAction.title);
       onExecuted?.();
     } catch (failure) {
+      if (controller.signal.aborted) return;
       errorText = classifyMonitoringFailure(failure).message;
     } finally {
+      if (execController === controller) execController = null;
       executing = false;
     }
   }
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root {open} {onOpenChange}>
   <Dialog.Content class="sm:max-w-lg" data-testid="finding-action-modal">
     <Dialog.Header>
       <Dialog.Title>{activeAction.title}</Dialog.Title>
@@ -133,6 +165,15 @@
           <LoaderCircleIcon class="size-3.5 animate-spin" aria-hidden="true" />
           Loading preview...
         </p>
+      {/if}
+
+      {#if previewError}
+        <Alert.Root data-testid="finding-action-preview-warning">
+          <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+          <Alert.Description class="text-xs">
+            Preview refresh failed ({previewError}). Showing finding metadata.
+          </Alert.Description>
+        </Alert.Root>
       {/if}
 
       {#if activeAction.restart_required}
@@ -187,13 +228,18 @@
     </div>
 
     <Dialog.Footer>
-      <Button type="button" variant="outline" onclick={() => (open = false)}>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={executing}
+        onclick={() => onOpenChange(false)}
+      >
         {m.confirm_cancel()}
       </Button>
       {#if !executionResult && activeAction.automatable && canExecute}
         <Button
           type="button"
-          disabled={executing || (needsConfirm && !confirmed)}
+          disabled={executing || loadingPreview || (needsConfirm && !confirmed)}
           onclick={execute}
           data-testid="finding-action-execute-btn"
         >

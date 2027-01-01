@@ -6,6 +6,7 @@ import {
   backupDetailResponse,
   backupHealthResponse,
   backupListResponse,
+  completedBackupItem,
   CONNECTION_ID,
   restoreSessionListResponse,
   scheduleResponse,
@@ -16,12 +17,42 @@ import { worker } from "#lib/testing/api/worker.ts";
 import BackupsFixture from "./backups.fixture.svelte";
 
 const WS = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const completedOnlyList = { ...backupListResponse, backups: [completedBackupItem], total: 1 };
 
 describe("BackupsView", () => {
-  it("renders list, active restore banner, external storage notice, and admission 409 deletions", async () => {
+  it("disables Create backup while another backup is pending", async () => {
     worker.use(
       sessionFresh(),
       handle(op.listBackupsApiV1BackupsConnectionIdGet, () => backupListResponse),
+      handle(
+        op.listRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGet,
+        () => restoreSessionListResponse
+      ),
+      http.get("*/api/v1/backups/*/schedule", () => HttpResponse.json(scheduleResponse))
+    );
+
+    const screen = await render(BackupsFixture, {
+      workspaceId: WS,
+      connectionId: CONNECTION_ID,
+      connectionName: "prod-pg",
+      role: "admin",
+      guest: false,
+      impersonating: false,
+      tier: "business",
+      initialBackups: backupListResponse,
+      initialSessions: restoreSessionListResponse,
+      initialSchedule: scheduleResponse,
+      storageConfig: storageConfigState,
+      loadedAt: Date.now(),
+    });
+
+    await expect.element(screen.getByTestId("open-create-backup-btn")).toBeDisabled();
+  });
+
+  it("renders list, active restore banner, external storage notice, and admission 409 deletions", async () => {
+    worker.use(
+      sessionFresh(),
+      handle(op.listBackupsApiV1BackupsConnectionIdGet, () => completedOnlyList),
       handle(
         op.listRestoreSessionsEndpointApiV1BackupsConnectionIdRestoreSessionsGet,
         () => restoreSessionListResponse
@@ -55,7 +86,7 @@ describe("BackupsView", () => {
       guest: false,
       impersonating: false,
       tier: "business",
-      initialBackups: backupListResponse,
+      initialBackups: completedOnlyList,
       initialSessions: restoreSessionListResponse,
       initialSchedule: scheduleResponse,
       storageConfig: storageConfigState,

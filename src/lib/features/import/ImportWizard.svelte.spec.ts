@@ -39,6 +39,7 @@ describe("ImportWizard", () => {
       initialTable: "",
       initialTables: ["orders"],
       initialDetail: null,
+      initialSchemaEpoch: 1,
       policy: null,
       role: "editor",
       guest: false,

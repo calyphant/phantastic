@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beforeNavigate } from "$app/navigation";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
   import CheckCircle2Icon from "@lucide/svelte/icons/check-circle-2";
@@ -126,6 +127,7 @@
   let availableTables = $state<string[]>(untrack(() => initialTables));
   let existingDetail = $state<TableDetailResponse | null>(untrack(() => initialDetail));
   let maskedSet = $state<Set<string>>(new Set());
+  let sensitiveLoadError = $state<string | null>(null);
 
   // Mapping & validation state
   let mappings = $state<ImportColumnMapping[]>([]);
@@ -138,6 +140,8 @@
   let nextChunkIndex = $state(0);
   let totalChunks = $state(0);
   let insertedTotal = $state(0);
+  // Rows already committed by earlier sessions (used when resuming after 404 expiry).
+  let committedRowsOffset = $state(0);
   let uploading = $state(false);
   let completed = $state(false);
   let uploadFailure = $state<ImportFailure | null>(null);
@@ -231,6 +235,26 @@
   });
 
   $effect(() => {
+    if (!uploading || typeof window === "undefined") return;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  });
+
+  beforeNavigate((navigation) => {
+    if (!uploading) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("An import upload is still running. Leave anyway?")
+    ) {
+      navigation.cancel();
+    }
+  });
+
+  $effect(() => {
     return () => {
       parseController?.abort();
       uploadController?.abort();
@@ -255,19 +279,32 @@
   async function loadExistingTable(schemaName: string, tableName: string) {
     if (!tableName) {
       existingDetail = null;
+      sensitiveLoadError = null;
       return;
     }
+    sensitiveLoadError = null;
     try {
-      const [detail, sens] = await Promise.all([
+      const [detail, sensResult] = await Promise.allSettled([
         getTableDetail(browserClient(scope), connection.id, schemaName, tableName),
-        getSensitiveColumns(browserClient(scope), connection.id).catch(() => null),
+        getSensitiveColumns(browserClient(scope), connection.id),
       ]);
-      existingDetail = detail;
-      maskedSet = new Set(
-        sens?.sensitive_columns[`${schemaName}.${tableName}`] ??
-          sens?.sensitive_columns[tableName] ??
-          []
-      );
+      if (detail.status === "rejected") {
+        existingDetail = null;
+        return;
+      }
+      existingDetail = detail.value;
+      if (sensResult.status === "fulfilled") {
+        maskedSet = new Set(
+          sensResult.value.sensitive_columns[`${schemaName}.${tableName}`] ??
+            sensResult.value.sensitive_columns[tableName] ??
+            []
+        );
+      } else {
+        // Do not silently assume columns are unmasked when sensitivity lookup fails (C43, C47).
+        maskedSet = new Set();
+        sensitiveLoadError =
+          "Could not load sensitive-column metadata. Review included columns carefully before importing.";
+      }
       rebuildMappingsFromParsed();
     } catch {
       existingDetail = null;
@@ -373,10 +410,26 @@
     return { validRows, invalidCount };
   });
 
-  async function checkAndInitImport() {
+  async function checkAndInitImport(resumeAfterExpiry = false) {
     if (!mappingCheck.ok || !targetTable.trim() || !parsed) return;
+    const knownEpoch =
+      existingDetail?.schema_epoch ?? epochsQuery.data?.schema_epoch ?? initialSchemaEpoch ?? null;
+    if (knownEpoch === null) {
+      uploadFailure = {
+        kind: "other",
+        code: "SCHEMA_EPOCH_UNKNOWN",
+        message: "Schema epoch is unavailable. Refresh the page before starting the import.",
+        status: 0,
+      };
+      return;
+    }
+
     uploadFailure = null;
     initResponse = null;
+
+    const remainingRows = resumeAfterExpiry
+      ? encodedPreview.validRows.length - committedRowsOffset
+      : encodedPreview.validRows.length;
 
     try {
       const res = await initChunkedImport(browserClient(scope), connection.id, {
@@ -384,19 +437,18 @@
         table_name: targetTable.trim(),
         columns: mappingCheck.included.map((c) => c.targetName.trim()),
         column_definitions: columnDefinitions,
-        total_expected_rows: encodedPreview.validRows.length,
-        base_schema_epoch:
-          existingDetail?.schema_epoch ??
-          epochsQuery.data?.schema_epoch ??
-          initialSchemaEpoch ??
-          undefined,
+        total_expected_rows: Math.max(0, remainingRows),
+        base_schema_epoch: knownEpoch,
       });
       initResponse = res;
       if (res.status === "ready_for_chunks" && res.import_session_id) {
         importSessionId = res.import_session_id;
         chunkRowLimit = res.chunk_size_limit ?? 5000;
         nextChunkIndex = 0;
-        insertedTotal = 0;
+        if (!resumeAfterExpiry) {
+          committedRowsOffset = 0;
+          insertedTotal = 0;
+        }
       } else {
         schemaFlow.edit();
       }
@@ -405,16 +457,36 @@
     }
   }
 
-  async function uploadChunks() {
+  async function releaseImportSession(sessionId: string) {
+    try {
+      await completeChunkedImport(browserClient(scope), connection.id, sessionId);
+    } catch {
+      // Slot cleanup is best-effort after expiry/quota/cancel.
+    }
+  }
+
+  async function cancelUpload() {
+    uploadController?.abort();
+    const activeId = importSessionId;
+    importSessionId = null;
+    uploading = false;
+    if (activeId) {
+      await releaseImportSession(activeId);
+    }
+  }
+
+  async function uploadChunks(retried413 = false) {
     if (uploading || !importSessionId || !importAccess.allowed || cooldownSeconds > 0) return;
     uploading = true;
     uploadFailure = null;
     const controller = new AbortController();
     uploadController = controller;
+    const activeSessionId = importSessionId;
 
     try {
-      const split = splitImportChunks(encodedPreview.validRows, {
-        importSessionId,
+      const rowsToSend = encodedPreview.validRows.slice(committedRowsOffset);
+      const split = splitImportChunks(rowsToSend, {
+        importSessionId: activeSessionId,
         maxRows: chunkRowLimit,
         maxBytes: chunkByteBudget,
       });
@@ -422,7 +494,7 @@
         uploadFailure = {
           kind: "too_large",
           code: "PAYLOAD_TOO_LARGE",
-          message: `Row ${split.rowIndex + 1} exceeds the 5 MiB request ceiling.`,
+          message: `Row ${committedRowsOffset + split.rowIndex + 1} exceeds the 5 MiB request ceiling.`,
         };
         return;
       }
@@ -434,7 +506,7 @@
           browserClient(scope),
           connection.id,
           {
-            import_session_id: importSessionId,
+            import_session_id: activeSessionId,
             chunk_index: chunk.chunkIndex,
             rows: chunk.rows,
           },
@@ -447,11 +519,12 @@
       await completeChunkedImport(
         browserClient(scope),
         connection.id,
-        importSessionId,
+        activeSessionId,
         controller.signal
       );
 
       completed = true;
+      committedRowsOffset = 0;
       // Clear large parsed array buffers after successful commit to free browser RAM.
       parsed = null;
       await Promise.all([
@@ -469,12 +542,22 @@
       uploadFailure = classified;
       if (classified.kind === "too_large") {
         chunkByteBudget = Math.max(256_000, Math.floor(chunkByteBudget / 2));
+        if (!retried413) {
+          uploading = false;
+          if (uploadController === controller) uploadController = null;
+          await uploadChunks(true);
+          return;
+        }
+      } else if (classified.kind === "quota_exceeded") {
+        await releaseImportSession(activeSessionId);
       } else if (
         (classified.kind === "concurrency_limit" || classified.kind === "rate_limited") &&
         classified.retryAfter
       ) {
         cooldownSeconds = classified.retryAfter;
       } else if (classified.kind === "session_expired") {
+        committedRowsOffset = insertedTotal;
+        await releaseImportSession(activeSessionId);
         importSessionId = null;
       }
     } finally {
@@ -735,6 +818,13 @@
           <Card.Title class="text-base">{m.import_step_mapping()}</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-3">
+          {#if sensitiveLoadError}
+            <Alert.Root data-testid="import-sensitive-warning">
+              <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+              <Alert.Description>{sensitiveLoadError}</Alert.Description>
+            </Alert.Root>
+          {/if}
+
           {#if !mappingCheck.ok}
             <Alert.Root variant="destructive" data-testid="import-mapping-error">
               <AlertTriangleIcon class="size-4" aria-hidden="true" />
@@ -806,7 +896,7 @@
                 !mappingCheck.ok ||
                 !targetTable.trim() ||
                 uploading}
-              onclick={checkAndInitImport}
+              onclick={() => void checkAndInitImport(committedRowsOffset > 0)}
               data-testid="import-init-btn"
             >
               {m.import_init_check()}
@@ -869,7 +959,7 @@
               <Button
                 type="button"
                 disabled={uploading || cooldownSeconds > 0 || encodedPreview.validRows.length === 0}
-                onclick={uploadChunks}
+                onclick={() => void uploadChunks()}
                 data-testid="import-upload-btn"
               >
                 {#if uploading}
@@ -877,8 +967,20 @@
                 {:else}
                   <UploadIcon class="size-4" aria-hidden="true" />
                 {/if}
-                {nextChunkIndex > 0 ? m.import_upload_resume() : m.import_upload_start()}
+                {nextChunkIndex > 0 || committedRowsOffset > 0
+                  ? m.import_upload_resume()
+                  : m.import_upload_start()}
               </Button>
+              {#if uploading}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onclick={() => void cancelUpload()}
+                  data-testid="import-cancel-btn"
+                >
+                  {m.confirm_cancel()}
+                </Button>
+              {/if}
               {#if cooldownSeconds > 0}
                 <span class="text-xs text-text-secondary tabular-nums">
                   {m.monitoring_cooldown({ seconds: cooldownSeconds })}

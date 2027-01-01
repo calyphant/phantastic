@@ -42,11 +42,10 @@
   const oversize = $derived(selectedFile !== null && selectedFile.size > MAX_IMPORT_BACKUP_BYTES);
 
   function onOpenChange(next: boolean) {
+    // Keep dialog open while backup import POST is in flight to prevent uncertain state (C15, C25).
+    if (!next && busy) return;
     open = next;
     if (!next) {
-      flight?.abort();
-      flight = null;
-      busy = false;
       errorText = null;
       selectedFile = null;
     }
@@ -119,7 +118,7 @@
       </div>
 
       <Dialog.Footer>
-        <Button type="button" variant="outline" onclick={() => onOpenChange(false)}>
+        <Button type="button" variant="outline" disabled={busy} onclick={() => onOpenChange(false)}>
           {m.confirm_cancel()}
         </Button>
         <Button

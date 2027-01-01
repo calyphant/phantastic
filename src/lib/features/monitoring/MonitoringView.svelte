@@ -235,6 +235,16 @@
     retry: false,
   }));
 
+  // Mirror Retry-After into cooldown outside template rendering (C20).
+  $effect(() => {
+    const err = healthQuery.error ?? overviewQuery.error ?? tabMetricQuery.error;
+    if (!err) return;
+    const classified = classifyMonitoringFailure(err);
+    if (classified.kind === "rate_limited" && classified.retryAfter) {
+      cooldown = Math.max(cooldown, classified.retryAfter);
+    }
+  });
+
   async function refreshActive() {
     if (cooldown > 0) return;
     try {
@@ -340,7 +350,7 @@
     {#if healthQuery.isPending && !healthQuery.data}
       <Skeleton class="h-64 w-full" data-testid="monitoring-health-loading" />
     {:else if healthQuery.isError}
-      {@const failure = noteFailure(healthQuery.error)}
+      {@const failure = classifyMonitoringFailure(healthQuery.error)}
       {#if failure.kind === "plan_gate"}
         <PlanUpgradeBanner {workspaceId} requiredPlan={failure.requiredPlan ?? "business"} />
       {:else}
@@ -581,7 +591,7 @@
       {#if tabMetricQuery.isPending && !tabMetricQuery.data}
         <Skeleton class="h-48 w-full" />
       {:else if tabMetricQuery.isError}
-        {@const failure = noteFailure(tabMetricQuery.error)}
+        {@const failure = classifyMonitoringFailure(tabMetricQuery.error)}
         {#if failure.kind === "plan_gate"}
           <PlanUpgradeBanner {workspaceId} requiredPlan={failure.requiredPlan ?? "team"} />
         {:else}
@@ -600,6 +610,38 @@
               requiredRole={env.required_role}
               restrictionMessage={env.restriction_message}
             />
+            {#if activeTab === "queries" && (env.restriction_message?.includes("pg_stat_statements") ?? false)}
+              <Alert.Root data-testid="queries-extensions-link-alert">
+                <InfoIcon class="size-4" aria-hidden="true" />
+                <Alert.Description
+                  class="flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <span>Enable pg_stat_statements in Extensions to collect query statistics.</span>
+                  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    href={`/w/${workspaceId}/c/${connection.id}/extensions`}
+                  >
+                    Open Extensions
+                  </Button>
+                </Alert.Description>
+              </Alert.Root>
+            {/if}
+          {/if}
+
+          {#if activeTab === "xid" && env?.data && typeof env.data === "object" && !Array.isArray(env.data)}
+            {@const xidData = env.data as Record<string, unknown>}
+            {@const xidPct = Number(xidData.xid_age_pct ?? xidData.max_xid_pct ?? 0)}
+            {#if Number.isFinite(xidPct) && xidPct >= 75}
+              <Alert.Root variant="destructive" data-testid="xid-critical-alert">
+                <AlertTriangleIcon class="size-4" aria-hidden="true" />
+                <Alert.Description class="text-xs">
+                  Transaction ID wraparound risk is critical ({xidPct}%). Run VACUUM FREEZE on the
+                  oldest databases immediately.
+                </Alert.Description>
+              </Alert.Root>
+            {/if}
           {/if}
 
           {#if Array.isArray(env?.data)}

@@ -31,6 +31,10 @@ describe("RestoreWizard", () => {
         () => restoreJobQueuedResponse
       ),
       handle(op.getRestoreJobStatusApiV1BackupsRestoreJobIdStatusGet, () => restoreJobResponse),
+      handle(op.getRestoreSessionEndpointApiV1BackupsRestoreSessionsRestoreSessionIdGet, () => ({
+        ...restoreSessionResponse,
+        state: "preflighted" as const,
+      })),
       handle(
         op.stagePreRestoreSnapshotEndpointApiV1BackupsRestoreSessionsRestoreSessionIdSnapshotPost,
         () => ({ ...restoreSessionResponse, state: "snapshot_staged" as const })

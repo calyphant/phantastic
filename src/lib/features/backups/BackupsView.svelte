@@ -87,6 +87,7 @@
   let importOpen = $state(false);
   let selectedBackupId = $state<string | null>(null);
   let highlightedIds = $state<Set<string>>(new Set());
+  let pageLimit = $state(50);
 
   const tab = $derived.by(() => {
     const raw = page.url.searchParams.get("tab");
@@ -106,8 +107,8 @@
   const backupsQuery = createQuery(() => ({
     queryKey: backupKeys.list(scope, connectionId),
     queryFn: ({ signal }) =>
-      listBackups(browserClient(scope), connectionId, { limit: 50, offset: 0 }, signal),
-    ...(initialBackups ? seedFromLoad(initialBackups, loadedAt) : {}),
+      listBackups(browserClient(scope), connectionId, { limit: pageLimit, offset: 0 }, signal),
+    ...(initialBackups && pageLimit === 50 ? seedFromLoad(initialBackups, loadedAt) : {}),
   }));
 
   const sessionsQuery = createQuery(() => ({
@@ -118,6 +119,8 @@
   }));
 
   const backups = $derived(backupsQuery.data?.backups ?? []);
+  const totalBackups = $derived(backupsQuery.data?.total ?? backups.length);
+  const hasMoreBackups = $derived(backups.length < totalBackups);
   const hasInFlightBackup = $derived(
     backups.some((item) => item.status === "pending" || item.status === "running")
   );
@@ -199,6 +202,7 @@
     {#if canCreate}
       <Button
         type="button"
+        disabled={hasInFlightBackup}
         onclick={() => (createOpen = true)}
         data-testid="open-create-backup-btn"
       >
@@ -330,6 +334,23 @@
             </Table.Body>
           </Table.Root>
         </div>
+        {#if hasMoreBackups}
+          <div class="mt-3 flex justify-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={backupsQuery.isFetching}
+              onclick={() => {
+                pageLimit += 50;
+                void backupsQuery.refetch();
+              }}
+              data-testid="backups-load-more-btn"
+            >
+              Load more ({backups.length} of {totalBackups})
+            </Button>
+          </div>
+        {/if}
       {/if}
     </Tabs.Content>
 

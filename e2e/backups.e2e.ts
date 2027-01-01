@@ -37,6 +37,8 @@ test("lists backups, creates a backup, inspects health & diff tabs, and passes a
   await page.getByTestId("backups-tab-diff").click();
   await expect(page.getByTestId("backup-diff-tab")).toBeVisible();
 
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 900, height: 900 },

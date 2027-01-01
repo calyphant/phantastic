@@ -45,13 +45,16 @@
   let refusal = $state<BackupFailure | null>(null);
   let flight: AbortController | null = null;
 
+  $effect(() => {
+    if (!open) return;
+    refusal = null;
+    label = `manual-${new Date().toISOString().slice(0, 10)}`;
+  });
+
   function onOpenChange(next: boolean) {
+    // Keep dialog open while backup creation POST is in flight to prevent uncertain state (C15, C25).
+    if (!next && busy) return;
     open = next;
-    if (!next) {
-      flight?.abort();
-      flight = null;
-      busy = false;
-    }
   }
 
   async function submit(event: SubmitEvent) {
@@ -179,7 +182,7 @@
       </label>
 
       <Dialog.Footer>
-        <Button type="button" variant="outline" onclick={() => onOpenChange(false)}>
+        <Button type="button" variant="outline" disabled={busy} onclick={() => onOpenChange(false)}>
           {m.confirm_cancel()}
         </Button>
         <Button type="submit" disabled={busy || !label.trim()} data-testid="create-backup-submit">

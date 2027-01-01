@@ -21,6 +21,7 @@
     getRestoreJobStatus,
     getRestoreProposal,
     getRestoreProposalSql,
+    getRestoreSession,
     getSchemaEpochs,
     listBackups,
     preflightRestoreSession,
@@ -54,6 +55,7 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Card from "#lib/components/ui/card/index.ts";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import * as RadioGroup from "#lib/components/ui/radio-group/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
@@ -104,6 +106,7 @@
     connection: connAccess,
   });
   const restoreAccess = $derived(can("restore.run", ctx));
+  const rewindAccess = $derived(can("restore.rewind", ctx));
 
   let proposal = $state<RestoreProposalResponse | null>(untrack(() => initialProposal));
   let proposalTab = $state<"summary" | "sql">("summary");
@@ -115,6 +118,28 @@
     untrack(() => initialSession?.strategy ?? "handpick")
   );
   let conflictStrategy = $state<NonNullable<RestoreExecutionRequest["conflict_strategy"]>>("skip");
+  // Stable key per session-create attempt so double-clicks/retries stay idempotent (C49).
+  let sessionIdempotencyKey = $state(crypto.randomUUID());
+  let selectedTables = $state<string[]>(
+    untrack(() =>
+      initialSession?.choices?.selected_tables?.length
+        ? [...initialSession.choices.selected_tables]
+        : initialProposal?.schema_delta.summary.changed_tables
+          ? [...initialProposal.schema_delta.summary.changed_tables]
+          : []
+    )
+  );
+  const proposalTables = $derived.by(() => {
+    const summary = proposal?.schema_delta.summary;
+    if (!summary) return [] as string[];
+    return Array.from(
+      new Set([
+        ...(summary.changed_tables ?? []),
+        ...(summary.added_tables ?? []),
+        ...(summary.unchanged_tables ?? []),
+      ])
+    );
+  });
 
   let preflightJob = $state<RestoreJobResponse | null>(null);
   let applyJob = $state<RestoreJobResponse | null>(null);
@@ -133,6 +158,7 @@
   let abortOpen = $state(false);
   let abortError = $state<string | null>(null);
   let pollController: AbortController | null = null;
+  let stageController: AbortController | null = null;
 
   const epochsQuery = createQuery(() => ({
     queryKey: schemaKeys.epochs(scope, connection.id, "public"),
@@ -198,8 +224,26 @@
     return () => {
       off();
       pollController?.abort();
+      stageController?.abort();
     };
   });
+
+  function strategyAllowed(action: RestoreProposalAction["action"]): boolean {
+    if (action === "rewind_then_restore") return rewindAccess.allowed;
+    return restoreAccess.allowed;
+  }
+
+  function isStrategyBlocked(item: RestoreProposalAction): boolean {
+    return item.status !== "ready" || !strategyAllowed(item.action);
+  }
+
+  async function refreshSessionFromServer(sessionId: string, signal?: AbortSignal) {
+    try {
+      session = await getRestoreSession(browserClient(scope), sessionId, signal);
+    } catch {
+      // Keep the latest known session; UI will still surface job status and allow retry.
+    }
+  }
 
   async function loadProposal() {
     if (busy) return;
@@ -208,6 +252,10 @@
     try {
       proposal = await getRestoreProposal(browserClient(scope), connection.id, backup.id);
       proposalSql = null;
+      sessionIdempotencyKey = crypto.randomUUID();
+      if (selectedTables.length === 0) {
+        selectedTables = [...(proposal.schema_delta.summary.changed_tables ?? [])];
+      }
     } catch (failure) {
       refusal = classifyBackupFailure(failure);
     } finally {
@@ -231,16 +279,17 @@
   }
 
   async function createSession() {
-    if (busy || !proposal || !restoreAccess.allowed) return;
+    if (busy || !proposal || !strategyAllowed(strategy)) return;
     busy = true;
     refusal = null;
     try {
       const created = await createRestoreSession(browserClient(scope), connection.id, backup.id, {
         strategy,
         proposal_fingerprint: proposal.schema_delta.fingerprint_sha256,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: sessionIdempotencyKey,
       });
       session = created;
+      sessionIdempotencyKey = crypto.randomUUID();
       const url = new URL(page.url.href);
       url.searchParams.set("session", created.id);
       // eslint-disable-next-line svelte/no-navigation-without-resolve -- preserving route URL query
@@ -250,6 +299,21 @@
     } finally {
       busy = false;
     }
+  }
+
+  function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      function onAbort() {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   async function waitForRestoreJob(jobId: string): Promise<RestoreJobResponse> {
@@ -262,7 +326,7 @@
         if (status.status === "COMPLETED" || status.status === "FAILED") {
           return status;
         }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await abortableSleep(1000, controller.signal);
       }
       throw new Error("Timed out waiting for restore job.");
     } finally {
@@ -271,42 +335,72 @@
   }
 
   async function runPreflight() {
-    if (busy || !session) return;
+    if (busy || !session || isRestoreSessionTerminal(session.state)) return;
     busy = true;
     refusal = null;
     try {
       const queued = await preflightRestoreSession(browserClient(scope), session.id);
       preflightJob = await waitForRestoreJob(queued.job_id);
-      session = { ...session, state: "preflighted" };
+      await refreshSessionFromServer(session.id);
     } catch (failure) {
+      if (failure instanceof DOMException && failure.name === "AbortError") return;
       refusal = classifyBackupFailure(failure);
     } finally {
       busy = false;
     }
   }
 
+  async function findStagedSnapshotPaged(sessionId: string, signal: AbortSignal) {
+    const pageSize = 100;
+    const maxPages = 5;
+    for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
+      const list = await listBackups(
+        browserClient(scope),
+        connection.id,
+        { limit: pageSize, offset: pageIdx * pageSize },
+        signal
+      );
+      const found = findStagedSnapshot(list.backups, sessionId);
+      if (found) return found;
+      if (list.backups.length < pageSize) break;
+    }
+    return null;
+  }
+
   async function stageDownloadAndHash() {
-    if (busy || !session) return;
+    if (busy || !session || isRestoreSessionTerminal(session.state)) return;
+    stageController?.abort();
+    const controller = new AbortController();
+    stageController = controller;
     busy = true;
     refusal = null;
     snapshotExpired = false;
     try {
-      const staged = await stageRestoreSnapshot(browserClient(scope), session.id);
+      const staged = await stageRestoreSnapshot(
+        browserClient(scope),
+        session.id,
+        controller.signal
+      );
       session = staged;
 
-      const list = await listBackups(browserClient(scope), connection.id, { limit: 50, offset: 0 });
-      const snap = findStagedSnapshot(list.backups, staged.id);
+      const snap = await findStagedSnapshotPaged(staged.id, controller.signal);
       if (!snap) {
         throw new Error(
           "Staged pre-restore snapshot could not be found in the connection backups."
         );
       }
 
-      const res = await downloadBackup(browserClient(scope), connection.id, snap.id, { part: 0 });
+      const res = await downloadBackup(
+        browserClient(scope),
+        connection.id,
+        snap.id,
+        { part: 0 },
+        controller.signal
+      );
       let blob: Blob;
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const link = (await res.json()) as BackupDownloadLink;
-        const upstream = await fetch(link.url);
+        const upstream = await fetch(link.url, { signal: controller.signal });
         if (!upstream.ok) throw new Error(`Snapshot download failed (${upstream.status}).`);
         blob = await upstream.blob();
       } else {
@@ -314,14 +408,17 @@
       }
 
       const sha256 = await hashBlobSha256(blob);
+      if (controller.signal.aborted) return;
       snapshotDownloaded = {
         sha256,
         sizeBytes: blob.size,
         downloadedAt: new Date().toISOString(),
       };
     } catch (failure) {
+      if (controller.signal.aborted) return;
       refusal = classifyBackupFailure(failure);
     } finally {
+      if (stageController === controller) stageController = null;
       busy = false;
     }
   }
@@ -345,7 +442,7 @@
   }
 
   async function runRewindSimulation() {
-    if (busy || !session) return;
+    if (busy || !session || isRestoreSessionTerminal(session.state)) return;
     busy = true;
     refusal = null;
     try {
@@ -358,28 +455,35 @@
   }
 
   async function runRestore() {
-    if (busy || !session) return;
+    if (busy || !session || isRestoreSessionTerminal(session.state)) return;
+    if (!strategyAllowed(session.strategy)) return;
     busy = true;
     refusal = null;
     try {
       const queued = await startRestoreSession(browserClient(scope), session.id, {
         conflict_strategy: conflictStrategy,
-        selected_tables: session.choices?.selected_tables ?? null,
+        selected_tables:
+          session.strategy === "handpick"
+            ? selectedTables.length > 0
+              ? selectedTables
+              : (session.choices?.selected_tables ?? null)
+            : null,
       });
       applyJob = await waitForRestoreJob(queued.job_id);
-      session = {
-        ...session,
-        state: applyJob.status === "FAILED" ? "recovery_required" : "committed",
-      };
+      await refreshSessionFromServer(session.id);
       if (applyJob.status === "COMPLETED") {
         toast.success(m.restore_completed_title());
       }
     } catch (failure) {
+      if (failure instanceof DOMException && failure.name === "AbortError") return;
       const classified = classifyBackupFailure(failure);
       refusal = classified;
       if (classified.kind === "table_missing_live") {
-        missingLiveTables = proposal?.schema_delta.summary.changed_tables ?? ["public.orders"];
-        recreateFlow.edit();
+        const candidateTables = proposal?.schema_delta.summary.changed_tables ?? [];
+        if (candidateTables.length > 0) {
+          missingLiveTables = candidateTables;
+          recreateFlow.edit();
+        }
       }
     } finally {
       busy = false;
@@ -432,7 +536,13 @@
   {#if session?.state === "recovery_required"}
     <Alert.Root variant="destructive" data-testid="restore-recovery-alert">
       <ShieldAlertIcon class="size-4" aria-hidden="true" />
-      <Alert.Description>{m.restore_recovery_required()}</Alert.Description>
+      <Alert.Description class="flex flex-wrap items-center justify-between gap-2">
+        <span>{m.restore_recovery_required()}</span>
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+        <Button size="sm" variant="outline" href={`/w/${workspaceId}/settings/support-access`}>
+          Support access
+        </Button>
+      </Alert.Description>
     </Alert.Root>
   {/if}
 
@@ -507,18 +617,30 @@
                   next === "rewind_then_restore"
                 ) {
                   strategy = next;
+                  sessionIdempotencyKey = crypto.randomUUID();
                 }
               }}
               class="flex flex-col gap-2"
             >
               {#each proposal.actions as item (item.action)}
+                {@const blocked = isStrategyBlocked(item)}
                 <label class="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
                   <div class="flex items-start gap-2.5">
-                    <RadioGroup.Item value={item.action} disabled={session !== null} />
+                    <RadioGroup.Item value={item.action} disabled={session !== null || blocked} />
                     <div class="flex flex-col gap-0.5">
                       <span class="font-medium">{item.action}</span>
                       {#if item.reason}
                         <span class="text-xs text-text-secondary">{item.reason}</span>
+                      {:else if !strategyAllowed(item.action)}
+                        <span class="text-xs text-text-secondary">
+                          {item.action === "rewind_then_restore"
+                            ? rewindAccess.allowed
+                              ? ""
+                              : rewindAccess.blocker.label
+                            : restoreAccess.allowed
+                              ? ""
+                              : restoreAccess.blocker.label}
+                        </span>
                       {/if}
                     </div>
                   </div>
@@ -534,7 +656,9 @@
               <div>
                 <Button
                   type="button"
-                  disabled={busy || !restoreAccess.allowed}
+                  disabled={busy ||
+                    !strategyAllowed(strategy) ||
+                    proposal.actions.some((a) => a.action === strategy && a.status !== "ready")}
                   onclick={createSession}
                   data-testid="create-restore-session-btn"
                 >
@@ -568,7 +692,7 @@
           <Button
             type="button"
             variant="outline"
-            disabled={busy || !restoreAccess.allowed}
+            disabled={busy || !restoreAccess.allowed || isRestoreSessionTerminal(session.state)}
             onclick={runPreflight}
             data-testid="run-preflight-btn"
           >
@@ -578,7 +702,7 @@
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={busy || !rewindAccess.allowed || isRestoreSessionTerminal(session.state)}
               onclick={runRewindSimulation}
               data-testid="simulate-rewind-btn"
             >
@@ -587,7 +711,14 @@
           {/if}
         </div>
 
-        {#if preflightJob?.result && preflightJob.result.kind === "preflight"}
+        {#if preflightJob?.status === "FAILED"}
+          <Alert.Root variant="destructive" data-testid="preflight-error">
+            <AlertTriangleIcon class="size-4" aria-hidden="true" />
+            <Alert.Description>
+              {preflightJob.error ?? "Preflight failed."}
+            </Alert.Description>
+          </Alert.Root>
+        {:else if preflightJob?.result && preflightJob.result.kind === "preflight"}
           <Alert.Root data-testid="preflight-result">
             <CheckCircle2Icon class="size-4 text-success" aria-hidden="true" />
             <Alert.Description>
@@ -619,7 +750,7 @@
           <Button
             type="button"
             variant="outline"
-            disabled={busy || !restoreAccess.allowed}
+            disabled={busy || !restoreAccess.allowed || isRestoreSessionTerminal(session.state)}
             onclick={stageDownloadAndHash}
             data-testid="stage-download-snapshot-btn"
           >
@@ -630,7 +761,7 @@
           {#if snapshotDownloaded && session.state !== "snapshot_downloaded"}
             <Button
               type="button"
-              disabled={busy || snapshotExpired}
+              disabled={busy || snapshotExpired || isRestoreSessionTerminal(session.state)}
               onclick={submitSnapshotAck}
               data-testid="ack-snapshot-btn"
             >
@@ -665,6 +796,32 @@
         <Card.Title class="text-base">{m.restore_step_execute()}</Card.Title>
       </Card.Header>
       <Card.Content class="flex flex-col gap-4">
+        {#if session.strategy === "handpick" && proposalTables.length > 0}
+          <fieldset class="flex flex-col gap-2" data-testid="handpick-tables-picker">
+            <legend class="text-sm font-medium">Tables to restore</legend>
+            <div class="flex flex-wrap gap-3">
+              {#each proposalTables as tableName (tableName)}
+                <label class="flex items-center gap-2 font-mono text-xs">
+                  <Checkbox
+                    checked={selectedTables.includes(tableName)}
+                    disabled={busy || isRestoreSessionTerminal(session.state)}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        if (!selectedTables.includes(tableName)) {
+                          selectedTables = [...selectedTables, tableName];
+                        }
+                      } else {
+                        selectedTables = selectedTables.filter((t) => t !== tableName);
+                      }
+                    }}
+                  />
+                  {tableName}
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
+
         <RadioGroup.Root
           value={conflictStrategy}
           disabled={busy || isRestoreSessionTerminal(session.state)}
@@ -692,7 +849,12 @@
         <div>
           <Button
             type="button"
-            disabled={busy || !restoreAccess.allowed || isRestoreSessionTerminal(session.state)}
+            disabled={busy ||
+              !strategyAllowed(session.strategy) ||
+              isRestoreSessionTerminal(session.state) ||
+              (session.strategy === "handpick" &&
+                proposalTables.length > 0 &&
+                selectedTables.length === 0)}
             onclick={runRestore}
             data-testid="start-restore-btn"
           >
@@ -705,7 +867,14 @@
           </Button>
         </div>
 
-        {#if applyJob?.status === "COMPLETED"}
+        {#if applyJob?.status === "FAILED"}
+          <Alert.Root variant="destructive" data-testid="restore-failed-alert">
+            <AlertTriangleIcon class="size-4" aria-hidden="true" />
+            <Alert.Description>
+              {applyJob.error ?? "Restore job failed."}
+            </Alert.Description>
+          </Alert.Root>
+        {:else if applyJob?.status === "COMPLETED"}
           <Alert.Root data-testid="restore-complete-alert">
             <CheckCircle2Icon class="size-4 text-success" aria-hidden="true" />
             <Alert.Title>{m.restore_completed_title()}</Alert.Title>

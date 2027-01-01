@@ -87,7 +87,7 @@ let seq = 1;
 export function resetBackupsMock(): void {
   backups = [
     ...structuredClone(migrationBackupList.backups),
-    ...structuredClone(backupListResponse.backups),
+    ...structuredClone(backupListResponse.backups.filter((item) => item.status === "completed")),
   ];
   schedule = structuredClone(scheduleResponse);
   storage = structuredClone(storageConfigState);
