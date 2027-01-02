@@ -210,15 +210,14 @@ describe("Phase 3 connection pages (task 38)", () => {
     expect(shown("connection", guest)).not.toContain("settings");
   });
 
-  it("keeps the later phases' connection pages hidden until theirs exist", () => {
-    for (const id of ["backups", "monitoring"]) {
-      expect(shown("connection", owner), id).not.toContain(id);
+  it("shows Phase 8 connection and storage pages when role permits", () => {
+    for (const id of ["tables", "schema", "query", "migrations", "backups", "monitoring"]) {
+      expect(shown("connection", owner), id).toContain(id);
     }
-    // Phase 4 built Tables, Phase 5 the Schema list, Phase 6 the Timeline and Phase 7 Query.
-    expect(shown("connection", owner)).toContain("tables");
-    expect(shown("connection", owner)).toContain("schema");
-    expect(shown("connection", owner)).toContain("query");
-    expect(shown("connection", owner)).toContain("migrations");
+    expect(shown("workspace_settings", owner)).toContain("backup-storage");
+    expect(shown("workspace_settings", viewer)).not.toContain("backup-storage");
+    expect(shown("connection", guest)).not.toContain("backups");
+    expect(shown("connection", guest)).not.toContain("monitoring");
   });
 
   it("keeps Connections current on the new-connection form", () => {

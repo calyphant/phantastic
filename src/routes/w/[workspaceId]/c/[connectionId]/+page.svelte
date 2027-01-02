@@ -1,18 +1,34 @@
 <script lang="ts">
+  import { createQuery } from "@tanstack/svelte-query";
+  import ArchiveIcon from "@lucide/svelte/icons/archive";
+  import ActivityIcon from "@lucide/svelte/icons/activity";
   import PuzzleIcon from "@lucide/svelte/icons/puzzle";
+  import {
+    browserClient,
+    classifyMonitoringFailure,
+    getMonitoringOverview,
+    listBackups,
+    workspace,
+  } from "#lib/api/index.ts";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import { TONE_CLASS } from "#lib/components/badges/tone.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
+  import { presentError } from "#lib/features/errors/present.ts";
   import {
     can,
     connectionAccess,
     readOnlyMessage,
     type AccessContext,
   } from "#lib/domain/access/can.ts";
+  import { formatBytes } from "#lib/domain/format/quantity.ts";
   import { formatAbsolute, formatRelative } from "#lib/domain/format/time.ts";
+  import { backupKeys } from "#lib/features/backups/keys.ts";
   import { createNow } from "#lib/features/clock/now.svelte.ts";
   import Fingerprint from "#lib/features/connections/Fingerprint.svelte";
   import {
@@ -27,6 +43,7 @@
   import DriftBanner from "#lib/features/migrations/governance/DriftBanner.svelte";
   import LeaseBanner from "#lib/features/migrations/LeaseBanner.svelte";
   import { connectionLease } from "#lib/features/migrations/lease.svelte.ts";
+  import { monitoringKeys } from "#lib/features/monitoring/keys.ts";
   import RefreshButton from "#lib/features/connections/overview/RefreshButton.svelte";
   import SslAdvisoryBanner from "#lib/features/connections/SslAdvisoryBanner.svelte";
   import WakeButton from "#lib/features/connections/WakeButton.svelte";
@@ -62,6 +79,22 @@
   });
   const allowed = (action: Parameters<typeof can>[0]) => can(action, ctx).allowed;
   const createAccess = $derived(can("migration.create", ctx));
+  const scope = $derived(workspace(data.workspaceId));
+
+  const monitoringOverview = createQuery(() => ({
+    queryKey: monitoringKeys.metric(scope, connection.id, "overview"),
+    queryFn: ({ signal }) => getMonitoringOverview(browserClient(scope), connection.id, signal),
+    enabled: allowed("monitoring.read"),
+    retry: false,
+  }));
+
+  const recentBackups = createQuery(() => ({
+    queryKey: backupKeys.recent(scope, connection.id, 3),
+    queryFn: ({ signal }) =>
+      listBackups(browserClient(scope), connection.id, { limit: 3, offset: 0 }, signal),
+    enabled: allowed("backups.read"),
+    retry: false,
+  }));
 
   const caps = $derived(connection.capabilities);
   const privileges = $derived(caps?.privileges ?? null);
@@ -263,5 +296,116 @@
         <p class="text-sm text-text-secondary">{m.conn_extensions_none()}</p>
       {/if}
     </section>
+
+    {#if allowed("monitoring.read")}
+      <section
+        class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+        aria-labelledby="monitoring-summary-title"
+        data-testid="overview-monitoring-card"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="monitoring-summary-title" class="flex items-center gap-2 font-medium">
+            <ActivityIcon class="size-4 text-text-secondary" aria-hidden="true" />
+            {m.conn_monitoring_summary_title()}
+          </h2>
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+          <Button
+            size="sm"
+            variant="outline"
+            href={`/w/${data.workspaceId}/c/${connection.id}/monitoring`}
+          >
+            {m.conn_open_monitoring()}
+          </Button>
+        </div>
+        {#if monitoringOverview.isPending && !monitoringOverview.data}
+          <Skeleton class="h-16 w-full" data-testid="overview-monitoring-loading" />
+        {:else if monitoringOverview.isError}
+          {@const failure = classifyMonitoringFailure(monitoringOverview.error)}
+          {#if failure.kind === "plan_gate"}
+            <p class="text-sm text-text-secondary" data-testid="overview-monitoring-plan-gate">
+              {m.monitoring_upgrade_team()}
+            </p>
+          {:else}
+            <ErrorState
+              error={presentError(monitoringOverview.error, {}, { operation: "read" })}
+              onRetry={() => void monitoringOverview.refetch()}
+            />
+          {/if}
+        {:else if monitoringOverview.data}
+          {@const ov = monitoringOverview.data}
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt class="text-text-secondary">{m.monitoring_overview_size()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.total_size}{ov.total_size}{:else}<Unknown />{/if}
+            </dd>
+            <dt class="text-text-secondary">{m.monitoring_overview_connections()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.active_connections != null && ov.max_connections != null}
+                {ov.active_connections} / {ov.max_connections}
+              {:else if ov.active_connections != null}
+                {ov.active_connections} / —
+              {:else}
+                <Unknown />
+              {/if}
+            </dd>
+            <dt class="text-text-secondary">{m.monitoring_overview_cache_hit()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.cache_hit_ratio != null}{ov.cache_hit_ratio}%{:else}<Unknown />{/if}
+            </dd>
+          </dl>
+        {/if}
+      </section>
+    {/if}
+
+    {#if allowed("backups.read")}
+      <section
+        class="flex flex-col gap-3 rounded-xl border bg-surface p-4"
+        aria-labelledby="recent-backups-title"
+        data-testid="overview-backups-card"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="recent-backups-title" class="flex items-center gap-2 font-medium">
+            <ArchiveIcon class="size-4 text-text-secondary" aria-hidden="true" />
+            {m.conn_recent_backups_title()}
+          </h2>
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+          <Button
+            size="sm"
+            variant="outline"
+            href={`/w/${data.workspaceId}/c/${connection.id}/backups`}
+          >
+            {m.conn_open_backups()}
+          </Button>
+        </div>
+        {#if recentBackups.isPending && !recentBackups.data}
+          <Skeleton class="h-16 w-full" data-testid="overview-backups-loading" />
+        {:else if recentBackups.isError}
+          <ErrorState
+            error={presentError(recentBackups.error, {}, { operation: "read" })}
+            onRetry={() => void recentBackups.refetch()}
+          />
+        {:else if recentBackups.data}
+          {#if recentBackups.data.backups.length === 0}
+            <p class="text-sm text-text-secondary">{m.backup_no_backups_title()}</p>
+          {:else}
+            <ul class="flex flex-col gap-2 text-sm">
+              {#each recentBackups.data.backups.slice(0, 3) as item (item.id)}
+                <li class="flex items-center justify-between gap-2">
+                  <span class="truncate font-medium">{item.label}</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-text-secondary tabular-nums">
+                      {item.size_bytes !== null && item.size_bytes !== undefined
+                        ? (formatBytes(item.size_bytes, locale) ?? "—")
+                        : "—"}
+                    </span>
+                    <StatusBadge kind="backup" value={item.status} />
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
+      </section>
+    {/if}
   </div>
 </div>

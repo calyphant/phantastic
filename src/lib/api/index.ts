@@ -81,6 +81,7 @@ export * from "./connections";
 export * from "./teams";
 export * from "./billing";
 export * from "./backups";
+export * from "./backups-refusal";
 export * from "./audit";
 export * from "./support-access";
 export * from "./users";
@@ -95,10 +96,13 @@ export * from "./migration-refusal";
 export * from "./schema-intelligence";
 export * from "./extensions";
 export * from "./tables";
+export * from "./import";
 export * from "./query";
 export * from "./query-refusal";
 export * from "./ai";
 export * from "./ai-refusal";
+export * from "./monitoring";
+export * from "./monitoring-refusal";
 export type {
   InsufficientRoleDetail,
   AdoptDriftRequest,
@@ -185,6 +189,7 @@ export type {
   PolicyExpressionInput,
   PolicyExpressionOperator,
   PolicyOperand,
+  JsonValue,
   PlanLimits,
   RestoreJobResponse,
   RestoreReconcileSeverity,

@@ -2,6 +2,7 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import BotIcon from "@lucide/svelte/icons/bot";
   import TablePropertiesIcon from "@lucide/svelte/icons/table-properties";
+  import UploadIcon from "@lucide/svelte/icons/upload";
   import { untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
@@ -95,6 +96,14 @@
   const canPing = $derived(
     can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
   );
+  const canImport = $derived(
+    can("import.run", {
+      role: data.role,
+      guest: data.access === "guest",
+      impersonating: data.impersonating,
+      connection: connectionAccess(live.current),
+    }).allowed
+  );
   const listHref = $derived(
     `${pathOf("/w/[workspaceId]/c/[connectionId]/tables", {
       workspaceId: data.workspaceId,
@@ -119,6 +128,17 @@
   {#key `${data.connection.id}:${data.schema}.${data.table}`}
     <TableEditor {grid} workspaceId={data.workspaceId} {canPing} structure={columnStructure}>
       {#snippet actions()}
+        {#if canImport && grid.detail?.kind === "table"}
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+          <Button
+            size="sm"
+            variant="outline"
+            href={`/w/${data.workspaceId}/c/${data.connection.id}/tables/import?schema=${encodeURIComponent(data.schema)}&table=${encodeURIComponent(data.table)}`}
+            data-testid="table-import-into-btn"
+          >
+            <UploadIcon aria-hidden="true" />{m.table_import_into_action()}
+          </Button>
+        {/if}
         {#if ai?.available}
           <Button
             size="sm"

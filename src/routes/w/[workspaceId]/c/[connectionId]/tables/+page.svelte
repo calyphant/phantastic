@@ -1,10 +1,12 @@
 <script lang="ts">
   import TableIcon from "@lucide/svelte/icons/table";
+  import UploadIcon from "@lucide/svelte/icons/upload";
   import { invalidateAll } from "$app/navigation";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import ErrorState from "#lib/components/states/ErrorState.svelte";
   import EmptyState from "#lib/components/states/EmptyState.svelte";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
-  import { can } from "#lib/domain/access/can.ts";
+  import { can, connectionAccess } from "#lib/domain/access/can.ts";
   import { useConnection } from "#lib/features/connections/overview/queries.svelte.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import NewTableButton from "#lib/features/schema/create-table/NewTableButton.svelte";
@@ -32,6 +34,14 @@
   const canPing = $derived(
     can("connections.ping", { role: data.role, guest: data.access === "guest" }).allowed
   );
+  const canImport = $derived(
+    can("import.run", {
+      role: data.role,
+      guest: data.access === "guest",
+      impersonating: data.impersonating,
+      connection: connectionAccess(live.current),
+    }).allowed
+  );
   const failure = $derived(
     !asleep && !data.schemas.ok
       ? presentError(
@@ -49,6 +59,17 @@
   {#snippet actions()}
     {#if data.schemas.ok}
       <SchemaSelect schemas={data.schemas.data.schemas} value={data.schema} class="w-56" />
+    {/if}
+    {#if data.schema !== null && canImport}
+      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+      <Button
+        variant="outline"
+        href={`/w/${data.workspaceId}/c/${data.connection.id}/tables/import?schema=${encodeURIComponent(data.schema)}`}
+        data-testid="tables-import-btn"
+      >
+        <UploadIcon class="size-4" aria-hidden="true" />
+        {m.tables_import_action()}
+      </Button>
     {/if}
     {#if data.schema !== null}
       <!-- Kept mounted while the list reloads, so an open New table panel keeps its draft. -->

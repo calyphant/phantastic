@@ -2182,6 +2182,7 @@ export type {
   ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponse,
   ImportAddPostImportIndexesApiV1TablesConnectionIdImportSchemaAddPostImportIndexesPostResponses,
   ImportAddPostIndexesRequest,
+  ImportChunkPayloadTooLargeResponse,
   ImportChunkRequest,
   ImportChunkResponse,
   ImportCompleteResponse,

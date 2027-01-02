@@ -264,7 +264,7 @@ Sliced in [phase-7.md](./phase-7.md), with the decisions settling disagreements 
 | 8.1 | Backups list, schedule, drawer, health, drills, socket progress         | Fake-socket tests; fallback refresh only while running           |
 | 8.2 | Restore wizard with resume from `?session=` and open sessions           | Tests per state; reload resumes                                  |
 | 8.3 | Backup storage settings                                                 | E2E                                                              |
-| 8.4 | Import wizard: worker parse, mapping checks, chunking by rows and bytes | Tests: chunks under 1 MiB and 5000 rows; resume by accepted rows |
+| 8.4 | Import wizard: worker parse, mapping checks, chunking by rows and bytes | Tests: chunks under 5 MiB and 5000 rows; resume by accepted rows |
 | 8.5 | Import failures and the schema step                                     | Tests per failure row in [import.md](./import.md)                |
 | 8.6 | Monitoring overview, metrics, restricted answers                        | Tests: restricted shows the role to grant                        |
 | 8.7 | Findings and recommendations with role checks                           | Tests: Run hidden below editor and on read-only                  |

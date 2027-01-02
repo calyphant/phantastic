@@ -13190,6 +13190,7 @@
               "STORAGE_LIMIT_REACHED",
               "BACKUP_COUNT_LIMIT_REACHED",
               "BANDWIDTH_LIMIT_REACHED",
+              "ENTITLEMENT_EXCEEDED",
               "CONNECTION_NOT_FOUND",
               "BACKUP_NOT_FOUND",
               "RESTORE_SESSION_NOT_FOUND",
@@ -13204,18 +13205,34 @@
               "DATABASE_LOCKED",
               "RESTORE_INITIALIZING",
               "RESTORE_SESSION_STATE_INVALID",
+              "RESTORE_PROPOSAL_STALE",
+              "IDEMPOTENCY_KEY_REUSED",
+              "RESTORE_SESSION_TRANSITION_INVALID",
+              "RESTORE_LOCK_CONTENTION",
+              "PRE_REWIND_SNAPSHOT_REQUIRED",
+              "REWIND_SIMULATION_UNAVAILABLE",
+              "SCHEMA_RECONCILIATION_REQUIRED",
+              "RESTORE_TABLE_MISSING_LIVE",
               "BACKUP_IMPORT_TOO_LARGE",
               "BACKUP_IMPORT_INVALID",
               "RESTORE_PROPOSAL_INVALID",
               "RESTORE_DRILL_UNSUPPORTED",
               "SNAPSHOT_ACK_MISMATCH",
               "STORAGE_CONFIG_INVALID",
+              "REWIND_ANCHOR_REQUIRED",
+              "CONFLICT_STRATEGY_REQUIRED",
+              "TABLE_FILTER_NOT_ALLOWED",
+              "TABLE_SELECTION_REQUIRED",
+              "RECONCILIATION_INPUT_REQUIRED",
+              "INVALID_CAST_TYPE",
+              "RECREATE_NOT_POSSIBLE",
               "WORKSPACE_BACKUP_LIMIT_REACHED",
               "RESTORE_DRILL_RATE_LIMITED",
               "STORAGE_DELETE_FAILED",
               "DATABASE_UNREACHABLE",
               "LIVE_SCHEMA_UNAVAILABLE",
               "PRE_RESTORE_SNAPSHOT_FAILED",
+              "RESTORE_LEASE_UNAVAILABLE",
               "HTTP_ERROR"
             ],
             "title": "Code",
@@ -13249,6 +13266,7 @@
               "STORAGE_LIMIT_REACHED",
               "BACKUP_COUNT_LIMIT_REACHED",
               "BANDWIDTH_LIMIT_REACHED",
+              "ENTITLEMENT_EXCEEDED",
               "CONNECTION_NOT_FOUND",
               "BACKUP_NOT_FOUND",
               "RESTORE_SESSION_NOT_FOUND",
@@ -13263,18 +13281,34 @@
               "DATABASE_LOCKED",
               "RESTORE_INITIALIZING",
               "RESTORE_SESSION_STATE_INVALID",
+              "RESTORE_PROPOSAL_STALE",
+              "IDEMPOTENCY_KEY_REUSED",
+              "RESTORE_SESSION_TRANSITION_INVALID",
+              "RESTORE_LOCK_CONTENTION",
+              "PRE_REWIND_SNAPSHOT_REQUIRED",
+              "REWIND_SIMULATION_UNAVAILABLE",
+              "SCHEMA_RECONCILIATION_REQUIRED",
+              "RESTORE_TABLE_MISSING_LIVE",
               "BACKUP_IMPORT_TOO_LARGE",
               "BACKUP_IMPORT_INVALID",
               "RESTORE_PROPOSAL_INVALID",
               "RESTORE_DRILL_UNSUPPORTED",
               "SNAPSHOT_ACK_MISMATCH",
               "STORAGE_CONFIG_INVALID",
+              "REWIND_ANCHOR_REQUIRED",
+              "CONFLICT_STRATEGY_REQUIRED",
+              "TABLE_FILTER_NOT_ALLOWED",
+              "TABLE_SELECTION_REQUIRED",
+              "RECONCILIATION_INPUT_REQUIRED",
+              "INVALID_CAST_TYPE",
+              "RECREATE_NOT_POSSIBLE",
               "WORKSPACE_BACKUP_LIMIT_REACHED",
               "RESTORE_DRILL_RATE_LIMITED",
               "STORAGE_DELETE_FAILED",
               "DATABASE_UNREACHABLE",
               "LIVE_SCHEMA_UNAVAILABLE",
               "PRE_RESTORE_SNAPSHOT_FAILED",
+              "RESTORE_LEASE_UNAVAILABLE",
               "HTTP_ERROR"
             ],
             "title": "Code",
@@ -72147,6 +72181,7 @@
               "ROW_NOT_FOUND",
               "IMPORT_SESSION_EXPIRED",
               "IMPORT_FOREIGN_KEY_VIOLATION",
+              "IMPORT_SCHEMA_NOT_READY",
               "IMPORT_INSERT_FAILED",
               "DATABASE_UNAVAILABLE",
               "IMPORT_UNAVAILABLE",
@@ -72191,6 +72226,32 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "missing_columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Columns"
+          },
+          "required_schema_changes": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Schema Changes"
           },
           "rows_in_chunk": {
             "anyOf": [
@@ -72243,6 +72304,7 @@
               "ROW_NOT_FOUND",
               "IMPORT_SESSION_EXPIRED",
               "IMPORT_FOREIGN_KEY_VIOLATION",
+              "IMPORT_SCHEMA_NOT_READY",
               "IMPORT_INSERT_FAILED",
               "DATABASE_UNAVAILABLE",
               "IMPORT_UNAVAILABLE",
@@ -78731,6 +78793,20 @@
           "restricted"
         ],
         "title": "XidResponse",
+        "type": "object"
+      },
+      "_ImportChunkPayloadTooLargeResponse": {
+        "description": "Raw 413 body emitted by ``MaxBodySizeMiddleware`` before FastAPI runs.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "_ImportChunkPayloadTooLargeResponse",
         "type": "object"
       },
       "domains__admin__router__RollbackMigrationRequest": {
@@ -94044,19 +94120,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/AIErrorResponse"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConnectionErrorResponse"
-                    }
-                  ],
-                  "title": "Response 400 Explain Sql Api V1 Ai  Connection Id  Explain Post"
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             },
-            "description": "Schema cache is not ready. Please sync the database connection first.",
+            "description": "Malformed request body (not valid JSON)",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
@@ -187826,7 +187894,31 @@
                 }
               }
             },
-            "description": "Required import schema migrations must be applied before chunks can be imported.",
+            "description": "`IMPORT_SCHEMA_NOT_READY`: Required import schema migrations must be applied before chunks can be imported.",
+            "headers": {
+              "X-Process-Time": {
+                "description": "Server processing time, for example `12.3ms`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Correlation id of the request, also present in error bodies as `request_id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/_ImportChunkPayloadTooLargeResponse"
+                }
+              }
+            },
+            "description": "Request body exceeds the 5 MiB ingress limit. Returned by `MaxBodySizeMiddleware` before the handler runs, without the standard `{error, code, detail, request_id}` envelope.",
             "headers": {
               "X-Process-Time": {
                 "description": "Server processing time, for example `12.3ms`.",
