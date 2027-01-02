@@ -17,6 +17,7 @@
     type ScheduleResponse,
   } from "#lib/api/index.ts";
   import ConfirmDialog from "#lib/components/confirm/ConfirmDialog.svelte";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Card from "#lib/components/ui/card/index.ts";
@@ -28,6 +29,7 @@
   import { allowedSchedulePresets, type SchedulePresetId } from "#lib/domain/backups/backup.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { backupKeys } from "#lib/features/backups/keys.ts";
+  import { presentError } from "#lib/features/errors/present.ts";
   import { seedFromLoad } from "#lib/features/query/seed.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
@@ -145,6 +147,11 @@
   </Alert.Root>
 {:else if scheduleQuery.isPending && scheduleQuery.data === undefined}
   <Skeleton class="h-48 w-full" />
+{:else if scheduleQuery.isError}
+  <ErrorState
+    error={presentError(scheduleQuery.error, {}, { operation: "read" })}
+    onRetry={() => void scheduleQuery.refetch()}
+  />
 {:else}
   <Card.Root data-testid="backup-schedule-tab">
     <Card.Header>
@@ -261,7 +268,7 @@
   bind:open={deleteOpen}
   title={m.backup_schedule_delete()}
   target={activePresetLabel}
-  consequence={m.backup_schedule_delete()}
+  consequence={m.backup_schedule_delete_consequence()}
   confirmLabel={m.backup_schedule_delete()}
   destructive={true}
   onConfirm={confirmDelete}

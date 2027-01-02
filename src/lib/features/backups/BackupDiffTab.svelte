@@ -43,6 +43,7 @@
   let busy = $state(false);
   let errorText = $state<string | null>(null);
   let result = $state<BackupDiffResponse | null>(null);
+  let diffController: AbortController | null = null;
 
   $effect(() => {
     if (!olderId && calyphBackups.length >= 2) {
@@ -51,6 +52,20 @@
     if (!newerId && calyphBackups.length >= 1) {
       newerId = calyphBackups[0]!.id;
     }
+  });
+
+  $effect(() => {
+    void olderId;
+    void newerId;
+    diffController?.abort();
+    result = null;
+    errorText = null;
+  });
+
+  $effect(() => {
+    return () => {
+      diffController?.abort();
+    };
   });
 
   function labelFor(backupId: string): string {
@@ -62,69 +77,95 @@
 
   async function runCompare() {
     if (busy || !olderId || !newerId || olderId === newerId) return;
+    diffController?.abort();
+    const controller = new AbortController();
+    diffController = controller;
     busy = true;
     errorText = null;
     try {
-      result = await diffBackups(browserClient(scope), connectionId, {
-        backup_a_id: olderId,
-        backup_b_id: newerId,
-      });
+      const diff = await diffBackups(
+        browserClient(scope),
+        connectionId,
+        {
+          backup_a_id: olderId,
+          backup_b_id: newerId,
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      result = diff;
     } catch (failure) {
+      if (controller.signal.aborted) return;
       errorText = classifyBackupFailure(failure).message;
     } finally {
+      if (diffController === controller) diffController = null;
       busy = false;
     }
   }
 </script>
 
 <div class="flex flex-col gap-4" data-testid="backup-diff-tab">
-  <div class="flex flex-wrap items-end gap-3">
-    <div class="flex min-w-56 flex-col gap-1.5">
-      <Label for="{id}-older">{m.backup_diff_older()}</Label>
-      <Select.Root type="single" bind:value={olderId} disabled={busy || calyphBackups.length === 0}>
-        <Select.Trigger id="{id}-older" class="w-full" data-testid="diff-older-select">
-          {labelFor(olderId)}
-        </Select.Trigger>
-        <Select.Content>
-          {#each calyphBackups as item (item.id)}
-            <Select.Item value={item.id} label={item.label}>
-              {item.label}
-            </Select.Item>
-          {/each}
-        </Select.Content>
-      </Select.Root>
-    </div>
+  {#if calyphBackups.length < 2}
+    <p class="text-sm text-text-secondary" data-testid="backup-diff-empty">
+      {m.backup_diff_need_two()}
+    </p>
+  {:else}
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="flex min-w-56 flex-col gap-1.5">
+        <Label for="{id}-older">{m.backup_diff_older()}</Label>
+        <Select.Root
+          type="single"
+          bind:value={olderId}
+          disabled={busy || calyphBackups.length === 0}
+        >
+          <Select.Trigger id="{id}-older" class="w-full" data-testid="diff-older-select">
+            {labelFor(olderId)}
+          </Select.Trigger>
+          <Select.Content>
+            {#each calyphBackups as item (item.id)}
+              <Select.Item value={item.id} label={item.label}>
+                {item.label}
+              </Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      </div>
 
-    <div class="flex min-w-56 flex-col gap-1.5">
-      <Label for="{id}-newer">{m.backup_diff_newer()}</Label>
-      <Select.Root type="single" bind:value={newerId} disabled={busy || calyphBackups.length === 0}>
-        <Select.Trigger id="{id}-newer" class="w-full" data-testid="diff-newer-select">
-          {labelFor(newerId)}
-        </Select.Trigger>
-        <Select.Content>
-          {#each calyphBackups as item (item.id)}
-            <Select.Item value={item.id} label={item.label}>
-              {item.label}
-            </Select.Item>
-          {/each}
-        </Select.Content>
-      </Select.Root>
-    </div>
+      <div class="flex min-w-56 flex-col gap-1.5">
+        <Label for="{id}-newer">{m.backup_diff_newer()}</Label>
+        <Select.Root
+          type="single"
+          bind:value={newerId}
+          disabled={busy || calyphBackups.length === 0}
+        >
+          <Select.Trigger id="{id}-newer" class="w-full" data-testid="diff-newer-select">
+            {labelFor(newerId)}
+          </Select.Trigger>
+          <Select.Content>
+            {#each calyphBackups as item (item.id)}
+              <Select.Item value={item.id} label={item.label}>
+                {item.label}
+              </Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
+      </div>
 
-    <Button
-      type="button"
-      disabled={busy || !olderId || !newerId || olderId === newerId}
-      onclick={runCompare}
-      data-testid="diff-compare-btn"
-    >
-      {#if busy}
-        <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
-      {:else}
-        <GitCompareArrowsIcon class="size-4" aria-hidden="true" />
-      {/if}
-      {m.backup_diff_compare()}
-    </Button>
-  </div>
+      <Button
+        type="button"
+        disabled={busy || !olderId || !newerId || olderId === newerId}
+        onclick={runCompare}
+        data-testid="diff-compare-btn"
+      >
+        {#if busy}
+          <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
+        {:else}
+          <GitCompareArrowsIcon class="size-4" aria-hidden="true" />
+        {/if}
+        {m.backup_diff_compare()}
+      </Button>
+    </div>
+  {/if}
 
   {#if errorText}
     <Alert.Root variant="destructive">
@@ -154,10 +195,11 @@
               class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
             >
               <div class="flex flex-col gap-0.5">
-                <span class="font-medium">
-                  <span class="font-mono">{change.table_name}.{change.object_name}</span>
-                  · {change.kind}
-                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono font-medium">{change.table_name}.{change.object_name}</span
+                  >
+                  <Badge variant="outline">{change.kind}</Badge>
+                </div>
                 {#if change.detail}
                   <span class="text-xs text-text-secondary">{change.detail}</span>
                 {/if}

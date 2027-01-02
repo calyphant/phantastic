@@ -31,8 +31,11 @@
   import { formatAbsolute } from "#lib/domain/format/time.ts";
   import { backupKeys } from "#lib/features/backups/keys.ts";
   import { presentError } from "#lib/features/errors/present.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
+
+  const MAX_RENDERED_PART_BUTTONS = 20;
 
   let {
     workspaceId,
@@ -64,6 +67,8 @@
   let drilling = $state(false);
   let drillError = $state<string | null>(null);
   let drillCooldown = $state(0);
+  let downloadController: AbortController | null = null;
+  let drillController: AbortController | null = null;
 
   const detailQuery = createQuery(() => ({
     queryKey: backupKeys.detail(scope, connectionId, backupId),
@@ -77,6 +82,13 @@
   }));
 
   $effect(() => {
+    return () => {
+      downloadController?.abort();
+      drillController?.abort();
+    };
+  });
+
+  $effect(() => {
     if (drillCooldown <= 0) return;
     const timer = setInterval(() => {
       drillCooldown = Math.max(0, drillCooldown - 1);
@@ -84,20 +96,40 @@
     return () => clearInterval(timer);
   });
 
+  function formatCheckDetails(details: unknown): string | null {
+    if (!details || typeof details !== "object") return null;
+    const entries = Object.entries(details as Record<string, unknown>).filter(
+      ([, value]) => value !== null && value !== undefined && value !== ""
+    );
+    if (entries.length === 0) return null;
+    return entries
+      .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+      .join(" · ");
+  }
+
   async function downloadPart(part: number) {
     if (downloadingPart !== null) return;
+    downloadController?.abort();
+    const controller = new AbortController();
+    downloadController = controller;
     downloadingPart = part;
     downloadError = null;
     try {
-      const response = await downloadBackup(browserClient(scope), connectionId, backupId, {
-        part,
-      });
+      const response = await downloadBackup(
+        browserClient(scope),
+        connectionId,
+        backupId,
+        { part },
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
       const contentType = response.headers.get("content-type") ?? "";
       if (contentType.includes("application/json")) {
         const link = (await response.json()) as BackupDownloadLink;
         window.open(link.url, "_blank", "noopener,noreferrer");
       } else {
         const blob = await response.blob();
+        if (controller.signal.aborted) return;
         const fallback = `${backupId}_${part}.gz`;
         const filename = extractDownloadFilename(response.headers, fallback);
         const objectUrl = URL.createObjectURL(blob);
@@ -113,8 +145,10 @@
         }
       }
     } catch (failure) {
+      if (controller.signal.aborted) return;
       downloadError = classifyBackupFailure(failure).message;
     } finally {
+      if (downloadController === controller) downloadController = null;
       downloadingPart = null;
     }
   }
@@ -134,21 +168,27 @@
 
   async function startDrill() {
     if (drilling || drillCooldown > 0) return;
+    drillController?.abort();
+    const controller = new AbortController();
+    drillController = controller;
     drilling = true;
     drillError = null;
     try {
-      await triggerBackupDrill(browserClient(scope), connectionId, backupId);
+      await triggerBackupDrill(browserClient(scope), connectionId, backupId, controller.signal);
+      if (controller.signal.aborted) return;
       toast.success(m.backup_health_drill_queued());
       await queryClient.invalidateQueries({
         queryKey: backupKeys.health(scope, connectionId, backupId),
       });
     } catch (failure) {
+      if (controller.signal.aborted) return;
       const classified = classifyBackupFailure(failure);
       drillError = classified.message;
       if (classified.kind === "rate_limited" && classified.retryAfter) {
         drillCooldown = classified.retryAfter;
       }
     } finally {
+      if (drillController === controller) drillController = null;
       drilling = false;
     }
   }
@@ -170,10 +210,14 @@
         <span class="font-mono text-xs text-text-secondary">.{item.format}</span>
       </div>
       {#if item.status === "completed" && canRestore}
-        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localizes route href -->
         <Button
           size="sm"
-          href={`/w/${workspaceId}/c/${connectionId}/backups/${item.id}/restore`}
+          href={pathOf("/w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore", {
+            workspaceId,
+            connectionId,
+            backupId: item.id,
+          })}
           data-testid="drawer-restore-link"
         >
           <RotateCwIcon class="size-3.5" aria-hidden="true" />
@@ -196,6 +240,24 @@
       </Tabs.List>
 
       <Tabs.Content value="details" class="flex flex-col gap-4 pt-3">
+        {#if item.error}
+          <Alert.Root variant="destructive" data-testid="backup-detail-error">
+            <AlertTriangleIcon class="size-4" aria-hidden="true" />
+            <Alert.Description>{item.error}</Alert.Description>
+          </Alert.Root>
+        {/if}
+
+        {#if item.unreachable_since}
+          <Alert.Root data-testid="backup-detail-unreachable">
+            <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+            <Alert.Description>
+              {m.backup_unreachable_since({
+                time: formatAbsolute(item.unreachable_since, undefined, locale) ?? "—",
+              })}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
+
         {#if item.privilege_warnings && item.privilege_warnings.length > 0}
           <Alert.Root>
             <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
@@ -238,26 +300,33 @@
         {/if}
 
         {#if item.status === "completed"}
-          <div class="flex flex-wrap gap-2">
-            {#each Array.from({ length: Math.max(1, item.part_count ?? 1) }, (_, idx) => idx) as part (part)}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={downloadingPart !== null}
-                onclick={() => downloadPart(part)}
-                data-testid={`download-part-${part}`}
-              >
-                {#if downloadingPart === part}
-                  <LoaderCircleIcon class="size-3.5 animate-spin" aria-hidden="true" />
-                {:else}
-                  <DownloadIcon class="size-3.5" aria-hidden="true" />
-                {/if}
-                {(item.part_count ?? 1) > 1
-                  ? m.backup_download_part({ part: part + 1 })
-                  : m.backup_download()}
-              </Button>
-            {/each}
+          {@const totalParts = Math.max(1, item.part_count ?? 1)}
+          {@const shownParts = Math.min(totalParts, MAX_RENDERED_PART_BUTTONS)}
+          <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap gap-2">
+              {#each Array.from({ length: shownParts }, (_, idx) => idx + 1) as part (part)}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={downloadingPart !== null}
+                  onclick={() => downloadPart(part)}
+                  data-testid={`download-part-${part}`}
+                >
+                  {#if downloadingPart === part}
+                    <LoaderCircleIcon class="size-3.5 animate-spin" aria-hidden="true" />
+                  {:else}
+                    <DownloadIcon class="size-3.5" aria-hidden="true" />
+                  {/if}
+                  {totalParts > 1 ? m.backup_download_part({ part }) : m.backup_download()}
+                </Button>
+              {/each}
+            </div>
+            {#if totalParts > MAX_RENDERED_PART_BUTTONS}
+              <p class="text-xs text-text-secondary" data-testid="backup-parts-overflow">
+                {m.backup_parts_more({ shown: MAX_RENDERED_PART_BUTTONS, total: totalParts })}
+              </p>
+            {/if}
           </div>
         {/if}
 
@@ -336,6 +405,7 @@
           {:else}
             <ul class="flex flex-col gap-2" data-testid="backup-health-checks">
               {#each health.checks as check, idx (`${check.kind}:${check.created_at}:${idx}`)}
+                {@const detailText = formatCheckDetails(check.details)}
                 <li class="flex flex-col gap-1 rounded-lg border p-3 text-sm">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-medium">{check.kind}</span>
@@ -343,6 +413,9 @@
                   </div>
                   {#if check.caveat}
                     <p class="text-xs text-text-secondary">{check.caveat}</p>
+                  {/if}
+                  {#if detailText}
+                    <p class="font-mono text-xs break-words text-text-secondary">{detailText}</p>
                   {/if}
                   <p class="text-xs text-text-secondary">
                     {formatAbsolute(check.created_at, undefined, locale)}

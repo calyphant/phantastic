@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import HardDriveIcon from "@lucide/svelte/icons/hard-drive";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -11,6 +11,7 @@
     listBackups,
     listRestoreSessions,
     workspace,
+    type BackupListItem,
     type BackupListResponse,
     type PlanCode,
     type RestoreSessionListResponse,
@@ -34,6 +35,7 @@
   import { seedFromLoad } from "#lib/features/query/seed.ts";
   import { subscribe } from "#lib/features/realtime/dispatch.ts";
   import { usePanelHost } from "#lib/features/shell/panel.svelte.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
   import BackupDetailPanel from "./BackupDetailPanel.svelte";
@@ -44,6 +46,7 @@
   import OpenRestoreSessionsBanner from "./OpenRestoreSessionsBanner.svelte";
 
   const POLL_MAX_TICKS = 60;
+  const PAGE_SIZE = 50;
 
   let {
     workspaceId,
@@ -81,13 +84,14 @@
   const ctx = $derived<AccessContext>({ role, guest, impersonating });
   const canCreate = $derived(can("backups.create", ctx).allowed);
   const canAdmin = $derived(can("backups.admin", ctx).allowed);
+  const canReadSessions = $derived(can("restore.read", ctx).allowed);
   const canRestore = $derived(can("restore.run", ctx).allowed);
 
   let createOpen = $state(false);
   let importOpen = $state(false);
   let selectedBackupId = $state<string | null>(null);
   let highlightedIds = $state<Set<string>>(new Set());
-  let pageLimit = $state(50);
+  let pollTimedOut = $state(false);
 
   const tab = $derived.by(() => {
     const raw = page.url.searchParams.get("tab");
@@ -104,23 +108,51 @@
     void goto(url.toString(), { replace: true, reset: false });
   }
 
-  const backupsQuery = createQuery(() => ({
-    queryKey: backupKeys.list(scope, connectionId),
-    queryFn: ({ signal }) =>
-      listBackups(browserClient(scope), connectionId, { limit: pageLimit, offset: 0 }, signal),
-    ...(initialBackups && pageLimit === 50 ? seedFromLoad(initialBackups, loadedAt) : {}),
+  const backupsQuery = createInfiniteQuery(() => ({
+    queryKey: backupKeys.list(scope, connectionId, { limit: PAGE_SIZE, offset: 0 }),
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      listBackups(
+        browserClient(scope),
+        connectionId,
+        { limit: PAGE_SIZE, offset: pageParam },
+        signal
+      ),
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.backups.length === 0) return undefined;
+      const loaded = allPages.reduce((sum, pageData) => sum + pageData.backups.length, 0);
+      return loaded < lastPage.total ? loaded : undefined;
+    },
+    ...(initialBackups
+      ? {
+          initialData: { pages: [initialBackups], pageParams: [0] },
+          initialDataUpdatedAt: loadedAt,
+        }
+      : {}),
   }));
 
   const sessionsQuery = createQuery(() => ({
     queryKey: backupKeys.restoreSessions(scope, connectionId),
     queryFn: ({ signal }) =>
       listRestoreSessions(browserClient(scope), connectionId, undefined, signal),
+    enabled: canReadSessions,
     ...(initialSessions ? seedFromLoad(initialSessions, loadedAt) : {}),
   }));
 
-  const backups = $derived(backupsQuery.data?.backups ?? []);
-  const totalBackups = $derived(backupsQuery.data?.total ?? backups.length);
-  const hasMoreBackups = $derived(backups.length < totalBackups);
+  const backups = $derived.by(() => {
+    const seen: Record<string, true> = Object.create(null) as Record<string, true>;
+    const rows: BackupListItem[] = [];
+    for (const pageData of backupsQuery.data?.pages ?? []) {
+      for (const item of pageData.backups) {
+        if (seen[item.id]) continue;
+        seen[item.id] = true;
+        rows.push(item);
+      }
+    }
+    return rows;
+  });
+  const totalBackups = $derived(backupsQuery.data?.pages.at(-1)?.total ?? backups.length);
+  const hasMoreBackups = $derived(Boolean(backupsQuery.hasNextPage));
   const hasInFlightBackup = $derived(
     backups.some((item) => item.status === "pending" || item.status === "running")
   );
@@ -141,12 +173,16 @@
   });
 
   $effect(() => {
-    if (!hasInFlightBackup) return;
+    if (!hasInFlightBackup) {
+      pollTimedOut = false;
+      return;
+    }
     let ticks = 0;
     const timer = setInterval(() => {
       ticks++;
       if (ticks > POLL_MAX_TICKS) {
         clearInterval(timer);
+        pollTimedOut = true;
         return;
       }
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -154,6 +190,20 @@
     }, 5_000);
     return () => clearInterval(timer);
   });
+
+  function manualRefreshBackups() {
+    pollTimedOut = false;
+    void backupsQuery.refetch();
+  }
+
+  async function handleCreated(id: string) {
+    highlightedIds = new Set();
+    const refetched = await backupsQuery.refetch();
+    const match = refetched.data?.pages
+      .flatMap((pageData) => pageData.backups)
+      .find((b) => b.id === id);
+    if (match) openDetail(match.id, match.label);
+  }
 
   function openDetail(backupId: string, backupLabel: string) {
     selectedBackupId = backupId;
@@ -225,8 +275,12 @@
           })}
         </span>
         {#if canAdmin}
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
-          <Button size="sm" variant="outline" href={`/w/${workspaceId}/settings/backup-storage`}>
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localizes route href -->
+          <Button
+            size="sm"
+            variant="outline"
+            href={pathOf("/w/[workspaceId]/settings/backup-storage", { workspaceId })}
+          >
             {m.backup_storage_manage_link()}
           </Button>
         {/if}
@@ -234,7 +288,31 @@
     </Alert.Root>
   {/if}
 
-  {#if sessionsQuery.data}
+  {#if pollTimedOut}
+    <Alert.Root data-testid="backups-poll-timeout-alert">
+      <Alert.Description class="flex flex-wrap items-center justify-between gap-2">
+        <span>{m.backup_poll_timed_out()}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onclick={manualRefreshBackups}
+          data-testid="backups-poll-refresh-btn"
+        >
+          {m.conn_refresh()}
+        </Button>
+      </Alert.Description>
+    </Alert.Root>
+  {/if}
+
+  {#if canReadSessions && sessionsQuery.isError}
+    <div data-testid="restore-sessions-error">
+      <ErrorState
+        error={presentError(sessionsQuery.error, {}, { operation: "read" })}
+        onRetry={() => void sessionsQuery.refetch()}
+      />
+    </div>
+  {:else if sessionsQuery.data}
     <OpenRestoreSessionsBanner
       {workspaceId}
       {connectionId}
@@ -317,11 +395,14 @@
                         {m.backup_drawer_details()}
                       </Button>
                       {#if item.status === "completed" && canRestore}
-                        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+                        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localizes route href -->
                         <Button
                           size="sm"
                           variant="outline"
-                          href={`/w/${workspaceId}/c/${connectionId}/backups/${item.id}/restore`}
+                          href={pathOf(
+                            "/w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore",
+                            { workspaceId, connectionId, backupId: item.id }
+                          )}
                           data-testid={`backup-restore-${item.id}`}
                         >
                           {m.backup_restore()}
@@ -340,11 +421,8 @@
               type="button"
               variant="outline"
               size="sm"
-              disabled={backupsQuery.isFetching}
-              onclick={() => {
-                pageLimit += 50;
-                void backupsQuery.refetch();
-              }}
+              disabled={backupsQuery.isFetchingNextPage}
+              onclick={() => void backupsQuery.fetchNextPage()}
               data-testid="backups-load-more-btn"
             >
               Load more ({backups.length} of {totalBackups})
@@ -375,11 +453,7 @@
   bind:open={createOpen}
   {workspaceId}
   {connectionId}
-  onCreated={(id) => {
-    highlightedIds = new Set();
-    const match = backups.find((b) => b.id === id);
-    if (match) openDetail(match.id, match.label);
-  }}
+  onCreated={(id) => void handleCreated(id)}
   onSuggestDeletions={(ids) => {
     highlightedIds = new Set(ids);
   }}

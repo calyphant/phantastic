@@ -94,13 +94,16 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-  <Dialog.Content class="sm:max-w-md" data-testid="create-backup-dialog">
+  <Dialog.Content class="sm:max-w-md" showCloseButton={!busy} data-testid="create-backup-dialog">
     <Dialog.Header>
       <Dialog.Title>{m.backup_new()}</Dialog.Title>
       <Dialog.Description>{m.backup_lead()}</Dialog.Description>
     </Dialog.Header>
 
     <form class="flex flex-col gap-4" onsubmit={submit}>
+      {#if busy}
+        <p class="text-xs text-text-secondary" role="status">{m.confirm_cannot_stop()}</p>
+      {/if}
       {#if refusal}
         <Alert.Root variant="destructive" data-testid="create-backup-error">
           <AlertTriangleIcon class="size-4" aria-hidden="true" />

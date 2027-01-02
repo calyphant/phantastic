@@ -88,13 +88,16 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-  <Dialog.Content class="sm:max-w-md" data-testid="import-backup-dialog">
+  <Dialog.Content class="sm:max-w-md" showCloseButton={!busy} data-testid="import-backup-dialog">
     <Dialog.Header>
       <Dialog.Title>{m.backup_import_title()}</Dialog.Title>
       <Dialog.Description>{m.backup_import_hint()}</Dialog.Description>
     </Dialog.Header>
 
     <form class="flex flex-col gap-4" onsubmit={submit}>
+      {#if busy}
+        <p class="text-xs text-text-secondary" role="status">{m.confirm_cannot_stop()}</p>
+      {/if}
       {#if errorText || oversize}
         <Alert.Root variant="destructive" data-testid="import-backup-error">
           <AlertTriangleIcon class="size-4" aria-hidden="true" />

@@ -47,4 +47,34 @@ describe("StorageSettingsView", () => {
       .toHaveTextContent("bucket does not exist");
     await expect.element(ak).toHaveValue("AKIATEST");
   });
+
+  it("preserves fractional GB caps, separates proxy and SSL warnings, and handles null endpoint", async () => {
+    const fractionalStorage = {
+      ...storageConfigState,
+      storage_limit_bytes: 536_870_912, // 0.5 GB
+      current_storage: {
+        ...storageConfigState.current_storage!,
+        endpoint: null,
+        verify_ssl: true,
+        capabilities: {
+          ...storageConfigState.current_storage!.capabilities!,
+          download_must_proxy_through_backend: true,
+        },
+      },
+    };
+
+    const screen = await render(StorageFixture, {
+      workspaceId: WS,
+      role: "admin",
+      guest: false,
+      impersonating: false,
+      storage: fractionalStorage,
+      summary: storageSummaryResponse,
+    });
+
+    await expect.element(screen.getByTestId("storage-cap-input")).toHaveValue(0.5);
+    expect(screen.container.querySelector('[data-testid="storage-connected-endpoint"]')).toBeNull();
+    expect(screen.container.querySelector('[data-testid="storage-ssl-warning"]')).toBeNull();
+    await expect.element(screen.getByTestId("storage-proxy-warning")).toBeVisible();
+  });
 });

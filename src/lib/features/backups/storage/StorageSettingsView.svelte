@@ -101,7 +101,10 @@
 
   let capGb = $state(
     initialStorage.storage_limit_bytes
-      ? String(Math.round(initialStorage.storage_limit_bytes / 1024 ** 3))
+      ? (() => {
+          const gb = initialStorage.storage_limit_bytes / 1024 ** 3;
+          return Number.isInteger(gb) ? String(gb) : gb.toFixed(2).replace(/\.?0+$/, "");
+        })()
       : ""
   );
   let rotateAccessKey = $state("");
@@ -322,9 +325,20 @@
         })}
       </Alert.Title>
       <Alert.Description class="flex flex-col gap-2">
-        <p class="font-mono text-xs">{storage.current_storage.endpoint}</p>
-        {#if !storage.current_storage.verify_ssl || storage.current_storage.capabilities?.download_must_proxy_through_backend}
-          <p class="text-xs text-warning">{m.storage_verify_ssl_warning()}</p>
+        {#if storage.current_storage.endpoint}
+          <p class="font-mono text-xs" data-testid="storage-connected-endpoint">
+            {storage.current_storage.endpoint}
+          </p>
+        {/if}
+        {#if !storage.current_storage.verify_ssl}
+          <p class="text-xs text-warning" data-testid="storage-ssl-warning">
+            {m.storage_verify_ssl_warning()}
+          </p>
+        {/if}
+        {#if storage.current_storage.capabilities?.download_must_proxy_through_backend}
+          <p class="text-xs text-warning" data-testid="storage-proxy-warning">
+            {m.storage_proxy_warning()}
+          </p>
         {/if}
       </Alert.Description>
     </Alert.Root>
@@ -543,8 +557,8 @@
               <Input
                 id="{id}-cap"
                 type="number"
-                min="1"
-                step="1"
+                min="0.01"
+                step="any"
                 bind:value={capGb}
                 aria-label={m.storage_external_cap_label()}
                 disabled={!canEdit || savingCap}
