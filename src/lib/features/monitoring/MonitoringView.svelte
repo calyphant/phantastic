@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
@@ -8,7 +9,7 @@
   import InfoIcon from "@lucide/svelte/icons/info";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import { LineChart, PieChart } from "layerchart";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import {
     applyMonitoringRecommendation,
@@ -33,14 +34,18 @@
     getMonitoringVacuum,
     getMonitoringXid,
     workspace,
+    type BloatResponse,
     type ConnectionResponse,
     type DiagnosticFinding,
     type HealthReport,
     type HistoryResponse,
     type IndexRecommendationsResponse,
+    type MetricStatus,
     type MonitoringFailure,
     type MonitoringOverview,
     type RemediationAction,
+    type XidData,
+    type XidResponse,
   } from "#lib/api/index.ts";
   import { TONE_CLASS } from "#lib/components/badges/tone.ts";
   import CodeView from "#lib/components/code/CodeView.svelte";
@@ -55,7 +60,10 @@
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { can, connectionAccess, type AccessContext } from "#lib/domain/access/can.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
-  import { metricStatusTone } from "#lib/domain/monitoring/thresholds.ts";
+  import {
+    metricStatusTone,
+    XID_PERCENT_USED_THRESHOLDS,
+  } from "#lib/domain/monitoring/thresholds.ts";
   import { presentError } from "#lib/features/errors/present.ts";
   import { monitoringKeys } from "#lib/features/monitoring/keys.ts";
   import { seedFromLoad } from "#lib/features/query/seed.ts";
@@ -86,6 +94,43 @@
   ] as const;
 
   type MonitoringTab = (typeof MONITORING_TABS)[number];
+
+  const SEVERITY_ORDER = ["critical", "warning", "healthy", "unknown"] as const;
+
+  const SEVERITY_COLOR = {
+    critical: "var(--error-strong)",
+    warning: "var(--warning)",
+    healthy: "var(--success)",
+    unknown: "var(--text-muted)",
+  } satisfies Record<MetricStatus, string>;
+
+  const SEVERITY_LABELS = {
+    critical: m.monitoring_severity_critical,
+    warning: m.monitoring_severity_warning,
+    healthy: m.monitoring_severity_healthy,
+    unknown: m.monitoring_severity_unknown,
+  } satisfies Record<MetricStatus, () => string>;
+
+  const FINDING_RANK = {
+    critical: 0,
+    warning: 1,
+    healthy: 2,
+    unknown: 3,
+  } satisfies Record<MetricStatus, number>;
+
+  const TIMESTAMP_COLUMNS = new Set([
+    "last_autovacuum",
+    "last_autoanalyze",
+    "last_vacuum",
+    "last_analyze",
+    "backend_start",
+    "xact_start",
+    "query_start",
+    "state_change",
+    "stats_reset",
+    "collected_at",
+    "created_at",
+  ]);
 
   let {
     workspaceId,
@@ -119,7 +164,8 @@
     impersonating,
     connection: connectionAccess(connection),
   });
-  const canExecute = $derived(can("monitoring.execute", ctx).allowed);
+  const executeAccess = $derived(can("monitoring.execute", ctx));
+  const canExecute = $derived(executeAccess.allowed);
 
   const TAB_LABELS: Record<MonitoringTab, () => string> = {
     health: m.monitoring_tab_health,
@@ -154,11 +200,59 @@
     void goto(url, { replace: true, reset: false });
   }
 
-  let cooldown = $state(0);
+  // Lazy-load layerchart in the browser only when the health tab needs charts.
+  type LayerChartMod = typeof import("layerchart");
+  let chartMod = $state<LayerChartMod | null>(null);
+  let chartLoadFailed = $state(false);
   $effect(() => {
-    if (cooldown <= 0) return;
+    if (!browser || activeTab !== "health" || chartMod || chartLoadFailed) return;
+    let cancelled = false;
+    void import("layerchart")
+      .then((mod) => {
+        if (!cancelled) chartMod = mod;
+      })
+      .catch(() => {
+        if (!cancelled) chartLoadFailed = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  let lastCooldownError: unknown = null;
+  let cooldownUntilMs = $state(0);
+  let cooldown = $state(0);
+
+  function startCooldown(seconds: number) {
+    const nextUntil = Date.now() + seconds * 1000;
+    const currentUntil = untrack(() => cooldownUntilMs);
+    const effectiveUntil = Math.max(currentUntil, nextUntil);
+    if (effectiveUntil !== currentUntil) {
+      cooldownUntilMs = effectiveUntil;
+    }
+    cooldown = Math.max(0, Math.ceil((effectiveUntil - Date.now()) / 1000));
+  }
+
+  // Drive a single interval from cooldownUntilMs so ticking cooldown does not reset the timer (C20).
+  $effect(() => {
+    const until = cooldownUntilMs;
+    if (until <= Date.now()) {
+      cooldown = 0;
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.ceil((until - Date.now()) / 1000);
+      if (remaining <= 0) {
+        cooldown = 0;
+        cooldownUntilMs = 0;
+        return true;
+      }
+      cooldown = remaining;
+      return false;
+    };
+    tick();
     const timer = setInterval(() => {
-      cooldown = Math.max(0, cooldown - 1);
+      if (tick()) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   });
@@ -166,7 +260,16 @@
   let generatingRecs = $state(false);
   let recsData = $state<IndexRecommendationsResponse | null>(null);
   let recsError = $state<string | null>(null);
-  let applyingSql = $state<string | null>(null);
+  let applyingRecKey = $state<string | null>(null);
+  let analyzeController: AbortController | null = null;
+  let recController: AbortController | null = null;
+
+  $effect(() => {
+    return () => {
+      analyzeController?.abort();
+      recController?.abort();
+    };
+  });
 
   let selectedAction = $state<{ metric: string; action: RemediationAction } | null>(null);
   let actionModalOpen = $state(false);
@@ -174,7 +277,7 @@
   function noteFailure(error: unknown): MonitoringFailure {
     const classified = classifyMonitoringFailure(error);
     if (classified.kind === "rate_limited" && classified.retryAfter) {
-      cooldown = Math.max(cooldown, classified.retryAfter);
+      startCooldown(classified.retryAfter);
     }
     return classified;
   }
@@ -236,13 +339,19 @@
     retry: false,
   }));
 
-  // Mirror Retry-After into cooldown outside template rendering (C20).
+  // Mirror Retry-After into cooldown once per error reference (C20).
   $effect(() => {
-    const err = healthQuery.error ?? overviewQuery.error ?? tabMetricQuery.error;
-    if (!err) return;
+    const err =
+      healthQuery.error ?? historyQuery.error ?? overviewQuery.error ?? tabMetricQuery.error;
+    if (!err) {
+      lastCooldownError = null;
+      return;
+    }
+    if (err === lastCooldownError) return;
+    lastCooldownError = err;
     const classified = classifyMonitoringFailure(err);
     if (classified.kind === "rate_limited" && classified.retryAfter) {
-      cooldown = Math.max(cooldown, classified.retryAfter);
+      startCooldown(classified.retryAfter);
     }
   });
 
@@ -270,29 +379,59 @@
     if (generatingRecs) return;
     generatingRecs = true;
     recsError = null;
+    const controller = new AbortController();
+    analyzeController = controller;
     try {
-      recsData = await getMonitoringRecommendations(browserClient(scope), connection.id);
+      const res = await getMonitoringRecommendations(
+        browserClient(scope),
+        connection.id,
+        undefined,
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      recsData = res;
     } catch (failure) {
+      if (controller.signal.aborted) return;
       recsError = noteFailure(failure).message;
     } finally {
+      if (analyzeController === controller) analyzeController = null;
       generatingRecs = false;
     }
   }
 
   async function applyRec(label: string, sql: string) {
-    if (!canExecute || applyingSql) return;
-    applyingSql = sql;
+    const key = `${label}:${sql}`;
+    if (!canExecute || applyingRecKey !== null) return;
+    applyingRecKey = key;
+    const controller = new AbortController();
+    recController = controller;
     try {
-      const res = await applyMonitoringRecommendation(browserClient(scope), connection.id, {
-        label,
-        sql,
-        apply_immediately: false,
-      });
+      const res = await applyMonitoringRecommendation(
+        browserClient(scope),
+        connection.id,
+        {
+          label,
+          sql,
+          apply_immediately: false,
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      if (res.syntax_valid === false) {
+        toast.error(res.error ?? res.message ?? "Recommendation SQL syntax is invalid.");
+        return;
+      }
+      if (res.apply_error) {
+        toast.error(res.apply_error);
+        return;
+      }
       toast.success(res.message ?? `Saved migration ${res.version}`);
     } catch (failure) {
+      if (controller.signal.aborted) return;
       toast.error(noteFailure(failure).message);
     } finally {
-      applyingSql = null;
+      if (recController === controller) recController = null;
+      applyingRecKey = null;
     }
   }
 
@@ -302,8 +441,7 @@
   }
 
   function sortedFindings(items: readonly DiagnosticFinding[]): DiagnosticFinding[] {
-    const rank = { critical: 0, warning: 1, healthy: 2, unknown: 3 };
-    return [...items].sort((a, b) => rank[a.status] - rank[b.status]);
+    return [...items].sort((a, b) => FINDING_RANK[a.status] - FINDING_RANK[b.status]);
   }
 
   function metricEnvelope(payload: unknown): {
@@ -321,32 +459,74 @@
         })
       : null;
   }
+
+  function xidPayloadOf(payload: unknown): XidData | null {
+    const env = metricEnvelope(payload) as XidResponse | null;
+    return env?.data ?? null;
+  }
+
+  function xidMaxPercent(data: XidData): number {
+    const xid =
+      typeof data.xid_percent_used === "number" && Number.isFinite(data.xid_percent_used)
+        ? data.xid_percent_used
+        : 0;
+    const mxid =
+      typeof data.mxid_percent_used === "number" && Number.isFinite(data.mxid_percent_used)
+        ? data.mxid_percent_used
+        : 0;
+    return Math.max(xid, mxid);
+  }
+
+  function bloatToastOf(payload: unknown): NonNullable<BloatResponse["toast"]> {
+    const env = metricEnvelope(payload) as BloatResponse | null;
+    return Array.isArray(env?.toast) ? env.toast : [];
+  }
+
+  function formatCellValue(col: string, value: unknown): string {
+    if (value === null || value === undefined) return "—";
+    if (
+      typeof value === "string" &&
+      (TIMESTAMP_COLUMNS.has(col) || col.endsWith("_at")) &&
+      value.length > 0
+    ) {
+      return formatAbsolute(value, undefined, locale) ?? value;
+    }
+    return String(value);
+  }
+
   function severityBreakdown(items: readonly DiagnosticFinding[]) {
-    const counts = { critical: 0, warning: 0, healthy: 0, unknown: 0 };
+    const counts: Record<MetricStatus, number> = {
+      critical: 0,
+      warning: 0,
+      healthy: 0,
+      unknown: 0,
+    };
     for (const item of items) {
       counts[item.status] = (counts[item.status] ?? 0) + 1;
     }
-    return [
-      { label: "Critical", value: counts.critical, tone: "critical" as const },
-      { label: "Warning", value: counts.warning, tone: "warning" as const },
-      { label: "Healthy", value: counts.healthy, tone: "healthy" as const },
-      { label: "Unknown", value: counts.unknown, tone: "unknown" as const },
-    ].filter((slice) => slice.value > 0);
+    return SEVERITY_ORDER.filter((tone) => counts[tone] > 0).map((tone) => ({
+      label: SEVERITY_LABELS[tone](),
+      value: counts[tone],
+      tone,
+    }));
   }
 
   function historySeries(points: HistoryResponse["trend"]) {
-    return points.slice(0, 120).map((point) => ({
+    return points.slice(-120).map((point) => ({
+      iso: point.t,
       t: new Date(point.t),
       tLabel: formatAbsolute(point.t, undefined, locale) ?? point.t,
       score: point.score,
     }));
   }
 
-  let replicationEmpty = $state(false);
-  $effect(() => {
-    if (activeTab !== "replication" || !tabMetricQuery.data) return;
-    const env = metricEnvelope(tabMetricQuery.data);
-    replicationEmpty = Array.isArray(env?.data) && env.data.length === 0;
+  const replicationEmpty = $derived.by(() => {
+    const payload =
+      activeTab === "replication"
+        ? tabMetricQuery.data
+        : queryClient.getQueryData(monitoringKeys.metric(scope, connection.id, "replication"));
+    const env = metricEnvelope(payload);
+    return Array.isArray(env?.data) && env.data.length === 0;
   });
 
   const visibleTabs = $derived(
@@ -464,12 +644,26 @@
             <div
               class="relative h-40 w-40 shrink-0"
               style="width: 160px; height: 160px;"
+              role="img"
+              aria-label={slices.map((s) => `${s.label}: ${s.value}`).join(", ")}
               data-testid="monitoring-severity-donut"
             >
-              <PieChart data={slices} key="label" value="value" c="label" innerRadius={0.6} />
+              {#if chartMod}
+                {@const PieChart = chartMod.PieChart}
+                <PieChart
+                  data={slices}
+                  key="label"
+                  value="value"
+                  c="label"
+                  cRange={slices.map((s) => SEVERITY_COLOR[s.tone])}
+                  innerRadius={0.6}
+                />
+              {:else if !chartLoadFailed}
+                <Skeleton class="size-full rounded-full" />
+              {/if}
             </div>
             <ul class="flex flex-col gap-1.5 text-sm">
-              {#each slices as slice (slice.label)}
+              {#each slices as slice (slice.tone)}
                 <li class="flex items-center gap-2">
                   <Badge class={cn("border", TONE_CLASS[metricStatusTone(slice.tone)])}>
                     {slice.label}
@@ -482,11 +676,20 @@
         </Card.Root>
       {/if}
 
-      {#if historyQuery.data}
+      {#if historyQuery.isPending && !historyQuery.data}
+        <Skeleton class="h-56 w-full" data-testid="monitoring-history-loading" />
+      {:else if historyQuery.isError}
+        <div data-testid="monitoring-history-error">
+          <ErrorState
+            error={presentError(historyQuery.error, {}, { operation: "read" })}
+            onRetry={() => void historyQuery.refetch()}
+          />
+        </div>
+      {:else if historyQuery.data}
         {@const series = historySeries(historyQuery.data.trend)}
         <Card.Root data-testid="monitoring-history-card">
           <Card.Header>
-            <Card.Title class="text-base">24h score history</Card.Title>
+            <Card.Title class="text-base">{m.monitoring_history_title()}</Card.Title>
             {#if historyQuery.data.truncated}
               <Card.Description>{m.monitoring_history_truncated()}</Card.Description>
             {/if}
@@ -496,21 +699,28 @@
               <div
                 class="relative h-56 w-full rounded-md border p-3"
                 style="height: 224px; width: 100%;"
+                role="img"
+                aria-label={m.monitoring_history_title()}
                 data-testid="monitoring-history-chart"
               >
-                <LineChart data={series} x="t" y="score" />
+                {#if chartMod}
+                  {@const LineChart = chartMod.LineChart}
+                  <LineChart data={series} x="t" y="score" />
+                {:else if !chartLoadFailed}
+                  <Skeleton class="size-full" />
+                {/if}
               </div>
               <details class="rounded-md border p-2 text-xs">
-                <summary class="cursor-pointer font-medium">Data table</summary>
+                <summary class="cursor-pointer font-medium">{m.monitoring_history_table()}</summary>
                 <table class="mt-2 w-full text-left">
                   <thead class="border-b">
                     <tr>
-                      <th class="px-2 py-1">Time</th>
-                      <th class="px-2 py-1 text-right">Score</th>
+                      <th class="px-2 py-1">{m.monitoring_history_time()}</th>
+                      <th class="px-2 py-1 text-right">{m.monitoring_history_score()}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {#each series as point (point.tLabel)}
+                    {#each series as point (point.iso)}
                       <tr class="border-b last:border-b-0">
                         <td class="px-2 py-1">{point.tLabel}</td>
                         <td class="px-2 py-1 text-right font-mono tabular-nums">{point.score}</td>
@@ -520,7 +730,7 @@
                 </table>
               </details>
             {:else}
-              <p class="text-sm text-text-secondary">No history points recorded yet.</p>
+              <p class="text-sm text-text-secondary">{m.monitoring_history_empty()}</p>
             {/if}
           </Card.Content>
         </Card.Root>
@@ -591,29 +801,38 @@
             </Alert.Root>
           {/if}
           {#if recsData}
-            {#each recsData.recommendations as rec (`${rec.table}:${rec.title}`)}
-              <div class="flex flex-col gap-2 rounded-lg border p-3 text-sm">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-medium">{rec.title}</span>
-                  <Badge variant="outline">{rec.impact}</Badge>
-                </div>
-                <p class="text-text-secondary">{rec.reason}</p>
-                <CodeView code={rec.sql} label={rec.title} />
-                {#if canExecute}
-                  <div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={applyingSql === rec.sql}
-                      onclick={() => applyRec(rec.title, rec.sql)}
-                      data-testid="apply-recommendation-btn"
-                    >
-                      {m.monitoring_recs_apply()}
-                    </Button>
+            {#if recsData.recommendations.length === 0}
+              <p class="text-sm text-text-secondary" data-testid="monitoring-recs-empty">
+                {m.monitoring_recs_empty()}
+              </p>
+            {:else}
+              {#each recsData.recommendations as rec (`${rec.table}:${rec.title}`)}
+                <div class="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-medium">{rec.title}</span>
+                    <Badge variant="outline">{rec.impact}</Badge>
                   </div>
-                {/if}
-              </div>
-            {/each}
+                  <p class="text-text-secondary">{rec.reason}</p>
+                  <CodeView code={rec.sql} label={rec.title} />
+                  {#if canExecute}
+                    <div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={applyingRecKey !== null}
+                        onclick={() => applyRec(rec.title, rec.sql)}
+                        data-testid="apply-recommendation-btn"
+                      >
+                        {#if applyingRecKey === `${rec.title}:${rec.sql}`}
+                          <LoaderCircleIcon class="size-3.5 animate-spin" aria-hidden="true" />
+                        {/if}
+                        {m.monitoring_recs_apply()}
+                      </Button>
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            {/if}
           {/if}
         </Card.Content>
       </Card.Root>
@@ -624,7 +843,7 @@
     {#if overviewQuery.isPending && !overviewQuery.data}
       <Skeleton class="h-48 w-full" />
     {:else if overviewQuery.isError}
-      {@const failure = noteFailure(overviewQuery.error)}
+      {@const failure = classifyMonitoringFailure(overviewQuery.error)}
       {#if failure.kind === "plan_gate"}
         <PlanUpgradeBanner {workspaceId} requiredPlan={failure.requiredPlan ?? "team"} />
       {:else}
@@ -636,7 +855,7 @@
     {:else if overviewQuery.data}
       {@const ov = overviewQuery.data}
       <div class="flex flex-col gap-4" data-testid="monitoring-overview-panel">
-        {#if ov.restriction_message}
+        {#if ov.monitoring_available === false || Boolean(ov.restriction_message)}
           <RestrictedNotice
             {workspaceId}
             connectionId={connection.id}
@@ -645,25 +864,37 @@
         {/if}
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card.Root>
-            <Card.Header><Card.Title class="text-sm">Database size</Card.Title></Card.Header>
-            <Card.Content class="text-xl font-semibold tabular-nums">{ov.total_size}</Card.Content>
-          </Card.Root>
-          <Card.Root>
-            <Card.Header><Card.Title class="text-sm">Connections</Card.Title></Card.Header>
+            <Card.Header>
+              <Card.Title class="text-sm">{m.monitoring_overview_size()}</Card.Title>
+            </Card.Header>
             <Card.Content class="text-xl font-semibold tabular-nums">
-              {ov.active_connections} / {ov.max_connections}
+              {ov.total_size ?? "—"}
             </Card.Content>
           </Card.Root>
           <Card.Root>
-            <Card.Header><Card.Title class="text-sm">Cache hit ratio</Card.Title></Card.Header>
+            <Card.Header>
+              <Card.Title class="text-sm">{m.monitoring_overview_connections()}</Card.Title>
+            </Card.Header>
             <Card.Content class="text-xl font-semibold tabular-nums">
-              {ov.cache_hit_ratio}%
+              {ov.active_connections != null || ov.max_connections != null
+                ? `${ov.active_connections ?? "—"} / ${ov.max_connections ?? "—"}`
+                : "—"}
+            </Card.Content>
+          </Card.Root>
+          <Card.Root>
+            <Card.Header>
+              <Card.Title class="text-sm">{m.monitoring_overview_cache_hit()}</Card.Title>
+            </Card.Header>
+            <Card.Content class="text-xl font-semibold tabular-nums">
+              {ov.cache_hit_ratio != null ? `${ov.cache_hit_ratio}%` : "—"}
             </Card.Content>
           </Card.Root>
           <Card.Root>
             <Card.Header><Card.Title class="text-sm">Tables / Indexes</Card.Title></Card.Header>
             <Card.Content class="text-xl font-semibold tabular-nums">
-              {ov.tables} / {ov.indexes}
+              {ov.tables != null || ov.indexes != null
+                ? `${ov.tables ?? "—"} / ${ov.indexes ?? "—"}`
+                : "—"}
             </Card.Content>
           </Card.Root>
         </div>
@@ -687,6 +918,8 @@
         {/if}
       {:else if tabMetricQuery.data}
         {@const env = metricEnvelope(tabMetricQuery.data)}
+        {@const xidData = activeTab === "xid" ? xidPayloadOf(tabMetricQuery.data) : null}
+        {@const toastRows = activeTab === "bloat" ? bloatToastOf(tabMetricQuery.data) : []}
         <div class="flex flex-col gap-4" data-testid={`monitoring-panel-${activeTab}`}>
           {#if env?.restricted}
             <RestrictedNotice
@@ -695,35 +928,15 @@
               requiredRole={env.required_role}
               restrictionMessage={env.restriction_message}
             />
-            {#if activeTab === "queries" && (env.restriction_message?.includes("pg_stat_statements") ?? false)}
-              <Alert.Root data-testid="queries-extensions-link-alert">
-                <InfoIcon class="size-4" aria-hidden="true" />
-                <Alert.Description
-                  class="flex flex-wrap items-center justify-between gap-2 text-xs"
-                >
-                  <span>Enable pg_stat_statements in Extensions to collect query statistics.</span>
-                  <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    href={`/w/${workspaceId}/c/${connection.id}/extensions`}
-                  >
-                    Open Extensions
-                  </Button>
-                </Alert.Description>
-              </Alert.Root>
-            {/if}
           {/if}
 
-          {#if activeTab === "xid" && env?.data && typeof env.data === "object" && !Array.isArray(env.data)}
-            {@const xidData = env.data as Record<string, unknown>}
-            {@const xidPct = Number(xidData.xid_age_pct ?? xidData.max_xid_pct ?? 0)}
-            {#if Number.isFinite(xidPct) && xidPct >= 75}
+          {#if xidData}
+            {@const maxPct = xidMaxPercent(xidData)}
+            {#if maxPct >= XID_PERCENT_USED_THRESHOLDS.criticalAbove}
               <Alert.Root variant="destructive" data-testid="xid-critical-alert">
                 <AlertTriangleIcon class="size-4" aria-hidden="true" />
                 <Alert.Description class="text-xs">
-                  Transaction ID wraparound risk is critical ({xidPct}%). Run VACUUM FREEZE on the
-                  oldest databases immediately.
+                  {m.monitoring_xid_critical({ pct: maxPct })}
                 </Alert.Description>
               </Alert.Root>
             {/if}
@@ -752,7 +965,7 @@
                       <Table.Row>
                         {#each cols as col (col)}
                           <Table.Cell class="font-mono text-xs">
-                            {row[col] === null || row[col] === undefined ? "—" : String(row[col])}
+                            {formatCellValue(col, row[col])}
                           </Table.Cell>
                         {/each}
                       </Table.Row>
@@ -768,7 +981,7 @@
                   <div class="rounded-lg border p-3">
                     <dt class="font-mono text-xs text-text-secondary">{k}</dt>
                     <dd class="mt-1 text-lg font-semibold tabular-nums">
-                      {v === null || v === undefined ? "—" : String(v)}
+                      {formatCellValue(k, v)}
                     </dd>
                   </div>
                 {/if}
@@ -779,6 +992,72 @@
               <InfoIcon class="size-4" aria-hidden="true" />
               No collector payload returned.
             </p>
+          {/if}
+
+          {#if xidData?.mxid_tables && xidData.mxid_tables.length > 0}
+            <div class="overflow-x-auto rounded-lg border" data-testid="xid-mxid-tables">
+              <Table.Root>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head class="font-mono text-xs">schemaname</Table.Head>
+                    <Table.Head class="font-mono text-xs">tablename</Table.Head>
+                    <Table.Head class="text-right font-mono text-xs">mxid_age</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {#each xidData.mxid_tables as table (`${table.schemaname}.${table.tablename}`)}
+                    <Table.Row>
+                      <Table.Cell class="font-mono text-xs">{table.schemaname}</Table.Cell>
+                      <Table.Cell class="font-mono text-xs">{table.tablename}</Table.Cell>
+                      <Table.Cell class="text-right font-mono text-xs tabular-nums">
+                        {table.mxid_age ?? "—"}
+                      </Table.Cell>
+                    </Table.Row>
+                  {/each}
+                </Table.Body>
+              </Table.Root>
+            </div>
+          {/if}
+
+          {#if toastRows.length > 0}
+            <div class="overflow-x-auto rounded-lg border" data-testid="bloat-toast-table">
+              <Table.Root>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head class="font-mono text-xs">owner_schema</Table.Head>
+                    <Table.Head class="font-mono text-xs">owner_table</Table.Head>
+                    <Table.Head class="font-mono text-xs">toast_schema</Table.Head>
+                    <Table.Head class="text-right font-mono text-xs">toast_bytes</Table.Head>
+                    <Table.Head class="text-right font-mono text-xs">
+                      toast_bloat_ratio_pct
+                    </Table.Head>
+                    <Table.Head class="text-right font-mono text-xs">toast_dead_tup</Table.Head>
+                    <Table.Head class="text-right font-mono text-xs">toast_live_tup</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {#each toastRows as row (`${row.owner_schema}.${row.owner_table}.${row.toast_schema}`)}
+                    <Table.Row>
+                      <Table.Cell class="font-mono text-xs">{row.owner_schema}</Table.Cell>
+                      <Table.Cell class="font-mono text-xs">{row.owner_table}</Table.Cell>
+                      <Table.Cell class="font-mono text-xs">{row.toast_schema}</Table.Cell>
+                      <Table.Cell class="text-right font-mono text-xs tabular-nums">
+                        {row.toast_bytes}
+                      </Table.Cell>
+                      <Table.Cell class="text-right font-mono text-xs tabular-nums">
+                        {row.toast_bloat_ratio_pct ?? "—"}
+                      </Table.Cell>
+                      <Table.Cell class="text-right font-mono text-xs tabular-nums">
+                        {row.toast_dead_tup ?? "—"}
+                      </Table.Cell>
+                      <Table.Cell class="text-right font-mono text-xs tabular-nums">
+                        {row.toast_live_tup ?? "—"}
+                      </Table.Cell>
+                    </Table.Row>
+                  {/each}
+                </Table.Body>
+              </Table.Root>
+            </div>
           {/if}
         </div>
       {/if}
@@ -794,6 +1073,7 @@
     metric={selectedAction.metric}
     action={selectedAction.action}
     {canExecute}
+    {executeAccess}
     onExecuted={() => {
       void queryClient.invalidateQueries({
         queryKey: monitoringKeys.healthReport(scope, connection.id),

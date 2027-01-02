@@ -3,14 +3,23 @@
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import ActivityIcon from "@lucide/svelte/icons/activity";
   import PuzzleIcon from "@lucide/svelte/icons/puzzle";
-  import { browserClient, getMonitoringOverview, listBackups, workspace } from "#lib/api/index.ts";
+  import {
+    browserClient,
+    classifyMonitoringFailure,
+    getMonitoringOverview,
+    listBackups,
+    workspace,
+  } from "#lib/api/index.ts";
   import StatusBadge from "#lib/components/badges/StatusBadge.svelte";
   import { TONE_CLASS } from "#lib/components/badges/tone.ts";
   import PageHeader from "#lib/components/page/PageHeader.svelte";
+  import ErrorState from "#lib/components/states/ErrorState.svelte";
   import Unknown from "#lib/components/states/Unknown.svelte";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
+  import { presentError } from "#lib/features/errors/present.ts";
   import {
     can,
     connectionAccess,
@@ -80,7 +89,7 @@
   }));
 
   const recentBackups = createQuery(() => ({
-    queryKey: backupKeys.list(scope, connection.id),
+    queryKey: backupKeys.recent(scope, connection.id, 3),
     queryFn: ({ signal }) =>
       listBackups(browserClient(scope), connection.id, { limit: 3, offset: 0 }, signal),
     enabled: allowed("backups.read"),
@@ -308,20 +317,42 @@
             {m.conn_open_monitoring()}
           </Button>
         </div>
-        {#if monitoringOverview.data}
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            <dt class="text-text-secondary">Size</dt>
-            <dd class="tabular-nums">{monitoringOverview.data.total_size}</dd>
-            <dt class="text-text-secondary">Connections</dt>
-            <dd class="tabular-nums">
-              {monitoringOverview.data.active_connections} / {monitoringOverview.data
-                .max_connections}
-            </dd>
-            <dt class="text-text-secondary">Cache hit</dt>
-            <dd class="tabular-nums">{monitoringOverview.data.cache_hit_ratio}%</dd>
-          </dl>
+        {#if monitoringOverview.isPending && !monitoringOverview.data}
+          <Skeleton class="h-16 w-full" data-testid="overview-monitoring-loading" />
         {:else if monitoringOverview.isError}
-          <p class="text-sm text-text-secondary">{m.monitoring_upgrade_team()}</p>
+          {@const failure = classifyMonitoringFailure(monitoringOverview.error)}
+          {#if failure.kind === "plan_gate"}
+            <p class="text-sm text-text-secondary" data-testid="overview-monitoring-plan-gate">
+              {m.monitoring_upgrade_team()}
+            </p>
+          {:else}
+            <ErrorState
+              error={presentError(monitoringOverview.error, {}, { operation: "read" })}
+              onRetry={() => void monitoringOverview.refetch()}
+            />
+          {/if}
+        {:else if monitoringOverview.data}
+          {@const ov = monitoringOverview.data}
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt class="text-text-secondary">{m.monitoring_overview_size()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.total_size}{ov.total_size}{:else}<Unknown />{/if}
+            </dd>
+            <dt class="text-text-secondary">{m.monitoring_overview_connections()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.active_connections != null && ov.max_connections != null}
+                {ov.active_connections} / {ov.max_connections}
+              {:else if ov.active_connections != null}
+                {ov.active_connections} / —
+              {:else}
+                <Unknown />
+              {/if}
+            </dd>
+            <dt class="text-text-secondary">{m.monitoring_overview_cache_hit()}</dt>
+            <dd class="tabular-nums">
+              {#if ov.cache_hit_ratio != null}{ov.cache_hit_ratio}%{:else}<Unknown />{/if}
+            </dd>
+          </dl>
         {/if}
       </section>
     {/if}
@@ -346,7 +377,14 @@
             {m.conn_open_backups()}
           </Button>
         </div>
-        {#if recentBackups.data}
+        {#if recentBackups.isPending && !recentBackups.data}
+          <Skeleton class="h-16 w-full" data-testid="overview-backups-loading" />
+        {:else if recentBackups.isError}
+          <ErrorState
+            error={presentError(recentBackups.error, {}, { operation: "read" })}
+            onRetry={() => void recentBackups.refetch()}
+          />
+        {:else if recentBackups.data}
           {#if recentBackups.data.backups.length === 0}
             <p class="text-sm text-text-secondary">{m.backup_no_backups_title()}</p>
           {:else}

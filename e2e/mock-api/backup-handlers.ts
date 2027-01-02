@@ -354,6 +354,16 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
         const sessionId = String(info.params.restore_session_id ?? RESTORE_SESSION_ID);
         const session = sessions.get(sessionId);
         if (!session) return coded(404, "RESTORE_SESSION_NOT_FOUND") as never;
+        if (flags.proposalStale) {
+          return coded(409, "RESTORE_PROPOSAL_STALE", "Schema moved since proposal.") as never;
+        }
+        if (session.strategy === "rewind_then_restore" && session.state !== "snapshot_downloaded") {
+          return coded(
+            409,
+            "SNAPSHOT_ACK_MISMATCH",
+            "Pre-restore snapshot must be downloaded and acknowledged before starting a rewind restore."
+          ) as never;
+        }
         if (flags.leaseUnavailable) {
           return coded(503, "RESTORE_LEASE_UNAVAILABLE", "Restore lease is held.") as never;
         }
@@ -477,6 +487,13 @@ export function backupHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
     handle(op.downloadBackupApiV1BackupsConnectionIdBackupIdDownloadGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const partParam = new URL(info.request.url).searchParams.get("part");
+      if (partParam !== null) {
+        const part = Number(partParam);
+        if (!Number.isInteger(part) || part < 1) {
+          return coded(422, "VALIDATION_ERROR", "part must be an integer >= 1.") as never;
+        }
+      }
       const backupId = String(info.params.backup_id ?? "");
       const item = backups.find((b) => b.id === backupId);
       if (!item) return coded(404, "BACKUP_NOT_FOUND", "Backup not found.") as never;

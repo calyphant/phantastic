@@ -139,6 +139,8 @@ export function monitoringHandlers({ claimsOf, unauthorized }: Helpers): HttpHan
     handle(op.applyRecommendationApiV1MonitoringConnectionIdRecommendationsApplyPost, (info) => {
       const ctx = requireConnection(info, "editor");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "business");
+      if (gated) return gated as never;
       return structuredClone(monitoringAppliedRecommendationResponse) as never;
     }),
 
@@ -147,6 +149,8 @@ export function monitoringHandlers({ claimsOf, unauthorized }: Helpers): HttpHan
       (info) => {
         const ctx = requireConnection(info, "viewer");
         if (ctx instanceof Response) return ctx as never;
+        const gated = gateCheck(info, "business");
+        if (gated) return gated as never;
         return {
           ...structuredClone(monitoringActionPreviewResponse),
           connection_id: ctx.connectionId,
@@ -160,7 +164,26 @@ export function monitoringHandlers({ claimsOf, unauthorized }: Helpers): HttpHan
       async (info) => {
         const ctx = requireConnection(info, "editor");
         if (ctx instanceof Response) return ctx as never;
+        const gated = gateCheck(info, "business");
+        if (gated) return gated as never;
         const body = (await info.request.json()) as ActionExecuteRequest;
+        const actionDef = monitoringActionPreviewResponse.actions.find(
+          (a) => a.kind === body.action_kind
+        );
+        const requiresConfirm = Boolean(
+          actionDef &&
+          (actionDef.requires_confirm ||
+            actionDef.risk === "high" ||
+            actionDef.risk === "medium" ||
+            actionDef.restart_required)
+        );
+        if (requiresConfirm && body.confirm !== true) {
+          return coded(
+            409,
+            "ACTION_CONFIRMATION_REQUIRED",
+            "Confirmation required before executing this action."
+          ) as never;
+        }
         return {
           ...structuredClone(monitoringActionExecuteResponse),
           connection_id: ctx.connectionId,
@@ -181,84 +204,112 @@ export function monitoringHandlers({ claimsOf, unauthorized }: Helpers): HttpHan
     handle(op.tableSizesApiV1MonitoringConnectionIdTablesGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringTablesResponse) as never;
     }),
 
     handle(op.indexStatsApiV1MonitoringConnectionIdIndexesGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringIndexesResponse) as never;
     }),
 
     handle(op.slowQueriesApiV1MonitoringConnectionIdQueriesGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringQueriesResponse) as never;
     }),
 
     handle(op.activeLocksApiV1MonitoringConnectionIdLocksGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringLocksResponse) as never;
     }),
 
     handle(op.connectionStatsApiV1MonitoringConnectionIdConnectionsGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringConnectionsResponse) as never;
     }),
 
     handle(op.cacheStatsApiV1MonitoringConnectionIdCacheGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringCacheResponse) as never;
     }),
 
     handle(op.bloatEstimatesApiV1MonitoringConnectionIdBloatGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringBloatResponse) as never;
     }),
 
     handle(op.vacuumHealthApiV1MonitoringConnectionIdVacuumGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringVacuumResponse) as never;
     }),
 
     handle(op.replicationLagApiV1MonitoringConnectionIdReplicationGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringReplicationResponse) as never;
     }),
 
     handle(op.xidWraparoundApiV1MonitoringConnectionIdXidGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringXidResponse) as never;
     }),
 
     handle(op.longRunningTxnsApiV1MonitoringConnectionIdTransactionsGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringTransactionsResponse) as never;
     }),
 
     handle(op.seqScanStatsApiV1MonitoringConnectionIdSeqScansGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringSeqScansResponse) as never;
     }),
 
     handle(op.checkpointStatsApiV1MonitoringConnectionIdCheckpointsGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringCheckpointsResponse) as never;
     }),
 
     handle(op.tempFileUsageApiV1MonitoringConnectionIdTempFilesGet, (info) => {
       const ctx = requireConnection(info, "viewer");
       if (ctx instanceof Response) return ctx as never;
+      const gated = gateCheck(info, "team");
+      if (gated) return gated as never;
       return structuredClone(monitoringTempFilesResponse) as never;
     }),
   ];

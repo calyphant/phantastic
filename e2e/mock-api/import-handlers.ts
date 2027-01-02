@@ -123,11 +123,14 @@ export function importHandlers({ claimsOf, unauthorized }: Helpers): HttpHandler
 
       mockState.receivedChunks.push(body);
       mockState.insertedTotal += body.rows.length;
-      return {
-        status: "accepted",
-        chunk_index: body.chunk_index,
-        inserted: body.rows.length,
-      } as never;
+      return HttpResponse.json(
+        {
+          status: "accepted",
+          chunk_index: body.chunk_index,
+          inserted: body.rows.length,
+        } as never,
+        { status: 202 }
+      );
     }),
 
     handle(op.completeChunkedImportApiV1TablesConnectionIdImportCompletePost, (info) => {
