@@ -221,7 +221,10 @@ export function classifyImportFailure(error: unknown): ImportFailure {
     return { kind: "quota_exceeded", code: error.code, message };
   }
 
-  if (error.status === 404 || error.code === "IMPORT_SESSION_EXPIRED") {
+  if (
+    error.code === "IMPORT_SESSION_EXPIRED" ||
+    (error.status === 404 && error.code === "unknown")
+  ) {
     return { kind: "session_expired", code: error.code, message };
   }
 

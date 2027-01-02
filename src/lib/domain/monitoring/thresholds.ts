@@ -13,14 +13,17 @@ export const BLOAT_RATIO_THRESHOLDS = { warningAbove: 5, criticalAbove: 20 } as 
 export const REPLICATION_LAG_SECONDS_THRESHOLDS = { warningAbove: 10, criticalAbove: 60 } as const;
 export const XID_PERCENT_USED_THRESHOLDS = { warningAbove: 50, criticalAbove: 75 } as const;
 export const LONG_TXN_SECONDS_THRESHOLDS = { warningAbove: 300, criticalAbove: 900 } as const;
-export const CHECKPOINT_REQUESTED_PCT_THRESHOLDS = { warningAbove: 50 } as const;
+export const CHECKPOINT_REQUESTED_PCT_THRESHOLDS = {
+  warningAbove: 50,
+  criticalAbove: 80,
+} as const;
 
 export function classifyAboveThreshold(
   value: number | null | undefined,
   warningAbove: number,
   criticalAbove?: number
 ): MetricStatus {
-  if (value === null || value === undefined || Number.isNaN(value)) return "unknown";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "unknown";
   if (criticalAbove !== undefined && value > criticalAbove) return "critical";
   if (value > warningAbove) return "warning";
   return "healthy";
@@ -31,7 +34,7 @@ export function classifyBelowThreshold(
   warningBelow: number,
   criticalBelow: number
 ): MetricStatus {
-  if (value === null || value === undefined || Number.isNaN(value)) return "unknown";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "unknown";
   if (value < criticalBelow) return "critical";
   if (value < warningBelow) return "warning";
   return "healthy";

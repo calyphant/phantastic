@@ -3,7 +3,19 @@ import { scopedKey } from "#lib/features/query/keys.ts";
 
 /** Scoped TanStack Query keys for backups, schedules, BYO storage, and restore sessions. */
 export const backupKeys = {
-  list: (scope: Scope, connectionId: string) => scopedKey(scope, "backups", "list", connectionId),
+  list: (scope: Scope, connectionId: string, params?: { limit: number; offset: number }) =>
+    params
+      ? scopedKey(
+          scope,
+          "backups",
+          "list",
+          connectionId,
+          String(params.offset),
+          String(params.limit)
+        )
+      : scopedKey(scope, "backups", "list", connectionId),
+  recent: (scope: Scope, connectionId: string, limit: number) =>
+    scopedKey(scope, "backups", "recent", connectionId, String(limit)),
   detail: (scope: Scope, connectionId: string, backupId: string) =>
     scopedKey(scope, "backups", "detail", connectionId, backupId),
   health: (scope: Scope, connectionId: string, backupId: string) =>

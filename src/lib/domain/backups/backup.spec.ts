@@ -111,6 +111,16 @@ describe("pre-restore snapshot helpers", () => {
         schema_order_index: 0,
         created_at: "2026-12-30T09:00:00Z",
       },
+      {
+        id: "b-failed-newest",
+        label: "pre-restore-00000000",
+        status: "failed",
+        format: "sql",
+        part_count: 1,
+        privilege_warnings: [],
+        schema_order_index: 0,
+        created_at: "2026-12-30T10:00:00Z",
+      },
     ];
     expect(findStagedSnapshot(list, sessionId)?.id).toBe("b-new");
   });
@@ -128,6 +138,8 @@ describe("pre-restore snapshot helpers", () => {
   it("identifies terminal restore session states", () => {
     expect(isRestoreSessionTerminal("committed")).toBe(true);
     expect(isRestoreSessionTerminal("aborted")).toBe(true);
+    expect(isRestoreSessionTerminal("aborted_snapshot_expired")).toBe(true);
+    expect(isRestoreSessionTerminal("recovery_required")).toBe(false);
     expect(isRestoreSessionTerminal("applying")).toBe(false);
     expect(isRestoreSessionTerminal("needs_decision")).toBe(false);
   });

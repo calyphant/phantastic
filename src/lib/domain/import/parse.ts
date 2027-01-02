@@ -20,37 +20,60 @@ export function stripBom(text: string): string {
  */
 export function detectCsvDelimiter(sample: string): CsvDelimiter {
   const clean = stripBom(sample);
-  const lines = clean
-    .split(/\r\n|\n|\r/)
-    .filter((line) => line.trim().length > 0)
-    .slice(0, 10);
-  if (lines.length === 0) return ",";
+  if (!clean.trim()) return ",";
 
   let bestDelimiter: CsvDelimiter = ",";
   let bestScore = -1;
 
   for (const delim of CANDIDATE_DELIMITERS) {
     const counts: number[] = [];
-    for (const line of lines) {
-      let count = 0;
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
+    let count = 0;
+    let inQuotes = false;
+    let lineHasContent = false;
+
+    for (let i = 0; i < clean.length && counts.length < 10; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
         if (ch === '"') {
-          if (inQuotes && line[i + 1] === '"') {
+          if (clean[i + 1] === '"') {
             i++;
           } else {
-            inQuotes = !inQuotes;
+            inQuotes = false;
           }
-        } else if (ch === delim && !inQuotes) {
-          count++;
         }
+        continue;
       }
+      if (ch === '"') {
+        inQuotes = true;
+        lineHasContent = true;
+        continue;
+      }
+      if (ch === delim) {
+        count++;
+        lineHasContent = true;
+        continue;
+      }
+      if (ch === "\r" || ch === "\n") {
+        if (ch === "\r" && clean[i + 1] === "\n") i++;
+        if (lineHasContent) counts.push(count);
+        count = 0;
+        lineHasContent = false;
+        continue;
+      }
+      if (ch !== " " && ch !== "\t") lineHasContent = true;
+    }
+    if (counts.length < 10 && lineHasContent) {
       counts.push(count);
     }
-    const maxCount = Math.max(...counts);
+    if (counts.length === 0) continue;
+
+    let maxCount = 0;
+    let minCount = Infinity;
+    for (const c of counts) {
+      if (c > maxCount) maxCount = c;
+      if (c < minCount) minCount = c;
+    }
     if (maxCount === 0) continue;
-    const minCount = Math.min(...counts);
     const consistent = counts.every((c) => c === counts[0]);
     const score = (consistent ? 100 : 0) + minCount * 10 + maxCount;
     if (score > bestScore) {
@@ -73,6 +96,15 @@ function deduplicateHeaders(rawHeaders: readonly unknown[]): string[] {
   });
 }
 
+function maxRowWidth(rows: readonly (readonly unknown[])[]): number {
+  let max = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const len = rows[i]?.length ?? 0;
+    if (len > max) max = len;
+  }
+  return max;
+}
+
 /**
  * RFC 4180 CSV/TSV parser supporting embedded newlines in quoted fields, `""` escaping, CRLF/LF,
  * BOM stripping, and ragged rows.
@@ -86,7 +118,7 @@ export function parseCsv(
     return { headers: [], rows: [], warnings: [] };
   }
 
-  const delimiter = options.delimiter ?? detectCsvDelimiter(input);
+  const delimiter = options.delimiter || detectCsvDelimiter(input);
   const hasHeader = options.hasHeader ?? true;
   const warnings: string[] = [];
   const rawRows: string[][] = [];
@@ -157,10 +189,7 @@ export function parseCsv(
 
   const headers = hasHeader
     ? deduplicateHeaders(rawRows[0] ?? [])
-    : Array.from(
-        { length: Math.max(...rawRows.map((r) => r.length)) },
-        (_, index) => `column_${index + 1}`
-      );
+    : Array.from({ length: maxRowWidth(rawRows) }, (_, index) => `column_${index + 1}`);
   const dataSource = hasHeader ? rawRows.slice(1) : rawRows;
   const width = headers.length;
   let raggedWarned = false;
@@ -184,6 +213,81 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const JSON_NUMBER_TOKEN = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+
+function isUnsafeJsonNumber(lexeme: string): boolean {
+  if (!JSON_NUMBER_TOKEN.test(lexeme)) return false;
+  if (!/[.eE]/.test(lexeme)) {
+    try {
+      const asBig = BigInt(lexeme);
+      return asBig > BigInt(Number.MAX_SAFE_INTEGER) || asBig < BigInt(Number.MIN_SAFE_INTEGER);
+    } catch {
+      return false;
+    }
+  }
+  const digits = lexeme
+    .replace(/^-/, "")
+    .replace(/[eE].*$/, "")
+    .replace(".", "")
+    .replace(/^0+/, "");
+  return digits.length > 15;
+}
+
+/**
+ * Quotes JSON numeric literals that exceed IEEE-754 double precision before `JSON.parse` so
+ * `BIGINT` and high-precision `NUMERIC` values are preserved as exact decimal strings (D1, C2).
+ */
+function quoteUnsafeJsonNumbers(text: string): string {
+  let out = "";
+  let inString = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) {
+        out += text[i + 1]!;
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === "-" || (ch >= "0" && ch <= "9")) {
+      let j = i + 1;
+      while (j < text.length) {
+        const c = text[j]!;
+        if (
+          (c >= "0" && c <= "9") ||
+          c === "." ||
+          c === "e" ||
+          c === "E" ||
+          c === "+" ||
+          c === "-"
+        ) {
+          j++;
+        } else {
+          break;
+        }
+      }
+      const lexeme = text.slice(i, j);
+      out += isUnsafeJsonNumber(lexeme) ? `"${lexeme}"` : lexeme;
+      i = j;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 /** Parses either a JSON array of objects or newline-delimited JSON objects (NDJSON). */
 export function parseJsonImport(text: string): ParsedImportTable {
   const clean = stripBom(text).trim();
@@ -195,7 +299,7 @@ export function parseJsonImport(text: string): ParsedImportTable {
   if (clean.startsWith("[")) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(clean);
+      parsed = JSON.parse(quoteUnsafeJsonNumbers(clean));
     } catch {
       throw new Error("Invalid JSON array payload.");
     }
@@ -211,7 +315,7 @@ export function parseJsonImport(text: string): ParsedImportTable {
       if (!line) continue;
       let parsed: unknown;
       try {
-        parsed = JSON.parse(line);
+        parsed = JSON.parse(quoteUnsafeJsonNumbers(line));
       } catch {
         throw new Error(`Invalid JSON on line ${i + 1}.`);
       }
@@ -265,7 +369,7 @@ export function normalizeSpreadsheetRows(
   }
 
   const hasHeader = options.hasHeader ?? true;
-  const maxWidth = Math.max(...nonEmptyRows.map((row) => row.length));
+  const maxWidth = maxRowWidth(nonEmptyRows);
   const headers = hasHeader
     ? deduplicateHeaders(
         Array.from({ length: maxWidth }, (_, idx) =>
@@ -285,8 +389,8 @@ const INT32_MIN = -2_147_483_648n;
 const INT32_MAX = 2_147_483_647n;
 const INT64_MIN = -9_223_372_036_854_775_808n;
 const INT64_MAX = 9_223_372_036_854_775_807n;
-const INTEGER_TEXT = /^-?\d+$/;
-const NUMERIC_TEXT = /^-?(?:\d+\.?\d*|\.\d+)$/;
+const INTEGER_TEXT = /^-?(?:0|[1-9]\d*)$/;
+const NUMERIC_TEXT = /^-?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)$/;
 const DATE_TEXT = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP_TEXT =
   /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i;

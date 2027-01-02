@@ -204,6 +204,17 @@ describe("classifyImportFailure", () => {
 
     expect(
       classifyImportFailure(
+        answer(404, envelope("CONNECTION_NOT_FOUND", { message: "Connection missing" }))
+      )
+    ).toEqual({
+      kind: "table_error",
+      code: "CONNECTION_NOT_FOUND",
+      message: "Connection missing",
+      status: 404,
+    });
+
+    expect(
+      classifyImportFailure(
         answer(
           429,
           envelope("IMPORT_CONCURRENCY_LIMIT_REACHED", { message: "Another import running" }),

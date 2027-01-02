@@ -150,7 +150,7 @@ export function findStagedSnapshot(
   sessionId: string
 ): BackupListItem | null {
   const expected = preRestoreSnapshotLabel(sessionId);
-  const matches = backups.filter((item) => item.label === expected);
+  const matches = backups.filter((item) => item.label === expected && item.status === "completed");
   if (matches.length === 0) return null;
   matches.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   return matches[0] ?? null;
@@ -178,11 +178,12 @@ export function snapshotTtlStatus(
   };
 }
 
+// Per src/docs/api/backups.md:138, `recovery_required -> aborted` is a legal transition,
+// so only committed/aborted states are terminal.
 export const RESTORE_SESSION_TERMINAL_STATES = new Set<RestoreSessionState>([
   "committed",
   "aborted",
   "aborted_snapshot_expired",
-  "recovery_required",
 ]);
 
 export function isRestoreSessionTerminal(state: RestoreSessionState): boolean {

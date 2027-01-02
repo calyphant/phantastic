@@ -89,6 +89,55 @@ describe("encodeImportRow", () => {
       ],
     });
   });
+
+  it("preserves JSON arrays for PostgreSQL array columns and expands scientific notation", () => {
+    const encoded = encodeImportRow(
+      [["a", "b"], 0.0000001],
+      [
+        {
+          sourceIndex: 0,
+          sourceName: "tags",
+          targetName: "tags",
+          pgType: "text[]",
+          nullable: true,
+          include: true,
+        },
+        {
+          sourceIndex: 1,
+          sourceName: "rate",
+          targetName: "rate",
+          pgType: "numeric",
+          nullable: true,
+          include: true,
+        },
+      ]
+    );
+    expect(encoded.ok).toBe(true);
+    if (!encoded.ok) return;
+    expect(encoded.record.tags).toEqual(["a", "b"]);
+    expect(encoded.record.rate).toBe("0.0000001");
+  });
+
+  it("rejects reserved prototype keys and more than 500 columns in validation", () => {
+    expect(validateColumnMappings([{ ...mappings[0]!, targetName: "__proto__" }])).toEqual({
+      ok: false,
+      errors: ["reserved_column:__proto__"],
+    });
+    const tooMany = Array.from({ length: 501 }, (_, i) => ({
+      ...mappings[0]!,
+      sourceIndex: i,
+      targetName: `col_${i}`,
+    }));
+    expect(validateColumnMappings(tooMany)).toEqual({
+      ok: false,
+      errors: ["too_many_columns:500"],
+    });
+    const safeProto = encodeImportRow(["42"], [{ ...mappings[0]!, targetName: "__proto__" }]);
+    expect(safeProto.ok).toBe(true);
+    if (!safeProto.ok) return;
+    expect(Object.hasOwn(safeProto.record, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(safeProto.record)).toBe(null);
+  });
 });
 
 describe("splitImportChunks", () => {

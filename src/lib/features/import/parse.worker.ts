@@ -45,7 +45,7 @@ self.onmessage = async (event: MessageEvent<ParseWorkerRequest>) => {
     }
 
     // Dynamic import guarantees zero XLSX bundle cost for CSV/JSON imports.
-    const { default: readXlsxFile } = await import("read-excel-file/web-worker");
+    const { default: readXlsxFile } = await import("read-excel-file/browser");
     const sheets = await readXlsxFile(buffer);
     const sheetNames = sheets.map((s) => s.sheet);
     const picked = sheets[sheetIndex ?? 0] ?? sheets[0];

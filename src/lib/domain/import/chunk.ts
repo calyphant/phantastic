@@ -10,6 +10,10 @@ export const MAX_IMPORT_CHUNK_BYTES = 5 * 1024 * 1024;
 /** Target serialized JSON chunk payload size leaving safe framing margin under 5 MiB. */
 export const SAFE_IMPORT_CHUNK_BYTES = 4_500_000;
 
+/** Hard backend cap on columns per `/import/init` request (`openapi.json`). */
+export const MAX_IMPORT_COLUMNS = 500;
+const RESERVED_COLUMN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export interface ImportColumnMapping {
   sourceIndex: number;
   sourceName: string;
@@ -33,12 +37,17 @@ export function validateColumnMappings(
   }
 
   const errors: string[] = [];
+  if (included.length > MAX_IMPORT_COLUMNS) {
+    errors.push(`too_many_columns:${MAX_IMPORT_COLUMNS}`);
+  }
   const seenTargets = new Set<string>();
 
   for (const col of included) {
     const name = col.targetName.trim();
     if (!isIdentifier(name)) {
       errors.push(`invalid_identifier:${name || col.sourceName}`);
+    } else if (RESERVED_COLUMN_KEYS.has(name)) {
+      errors.push(`reserved_column:${name}`);
     } else if (seenTargets.has(name)) {
       errors.push(`duplicate_target:${name}`);
     } else {
@@ -54,6 +63,34 @@ export function validateColumnMappings(
   }
 
   return errors.length === 0 ? { ok: true, included } : { ok: false, errors };
+}
+
+function formatNumberWithoutExponent(value: number): string {
+  const str = String(value);
+  if (!/[eE]/.test(str)) return str;
+  const negative = str.startsWith("-");
+  const unsigned = negative ? str.slice(1) : str;
+  const [mantissa, expPart] = unsigned.split(/[eE]/);
+  const exp = Number(expPart);
+  const [intPart = "", fracPart = ""] = (mantissa ?? "").split(".");
+  const digits = intPart + fracPart;
+  const dotIndex = intPart.length + exp;
+  let result: string;
+  if (dotIndex <= 0) {
+    result = `0.${"0".repeat(-dotIndex)}${digits}`;
+  } else if (dotIndex >= digits.length) {
+    result = `${digits}${"0".repeat(dotIndex - digits.length)}`;
+  } else {
+    result = `${digits.slice(0, dotIndex)}.${digits.slice(dotIndex)}`;
+  }
+  return negative ? `-${result}` : result;
+}
+
+function elementPgType(pgType: string): string {
+  const trimmed = pgType.trim();
+  if (trimmed.endsWith("[]")) return trimmed.slice(0, -2);
+  if (trimmed.startsWith("_")) return trimmed.slice(1);
+  return trimmed;
 }
 
 function toCellInput(raw: unknown, pgType: string, nullable: boolean): CellInput | typeof MASKED {
@@ -77,12 +114,26 @@ function toCellInput(raw: unknown, pgType: string, nullable: boolean): CellInput
     if (!Number.isFinite(raw)) return String(raw);
     const kind = pgKind(pgType);
     if (!kind.array && kind.kind === "boolean") return raw !== 0;
-    return String(raw);
+    return formatNumberWithoutExponent(raw);
   }
   if (typeof raw === "object") {
     const kind = pgKind(pgType);
-    if (!kind.array && kind.kind === "json") {
-      return JSON.stringify(raw);
+    if (kind.array && Array.isArray(raw)) {
+      const elType = elementPgType(pgType);
+      const converted: CellInput[] = [];
+      for (const item of raw) {
+        const mapped = toCellInput(item, elType, true);
+        if (
+          typeof mapped === "object" &&
+          mapped !== null &&
+          !Array.isArray(mapped) &&
+          "masked" in mapped
+        ) {
+          return MASKED;
+        }
+        converted.push(mapped);
+      }
+      return converted;
     }
     return JSON.stringify(raw);
   }
@@ -100,7 +151,7 @@ export function encodeImportRow(
   row: readonly unknown[],
   includedMappings: readonly ImportColumnMapping[]
 ): EncodedImportRowResult {
-  const record: Record<string, JsonValue> = {};
+  const record: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
   const errors: Array<{ column: string; reason: string }> = [];
 
   for (const col of includedMappings) {
@@ -123,7 +174,12 @@ export function encodeImportRow(
       errors.push({ column: col.targetName, reason: encoded.reason });
       continue;
     }
-    record[col.targetName] = encoded.wire;
+    Object.defineProperty(record, col.targetName, {
+      value: encoded.wire,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
 
   return errors.length === 0 ? { ok: true, record } : { ok: false, errors };

@@ -25,11 +25,24 @@ export interface ParsedImportResult {
   sheetNames: string[];
 }
 
+/** Client-side size guards to prevent reading multi-hundred-MiB payloads or zip bombs into RAM. */
+const MAX_IMPORT_XLSX_BYTES = 50 * 1024 * 1024;
+const MAX_IMPORT_TEXT_BYTES = 100 * 1024 * 1024;
+
 export async function parseImportFile(
   file: File,
   kind: ImportFileKind,
   options: { delimiter?: string; hasHeader: boolean; sheetIndex?: number; signal?: AbortSignal }
 ): Promise<ParsedImportResult> {
+  if (options.signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  const maxBytes = kind === "xlsx" ? MAX_IMPORT_XLSX_BYTES : MAX_IMPORT_TEXT_BYTES;
+  if (file.size > maxBytes) {
+    const limitMb = Math.round(maxBytes / (1024 * 1024));
+    throw new Error(`File exceeds the ${limitMb} MiB client import limit.`);
+  }
+
   const buffer = await file.arrayBuffer();
   if (options.signal?.aborted) {
     throw new DOMException("Aborted", "AbortError");
@@ -68,6 +81,13 @@ export async function parseImportFile(
         }
       };
 
+      worker.onmessageerror = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error("Worker could not deserialize parsed file data."));
+      };
+
       worker.onerror = (err) => {
         if (settled) return;
         settled = true;
@@ -75,17 +95,24 @@ export async function parseImportFile(
         reject(new Error(err.message || "Worker failed to parse file."));
       };
 
-      worker.postMessage(
-        {
-          id,
-          kind,
-          buffer,
-          delimiter: options.delimiter,
-          hasHeader: options.hasHeader,
-          sheetIndex: options.sheetIndex,
-        } satisfies ParseWorkerRequest,
-        [buffer]
-      );
+      try {
+        worker.postMessage(
+          {
+            id,
+            kind,
+            buffer,
+            delimiter: options.delimiter,
+            hasHeader: options.hasHeader,
+            sheetIndex: options.sheetIndex,
+          } satisfies ParseWorkerRequest,
+          [buffer]
+        );
+      } catch (err) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err instanceof Error ? err : new Error("Failed to send file to parser worker."));
+      }
     });
   }
 

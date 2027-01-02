@@ -92,6 +92,24 @@ describe("PG type inference and identifier helpers", () => {
     expect(inferPgType(["hello", "42"])).toEqual({ dataType: "text", nullable: false });
   });
 
+  it("preserves BIGINT and high-precision NUMERIC lexemes in JSON and NDJSON", () => {
+    const arr = parseJsonImport('[{"id":9007199254740993,"amount":1234567890123456.7891}]');
+    expect(arr.rows).toEqual([["9007199254740993", "1234567890123456.7891"]]);
+    const ndjson = parseJsonImport('{"id":9007199254740993}\n');
+    expect(ndjson.rows).toEqual([["9007199254740993"]]);
+  });
+
+  it("handles embedded newlines in quotes during delimiter detection and empty delimiter fallback", () => {
+    expect(detectCsvDelimiter('a;b\n"line1,a\nline2,b";val')).toBe(";");
+    const parsed = parseCsv("a,b\n1,2", { delimiter: "" });
+    expect(parsed.headers).toEqual(["a", "b"]);
+    expect(parsed.rows).toEqual([["1", "2"]]);
+  });
+
+  it("treats leading-zero multi-digit strings as text", () => {
+    expect(inferPgType(["02138", "00421"])).toEqual({ dataType: "text", nullable: false });
+  });
+
   it("sanitizes filenames and column headers to valid PostgreSQL identifiers", () => {
     expect(suggestTableName("Q4 Orders (2026).xlsx")).toBe("q4_orders_2026");
     expect(sanitizeIdentifier("123_code", "column_1")).toBe("col_123_code");
