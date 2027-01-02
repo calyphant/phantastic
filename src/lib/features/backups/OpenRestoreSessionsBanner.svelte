@@ -6,6 +6,7 @@
   import type { RestoreSessionResponse } from "#lib/api/index.ts";
   import { isRestoreSessionTerminal } from "#lib/domain/backups/backup.ts";
   import { formatAbsolute } from "#lib/domain/format/time.ts";
+  import { pathOf } from "#lib/features/shell/routes.ts";
   import { m } from "#paraglide/messages.js";
   import { getLocale } from "#paraglide/runtime.js";
 
@@ -39,11 +40,11 @@
               {formatAbsolute(session.updated_at, undefined, locale)}
             </span>
           </div>
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
+          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pathOf localizes route href -->
           <Button
             size="sm"
             variant="outline"
-            href={`/w/${workspaceId}/c/${connectionId}/backups/${session.source_backup_id}/restore?session=${session.id}`}
+            href={`${pathOf("/w/[workspaceId]/c/[connectionId]/backups/[backupId]/restore", { workspaceId, connectionId, backupId: session.source_backup_id })}?session=${encodeURIComponent(session.id)}`}
             data-testid={`resume-restore-${session.id}`}
           >
             {m.backup_open_sessions_resume()}

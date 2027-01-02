@@ -41,6 +41,14 @@ export const load: PageServerLoad = async ({ locals, params, url, parent }) => {
     settle(() => getSchemaEpochs(client, params.connectionId, "public")),
   ]);
 
+  if (
+    session?.ok &&
+    (session.data.connection_id !== params.connectionId ||
+      session.data.source_backup_id !== params.backupId)
+  ) {
+    error(404);
+  }
+
   return {
     backup,
     proposal,
