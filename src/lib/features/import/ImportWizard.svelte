@@ -31,10 +31,12 @@
     type IndexDefinition,
     type JsonValue,
     type SchemaChangeApplyResponse,
+    type SensitiveColumnsMap,
     type SqlPreviewResponse,
     type TableDetailResponse,
   } from "#lib/api/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Card from "#lib/components/ui/card/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
@@ -60,6 +62,7 @@
     type ParsedImportTable,
   } from "#lib/domain/import/parse.ts";
   import type { Answer } from "#lib/domain/schema-change/machine.ts";
+  import { isIdentifier } from "#lib/domain/tables/identifier.ts";
   import { schemaKeys } from "#lib/features/schema/keys.ts";
   import { SchemaChangeFlow } from "#lib/features/schema-change/flow.svelte.ts";
   import SchemaChangePanel from "#lib/features/schema-change/SchemaChangePanel.svelte";
@@ -68,15 +71,92 @@
   import { detectImportFileKind, parseImportFile, type ImportFileKind } from "./parse-client.ts";
 
   const TAB_DELIMITER = "\t";
+  const MAX_PG_IDENTIFIER_BYTES = 63;
+  const SENSITIVE_LOAD_WARNING =
+    "Could not load sensitive-column metadata. Review included columns carefully before importing.";
+  const utf8Encoder = new TextEncoder();
+
+  function sensitiveColumnsFor(
+    map: SensitiveColumnsMap | null | undefined,
+    schemaName: string,
+    tableName: string
+  ): Set<string> {
+    if (!map || !tableName) return new Set();
+    return new Set(
+      map.sensitive_columns[`${schemaName}.${tableName}`] ?? map.sensitive_columns[tableName] ?? []
+    );
+  }
+
+  function isAbortError(error: unknown): boolean {
+    return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
+  }
+
+  function truncateUtf8Bytes(input: string, maxBytes: number): string {
+    if (utf8Encoder.encode(input).byteLength <= maxBytes) return input;
+    let out = "";
+    let bytes = 0;
+    for (const ch of input) {
+      const next = utf8Encoder.encode(ch).byteLength;
+      if (bytes + next > maxBytes) break;
+      out += ch;
+      bytes += next;
+    }
+    return out;
+  }
+
+  function delimiterLabel(value: string): string {
+    switch (value) {
+      case "auto":
+        return "Auto";
+      case ",":
+        return "Comma (,)";
+      case ";":
+        return "Semicolon (;)";
+      case TAB_DELIMITER:
+        return "Tab";
+      case "|":
+        return "Pipe (|)";
+      default:
+        return value;
+    }
+  }
+
+  function formatMappingError(code: string): string {
+    if (code === "select_at_least_one_column") {
+      return "Select at least one column to import.";
+    }
+    const colon = code.indexOf(":");
+    const kind = colon === -1 ? code : code.slice(0, colon);
+    const value = colon === -1 ? "" : code.slice(colon + 1);
+    switch (kind) {
+      case "too_many_columns":
+        return `Too many columns selected (maximum is ${value}).`;
+      case "invalid_identifier":
+        return `Invalid column name "${value}". Use letters, digits, and underscores only.`;
+      case "reserved_column":
+        return `Column name "${value}" is reserved and cannot be used.`;
+      case "duplicate_target":
+        return `Duplicate target column "${value}". Map each included column to a unique name.`;
+      case "masked_column":
+        return `${m.import_masked_blocked()} (${value})`;
+      case "readonly_column":
+        return `${m.import_readonly_blocked()} (${value})`;
+      default:
+        return code;
+    }
+  }
 
   let {
     workspaceId,
     connection,
     schemas,
+    schemasError = false,
     initialSchema,
     initialTable,
     initialTables,
+    tablesError = false,
     initialDetail,
+    initialSensitiveColumns = undefined,
     initialSchemaEpoch = null,
     policy,
     role,
@@ -86,10 +166,13 @@
     workspaceId: string;
     connection: ConnectionResponse;
     schemas: string[];
+    schemasError?: boolean;
     initialSchema: string;
     initialTable: string;
     initialTables: string[];
+    tablesError?: boolean;
     initialDetail: TableDetailResponse | null;
+    initialSensitiveColumns?: SensitiveColumnsMap | null;
     initialSchemaEpoch?: number | null;
     policy: GovernancePolicyResponse | null;
     role: string | null | undefined;
@@ -121,6 +204,10 @@
   let parsing = $state(false);
   let parsed = $state<ParsedImportTable | null>(null);
   let parseController: AbortController | null = null;
+  let metadataController: AbortController | null = null;
+  let initController: AbortController | null = null;
+  let destroyed = false;
+  const releasedSessions: Record<string, true> = Object.create(null) as Record<string, true>;
 
   // Target table state
   let targetMode = $state<"existing" | "new">(untrack(() => (initialTable ? "existing" : "new")));
@@ -128,13 +215,36 @@
   let targetTable = $state(untrack(() => initialTable));
   let availableTables = $state<string[]>(untrack(() => initialTables));
   let existingDetail = $state<TableDetailResponse | null>(untrack(() => initialDetail));
-  let maskedSet = $state<Set<string>>(new Set());
-  let sensitiveLoadError = $state<string | null>(null);
+  let latestAppliedEpoch = $state<number | null>(null);
+  let maskedSet = $state<Set<string>>(
+    untrack(() =>
+      initialTable && initialSensitiveColumns
+        ? sensitiveColumnsFor(
+            initialSensitiveColumns,
+            initialSchema || schemas[0] || "public",
+            initialTable
+          )
+        : new Set()
+    )
+  );
+  let sensitiveLoadError = $state<string | null>(
+    untrack(() =>
+      initialTable && initialSensitiveColumns === null ? SENSITIVE_LOAD_WARNING : null
+    )
+  );
+  let schemaLoadError = $state<string | null>(
+    untrack(() => (schemasError ? "Could not load schemas from the database." : null))
+  );
+  let tablesLoadError = $state<string | null>(
+    untrack(() => (tablesError ? "Could not load tables for the selected schema." : null))
+  );
+  let metadataError = $state<string | null>(null);
 
   // Mapping & validation state
   let mappings = $state<ImportColumnMapping[]>([]);
 
   // Schema init & upload state
+  let initializing = $state(false);
   let initResponse = $state<ImportInitResponse | null>(null);
   let importSessionId = $state<string | null>(null);
   let chunkRowLimit = $state(5000);
@@ -142,8 +252,9 @@
   let nextChunkIndex = $state(0);
   let totalChunks = $state(0);
   let insertedTotal = $state(0);
-  // Rows already committed by earlier sessions (used when resuming after 404 expiry).
+  // Rows already committed by earlier sessions (used when resuming after 404 expiry or 413 split).
   let committedRowsOffset = $state(0);
+  let cancelledCommittedRows = $state<number | null>(null);
   let uploading = $state(false);
   let completed = $state(false);
   let uploadFailure = $state<ImportFailure | null>(null);
@@ -154,10 +265,27 @@
   let postIndexesApplied = $state(false);
   let postIndexStarted = $state(false);
 
-  const mappingCheck = $derived(validateColumnMappings(mappings));
+  const existingColumnsByName = $derived(
+    new Map((existingDetail?.columns ?? []).map((c) => [c.name, c]))
+  );
+
+  // Recompute masked/updatable flags dynamically as target names change so validation stays exact.
+  const effectiveMappings = $derived<ImportColumnMapping[]>(
+    mappings.map((col) => {
+      const name = col.targetName.trim();
+      const existingCol = targetMode === "existing" ? existingColumnsByName.get(name) : undefined;
+      return {
+        ...col,
+        isMasked: targetMode === "existing" && maskedSet.has(name),
+        isUpdatable: existingCol?.is_updatable,
+      };
+    })
+  );
+
+  const mappingCheck = $derived(validateColumnMappings(effectiveMappings));
 
   const columnDefinitions = $derived<ColumnDefinition[]>(
-    mappings
+    effectiveMappings
       .filter((col) => col.include)
       .map((col) => ({
         name: col.targetName.trim(),
@@ -166,16 +294,80 @@
       }))
   );
 
+  const schemaInitialEpoch = $derived(targetSchema === initialSchema ? initialSchemaEpoch : null);
+
+  const hasParsedData = $derived(
+    Boolean(parsed && parsed.headers.length > 0 && parsed.rows.length > 0)
+  );
+  const targetTableValid = $derived(isIdentifier(targetTable.trim()));
+
   const epochsQuery = createQuery(() => ({
     queryKey: schemaKeys.epochs(scope, connection.id, targetSchema),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       getSchemaEpochs(browserClient(scope), connection.id, targetSchema, signal),
-    initialData: initialSchemaEpoch != null ? { schema_epoch: initialSchemaEpoch } : undefined,
+    initialData:
+      targetSchema === initialSchema && initialSchemaEpoch != null
+        ? {
+            schema_epoch: initialSchemaEpoch,
+            schema_name: initialSchema,
+            object_schema_epochs: [],
+          }
+        : undefined,
     enabled: Boolean(
+      existingDetail === null ||
       (initResponse && initResponse.status !== "ready_for_chunks") ||
       (completed && selectedIndexCols.length > 0)
     ),
   }));
+
+  function knownSchemaEpoch(): number | null {
+    const candidates = [
+      latestAppliedEpoch,
+      initResponse?.schema_epoch_metadata?.schema_epoch ?? null,
+      existingDetail?.schema_epoch ?? null,
+      epochsQuery.data?.schema_epoch ?? null,
+      schemaInitialEpoch,
+    ].filter((value): value is number => typeof value === "number");
+    if (candidates.length === 0) return null;
+    return Math.max(...candidates);
+  }
+
+  async function refreshSchemaState(currentEpoch: number | null) {
+    if (currentEpoch !== null) {
+      latestAppliedEpoch = currentEpoch;
+    }
+    const tasks: Array<Promise<unknown>> = [
+      queryClient.invalidateQueries({
+        queryKey: schemaKeys.epochs(scope, connection.id, targetSchema),
+      }),
+      epochsQuery.refetch(),
+    ];
+    if (targetMode === "existing" && targetTable.trim()) {
+      const schemaName = targetSchema;
+      const tableName = targetTable.trim();
+      tasks.push(
+        queryClient.invalidateQueries({
+          queryKey: tablesKeys.detail(scope, connection.id, schemaName, tableName),
+        })
+      );
+      tasks.push(
+        getTableDetail(browserClient(scope), connection.id, schemaName, tableName).then(
+          (detail) => {
+            if (targetSchema === schemaName && targetTable.trim() === tableName) {
+              existingDetail = detail;
+            }
+          },
+          (err) => {
+            if (!isAbortError(err) && targetSchema === schemaName) {
+              metadataError =
+                err instanceof Error ? err.message : "Could not refresh target table metadata.";
+            }
+          }
+        )
+      );
+    }
+    await Promise.all(tasks);
+  }
 
   function toSchemaAnswer(raw: ImportSchemaAnswer): Answer {
     if ("dry_run" in raw && raw.dry_run) return raw as SqlPreviewResponse;
@@ -202,7 +394,7 @@
           table_name: body.table_name,
           columns: body.columns,
           dry_run: body.dry_run,
-          apply_mode: body.apply_mode === "queued" ? "background" : body.apply_mode,
+          apply_mode: body.apply_mode,
           base_schema_epoch: body.base_schema_epoch,
           confirmed: body.confirmed,
           confirm_token: body.confirm_token,
@@ -211,26 +403,28 @@
       );
       return toSchemaAnswer(raw);
     },
-    epoch: () =>
-      initResponse?.schema_epoch_metadata?.schema_epoch ??
-      existingDetail?.schema_epoch ??
-      epochsQuery.data?.schema_epoch ??
-      initialSchemaEpoch ??
-      null,
-    access: () => importAccess,
+    epoch: () => knownSchemaEpoch(),
+    access: () => can("schema.change", ctx),
     applyAccess: () => can("schema.apply", ctx),
     policy: () => policy,
     securityChange: false,
+    onStale: (currentEpoch) => refreshSchemaState(currentEpoch),
     onSettled: async (settled) => {
       if (settled.status === "applied") {
         const epoch =
           "schema_epoch" in settled.answer && typeof settled.answer.schema_epoch === "number"
             ? settled.answer.schema_epoch
             : undefined;
-        if (epoch !== undefined && existingDetail) {
-          existingDetail = { ...existingDetail, schema_epoch: epoch };
+        if (epoch !== undefined) {
+          latestAppliedEpoch = epoch;
+          if (existingDetail) {
+            existingDetail = { ...existingDetail, schema_epoch: epoch };
+          }
         }
-        await checkAndInitImport();
+        await queryClient.invalidateQueries({
+          queryKey: schemaKeys.epochs(scope, connection.id, targetSchema),
+        });
+        await checkAndInitImport(committedRowsOffset > 0);
       }
     },
   });
@@ -244,7 +438,7 @@
       schema_name: targetSchema,
       table_name: targetTable.trim(),
       indexes: selectedIndexCols.map((col) => ({
-        name: `idx_${targetTable.trim()}_${col}`,
+        name: truncateUtf8Bytes(`idx_${targetTable.trim()}_${col}`, MAX_PG_IDENTIFIER_BYTES),
         columns: [col],
         method: "btree",
         concurrently: true,
@@ -260,7 +454,7 @@
           table_name: body.table_name,
           indexes: body.indexes,
           dry_run: body.dry_run,
-          apply_mode: body.apply_mode === "queued" ? "background" : body.apply_mode,
+          apply_mode: body.apply_mode,
           base_schema_epoch: body.base_schema_epoch,
           confirmed: body.confirmed,
           confirm_token: body.confirm_token,
@@ -269,17 +463,35 @@
       );
       return toSchemaAnswer(raw);
     },
-    epoch: () =>
-      existingDetail?.schema_epoch ?? epochsQuery.data?.schema_epoch ?? initialSchemaEpoch ?? null,
-    access: () => importAccess,
+    epoch: () => knownSchemaEpoch(),
+    access: () => can("schema.change", ctx),
     applyAccess: () => can("schema.apply", ctx),
     policy: () => policy,
     securityChange: false,
-    onSettled: (settled) => {
+    onStale: (currentEpoch) => refreshSchemaState(currentEpoch),
+    onSettled: async (settled) => {
       if (settled.status === "applied") {
+        const epoch =
+          "schema_epoch" in settled.answer && typeof settled.answer.schema_epoch === "number"
+            ? settled.answer.schema_epoch
+            : undefined;
+        if (epoch !== undefined) {
+          latestAppliedEpoch = epoch;
+          if (existingDetail) {
+            existingDetail = { ...existingDetail, schema_epoch: epoch };
+          }
+        }
         postIndexesApplied = true;
         postIndexStarted = false;
         postIndexFlow.close();
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: tablesKeys.detail(scope, connection.id, targetSchema, targetTable.trim()),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: schemaKeys.epochs(scope, connection.id, targetSchema),
+          }),
+        ]);
         toast.success("Post-import indexes applied.");
       }
     },
@@ -315,58 +527,161 @@
 
   $effect(() => {
     return () => {
+      destroyed = true;
       parseController?.abort();
+      metadataController?.abort();
+      initController?.abort();
       uploadController?.abort();
+      if (importSessionId) {
+        const activeId = importSessionId;
+        importSessionId = null;
+        void releaseImportSession(activeId);
+      }
     };
   });
 
+  function resetUploadProgress() {
+    initController?.abort();
+    initController = null;
+    initializing = false;
+    uploadController?.abort();
+    uploadController = null;
+    uploading = false;
+    const activeId = importSessionId;
+    importSessionId = null;
+    if (activeId) {
+      void releaseImportSession(activeId);
+    }
+    committedRowsOffset = 0;
+    insertedTotal = 0;
+    nextChunkIndex = 0;
+    totalChunks = 0;
+    chunkByteBudget = SAFE_IMPORT_CHUNK_BYTES;
+    uploadFailure = null;
+    cooldownSeconds = 0;
+    initResponse = null;
+    cancelledCommittedRows = null;
+  }
+
+  function handleMappingEdited() {
+    resetUploadProgress();
+    schemaFlow.edit();
+  }
+
+  function handleTargetEdited() {
+    resetUploadProgress();
+    schemaFlow.edit();
+  }
+
   async function onSchemaChanged(nextSchema: string) {
+    metadataController?.abort();
+    const controller = new AbortController();
+    metadataController = controller;
+
     targetSchema = nextSchema;
     existingDetail = null;
+    latestAppliedEpoch = null;
+    maskedSet = new Set();
+    sensitiveLoadError = null;
+    schemaLoadError = null;
+    tablesLoadError = null;
+    metadataError = null;
+    resetUploadProgress();
+    schemaFlow.edit();
+
     try {
-      const list = await listTables(browserClient(scope), connection.id, nextSchema);
+      const list = await listTables(
+        browserClient(scope),
+        connection.id,
+        nextSchema,
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
       availableTables = list.tables.map((t) => t.table_name);
-      if (targetMode === "existing" && !availableTables.includes(targetTable)) {
-        targetTable = availableTables[0] ?? "";
-        if (targetTable) await loadExistingTable(nextSchema, targetTable);
+      if (targetMode === "existing") {
+        if (!availableTables.includes(targetTable)) {
+          targetTable = availableTables[0] ?? "";
+        }
+        if (targetTable) {
+          await loadExistingTableWithSignal(nextSchema, targetTable, controller.signal);
+        } else {
+          rebuildMappingsFromParsed();
+        }
+      } else {
+        rebuildMappingsFromParsed();
       }
-    } catch {
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return;
       availableTables = [];
+      tablesLoadError =
+        err instanceof Error ? err.message : `Could not load tables for schema "${nextSchema}".`;
+      rebuildMappingsFromParsed();
+    } finally {
+      if (metadataController === controller) metadataController = null;
     }
   }
 
   async function loadExistingTable(schemaName: string, tableName: string) {
+    metadataController?.abort();
+    const controller = new AbortController();
+    metadataController = controller;
+    try {
+      await loadExistingTableWithSignal(schemaName, tableName, controller.signal);
+    } finally {
+      if (metadataController === controller) metadataController = null;
+    }
+  }
+
+  async function loadExistingTableWithSignal(
+    schemaName: string,
+    tableName: string,
+    signal: AbortSignal
+  ) {
+    maskedSet = new Set();
+    sensitiveLoadError = null;
+    metadataError = null;
     if (!tableName) {
       existingDetail = null;
-      sensitiveLoadError = null;
+      rebuildMappingsFromParsed();
       return;
     }
-    sensitiveLoadError = null;
     try {
       const [detail, sensResult] = await Promise.allSettled([
-        getTableDetail(browserClient(scope), connection.id, schemaName, tableName),
-        getSensitiveColumns(browserClient(scope), connection.id),
+        getTableDetail(browserClient(scope), connection.id, schemaName, tableName, signal),
+        getSensitiveColumns(browserClient(scope), connection.id, signal),
       ]);
+      if (signal.aborted) return;
       if (detail.status === "rejected") {
+        if (isAbortError(detail.reason)) return;
         existingDetail = null;
+        maskedSet = new Set();
+        sensitiveLoadError = null;
+        metadataError =
+          detail.reason instanceof Error
+            ? detail.reason.message
+            : `Could not load metadata for ${schemaName}.${tableName}.`;
+        rebuildMappingsFromParsed();
         return;
       }
       existingDetail = detail.value;
       if (sensResult.status === "fulfilled") {
-        maskedSet = new Set(
-          sensResult.value.sensitive_columns[`${schemaName}.${tableName}`] ??
-            sensResult.value.sensitive_columns[tableName] ??
-            []
-        );
+        maskedSet = sensitiveColumnsFor(sensResult.value, schemaName, tableName);
       } else {
         // Do not silently assume columns are unmasked when sensitivity lookup fails (C43, C47).
         maskedSet = new Set();
-        sensitiveLoadError =
-          "Could not load sensitive-column metadata. Review included columns carefully before importing.";
+        sensitiveLoadError = SENSITIVE_LOAD_WARNING;
       }
       rebuildMappingsFromParsed();
-    } catch {
+    } catch (err) {
+      if (signal.aborted || isAbortError(err)) return;
       existingDetail = null;
+      maskedSet = new Set();
+      sensitiveLoadError = null;
+      metadataError =
+        err instanceof Error
+          ? err.message
+          : `Could not load metadata for ${schemaName}.${tableName}.`;
+      rebuildMappingsFromParsed();
     }
   }
 
@@ -381,7 +696,7 @@
       const existingCol = targetMode === "existing" ? existingByName.get(targetName) : undefined;
       const sample = parsed!.rows.slice(0, 200).map((row) => row[idx]);
       const inferred = inferPgType(sample);
-      const isMasked = maskedSet.has(targetName);
+      const isMasked = targetMode === "existing" && maskedSet.has(targetName);
       return {
         sourceIndex: idx,
         sourceName: header,
@@ -401,8 +716,8 @@
     parseController = controller;
     parsing = true;
     fileError = null;
-    initResponse = null;
-    importSessionId = null;
+    resetUploadProgress();
+    schemaFlow.edit();
     completed = false;
 
     try {
@@ -420,7 +735,7 @@
       }
       rebuildMappingsFromParsed();
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (controller.signal.aborted || isAbortError(err)) return;
       fileError = err instanceof Error ? err.message : "Failed to parse file.";
       parsed = null;
       mappings = [];
@@ -437,6 +752,8 @@
     parsed = null;
     mappings = [];
     fileError = null;
+    resetUploadProgress();
+    schemaFlow.edit();
     if (!file) return;
 
     const detected = detectImportFileKind(file.name);
@@ -469,10 +786,19 @@
     return { validRows, invalidCount };
   });
 
+  const remainingRows = $derived(
+    Math.max(0, encodedPreview.validRows.length - committedRowsOffset)
+  );
+
   async function checkAndInitImport(resumeAfterExpiry = false) {
-    if (!mappingCheck.ok || !targetTable.trim() || !parsed) return;
-    const knownEpoch =
-      existingDetail?.schema_epoch ?? epochsQuery.data?.schema_epoch ?? initialSchemaEpoch ?? null;
+    const tableName = targetTable.trim();
+    if (initializing || !mappingCheck.ok || !isIdentifier(tableName) || !parsed) return;
+    const rowsToImport = resumeAfterExpiry
+      ? encodedPreview.validRows.length - committedRowsOffset
+      : encodedPreview.validRows.length;
+    if (rowsToImport < 1) return;
+
+    const knownEpoch = knownSchemaEpoch();
     if (knownEpoch === null) {
       uploadFailure = {
         kind: "other",
@@ -483,22 +809,35 @@
       return;
     }
 
+    initController?.abort();
+    const controller = new AbortController();
+    initController = controller;
+    initializing = true;
     uploadFailure = null;
     initResponse = null;
+    cancelledCommittedRows = null;
 
-    const remainingRows = resumeAfterExpiry
-      ? encodedPreview.validRows.length - committedRowsOffset
-      : encodedPreview.validRows.length;
+    if (importSessionId) {
+      const previousId = importSessionId;
+      importSessionId = null;
+      void releaseImportSession(previousId);
+    }
 
     try {
-      const res = await initChunkedImport(browserClient(scope), connection.id, {
-        schema_name: targetSchema,
-        table_name: targetTable.trim(),
-        columns: mappingCheck.included.map((c) => c.targetName.trim()),
-        column_definitions: columnDefinitions,
-        total_expected_rows: Math.max(0, remainingRows),
-        base_schema_epoch: knownEpoch,
-      });
+      const res = await initChunkedImport(
+        browserClient(scope),
+        connection.id,
+        {
+          schema_name: targetSchema,
+          table_name: tableName,
+          columns: mappingCheck.included.map((c) => c.targetName.trim()),
+          column_definitions: columnDefinitions,
+          total_expected_rows: rowsToImport,
+          base_schema_epoch: knownEpoch,
+        },
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
       initResponse = res;
       if (res.status === "ready_for_chunks" && res.import_session_id) {
         importSessionId = res.import_session_id;
@@ -512,32 +851,54 @@
         schemaFlow.edit();
       }
     } catch (failure) {
+      if (controller.signal.aborted || isAbortError(failure)) return;
       uploadFailure = classifyImportFailure(failure);
+    } finally {
+      if (initController === controller) initController = null;
+      initializing = false;
     }
   }
 
   async function releaseImportSession(sessionId: string) {
+    if (releasedSessions[sessionId]) return;
+    releasedSessions[sessionId] = true;
     try {
       await completeChunkedImport(browserClient(scope), connection.id, sessionId);
-    } catch {
-      // Slot cleanup is best-effort after expiry/quota/cancel.
+    } catch (err) {
+      if (!destroyed && !isAbortError(err)) {
+        toast.error(err instanceof Error ? err.message : "Could not release import session.");
+      }
     }
   }
 
   async function cancelUpload() {
     uploadController?.abort();
     const activeId = importSessionId;
+    const committed = insertedTotal;
     importSessionId = null;
     uploading = false;
+    resetUploadProgress();
+    if (committed > 0) {
+      cancelledCommittedRows = committed;
+    }
     if (activeId) {
       await releaseImportSession(activeId);
     }
   }
 
   async function uploadChunks(retried413 = false) {
-    if (uploading || !importSessionId || !importAccess.allowed || cooldownSeconds > 0) return;
+    if (
+      uploading ||
+      !importSessionId ||
+      !importAccess.allowed ||
+      cooldownSeconds > 0 ||
+      uploadFailure?.kind === "network_uncertain"
+    ) {
+      return;
+    }
     uploading = true;
     uploadFailure = null;
+    cancelledCommittedRows = null;
     const controller = new AbortController();
     uploadController = controller;
     const activeSessionId = importSessionId;
@@ -581,6 +942,8 @@
         activeSessionId,
         controller.signal
       );
+      releasedSessions[activeSessionId] = true;
+      importSessionId = null;
 
       completed = true;
       importedColumnNames = mappingCheck.ok
@@ -602,12 +965,14 @@
       ]);
       toast.success(m.import_completed_title());
     } catch (failure) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || isAbortError(failure)) return;
       const classified = classifyImportFailure(failure);
       uploadFailure = classified;
       if (classified.kind === "too_large") {
         chunkByteBudget = Math.max(256_000, Math.floor(chunkByteBudget / 2));
         if (!retried413) {
+          committedRowsOffset = insertedTotal;
+          nextChunkIndex = 0;
           uploading = false;
           if (uploadController === controller) uploadController = null;
           await uploadChunks(true);
@@ -615,6 +980,7 @@
         }
       } else if (classified.kind === "quota_exceeded") {
         await releaseImportSession(activeSessionId);
+        if (importSessionId === activeSessionId) importSessionId = null;
       } else if (
         (classified.kind === "concurrency_limit" || classified.kind === "rate_limited") &&
         classified.retryAfter
@@ -622,8 +988,8 @@
         cooldownSeconds = classified.retryAfter;
       } else if (classified.kind === "session_expired") {
         committedRowsOffset = insertedTotal;
+        if (importSessionId === activeSessionId) importSessionId = null;
         await releaseImportSession(activeSessionId);
-        importSessionId = null;
       }
     } finally {
       if (uploadController === controller) uploadController = null;
@@ -664,7 +1030,7 @@
         <div class="flex flex-wrap gap-2">
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
           <Button
-            href={`/w/${workspaceId}/c/${connection.id}/tables/${targetSchema}/${targetTable.trim()}`}
+            href={`/w/${encodeURIComponent(workspaceId)}/c/${encodeURIComponent(connection.id)}/tables/${encodeURIComponent(targetSchema)}/${encodeURIComponent(targetTable.trim())}`}
             data-testid="import-open-table-link"
           >
             {m.import_view_table()}
@@ -675,12 +1041,14 @@
             onclick={() => {
               completed = false;
               selectedFile = null;
-              importSessionId = null;
-              initResponse = null;
+              parsed = null;
+              mappings = [];
               importedColumnNames = [];
               selectedIndexCols = [];
               postIndexesApplied = false;
               postIndexStarted = false;
+              resetUploadProgress();
+              schemaFlow.edit();
               postIndexFlow.close();
             }}
           >
@@ -699,11 +1067,14 @@
                 <label class="flex items-center gap-2 font-mono text-xs">
                   <Checkbox
                     checked={selectedIndexCols.includes(colName)}
+                    aria-label={`Create index on ${colName}`}
                     onCheckedChange={(checked) => {
                       if (checked && !selectedIndexCols.includes(colName)) {
                         selectedIndexCols = [...selectedIndexCols, colName];
+                        postIndexFlow.edit();
                       } else if (!checked) {
                         selectedIndexCols = selectedIndexCols.filter((c) => c !== colName);
+                        postIndexFlow.edit();
                       }
                     }}
                   />
@@ -782,15 +1153,15 @@
                     }
                   }}
                 >
-                  <Select.Trigger id="{id}-delim" class="w-28">
-                    {delimiter}
+                  <Select.Trigger id="{id}-delim" class="w-36">
+                    {delimiterLabel(delimiter)}
                   </Select.Trigger>
                   <Select.Content>
                     <Select.Item value="auto" label="Auto">Auto</Select.Item>
-                    <Select.Item value="," label=",">Comma (,)</Select.Item>
-                    <Select.Item value=";" label=";">Semicolon (;)</Select.Item>
+                    <Select.Item value="," label="Comma (,)">Comma (,)</Select.Item>
+                    <Select.Item value=";" label="Semicolon (;)">Semicolon (;)</Select.Item>
                     <Select.Item value={TAB_DELIMITER} label="Tab">Tab</Select.Item>
-                    <Select.Item value="|" label="|">Pipe (|)</Select.Item>
+                    <Select.Item value="|" label="Pipe (|)">Pipe (|)</Select.Item>
                   </Select.Content>
                 </Select.Root>
               </div>
@@ -823,10 +1194,12 @@
 
             <label class="flex items-center gap-2 text-sm">
               <Checkbox
-                bind:checked={hasHeader}
-                onchange={() => {
+                checked={hasHeader}
+                onCheckedChange={(checked) => {
+                  hasHeader = checked === true;
                   if (selectedFile && fileKind) void runParse(selectedFile, fileKind);
                 }}
+                data-testid="import-has-header-checkbox"
               />
               {m.import_csv_has_header()}
             </label>
@@ -842,6 +1215,12 @@
           <p class="text-sm font-medium" data-testid="import-parsed-summary">
             {m.import_preview_summary({ rows: parsed.rows.length, cols: parsed.headers.length })}
           </p>
+          {#if !hasParsedData}
+            <Alert.Root data-testid="import-empty-alert">
+              <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+              <Alert.Description>{m.import_no_rows()}</Alert.Description>
+            </Alert.Root>
+          {/if}
         {/if}
       </Card.Content>
     </Card.Root>
@@ -852,15 +1231,53 @@
           <Card.Title class="text-base">{m.import_step_target()}</Card.Title>
         </Card.Header>
         <Card.Content class="flex flex-col gap-4">
+          {#if schemaLoadError}
+            <Alert.Root variant="destructive" data-testid="import-schemas-error">
+              <AlertTriangleIcon class="size-4" aria-hidden="true" />
+              <Alert.Description>{schemaLoadError}</Alert.Description>
+            </Alert.Root>
+          {/if}
+
+          {#if tablesLoadError}
+            <Alert.Root variant="destructive" data-testid="import-tables-error">
+              <AlertTriangleIcon class="size-4" aria-hidden="true" />
+              <Alert.Description>{tablesLoadError}</Alert.Description>
+            </Alert.Root>
+          {/if}
+
+          {#if metadataError}
+            <Alert.Root variant="destructive" data-testid="import-metadata-error">
+              <AlertTriangleIcon class="size-4" aria-hidden="true" />
+              <Alert.Description>{metadataError}</Alert.Description>
+            </Alert.Root>
+          {/if}
+
           <RadioGroup.Root
             value={targetMode}
             onValueChange={(next) => {
               if (next === "existing" || next === "new") {
                 targetMode = next;
-                if (next === "new" && selectedFile && !targetTable) {
-                  targetTable = suggestTableName(selectedFile.name);
+                maskedSet = new Set();
+                sensitiveLoadError = null;
+                metadataError = null;
+                resetUploadProgress();
+                schemaFlow.edit();
+                if (next === "new") {
+                  if (selectedFile && !targetTable) {
+                    targetTable = suggestTableName(selectedFile.name);
+                  }
+                  rebuildMappingsFromParsed();
+                } else {
+                  existingDetail = null;
+                  if (targetTable && !availableTables.includes(targetTable)) {
+                    targetTable = availableTables[0] ?? "";
+                  }
+                  if (targetTable) {
+                    void loadExistingTable(targetSchema, targetTable);
+                  } else {
+                    rebuildMappingsFromParsed();
+                  }
                 }
-                rebuildMappingsFromParsed();
               }
             }}
             class="flex flex-wrap gap-4"
@@ -903,6 +1320,7 @@
                   onValueChange={(next) => {
                     if (next) {
                       targetTable = next;
+                      handleTargetEdited();
                       void loadExistingTable(targetSchema, next);
                     }
                   }}
@@ -925,8 +1343,13 @@
                 <Input
                   id="{id}-new-table"
                   bind:value={targetTable}
+                  oninput={handleTargetEdited}
+                  aria-invalid={targetTable.trim().length > 0 && !targetTableValid}
                   data-testid="import-new-table-input"
                 />
+                {#if targetTable.trim().length > 0 && !targetTableValid}
+                  <p class="text-xs text-destructive">Use letters, digits, and underscores only.</p>
+                {/if}
               {/if}
             </div>
           </div>
@@ -948,7 +1371,9 @@
           {#if !mappingCheck.ok}
             <Alert.Root variant="destructive" data-testid="import-mapping-error">
               <AlertTriangleIcon class="size-4" aria-hidden="true" />
-              <Alert.Description>{mappingCheck.errors.join(", ")}</Alert.Description>
+              <Alert.Description>
+                {mappingCheck.errors.map(formatMappingError).join(" ")}
+              </Alert.Description>
             </Alert.Root>
           {/if}
 
@@ -973,28 +1398,61 @@
                 </Table.Row>
               </Table.Header>
               <Table.Body>
-                {#each mappings as col (col.sourceIndex)}
+                {#each mappings as col, idx (col.sourceIndex)}
+                  {@const eff = effectiveMappings[idx]}
+                  {@const locked = Boolean(col.isMasked) || col.isUpdatable === false}
+                  {@const isExistingCol =
+                    targetMode === "existing" && existingColumnsByName.has(col.targetName.trim())}
                   <Table.Row>
                     <Table.Cell>
-                      <Checkbox
-                        bind:checked={col.include}
-                        disabled={Boolean(col.isMasked) || col.isUpdatable === false}
-                      />
+                      <div class="flex flex-col gap-1">
+                        <Checkbox
+                          checked={col.include}
+                          disabled={locked}
+                          aria-label={`Include ${col.sourceName}`}
+                          onCheckedChange={(checked) => {
+                            col.include = checked === true;
+                            handleMappingEdited();
+                          }}
+                        />
+                        {#if eff?.isMasked}
+                          <Badge variant="outline" title={m.import_masked_blocked()}>Masked</Badge>
+                        {:else if eff?.isUpdatable === false}
+                          <Badge variant="outline" title={m.import_readonly_blocked()}>
+                            Read-only
+                          </Badge>
+                        {/if}
+                      </div>
                     </Table.Cell>
                     <Table.Cell class="font-mono text-xs">{col.sourceName}</Table.Cell>
                     <Table.Cell>
-                      <Input bind:value={col.targetName} class="h-8 font-mono text-xs" />
-                    </Table.Cell>
-                    <Table.Cell>
                       <Input
-                        bind:value={col.pgType}
-                        disabled={targetMode === "existing" &&
-                          Boolean(existingDetail?.columns?.some((c) => c.name === col.targetName))}
+                        bind:value={col.targetName}
+                        disabled={locked}
+                        aria-label={`Target column name for ${col.sourceName}`}
+                        oninput={handleMappingEdited}
                         class="h-8 font-mono text-xs"
                       />
                     </Table.Cell>
                     <Table.Cell>
-                      <Checkbox bind:checked={col.nullable} />
+                      <Input
+                        bind:value={col.pgType}
+                        disabled={isExistingCol}
+                        aria-label={`PostgreSQL type for ${col.sourceName}`}
+                        oninput={handleMappingEdited}
+                        class="h-8 font-mono text-xs"
+                      />
+                    </Table.Cell>
+                    <Table.Cell>
+                      <Checkbox
+                        checked={col.nullable}
+                        disabled={isExistingCol}
+                        aria-label={`Nullable for ${col.sourceName}`}
+                        onCheckedChange={(checked) => {
+                          col.nullable = checked === true;
+                          handleMappingEdited();
+                        }}
+                      />
                     </Table.Cell>
                   </Table.Row>
                 {/each}
@@ -1013,12 +1471,17 @@
             <Button
               type="button"
               disabled={!importAccess.allowed ||
+                initializing ||
                 !mappingCheck.ok ||
-                !targetTable.trim() ||
+                remainingRows < 1 ||
+                !targetTableValid ||
                 uploading}
               onclick={() => void checkAndInitImport(committedRowsOffset > 0)}
               data-testid="import-init-btn"
             >
+              {#if initializing}
+                <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
+              {/if}
               {m.import_init_check()}
             </Button>
           </div>
@@ -1042,23 +1505,57 @@
         </Card.Content>
       </Card.Root>
 
+      {#if cancelledCommittedRows !== null && cancelledCommittedRows > 0}
+        <Alert.Root data-testid="import-cancelled-committed">
+          <AlertTriangleIcon class="size-4 text-warning" aria-hidden="true" />
+          <Alert.Description>
+            {m.import_committed_before_cancel({ count: cancelledCommittedRows })}
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+
+      {#if uploadFailure}
+        <Alert.Root variant="destructive" data-testid="import-upload-error">
+          <AlertTriangleIcon class="size-4" aria-hidden="true" />
+          <Alert.Description class="flex flex-col gap-1">
+            <span>
+              {uploadFailure.kind === "network_uncertain"
+                ? m.import_network_uncertain()
+                : uploadFailure.message}
+            </span>
+            {#if uploadFailure.kind === "foreign_key"}
+              <span class="text-xs">
+                {[
+                  uploadFailure.table ? `Table: ${uploadFailure.table}` : null,
+                  uploadFailure.column ? `Column: ${uploadFailure.column}` : null,
+                  uploadFailure.constraint ? `Constraint: ${uploadFailure.constraint}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            {:else if uploadFailure.kind === "value_invalid" && uploadFailure.column}
+              <span class="text-xs">Column: {uploadFailure.column}</span>
+            {:else if uploadFailure.kind === "schema_not_ready" && uploadFailure.missingColumns.length > 0}
+              <span class="text-xs">
+                Missing columns: {uploadFailure.missingColumns.join(", ")}
+              </span>
+            {:else if uploadFailure.kind === "access" && uploadFailure.hint}
+              <span class="text-xs">{uploadFailure.hint}</span>
+            {:else if uploadFailure.kind === "role" && uploadFailure.allowedRoles.length > 0}
+              <span class="text-xs">
+                Allowed roles: {uploadFailure.allowedRoles.join(", ")}
+              </span>
+            {/if}
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+
       {#if importSessionId}
         <Card.Root>
           <Card.Header>
             <Card.Title class="text-base">{m.import_step_upload()}</Card.Title>
           </Card.Header>
           <Card.Content class="flex flex-col gap-4">
-            {#if uploadFailure}
-              <Alert.Root variant="destructive" data-testid="import-upload-error">
-                <AlertTriangleIcon class="size-4" aria-hidden="true" />
-                <Alert.Description>
-                  {uploadFailure.kind === "network_uncertain"
-                    ? m.import_network_uncertain()
-                    : uploadFailure.message}
-                </Alert.Description>
-              </Alert.Root>
-            {/if}
-
             {#if totalChunks > 0}
               <div class="flex flex-col gap-2">
                 <Progress value={Math.round((nextChunkIndex / totalChunks) * 100)} />
@@ -1078,7 +1575,10 @@
             <div class="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                disabled={uploading || cooldownSeconds > 0 || encodedPreview.validRows.length === 0}
+                disabled={uploading ||
+                  cooldownSeconds > 0 ||
+                  encodedPreview.validRows.length === 0 ||
+                  uploadFailure?.kind === "network_uncertain"}
                 onclick={() => void uploadChunks()}
                 data-testid="import-upload-btn"
               >
@@ -1091,7 +1591,7 @@
                   ? m.import_upload_resume()
                   : m.import_upload_start()}
               </Button>
-              {#if uploading}
+              {#if uploading || uploadFailure?.kind === "network_uncertain"}
                 <Button
                   type="button"
                   variant="outline"

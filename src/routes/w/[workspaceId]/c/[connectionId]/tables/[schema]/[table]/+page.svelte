@@ -128,7 +128,7 @@
   {#key `${data.connection.id}:${data.schema}.${data.table}`}
     <TableEditor {grid} workspaceId={data.workspaceId} {canPing} structure={columnStructure}>
       {#snippet actions()}
-        {#if canImport}
+        {#if canImport && grid.detail?.kind === "table"}
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- direct route path -->
           <Button
             size="sm"
